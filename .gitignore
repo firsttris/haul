@@ -21,3 +21,5 @@ test-results/
 /probe-out
 /.probe-state
 **/project.inlang/cache/
+docker/config/
+docker/downloads/
