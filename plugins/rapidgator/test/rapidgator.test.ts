@@ -1,106 +1,220 @@
 import { describe, expect, it } from 'vitest';
 import { fakeCtx } from '@haul/plugin-sdk/testing';
-import plugin from '../src/index';
+import { pickLang } from '@haul/plugin-sdk';
+import type { HttpRequest } from '@haul/plugin-sdk';
+import plugin, { checkErrors, fileUrl } from '../src/index';
 
-const FILE_URL = 'https://rapidgator.net/file/abc12345/test-file.zip.html';
-const SITE = 'https://rapidgator.net';
+const LINK = 'https://rg.to/file/0123456789abcdef0123456789abcdef/test-file.zip.html';
+const URL = 'https://rapidgator.net/file/0123456789abcdef0123456789abcdef';
+const DIRECT = 'https://pr06.rapidgator.net/download/abc/test-file.zip';
+const ACCOUNT = { id: 1, user: ' user@example.com ', secret: 'pa ss&word' };
 
-// Echte Seitenstruktur (2026-11-30 im Browser beobachtet):
-// JS-Variablen: fid, is_premium, secs, premium_download_link
-// AJAX-Endpoints: /download/AjaxStartTimer, /download/AjaxGetDownloadLink, /download/captcha
-
-const FILE_PAGE = `<!DOCTYPE html><html><head>
-<meta name="__token" content="testtoken123">
-<title>Download file test-file.zip</title>
-</head><body>
-<div class="text-block file-descr">
-<p style="word-wrap: break-word">
-<strong>Downloading:</strong>
-<a href="">test-file.zip</a>
-</p>
-<div>File size: <strong>1.5 MB</strong></div>
-</div>
-<div class="text-block download-prepare">
-<table>
-<tr><th class="free"><a href="#" class="link act-link btn-free">SLOW SPEED DOWNLOAD</a></th></tr>
-</table>
-</div>
+// The file page as pyLoad parses it: title, size, and the JS variables of the countdown.
+const PAGE = `<html><head><title>Download file test-file.zip</title></head><body>
+<div class="text-block file-descr"><div>File size: <strong>1.5 MB</strong></div></div>
 <script type="text/javascript">
     var startTimerUrl = '/download/AjaxStartTimer';
     var getDownloadUrl = '/download/AjaxGetDownloadLink';
     var captchaUrl = '/download/captcha';
-    var secs = 45;
-    var mil_secs = 0;
-    var download_link = '';
-    var sid = '';
+    var secs = 30;
     var fid = 123456789;
-    var premium_download_link = '';
-    var is_premium = 0;
-    var is_solo = 0;
-</script>
-</body></html>`;
+</script></body></html>`;
+const CAPTCHA_PAGE = `<form id="captchaform" action="/download/captcha" method="post">
+<input type="hidden" name="YII_CSRF_TOKEN" value="csrf1">
+<input type="hidden" name="DownloadCaptchaForm[captcha]" value="">
+<div class="cf-turnstile" data-sitekey="0x4AAAAAAA"></div>
+<input type="submit" value="Download"></form>`;
+const LINK_PAGE = `<script>function getUrl(){ return '${DIRECT}'; }</script>`;
+const json = (data: unknown) => ({ body: JSON.stringify(data), headers: { 'content-type': 'application/json' } });
+const api = (status: number, response: unknown = null, details: string | null = null) =>
+  json({ response, response_status: status, response_details: details });
 
-const PREMIUM_FILE_PAGE = FILE_PAGE.replace(
-  "var premium_download_link = ''",
-  "var premium_download_link = 'https://pr06.rapidgator.net/dl/abc/test-file.zip'",
-).replace("var is_premium = 0", "var is_premium = 1");
+/** The free flow up to the captcha page. */
+const freeRoutes = (captcha: Record<string, unknown> = {}) => ({
+  [`GET ${URL}`]: { body: PAGE },
+  'GET https://rapidgator.net/download/AjaxStartTimer?fid=123456789': (req: HttpRequest) => {
+    expect(req.headers?.['X-Requested-With']).toBe('XMLHttpRequest');
+    return json({ state: 'started', sid: 'timer-sid' });
+  },
+  'GET https://rapidgator.net/download/AjaxGetDownloadLink?sid=timer-sid': json({ state: 'done' }),
+  'GET https://rapidgator.net/download/captcha': { body: CAPTCHA_PAGE },
+  ...captcha,
+});
 
-const OFFLINE_PAGE = `<!DOCTYPE html><html><body>
-<h1>File not found</h1>
-<p>The file you requested was deleted.</p>
-</body></html>`;
-
-describe('rapidgator matches', () => {
-  it('matches file URLs on both domains', () => {
-    expect(plugin.matches?.some((r) => r.test(FILE_URL))).toBe(true);
-    expect(plugin.matches?.some((r) => r.test('https://rg.to/file/xyz789/file.rar.html'))).toBe(true);
-  });
-  it('does not match foreign URLs', () => {
-    expect(plugin.matches?.some((r) => r.test('https://example.com/file/abc'))).toBe(false);
+describe('rapidgator links', () => {
+  it('matches every domain and rewrites it to rapidgator.net', () => {
+    const m = (l: string) => plugin.matches.some((re) => re.test(l));
+    expect(m(LINK)).toBe(true);
+    expect(m('https://www.rapidgator.net/file/abc123')).toBe(true);
+    expect(m('https://rapidgator.asia/file/abc123/x.rar.html')).toBe(true);
+    expect(m('https://example.com/file/abc123')).toBe(false);
+    expect(m('https://rapidgator.net/article/premium')).toBe(false);
+    expect(fileUrl(LINK)).toBe(URL);
+    expect(fileUrl('https://rapidgator.asia/file/abc123/x.rar.html')).toBe('https://rapidgator.net/file/abc123');
   });
 });
 
-describe('rapidgator check', () => {
-  it('reports online with name and size from the real page structure', async () => {
-    const ctx = fakeCtx({ [`GET ${FILE_URL}`]: { body: FILE_PAGE } });
-    const result = await plugin.check!(FILE_URL, ctx);
-    expect(result.online).toBe(true);
-    expect(result.name).toBe('test-file.zip');
-    expect(result.size).toBeGreaterThan(0);
+describe('rapidgator check without account', () => {
+  it('reads name and size from the file page', async () => {
+    const ctx = fakeCtx({ [`GET ${URL}`]: { body: PAGE } });
+    expect(await plugin.check!(LINK, ctx)).toEqual({ online: true, name: 'test-file.zip', size: 1572864 });
+    expect(ctx.jar.get('lang')).toBe('en');
   });
-  it('reports offline for deleted files', async () => {
-    const ctx = fakeCtx({ [`GET ${FILE_URL}`]: { body: OFFLINE_PAGE } });
-    await expect(plugin.check!(FILE_URL, ctx)).rejects.toThrow(/not found|deleted/i);
+
+  it('is offline when the site redirects to the premium page (seen 2026-11-30) or answers 404', async () => {
+    expect(await plugin.check!(LINK, fakeCtx({ [`GET ${URL}`]: { body: '<title>Rapidgator: Buy premium account</title>', url: 'https://rapidgator.net/article/premium' } }))).toEqual({ online: false });
+    expect(await plugin.check!(LINK, fakeCtx({ [`GET ${URL}`]: { body: '<h1>404 File not found</h1>', status: 404 } }))).toEqual({ online: false });
   });
 });
 
-describe('rapidgator resolve (AJAX free flow)', () => {
-  it('starts timer, waits, and gets the direct link via AJAX', async () => {
-    const DIRECT = 'https://pr06.rapidgator.net/dl/abc123/test-file.zip';
-    const ctx = fakeCtx({
-      [`GET ${FILE_URL}`]: { body: FILE_PAGE },
-      [`GET ${SITE}/download/AjaxStartTimer?fid=123456789`]: {
-        body: JSON.stringify({ state: 'started', sid: 'test-sid-123' }),
-        headers: { 'Content-Type': 'application/json' },
+describe('rapidgator free download', () => {
+  it('waits out the countdown, has the user solve the Turnstile and posts the form', async () => {
+    const ctx = fakeCtx(
+      freeRoutes({
+        'POST https://rapidgator.net/download/captcha': (req: HttpRequest) => {
+          expect(req.form).toEqual({
+            YII_CSRF_TOKEN: 'csrf1',
+            'DownloadCaptchaForm[captcha]': '',
+            'cf-turnstile-response': 'CAPTCHA-TOKEN',
+            'DownloadCaptchaForm[verifyCode]': 'CAPTCHA-TOKEN',
+          });
+          return { body: LINK_PAGE };
+        },
+      }),
+    );
+    const r = await plugin.resolve(LINK, ctx);
+    expect(r).toMatchObject({ url: DIRECT, name: 'test-file.zip', size: 1572864, maxConnections: 1 });
+    expect(r.headers?.Referer).toBe('https://rapidgator.net/download/captcha');
+    expect(ctx.waits).toEqual([30]);
+    expect(ctx.captchas).toEqual([{ kind: 'turnstile', siteKey: '0x4AAAAAAA', pageUrl: 'https://rapidgator.net/download/captcha' }]);
+  });
+
+  it('takes the link straight away when the captcha page already has it', async () => {
+    const ctx = fakeCtx(freeRoutes({ 'GET https://rapidgator.net/download/captcha': { body: LINK_PAGE } }));
+    expect((await plugin.resolve(LINK, ctx)).url).toBe(DIRECT);
+    expect(ctx.captchas).toEqual([]);
+  });
+
+  it('tries again when the captcha was not accepted', async () => {
+    const ctx = fakeCtx(freeRoutes({ 'POST https://rapidgator.net/download/captcha': { body: 'The verification code is incorrect.' } }));
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary' });
+  });
+
+  it('leaves a long countdown to the hoster wait instead of blocking', async () => {
+    const ctx = fakeCtx(freeRoutes({ 'GET https://rapidgator.net/download/AjaxStartTimer?fid=123456789': json({ sid: 'timer-sid', secs: 3600 }) }));
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 3600, haulScope: 'hoster' });
+    expect(ctx.waits).toEqual([]);
+  });
+});
+
+describe('rapidgator free limits', () => {
+  const res = (body: string, status = 200, url = URL) =>
+    ({ status, url, headers: {}, body, file: false, ok: () => true, text: () => body, json: () => JSON.parse(body), header: () => null }) as never;
+  const err = (body: string, status?: number) => {
+    try {
+      checkErrors(res(body, status));
+    } catch (e) {
+      return e as { haulKind: string; haulWait?: number; haulScope?: string; message: string };
+    }
+    return null;
+  };
+
+  it('knows the limits pyLoad knows', () => {
+    expect(err('You have reached your hourly downloads limit')).toMatchObject({ haulScope: 'hoster', haulWait: 3600 });
+    const daily = err('You have reached your daily downloads limit');
+    expect(daily?.haulScope).toBe('hoster');
+    expect(daily?.haulWait).toBeGreaterThan(0);
+    expect(daily?.haulWait).toBeLessThanOrEqual(86400);
+    expect(err('You can`t download more than 1 file at a time in free mode.')).toMatchObject({ haulScope: 'hoster', haulWait: 900 });
+    expect(err('Delay between downloads must be not less than 15 min')).toMatchObject({ haulScope: 'hoster', haulWait: 900 });
+    expect(err('This file can be downloaded by premium only</div>')).toMatchObject({ haulKind: 'fatal' });
+    expect(err('maintenance', 503)).toMatchObject({ haulKind: 'temporary' });
+    expect(err(PAGE)).toBeNull();
+  });
+
+  it('writes every message in German and English', () => {
+    const e = err('You have reached your hourly downloads limit')!;
+    expect(pickLang(e.message, 'de')).toBe('RapidGator: stündliches Download-Limit erreicht');
+    expect(pickLang(e.message, 'en')).toBe('RapidGator: hourly download limit reached');
+  });
+});
+
+describe('rapidgator premium', () => {
+  const login = {
+    'POST https://rapidgator.net/api/user/login': (req: HttpRequest) => {
+      expect(req.form).toEqual({ username: 'user@example.com', password: 'pa ss&word' });
+      return api(200, { session_id: 'sid1' });
+    },
+  };
+  const fileInfo = api(200, { filename: 'test-file.zip', size: 1572864, hash: 'D41D8CD98F00B204E9800998ECF8427E' });
+
+  it('logs in by POST, never with the password in a URL, and downloads through the API', async () => {
+    const ctx = fakeCtx(
+      {
+        ...login,
+        [`GET https://rapidgator.net/api/file/info?sid=sid1&url=${encodeURIComponent(URL)}`]: fileInfo,
+        [`GET https://rapidgator.net/api/file/download?sid=sid1&url=${encodeURIComponent(URL)}`]: api(200, { url: DIRECT }),
       },
-      [`GET ${SITE}/download/AjaxGetDownloadLink?sid=test-sid-123`]: {
-        body: JSON.stringify({ state: 'done', link: DIRECT }),
-        headers: { 'Content-Type': 'application/json' },
-      },
+      ACCOUNT,
+    );
+    expect(await plugin.resolve(LINK, ctx)).toEqual({
+      url: DIRECT,
+      headers: { 'User-Agent': expect.any(String) },
+      name: 'test-file.zip',
+      size: 1572864,
+      hash: { type: 'md5', value: 'd41d8cd98f00b204e9800998ecf8427e' },
     });
-    const result = await plugin.resolve!(FILE_URL, ctx);
-    expect(result.url).toBe(DIRECT);
-    expect(result.name).toBe('test-file.zip');
+    expect(ctx.requests.every((r) => !r.url.includes('password'))).toBe(true);
+    // The session is kept: a second download needs no login.
+    await plugin.resolve(LINK, ctx);
+    expect(ctx.requests.filter((r) => r.url.endsWith('/user/login'))).toHaveLength(1);
   });
-});
 
-describe('rapidgator resolve (premium)', () => {
-  it('returns the premium_download_link directly without AJAX calls', async () => {
-    const DIRECT = 'https://pr06.rapidgator.net/dl/abc/test-file.zip';
-    const ctx = fakeCtx({
-      [`GET ${FILE_URL}`]: { body: PREMIUM_FILE_PAGE },
-    });
-    const result = await plugin.resolve!(FILE_URL, ctx);
-    expect(result.url).toBe(DIRECT);
+  it('logs in again once when the kept session has expired', async () => {
+    let infoCalls = 0;
+    const ctx = fakeCtx(
+      {
+        'POST https://rapidgator.net/api/user/login': () => api(200, { session_id: infoCalls ? 'sid2' : 'sid1' }),
+        'GET https://rapidgator.net/api/user/info?sid=': (req: HttpRequest) => {
+          infoCalls++;
+          return req.url.endsWith('sid1') ? api(401, null, 'Session not exist') : api(200, { expire_date: 4102444800, traffic_left: '1099511627776' });
+        },
+      },
+      ACCOUNT,
+    );
+    const info = await plugin.checkAccount!(ctx);
+    expect(info).toMatchObject({ valid: true, premium: true, validUntil: 4102444800000, trafficLeft: 1099511627776 });
+    expect(infoCalls).toBe(2);
+  });
+
+  it('reports a wrong password as an invalid account', async () => {
+    const ctx = fakeCtx({ 'POST https://rapidgator.net/api/user/login': api(401, null, 'Error: Login or password is wrong') }, ACCOUNT);
+    const info = await plugin.checkAccount!(ctx);
+    expect(info.valid).toBe(false);
+    expect(pickLang(info.message!, 'de')).toBe('RapidGator: Anmeldung fehlgeschlagen (Error: Login or password is wrong)');
+  });
+
+  it('shows an expired account as free', async () => {
+    const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/user/info?sid=sid1': api(200, { expire_date: 1000000000, traffic_left: 0 }) }, ACCOUNT);
+    expect(await plugin.checkAccount!(ctx)).toMatchObject({ valid: true, premium: false, trafficLeft: undefined });
+  });
+
+  it('checks links through the API and knows offline files', async () => {
+    const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/file/info?sid=sid1': api(404, null, 'File not found') }, ACCOUNT);
+    expect(await plugin.check!(LINK, ctx)).toEqual({ online: false });
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'offline' });
+  });
+
+  it('downloads as a guest when the API answers 423 (pyLoad)', async () => {
+    const ctx = fakeCtx(
+      {
+        ...login,
+        'GET https://rapidgator.net/api/file/info?sid=sid1': fileInfo,
+        'GET https://rapidgator.net/api/file/download?sid=sid1': api(423, null, 'You have reached the daily limit'),
+        ...freeRoutes({ 'GET https://rapidgator.net/download/captcha': { body: LINK_PAGE } }),
+      },
+      ACCOUNT,
+    );
+    expect((await plugin.resolve(LINK, ctx)).url).toBe(DIRECT);
   });
 });

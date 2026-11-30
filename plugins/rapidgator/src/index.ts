@@ -1,272 +1,302 @@
 /**
- * rapidgator.net (also rg.to): free and premium downloads.
+ * rapidgator.net (also rg.to, rapidgator.asia): free downloads with a captcha, premium through
+ * the API.
  *
- * References: pyLoad's RapidgatorNet downloader + account plugins (v0.25)
- * and JD's RapidgatorFile.java. Flow observed on the real site (2026-11-30).
+ * References: pyLoad's RapidgatorNet downloader (0.60) and account plugin (0.25). Checked on the
+ * real site 2026-11-30: the v1 API answers, logins also as POST; an unknown file id redirects to
+ * `/article/premium`.
  *
- * Premium uses the RapidGator JSON API (like pyLoad):
- *   GET /api/user/login?username=<email>&password=<pass> → {session_id}
- *   GET /api/user/info?sid=<sid>                          → {expire_date, traffic_left}
- *   GET /api/file/download?sid=<sid>&url=<file_url>       → {url} (direct link!)
- *
- * Free uses the website AJAX flow (observed in the browser):
- *   GET file page → var fid, var secs
- *   GET /download/AjaxStartTimer?fid=<fid> → {sid}
- *   wait secs
- *   GET /download/AjaxGetDownloadLink?sid=<sid> → {state:"done"} → captcha page
- *   (Cloudflare Turnstile captcha — practically unsolvable without a browser)
+ * - Links are `https://rapidgator.net/file/<id>[/<name>.html]`; every domain is rewritten to
+ *   that (pyLoad URL_REPLACEMENTS).
+ * - Premium (pyLoad): `POST /api/user/login` with `username`, `password` gives a `session_id`
+ *   (kept with `memo`, renewed when the API answers 401). `/api/user/info?sid=` gives
+ *   `expire_date` (Unix seconds) and `traffic_left` (bytes), `/api/file/info?sid=&url=` the name,
+ *   size and MD5, `/api/file/download?sid=&url=` the direct link. 404 means offline; 423 means
+ *   the account cannot download it right now, pyLoad then downloads it as a guest.
+ * - Free (pyLoad handle_free): the file page sets `fid` and `secs`.
+ *   `GET /download/AjaxStartTimer?fid=` (with `X-Requested-With`) gives a `sid`; after `secs`
+ *   seconds `GET /download/AjaxGetDownloadLink?sid=` answers `state: done`. `GET /download/captcha`
+ *   then shows a Turnstile (formerly reCaptcha) the user solves in the browser; its form is posted
+ *   back with the token in the widget's field and in `DownloadCaptchaForm[verifyCode]`. The answer
+ *   carries the link as `return 'https://…rapidgator.net/…';`.
+ * - Free limits (pyLoad check_errors): daily (until midnight) and hourly download limits, one
+ *   file at a time, a delay between downloads, files up to a size or for premium only.
  */
 import {
-  AccountError,
+  bilingual,
+  CAPTCHA_FIELD,
   definePlugin,
+  findCaptcha,
   HosterLimitError,
+  memo,
   OfflineError,
+  parseForms,
   parseSize,
   PluginError,
+  resolveUrl,
   TemporaryError,
 } from '@haul/plugin-sdk';
 import type { AccountInfo, Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk';
 
 const SITE = 'https://rapidgator.net';
-const API = 'https://rapidgator.net/api';
-const HOSTS = '(?:www\\.)?(?:rapidgator\\.net|rg\\.to)';
+const API = `${SITE}/api`;
+/** pyLoad __pattern__. */
+const FILE = /^https?:\/\/(?:www\.)?(?:rapidgator\.(?:net|asia)|rg\.to)\/file\/(\w+)/i;
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36';
+/** Longest countdown the plugin waits out itself; beyond that the hoster waits (pyLoad max_wait). */
+const MAX_WAIT = 10 * 60;
 
-/** File URLs: /file/<id>/<name>.html or /file/<id>.html */
-const FILE_URL = new RegExp(`^https?://${HOSTS}/file/([a-z0-9]{6,14})`, 'i');
-
-const USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36';
-
-const ajaxHeaders = {
-  'User-Agent': USER_AGENT,
-  Accept: 'application/json, text/javascript, */*; q=0.01',
-};
-
-// ---- helpers -------------------------------------------------------------------------------
-
-function findName(html: string): string | undefined {
-  return (
-    /Downloading:\s*<\/strong>\s*<a[^>]*>\s*([^<]+?)\s*<\/a>/i.exec(html)?.[1] ??
-    /<title>\s*Download\s+file\s+(.+?)\s*<\/title>/i.exec(html)?.[1]
-  );
+/** `https://rapidgator.net/file/<id>`, or null for other links. */
+export function fileUrl(link: string): string | null {
+  const id = FILE.exec(link)?.[1];
+  return id ? `${SITE}/file/${id}` : null;
 }
 
-function findSize(html: string): number | undefined {
-  const size = /File\s+size:\s*<strong>([^<]+)<\/strong>/i.exec(html)?.[1];
-  return size ? parseSize(size.trim()) : undefined;
-}
-
-function pageErrors(html: string, res: HttpResponse): void {
-  if (/File\s+not\s+found|file\s+was\s+deleted|file\s+has\s+been\s+removed/i.test(html)) {
-    throw new OfflineError({ de: 'RapidGator: Datei nicht gefunden', en: 'RapidGator: file not found' });
-  }
-  const wait = /You\s+(?:have\s+to\s+wait|have\s+reached).*?(\d+)\s*(second|minute)/i.exec(html);
-  if (wait) {
-    const n = Number(wait[1]);
-    throw new HosterLimitError(
-      { de: `RapidGator: Limit, warte ${n} ${/min/i.test(wait[2]) ? 'Min' : 'Sek'}`, en: `RapidGator: limit, wait ${n} ${/min/i.test(wait[2]) ? 'min' : 'sec'}` },
-      /min/i.test(wait[2]) ? n * 60 : n,
-    );
-  }
-  if (res.status >= 500) throw new TemporaryError(`RapidGator: HTTP ${res.status}`);
+function mustFileUrl(link: string): string {
+  const url = fileUrl(link);
+  if (!url) throw new PluginError('fatal', { de: `kein RapidGator-Datei-Link: ${link}`, en: `not a RapidGator file link: ${link}` });
+  return url;
 }
 
 // ---- API (premium) ---------------------------------------------------------------------------
 
-interface ApiResponse {
-  response_status: number;
-  response?: Record<string, unknown>;
-  response_details?: string;
+interface ApiAnswer {
+  status: number;
+  details: string;
+  data: Record<string, unknown>;
 }
 
-async function apiGet(ctx: Ctx, path: string, params: Record<string, string>): Promise<ApiResponse> {
-  const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-  const res = await ctx.http.get(`${API}${path}?${qs}`, { headers: ajaxHeaders });
+async function api(ctx: Ctx, method: string, params: Record<string, string>, post = false): Promise<ApiAnswer> {
+  const url = `${API}/${method}`;
+  const headers = { 'User-Agent': UA, Accept: 'application/json' };
+  const query = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  const res = post ? await ctx.http.post(url, params, { headers }) : await ctx.http.get(`${url}?${query}`, { headers });
+  let json: { response_status?: number; response_details?: string | null; response?: Record<string, unknown> | null };
   try {
-    return res.json<ApiResponse>();
+    json = res.json();
   } catch {
-    throw new TemporaryError(`RapidGator API: HTTP ${res.status}`);
+    throw new TemporaryError({ de: `RapidGator: API antwortet nicht (HTTP ${res.status})`, en: `RapidGator: API not answering (HTTP ${res.status})` }, 5 * 60);
+  }
+  return { status: json.response_status ?? res.status, details: json.response_details ?? '', data: json.response ?? {} };
+}
+
+/** The session id of the account: the kept one, else a new login (pyLoad signin). */
+async function session(ctx: Ctx, renew = false): Promise<string> {
+  const kept = renew ? undefined : memo.get(ctx, SITE, 'sid');
+  if (kept) return kept;
+  const account = ctx.account.get()!;
+  // POST, so the password is never part of a URL (logs, debug pages).
+  const login = await api(ctx, 'user/login', { username: account.user.trim(), password: account.secret }, true);
+  const sid = login.data.session_id;
+  if (login.status !== 200 || !sid) {
+    const why = login.details ? ` (${login.details})` : '';
+    throw new PluginError('account', { de: `RapidGator: Anmeldung fehlgeschlagen${why}`, en: `RapidGator: login failed${why}` });
+  }
+  memo.set(ctx, SITE, 'sid', String(sid), 24 * 60 * 60);
+  return String(sid);
+}
+
+/** An API call with the account's session; one new login when the session has expired. */
+async function apiWithSession(ctx: Ctx, method: string, params: Record<string, string>): Promise<ApiAnswer> {
+  const answer = await api(ctx, method, { sid: await session(ctx), ...params });
+  if (answer.status !== 401) return answer;
+  return api(ctx, method, { sid: await session(ctx, true), ...params });
+}
+
+function apiFailure(answer: ApiAnswer): never {
+  if (answer.status === 404) throw new OfflineError({ de: 'RapidGator: Datei nicht gefunden', en: 'RapidGator: file not found' });
+  if (answer.status === 401) throw new PluginError('account', { de: 'RapidGator: Sitzung abgelehnt', en: 'RapidGator: session rejected' });
+  const why = answer.details ? ` (${answer.details})` : '';
+  throw new TemporaryError({ de: `RapidGator: API-Fehler ${answer.status}${why}`, en: `RapidGator: API error ${answer.status}${why}` }, 60);
+}
+
+function fileInfo(data: Record<string, unknown>) {
+  const md5 = typeof data.hash === 'string' && /^[a-f0-9]{32}$/i.test(data.hash) ? data.hash.toLowerCase() : undefined;
+  return {
+    name: typeof data.filename === 'string' ? data.filename : undefined,
+    size: Number(data.size) || undefined,
+    hash: md5 ? { type: 'md5' as const, value: md5 } : undefined,
+  };
+}
+
+// ---- website (free) --------------------------------------------------------------------------
+
+async function page(ctx: Ctx, url: string, referer?: string): Promise<HttpResponse> {
+  // pyLoad: COOKIES lang=en, so the texts below are English.
+  ctx.cookies.set(SITE, 'lang=en; Path=/');
+  return ctx.http.get(url, { headers: { 'User-Agent': UA, ...(referer ? { Referer: referer } : {}) } });
+}
+
+function isOffline(res: HttpResponse): boolean {
+  return res.status === 404 || /\/article\/premium/.test(res.url) || />\s*(?:404 File not found|Error 404|File not found)/i.test(res.body);
+}
+
+function secondsToMidnight(): number {
+  const now = new Date();
+  return Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 1000);
+}
+
+/** pyLoad check_errors and PREMIUM_ONLY_PATTERN. */
+export function checkErrors(res: HttpResponse): void {
+  const html = res.body;
+  if (isOffline(res)) throw new OfflineError({ de: 'RapidGator: Datei nicht gefunden', en: 'RapidGator: file not found' });
+  if (/You can download files up to|This file can be downloaded by premium only\s*</i.test(html)) {
+    throw new PluginError('fatal', { de: 'RapidGator: nur mit Premium-Account ladbar', en: 'RapidGator: downloadable with a premium account only' });
+  }
+  const limit = /You have reached your (daily|hourly) downloads limit/i.exec(html)?.[1]?.toLowerCase();
+  if (limit === 'daily') {
+    throw new HosterLimitError({ de: 'RapidGator: tägliches Download-Limit erreicht', en: 'RapidGator: daily download limit reached' }, secondsToMidnight());
+  }
+  if (limit === 'hourly') {
+    throw new HosterLimitError({ de: 'RapidGator: stündliches Download-Limit erreicht', en: 'RapidGator: hourly download limit reached' }, 60 * 60);
+  }
+  if (/You can`t download more than 1 file at a time in free mode/i.test(html)) {
+    throw new HosterLimitError({ de: 'RapidGator: ohne Premium nur eine Datei gleichzeitig', en: 'RapidGator: one file at a time without premium' }, 15 * 60);
+  }
+  const delay = /(?:Delay between downloads must be not less than|Try again in)\s*(\d+)\s*(min|sec|hour)/i.exec(html);
+  if (delay) {
+    const unit = delay[2].toLowerCase();
+    const seconds = Number(delay[1]) * (unit === 'hour' ? 3600 : unit === 'min' ? 60 : 1);
+    throw new HosterLimitError({ de: 'RapidGator: Wartezeit zwischen Downloads', en: 'RapidGator: delay between downloads' }, seconds);
+  }
+  if (res.status >= 500) {
+    throw new TemporaryError({ de: `RapidGator: Serverfehler ${res.status}`, en: `RapidGator: server error ${res.status}` }, 5 * 60);
   }
 }
 
-/** pyLoad signin(): login and store the session id. */
-async function apiLogin(ctx: Ctx): Promise<string> {
-  const acc = ctx.account.get()!;
-  const r = await apiGet(ctx, '/user/login', { username: acc.user.trim(), password: acc.secret });
-  if (r.response_status !== 200 || !r.response?.session_id) {
-    throw new AccountError({
-      de: `RapidGator: Login fehlgeschlagen (${r.response_details ?? r.response_status})`,
-      en: `RapidGator: login failed (${r.response_details ?? r.response_status})`,
-    });
-  }
-  const sid = String(r.response.session_id);
-  // Session-ID im Cookie-Jar merken (memo)
-  await ctx.http.get(`${SITE}/`, { headers: { 'User-Agent': USER_AGENT, Cookie: `rg_api_sid=${sid}` } }).catch(() => {});
-  return sid;
+function pageInfo(html: string) {
+  // pyLoad NAME_PATTERN and SIZE_PATTERN
+  const name = /<title>\s*Download file\s+(.+?)\s*<\/title>/i.exec(html)?.[1];
+  const size = /File size:\s*<strong>\s*([\d.,]+\s*\w+)\s*<\/strong>/i.exec(html)?.[1];
+  return { name, size: size ? parseSize(size) : undefined };
 }
 
-/** Get or renew the API session id. The sid is stored in the cookie jar
- *  and survives container restarts (cookie jar persists in SQLite). */
-async function getSid(ctx: Ctx): Promise<string> {
-  // 1. Try the stored sid first (avoids re-login and rate limits)
-  const cookies = ctx.cookies.get(`${SITE}/`);
-  const storedSid = /(?:^|;\s*)rg_api_sid=([^;]+)/.exec(cookies)?.[1];
-  if (storedSid) {
-    // Verify it's still valid with a cheap API call
-    const check = await apiGet(ctx, '/user/info', { sid: storedSid });
-    if (check.response_status === 200) return storedSid;
-    // Session expired: clear it and re-login
-    ctx.cookies.set(`${SITE}/`, '');
+/** pyLoad LINK_FREE_PATTERN. */
+const freeLink = (html: string) => /return '(https?:\/\/\w+\.rapidgator\.net\/[^']*)';/.exec(html)?.[1];
+
+async function ajax<T>(ctx: Ctx, url: string, referer: string): Promise<T> {
+  const res = await ctx.http.get(url, {
+    headers: { 'User-Agent': UA, Accept: 'application/json, text/javascript, */*; q=0.01', 'X-Requested-With': 'XMLHttpRequest', Referer: referer },
+  });
+  try {
+    return res.json<T>();
+  } catch {
+    checkErrors(res);
+    throw new TemporaryError({ de: 'RapidGator: unerwartete Antwort beim Countdown', en: 'RapidGator: unexpected answer during the countdown' }, 60);
   }
-  // 2. Login and store the new sid in the cookie jar
-  const acc = ctx.account.get()!;
-  const r = await apiGet(ctx, '/user/login', { username: acc.user.trim(), password: acc.secret });
-  if (r.response_status !== 200 || !r.response?.session_id) {
-    throw new AccountError({
-      de: `RapidGator: Login fehlgeschlagen (${r.response_details ?? r.response_status})`,
-      en: `RapidGator: login failed (${r.response_details ?? r.response_status})`,
-    });
-  }
-  const sid = String(r.response.session_id);
-  // Store the sid in the cookie jar (persists in SQLite across restarts)
-  ctx.cookies.set(`${SITE}/`, `rg_api_sid=${sid}`);
-  return sid;
 }
 
-// ---- plugin definition ----------------------------------------------------------------------
+async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
+  const file = await page(ctx, url);
+  checkErrors(file);
+  const { name, size } = pageInfo(file.body);
+  const jsVar = (key: string) => new RegExp(`var\\s+${key}\\s*=\\s*'?([^';]*)'?;`).exec(file.body)?.[1];
+  const fid = jsVar('fid');
+  if (!fid) throw new PluginError('fatal', { de: 'RapidGator: Datei-ID nicht auf der Seite', en: 'RapidGator: file id missing on the page' });
+
+  const timer = await ajax<{ sid?: string; secs?: number }>(ctx, resolveUrl(SITE, `${jsVar('startTimerUrl') || '/download/AjaxStartTimer'}?fid=${fid}`), url);
+  if (!timer.sid) throw new TemporaryError({ de: 'RapidGator: Countdown nicht gestartet', en: 'RapidGator: countdown did not start' }, 5 * 60);
+  const secs = Number(timer.secs ?? jsVar('secs') ?? 0);
+  if (secs > MAX_WAIT) throw new HosterLimitError({ de: 'RapidGator: lange Wartezeit', en: 'RapidGator: long wait' }, secs);
+  if (secs > 0) await ctx.wait(secs);
+
+  const ready = await ajax<{ state?: string }>(ctx, resolveUrl(SITE, `${jsVar('getDownloadUrl') || '/download/AjaxGetDownloadLink'}?sid=${timer.sid}`), url);
+  if (ready.state !== 'done') throw new TemporaryError({ de: 'RapidGator: Countdown nicht abgeschlossen', en: 'RapidGator: countdown not finished' }, 60);
+
+  const captchaUrl = resolveUrl(SITE, jsVar('captchaUrl') || '/download/captcha');
+  let res = await page(ctx, captchaUrl, url);
+  let link = freeLink(res.body);
+  if (!link) {
+    checkErrors(res);
+    const widget = findCaptcha(res.body);
+    if (!widget) throw new PluginError('fatal', { de: 'RapidGator: unbekanntes Captcha', en: 'RapidGator: unknown captcha' });
+    // The user solves it in the browser on rapidgator.net (Tampermonkey script, docs/captchas.md).
+    const token = await ctx.captcha.solve({ kind: widget.kind, siteKey: widget.siteKey, pageUrl: captchaUrl });
+    const form = parseForms(res.body).find((f) => Object.keys(f.fields).some((k) => k.startsWith('DownloadCaptchaForm')) || /captcha/i.test(f.action ?? ''));
+    res = await ctx.http.post(
+      resolveUrl(captchaUrl, form?.action || captchaUrl),
+      { ...(form?.fields ?? {}), [CAPTCHA_FIELD[widget.kind]]: token, 'DownloadCaptchaForm[verifyCode]': token },
+      { headers: { 'User-Agent': UA, Referer: captchaUrl } },
+    );
+    if (/The verification code is incorrect/i.test(res.body)) {
+      throw new TemporaryError({ de: 'RapidGator: Captcha nicht angenommen', en: 'RapidGator: captcha not accepted' });
+    }
+    link = freeLink(res.body);
+    if (!link) {
+      checkErrors(res);
+      throw new PluginError('fatal', { de: 'RapidGator: kein Download-Link nach dem Captcha', en: 'RapidGator: no download link after the captcha' });
+    }
+  }
+  // pyLoad: one connection without premium
+  return { url: link, headers: { 'User-Agent': UA, Referer: captchaUrl }, name, size, maxConnections: 1 };
+}
+
+// ---- plugin ----------------------------------------------------------------------------------
 
 export default definePlugin({
   id: 'rapidgator',
   name: 'RapidGator',
-  version: 3,
-  domains: ['rapidgator.net', 'rg.to'],
-  matches: [FILE_URL],
+  version: 1,
+  domains: ['rapidgator.net', 'rg.to', 'rapidgator.asia'],
+  matches: [FILE],
   accountRequired: false,
+  // Without premium one file at a time (pyLoad IP_BLOCKED_ERROR_PATTERN).
+  serial: true,
   account: {
     userLabel: { de: 'E-Mail', en: 'E-mail' },
     secretLabel: { de: 'Passwort', en: 'Password' },
     help: {
-      de: 'E-Mail und Passwort des RapidGator-Accounts. Premium lädt direkt über die API ohne Wartezeit und Captcha.',
-      en: 'E-mail and password of the RapidGator account. Premium downloads directly through the API without waiting or captcha.',
+      de: 'E-Mail und Passwort des RapidGator-Accounts. Mit Premium lädt Haul über die API, ohne Countdown und Captcha.',
+      en: 'E-mail and password of the RapidGator account. With premium, Haul downloads through the API, without countdown or captcha.',
     },
   },
 
   async checkAccount(ctx): Promise<AccountInfo> {
-    const sid = await getSid(ctx);
-    const r = await apiGet(ctx, '/user/info', { sid });
-    if (r.response_status !== 200) {
-      return { valid: false, message: r.response_details ?? 'API error' };
+    let info: ApiAnswer;
+    try {
+      info = await apiWithSession(ctx, 'user/info', {});
+    } catch (e) {
+      if (e instanceof PluginError && e.haulKind === 'account') return { valid: false, message: e.message };
+      throw e;
     }
-    const resp = r.response ?? {};
-    const expireDate = resp.expire_date as string | undefined;
-    const trafficLeft = resp.traffic_left as number | undefined;
-    const premium = expireDate !== undefined && expireDate !== '' && expireDate !== '0000-00-00';
+    if (info.status !== 200) return { valid: false, message: `RapidGator: ${info.details || info.status}` };
+    // pyLoad grab_info: expire_date in Unix seconds, traffic_left in bytes
+    const expires = Number(info.data.expire_date) * 1000 || undefined;
+    const premium = expires !== undefined && expires > Date.now();
+    const traffic = Number(info.data.traffic_left);
     return {
       valid: true,
       premium,
-      trafficLeft: premium && trafficLeft !== undefined ? Math.min(Math.round(trafficLeft * 1024 * 1024 * 1024), Number.MAX_SAFE_INTEGER) : undefined,
-      validUntil: expireDate ? (typeof expireDate === 'number' ? expireDate * 1000 : new Date(expireDate).getTime()) : undefined,
-      message: premium ? `Premium (bis ${expireDate})` : 'Free',
+      validUntil: expires,
+      trafficLeft: premium && Number.isFinite(traffic) ? traffic : undefined,
+      message: premium ? 'Premium' : bilingual('Kostenlos', 'Free'),
     };
   },
 
   async check(link, ctx) {
-    // Without account: GET the file page
-    const res = await ctx.http.get(link, { headers: { 'User-Agent': USER_AGENT } });
-    pageErrors(res.body, res);
-    return { online: true, name: findName(res.body), size: findSize(res.body) };
+    const url = mustFileUrl(link);
+    if (ctx.account.get()) {
+      const info = await apiWithSession(ctx, 'file/info', { url });
+      if (info.status === 404) return { online: false };
+      if (info.status === 200) return { online: true, ...fileInfo(info.data) };
+    }
+    const res = await page(ctx, url);
+    if (isOffline(res)) return { online: false };
+    return { online: true, ...pageInfo(res.body) };
   },
 
   async resolve(link, ctx): Promise<Resolved> {
-    // ---- Premium (API): the pyLoad way ----
+    const url = mustFileUrl(link);
     if (ctx.account.get()) {
-      const sid = await getSid(ctx);
-      // File info (name, size, hash)
-      const info = await apiGet(ctx, '/file/info', { sid, url: link });
-      let name: string | undefined;
-      let size: number | undefined;
-      let hash: { type: 'md5'; value: string } | undefined;
-      if (info.response_status === 200 && info.response) {
-        name = info.response.filename as string | undefined;
-        size = info.response.size as number | undefined;
-        const md5 = info.response.hash as string | undefined;
-        if (md5 && /^[a-f0-9]{32}$/i.test(md5)) hash = { type: 'md5', value: md5 };
+      const info = await apiWithSession(ctx, 'file/info', { url });
+      if (info.status !== 200 && info.status !== 423) apiFailure(info);
+      const dl = info.status === 200 ? await apiWithSession(ctx, 'file/download', { url }) : info;
+      if (dl.status === 200 && typeof dl.data.url === 'string') {
+        return { url: dl.data.url, headers: { 'User-Agent': UA }, ...fileInfo(info.data) };
       }
-      // Direct download link
-      const dl = await apiGet(ctx, '/file/download', { sid, url: link });
-      if (dl.response_status === 200 && dl.response?.url) {
-        return {
-          url: String(dl.response.url),
-          headers: { 'User-Agent': USER_AGENT },
-          name,
-          size,
-          hash,
-          maxConnections: 1,
-        };
-      }
-      if (dl.response_details) {
-        if (/not found|deleted/i.test(dl.response_details)) throw new OfflineError(`RapidGator: ${dl.response_details}`);
-        throw new TemporaryError(`RapidGator: ${dl.response_details}`);
-      }
-      // Premium-Account da aber kein Link: NICHT in den Free-Pfad fallen,
-      // sondern später neu versuchen (Rate-Limit bei parallelen API-Calls)
-      throw new TemporaryError({
-        de: 'RapidGator: API lieferte keinen Link (vermutlich Rate-Limit bei parallelen Downloads)',
-        en: 'RapidGator: API returned no link (likely rate limit on parallel downloads)',
-      });
+      // pyLoad: 423 → the account cannot download it now; download it as a guest instead.
+      if (dl.status !== 423) apiFailure(dl);
     }
-
-    // ---- Free (AJAX): wie auf der echten Seite beobachtet ----
-    const res = await ctx.http.get(link, { headers: { 'User-Agent': USER_AGENT, Referer: SITE } });
-    pageErrors(res.body, res);
-    const html = res.body;
-    const name = findName(html);
-    const size = findSize(html);
-    const fid = /var\s+fid\s*=\s*(\d+)/.exec(html)?.[1] ?? FILE_URL.exec(link)?.[1];
-    if (!fid) throw new PluginError('fatal', { de: 'RapidGator: File-ID nicht gefunden', en: 'RapidGator: file id not found' });
-
-    // Timer starten
-    const startRes = await ctx.http.get(`${SITE}/download/AjaxStartTimer?fid=${fid}`, { headers: { ...ajaxHeaders, Referer: res.url, 'X-Requested-With': 'XMLHttpRequest' } });
-    let startData: { state?: string; sid?: string; code?: number };
-    try { startData = startRes.json(); } catch { throw new TemporaryError('RapidGator: ungültige Timer-Antwort'); }
-    if (startData.state === 'error') {
-      throw new HosterLimitError(
-        { de: `RapidGator: Timer-Fehler (${startData.code ?? '?'})`, en: `RapidGator: timer error (${startData.code ?? '?'})` },
-        60 * 60,
-      );
-    }
-    if (!startData.sid) throw new TemporaryError('RapidGator: keine sid');
-
-    // Countdown
-    const secs = Number(/var\s+secs\s*=\s*(\d+)/.exec(html)?.[1] ?? 45);
-    if (secs > 180) {
-      throw new HosterLimitError(
-        { de: `RapidGator: Wartezeit ${Math.round(secs / 60)} Min`, en: `RapidGator: wait ${Math.round(secs / 60)} min` },
-        secs,
-      );
-    }
-    await ctx.wait(secs);
-
-    // Download-Link anfordern
-    const dlRes = await ctx.http.get(`${SITE}/download/AjaxGetDownloadLink?sid=${startData.sid}`, {
-      headers: { ...ajaxHeaders, Referer: res.url, 'X-Requested-With': 'XMLHttpRequest' },
-    });
-    let dlData: { state?: string; link?: string };
-    try { dlData = dlRes.json(); } catch { throw new TemporaryError('RapidGator: ungültige DL-Antwort'); }
-
-    if (dlData.state === 'done') {
-      // "done" = Timer fertig → Captcha-Seite (Cloudflare Turnstile)
-      // Ohne Browser praktisch nicht lösbar — nur mit Account vermeidbar
-      throw new PluginError('fatal', {
-        de: 'RapidGator: Cloudflare-Turnstile-Captcha — nur mit Premium-Account umgehbar (in Haul: Konten & Plugins → RapidGator → E-Mail/Passwort)',
-        en: 'RapidGator: Cloudflare Turnstile captcha — avoidable with a premium account (Haul: Accounts & plugins → RapidGator → e-mail/password)',
-      });
-    }
-
-    if (dlData.link) {
-      return { url: dlData.link, headers: { 'User-Agent': USER_AGENT, Referer: res.url }, name, size, maxConnections: 1 };
-    }
-
-    throw new PluginError('fatal', { de: 'RapidGator: kein Link erhalten', en: 'RapidGator: no link received' });
+    return resolveFree(url, ctx);
   },
 });
