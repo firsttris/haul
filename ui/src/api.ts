@@ -124,6 +124,8 @@ export interface Settings {
   askArchivePassword: boolean;
   /** Verify a checksum the hoster published after the download. */
   verifyChecksums: boolean;
+  /** Address of a Cloudflare solver (Byparr or FlareSolverr); empty: `HAUL_CF_SOLVER`. */
+  cloudflareSolver: string;
 }
 
 export interface SettingsView extends Settings {
@@ -133,6 +135,8 @@ export interface SettingsView extends Settings {
   apiTokenSet: boolean;
   version: string;
   extractors: string[];
+  /** The solver address from `HAUL_CF_SOLVER`, used while the setting is empty. */
+  cloudflareSolverEnv: string | null;
 }
 
 /** A captcha or download password waiting for the user (see captcha.rs). */
