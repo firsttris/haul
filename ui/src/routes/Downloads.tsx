@@ -197,6 +197,8 @@ export function DownloadsPage() {
     columns,
     state: { expanded },
     onExpandedChange: setExpanded,
+    // The table resets the expanded rows whenever the data changes, i.e. on every SSE update; the
+    // row ids are stable (getRowId), so keep what the user opened and closed (#56).
     autoResetExpanded: false,
     getSubRows: (r) => (r.kind === 'pkg' ? r.children : undefined),
     getRowId: (r) => (r.kind === 'pkg' ? `p${r.pkg.id}` : `d${r.d.id}`),

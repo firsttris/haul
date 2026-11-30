@@ -22,6 +22,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Google Drive | ✅ public files | browser cookies: private files, fewer quota problems | ✅ |
 | MEGA | ✅ free transfer quota | Pro account (no 2FA yet) | ✅ |
 | Mediafire | ✅ | e-mail and password | ✅ |
+| RapidGator | ✅ countdown, Turnstile in the browser | premium login (e-mail and password) | – |
 | Send (send.now, send.cm, tusfiles, userscloud) | ✅ countdown, text captcha | premium login or API key | ✅ |
 
 The plugins also recognise the other domains of these hosters:
@@ -33,6 +34,7 @@ The plugins also recognise the other domains of these hosters:
 | Google Drive | drive.google.com, docs.google.com |
 | MEGA | mega.nz, mega.co.nz |
 | Mediafire | mediafire.com, mfi.re |
+| RapidGator | rapidgator.net, rg.to, rapidgator.asia |
 | Send | send.now, send.cm, sendit.cloud, tusfiles.com, tusfiles.net, userscloud.com, usersfiles.com, usercdn.com |
 
 Folder links are resolved into their files when you add them, with sub-folders; the package gets the
@@ -49,6 +51,7 @@ Add accounts under **Accounts & plugins**. Each plugin says there what it expect
 | 1fichier | – | API key from the 1fichier settings |
 | Gofile | – | API token from your profile |
 | Mediafire | e-mail | password |
+| RapidGator | e-mail | password |
 | MEGA | e-mail | password (accounts with two-factor login are not supported yet) |
 | Google Drive | – | cookies from the browser, see below |
 
@@ -77,6 +80,10 @@ optional line `User-Agent: …` makes Haul use the same browser identity.
   when a download resumes). If the key is missing from the link, Haul asks for it like for a password.
   When the free transfer quota is used up, all MEGA downloads wait the time MEGA names.
 - **Mediafire**: name and size come from the API when a link is added.
+- **RapidGator**: without an account one file at a time, with a countdown and a Turnstile you solve
+  in the browser ([userscript](captchas.md)); daily and hourly limits and the delay between downloads
+  are waited out. A premium account downloads through RapidGator's API, without countdown or captcha,
+  and with the file's MD5.
 - **1fichier**: waits between downloads and for free slots are waited out without counting as failed
   attempts.
 - **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it
@@ -101,7 +108,7 @@ FileQ, Filekeeper).
 
 ## Checksums
 
-Where the hoster publishes a checksum, Haul verifies the file after the download: Google Drive (SHA-256/MD5), Gofile (MD5), Mediafire (MD5, SHA-1 or SHA-256), Send (SHA-256) and MEGA (the
+Where the hoster publishes a checksum, Haul verifies the file after the download: Google Drive (SHA-256/MD5), Gofile (MD5), Mediafire (MD5, SHA-1 or SHA-256), RapidGator (MD5, with a premium account), Send (SHA-256) and MEGA (the
 MAC in the key). A match shows "verified" next to the file. A mismatch downloads the file once
 more and then reports "checksum wrong". One check runs at a time; checks can be turned off under
 **Settings → Verify the checksum** (on by default).
