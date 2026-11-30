@@ -22,7 +22,7 @@
     "screenshots": "bun --bun playwright test -c scripts/screenshots/playwright.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.65.1",
     "esbuild": "^0.28.0",
     "typescript": "~7.0.0",
     "vitest": "^5.0.0"
