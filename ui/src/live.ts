@@ -30,7 +30,7 @@ const listeners = new Set<() => void>();
 
 function publish(next: Partial<Snapshot>) {
   snapshot = { ...snapshot, ...next };
-  listeners.forEach((l) => l());
+  for (const l of listeners) l();
 }
 
 function subscribe(l: () => void) {

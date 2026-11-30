@@ -1,0 +1,8 @@
+# Files with interface texts in the code from before the check, with their count (checks i18n,
+# firsttris/workflows). The count may only go down; `checks i18n --clean` lowers it.
+1 ui/src/components/Layout.tsx
+2 ui/src/i18n.ts
+1 ui/src/routes/Accounts.tsx
+2 ui/src/routes/Downloads.tsx
+1 ui/src/routes/Login.tsx
+1 ui/src/routes/Settings.tsx

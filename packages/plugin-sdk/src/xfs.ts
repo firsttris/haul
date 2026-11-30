@@ -16,16 +16,16 @@
  */
 import {
   AccountError,
-  AccountInfo,
-  Bilingual,
-  CheckResult,
-  Ctx,
-  FileHash,
-  HttpOptions,
-  HttpResponse,
+  type AccountInfo,
+  type Bilingual,
+  type CheckResult,
+  type Ctx,
+  type FileHash,
+  type HttpOptions,
+  type HttpResponse,
   OfflineError,
-  PluginDefinition,
-  Resolved,
+  type PluginDefinition,
+  type Resolved,
   TemporaryError,
   match,
   parseForms,
@@ -900,7 +900,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
           file_code: fileId(link),
         });
         const f = Array.isArray(list) ? list[0] : undefined;
-        if (!f || f.status !== 200) return { online: false };
+        if (f?.status !== 200) return { online: false };
         return { online: true, name: f.name, size: f.size !== undefined ? Number(f.size) : undefined };
       }
       // The core calls this without an account (like JD's link check): the public file page shows
@@ -925,7 +925,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
           key: m.key,
           file_code: id,
         });
-        if (!r || !r.url) {
+        if (!r?.url) {
           throw new TemporaryError({
             de: `${cfg.name}-API lieferte keinen Direktlink`,
             en: `${cfg.name} API returned no direct link`,

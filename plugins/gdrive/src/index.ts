@@ -61,10 +61,7 @@ const LINK = new RegExp(
   'i',
 );
 /** JD GoogleDriveCrawler: PATTERN_FOLDER_NORMAL, PATTERN_FOLDERVIEW, PATTERN_FOLDER_CURRENT. */
-const FOLDER = new RegExp(
-  `^https?://(?:drive|docs)\\.google\\.com/(?:folder/d/[A-Za-z0-9_-]+|(?:embedded)?folderview\\?[^#]*id=[A-Za-z0-9_-]+|[^?#]*/folders/[A-Za-z0-9_-]+)`,
-  'i',
-);
+const FOLDER = /^https?:\/\/(?:drive|docs)\.google\.com\/(?:folder\/d\/[A-Za-z0-9_-]+|(?:embedded)?folderview\?[^#]*id=[A-Za-z0-9_-]+|[^?#]*\/folders\/[A-Za-z0-9_-]+)/i;
 /** JD PATTERN_REDIRECT: a file or a folder. */
 const OPEN = /^https?:\/\/(?:drive|docs)\.google\.com\/open\?id=[A-Za-z0-9_-]+/i;
 const HEADERS = { 'Accept-Language': 'en-gb, en;q=0.9' };
@@ -219,7 +216,7 @@ export function webApiInfo(html: string): { key?: string; teamDriveId?: string }
     const hex = /window\['_DRIVE_ivd'\]\s*=\s*'(.*?)';/.exec(html)?.[1];
     if (hex !== undefined) ivd = unescapeJs(hex);
   }
-  const teamDriveId = ivd ? /,null,\d{10,},\d+,"([A-Za-z0-9_\-]{10,30})",null,null/.exec(ivd)?.[1] : undefined;
+  const teamDriveId = ivd ? /,null,\d{10,},\d+,"([A-Za-z0-9_-]{10,30})",null,null/.exec(ivd)?.[1] : undefined;
   return { key: k ? k[1] + k[2] : undefined, teamDriveId };
 }
 
@@ -299,7 +296,7 @@ async function crawlFolder(ctx: Ctx, start: { id: string; resourceKey?: string }
     };
     const subfolders: Folder[] = [];
     let token: string | undefined;
-    for (let n = 0; ; n++) {
+    for (;;) {
       const url = `https://clients6.google.com/drive/v2beta/files?${query.join('&')}${token ? `&pageToken=${encodeURIComponent(token)}` : ''}`;
       const res = await ctx.http.get(url, { headers });
       if (res.status === 429) {

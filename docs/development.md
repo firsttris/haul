@@ -46,7 +46,24 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 bun run test       # bun run dev's prepare step, SDK helpers and hoster plugins against a fake context
 bun run typecheck
+bun run lint       # Biome's linter, then file size, import rings and texts in the code
 ```
+
+`bun run lint` runs [Biome](https://biomejs.dev/)'s linter (`biome.jsonc`; lint only, the code is
+formatted by hand) and the rule checks of
+[`@firsttris/checks`](https://github.com/firsttris/workflows#checks), set up in `checks.json`:
+
+| Check | Fails when |
+|---|---|
+| `checks file-size` | a TypeScript or Rust source file has more than 400 lines |
+| `checks cycles` | modules import each other in a ring: a plugin, a package, the extension, a folder of `ui/src` |
+| `checks i18n` | a text a person reads stands in the UI's code instead of `ui/messages`, or a message is unused or lacks a language |
+
+What was there before the checks is listed in `.checks/` (`large-files.txt`, `texts.txt`): those
+files may still grow, but are split in a pull request of their own. `bun checks file-size --clean`
+drops the ones that are fixed. A function past 80 lines shows as a note of Biome in the editor and
+in `bun run lint`; on a pull request the CI prints `bun checks pr` as hints that never fail: a
+function new or grown past 80 lines, code without docs, a fix without a test.
 
 CI runs all of them on every pull request, and weekly on main. It builds the image only when the
 image's own files change (`docker/`, `Cargo.lock`, the package manifests), by hand and on the

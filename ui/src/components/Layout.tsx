@@ -26,7 +26,7 @@ function StorageBox() {
   const { data } = useStats();
   if (!data?.storage.length) return null;
   return (
-    <div className="storage" aria-label={m.nav_storageAria()}>
+    <div className="storage" role="group" aria-label={m.nav_storageAria()}>
       <div className="storage-title">{m.nav_storage()}</div>
       {data.storage.map((s, i) => {
         const used = s.total - s.free;

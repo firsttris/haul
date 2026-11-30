@@ -455,7 +455,7 @@ export function parseSize(text: string | null | undefined): number | undefined {
     num = num.replace(',', '.');
   }
   const value = parseFloat(num);
-  if (isNaN(value)) return undefined;
+  if (Number.isNaN(value)) return undefined;
   const unit = (m[2] || 'B').toUpperCase();
   return Math.round(value * (UNITS[unit] ?? 1));
 }

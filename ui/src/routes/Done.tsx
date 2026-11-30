@@ -199,6 +199,7 @@ export function DonePage() {
   });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<'none' | 'mkdir' | 'move'>('none');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another folder clears the selection
   useEffect(() => setSelected(new Set()), [path]);
 
   const data = view.data;
@@ -353,6 +354,7 @@ export function DonePage() {
                           <IconChevron size={12} open={false} />
                         </button>
                       ) : (
+                        // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard uses the checkbox in the row
                         <label className="file-label" htmlFor={undefined} onClick={() => toggle(e.path)}>
                           <span className="mono file-name">{e.name}</span>
                         </label>

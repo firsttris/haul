@@ -359,7 +359,7 @@ function rootOf(nodes: FolderNode[]): string | undefined {
 
 /** A node's key, decrypted with the folder key (pyLoad build_key_dict + decrypt_key). */
 function nodeKey(ctx: Ctx, node: FolderNode, root: string | undefined, folderKey: number[]): number[] | undefined {
-  if (!node.k || !node.k.includes(':')) return undefined;
+  if (!node.k?.includes(':')) return undefined;
   const keys = new Map(
     node.k.split('/').map((part) => [part.slice(0, part.indexOf(':')), part.slice(part.indexOf(':') + 1)] as const),
   );
@@ -425,7 +425,7 @@ async function resolveFile(ctx: Ctx, t: Target): Promise<Resolved> {
     const node = nodes.find((n) => n.h === t.id && n.t === 0);
     if (!node) throw new OfflineError({ de: 'MEGA: Datei nicht mehr im Ordner', en: 'MEGA: the file is no longer in the folder' });
     const k = nodeKey(ctx, node, rootOf(nodes), folderKey);
-    if (!k || k.length !== 32) throw new PluginError('fatal', { de: 'MEGA: Schlüssel der Datei nicht lesbar', en: 'MEGA: file key not readable' });
+    if (k?.length !== 32) throw new PluginError('fatal', { de: 'MEGA: Schlüssel der Datei nicht lesbar', en: 'MEGA: file key not readable' });
     key = k;
     name = decryptAttr(ctx, at, fileCipher(key).k)?.n;
   } else {
@@ -492,7 +492,7 @@ async function crawlFolder(ctx: Ctx, link: string) {
   for (const n of nodes) {
     if (n.t !== 0 || (only && !inside(n))) continue;
     const k = nodeKey(ctx, n, root, folderKey);
-    if (!k || k.length !== 32) continue;
+    if (k?.length !== 32) continue;
     const name = n.a ? decryptAttr(ctx, n.a, fileCipher(k).k)?.n : undefined;
     files.push({ url: `https://mega.nz/folder/${folder}#${keyText}/file/${n.h}`, name, size: typeof n.s === 'number' ? n.s : undefined });
   }

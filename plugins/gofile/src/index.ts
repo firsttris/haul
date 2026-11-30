@@ -457,7 +457,7 @@ export default definePlugin({
       });
     }
     // JD refuses these too: the website offers no download for them.
-    if (file.viruses && file.viruses.length) {
+    if (file.viruses?.length) {
       throw new PluginError('fatal', {
         de: 'Gofile: Datei als Schadsoftware markiert',
         en: 'Gofile: the file is flagged as malware',

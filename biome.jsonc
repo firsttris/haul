@@ -1,0 +1,50 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  // Lint only: `bun run lint` (docs/development.md, "Checks"). The code is formatted by hand, so the
+  // formatter and the import sorting stay off.
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**/*.{ts,tsx,js,cjs,mjs}",
+      // captcha.user.js and plugins/prelude.js: plain scripts for the browser and QuickJS, in their own style
+      "!crates"
+    ]
+  },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        // A note in the editor; `checks pr` hints at functions a pull request adds or grows past 80 lines
+        "noExcessiveLinesPerFunction": { "level": "info", "options": { "maxLines": 80, "skipBlankLines": true } }
+      },
+      "style": {
+        // `x!` states what the code already checked (a regex group, a looked-up key)
+        "noNonNullAssertion": "off"
+      },
+      "suspicious": {
+        // control characters in regexes are on purpose: file names and headers are cleaned of them
+        "noControlCharactersInRegex": "off",
+        // `while ((m = re.exec(text)))` is how the parsers walk their matches
+        "noAssignInExpressions": "off"
+      },
+      "a11y": {
+        // the first field of a dialog or form gets the focus when it opens
+        "noAutofocus": "off",
+        // the lists are ARIA tables on purpose (role="row"/"columnheader"/"cell" on a grid layout);
+        // a static table's rows and headers take no focus
+        "useSemanticElements": "off",
+        "useFocusableInteractive": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      // a fake hoster's answer that asserts on the request first: `(expect(…), { body })`
+      "includes": ["**/*.test.ts"],
+      "linter": { "rules": { "complexity": { "noCommaOperator": "off" } } }
+    }
+  ]
+}

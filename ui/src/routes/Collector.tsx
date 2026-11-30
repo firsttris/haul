@@ -200,6 +200,8 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
           const s = describe(d);
           const on = !unchecked.has(d.id);
           return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: the row is a bigger mouse target for its checkbox
+            // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard uses the checkbox in the row
             <div className={`list-row pick${on ? '' : ' unchecked'}`} key={d.id} onClick={(e) => toggle(i, e.shiftKey)}>
               <input
                 type="checkbox"
@@ -250,7 +252,7 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
             className="btn small"
             onClick={() => {
               const next = new Set(unchecked);
-              a.ids.forEach((id) => next.delete(id));
+              for (const id of a.ids) next.delete(id);
               setUnchecked(next);
             }}
           >

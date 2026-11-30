@@ -1,0 +1,34 @@
+{
+  "fileSize": {
+    "include": [
+      "ui/src/**/*.{ts,tsx}",
+      "extension/src/**/*.ts",
+      "packages/*/src/**/*.ts",
+      "plugins/*/src/**/*.ts",
+      "scripts/**/*.ts",
+      "crates/*/src/**/*.rs"
+    ]
+  },
+  "cycles": {
+    "modules": [
+      "ui/src/*",
+      "extension/src",
+      "packages/*",
+      "plugins/*"
+    ],
+    "aliases": {
+      "@haul/plugin-sdk/xfs": "packages/plugin-sdk/src/xfs.ts",
+      "@haul/plugin-sdk/testing": "packages/plugin-sdk/src/testing.ts",
+      "@haul/plugin-sdk": "packages/plugin-sdk/src/index.ts"
+    }
+  },
+  "i18n": {
+    "project": "ui/project.inlang",
+    "include": [
+      "ui/src/**/*.{ts,tsx}"
+    ],
+    "dynamicPrefixes": [
+      "server_"
+    ]
+  }
+}

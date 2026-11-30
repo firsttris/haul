@@ -19,9 +19,12 @@
     "build:extension": "bun run --filter @haul/extension build",
     "test": "bun test ./scripts/dev-prepare.test.ts ./scripts/dev-run.test.ts && bun run --filter @haul/ui i18n && bun --bun vitest run",
     "typecheck": "bun run --workspaces typecheck",
+    "lint": "bun --bun biome lint --error-on-warnings && checks",
     "screenshots": "bun --bun playwright test -c scripts/screenshots/playwright.config.ts"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@firsttris/checks": "github:firsttris/workflows#v1",
     "@playwright/test": "1.65.1",
     "esbuild": "^0.28.0",
     "typescript": "~7.0.0",

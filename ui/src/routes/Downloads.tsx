@@ -234,13 +234,13 @@ export function DownloadsPage() {
       <div className="content">
         {action.error && <div className="notice" role="alert">{action.error.message}</div>}
         {remove.error && <div className="notice" role="alert">{remove.error.message}</div>}
-        {settings && settings.autoExtract && settings.extractors.length === 0 && (
+        {settings?.autoExtract && settings.extractors.length === 0 && (
           <div className="notice" role="alert">
             <strong>{m.downloads_noExtractorTitle()}</strong> {m.downloads_noExtractorText()}{' '}
             <code className="mono">sudo apt install 7zip unrar</code>. {m.downloads_noExtractorThen()}
           </div>
         )}
-        {settings && settings.autoExtract && settings.extractors.length > 0 && !settings.extractors.some((p) => /(^|\/)(unrar|unar)$/.test(p)) && (
+        {settings?.autoExtract && settings.extractors.length > 0 && !settings.extractors.some((p) => /(^|\/)(unrar|unar)$/.test(p)) && (
           <div className="notice info">
             <strong>{m.downloads_noUnrarTitle()}</strong> {m.downloads_noUnrarText()} <code className="mono">sudo apt install unrar</code>.{' '}
             {m.downloads_noExtractorThen()}

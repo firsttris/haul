@@ -1,0 +1,21 @@
+# Files with more than 400 lines from before the check (checks file-size, firsttris/workflows).
+# They may grow; split them in a pull request of their own. `checks file-size --clean` removes the
+# ones that are gone or small again.
+crates/haul/src/api.rs
+crates/haul/src/captcha.rs
+crates/haul/src/engine/extract.rs
+crates/haul/src/engine/mod.rs
+crates/haul/src/engine/worker.rs
+crates/haul/src/plugins/host.rs
+crates/haul/src/plugins/mod.rs
+crates/haul/src/probe.rs
+packages/plugin-sdk/src/index.ts
+packages/plugin-sdk/src/xfs.ts
+plugins/1fichier/src/index.ts
+plugins/gdrive/src/index.ts
+plugins/gofile/src/index.ts
+plugins/mediafire/src/index.ts
+plugins/mega/src/index.ts
+ui/src/routes/Done.tsx
+ui/src/routes/Downloads.tsx
+ui/src/routes/Settings.tsx

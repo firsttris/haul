@@ -105,7 +105,7 @@ describe('google drive folders (JD GoogleDriveCrawler.crawlWebsite)', () => {
   // What JD reads from the folder page: the key pair, the team drive id (hex-escaped
   // _DRIVE_ivd) and the title.
   const ivd = `[null,null,1234567890123,5,"0ATeamDrive123456",null,null]`;
-  const hex = [...ivd].map((c) => (/[",\[\]]/.test(c) ? `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}` : c)).join('');
+  const hex = [...ivd].map((c) => (/[",[\]]/.test(c) ? `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}` : c)).join('');
   const PAGE = `<html><head><title>My Films – Google Drive</title></head><script>
     var cfg = ["${KEY}","${KEY.slice(0, 6)}Other_key_part",null];
     window['_DRIVE_ivd'] = '${hex}';</script></html>`;
