@@ -78,6 +78,7 @@ board like the Raspberry Pi. Without Docker it installs as a single binary with 
 | **Google Drive** (incl. Docs export) | ✅ | browser cookies | ✅ |
 | **MEGA** | ✅ | ✅ | ✅ |
 | **Mediafire** | ✅ | ✅ | ✅ |
+| **RapidGator** (rg.to) | ✅ | ✅ premium | |
 | **Send** (send.now, send.cm, tusfiles, userscloud) | ✅ | ✅ premium, API key | ✅ |
 
 Plus every direct HTTP(S) link. Details per hoster: [Hosters](https://firsttris.github.io/haul/hosters.html) in the documentation.
