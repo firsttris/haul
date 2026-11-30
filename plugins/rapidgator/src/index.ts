@@ -105,10 +105,32 @@ async function apiLogin(ctx: Ctx): Promise<string> {
   return sid;
 }
 
-/** Get or renew the API session id. */
+/** Get or renew the API session id. The sid is stored in the cookie jar
+ *  and survives container restarts (cookie jar persists in SQLite). */
 async function getSid(ctx: Ctx): Promise<string> {
-  // memo is stored in the cookie jar; we re-login each time for simplicity
-  return apiLogin(ctx);
+  // 1. Try the stored sid first (avoids re-login and rate limits)
+  const cookies = ctx.cookies.get(`${SITE}/`);
+  const storedSid = /(?:^|;\s*)rg_api_sid=([^;]+)/.exec(cookies)?.[1];
+  if (storedSid) {
+    // Verify it's still valid with a cheap API call
+    const check = await apiGet(ctx, '/user/info', { sid: storedSid });
+    if (check.response_status === 200) return storedSid;
+    // Session expired: clear it and re-login
+    ctx.cookies.set(`${SITE}/`, '');
+  }
+  // 2. Login and store the new sid in the cookie jar
+  const acc = ctx.account.get()!;
+  const r = await apiGet(ctx, '/user/login', { username: acc.user.trim(), password: acc.secret });
+  if (r.response_status !== 200 || !r.response?.session_id) {
+    throw new AccountError({
+      de: `RapidGator: Login fehlgeschlagen (${r.response_details ?? r.response_status})`,
+      en: `RapidGator: login failed (${r.response_details ?? r.response_status})`,
+    });
+  }
+  const sid = String(r.response.session_id);
+  // Store the sid in the cookie jar (persists in SQLite across restarts)
+  ctx.cookies.set(`${SITE}/`, `rg_api_sid=${sid}`);
+  return sid;
 }
 
 // ---- plugin definition ----------------------------------------------------------------------
