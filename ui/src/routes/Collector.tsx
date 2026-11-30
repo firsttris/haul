@@ -45,6 +45,9 @@ function AddLinksForm() {
           id="links"
           className="textarea"
           placeholder={m.collector_linksPlaceholder()}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
           value={links}
           onChange={(e) => setLinks(e.target.value)}
           required
@@ -234,10 +237,8 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
                 </span>
               </div>
               <span className="pill">{d.pluginId ?? 'http'}</span>
-              <span className="cell-mono" style={{ width: 80 }}>
-                {bytes(d.size)}
-              </span>
-              <div className="status" style={{ color: toneColor[s.tone].color, width: 140 }} title={localize(d.error) ?? s.label}>
+              <span className="cell-mono pick-size">{bytes(d.size)}</span>
+              <div className="status pick-status" style={{ color: toneColor[s.tone].color }} title={localize(d.error) ?? s.label}>
                 <span className="dot" style={{ background: toneColor[s.tone].color }} />
                 <span>{s.label}</span>
               </div>
@@ -245,6 +246,7 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
                 type="button"
                 className="icon-btn"
                 aria-label={m.common_remove({ name: d.name })}
+                title={m.common_remove({ name: d.name })}
                 onClick={(e) => {
                   e.stopPropagation();
                   removeOne.mutate(d.id);
@@ -282,7 +284,15 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
           <IconRefresh size={16} />
           {m.collector_check()}
         </button>
-        <button type="button" className="btn small danger" onClick={() => remove.mutate()}>
+        <button
+          type="button"
+          className="btn small danger"
+          onClick={() => {
+            // One link is pasted again in a moment; a whole package is asked about
+            const n = pkg.downloads.length;
+            if (n <= 1 || confirm(m.collector_confirmDiscard({ name: pkg.name, n }))) remove.mutate();
+          }}
+        >
           <IconTrash size={16} />
           {m.collector_discard()}
         </button>

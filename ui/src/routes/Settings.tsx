@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api, post, type Settings } from '../api';
 import { IconLogout } from '../components/icons';
 import { PageHeader, useSettings } from '../components/Layout';
+import { bytes } from '../format';
 import { LANGS, type Lang, setLang, useLang } from '../i18n';
 import * as m from '../paraglide/messages';
 
@@ -94,7 +95,12 @@ function ApiToken({ isSet }: { isSet: boolean }) {
         <button type="button" className="btn small" onClick={async () => setCheck(await checkCnl())}>
           {m.settings_cnlTest()}
         </button>
-        <button type="button" className="btn small" onClick={() => rotate.mutate()} disabled={rotate.isPending}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => (!isSet || confirm(m.settings_confirmNewToken())) && rotate.mutate()}
+          disabled={rotate.isPending}
+        >
           {isSet ? m.settings_newToken() : m.settings_createToken()}
         </button>
       </div>
@@ -153,13 +159,17 @@ function Password() {
           {change.error.message}
         </div>
       )}
-      {change.isSuccess && <div className="notice info">{m.settings_passwordChanged()}</div>}
+      {change.isSuccess && (
+        <div className="notice info" role="status">
+          {m.settings_passwordChanged()}
+        </div>
+      )}
       <div className="toolbar">
-        <button type="submit" className="btn small">
+        <button type="submit" className="btn small" disabled={change.isPending}>
           {m.settings_changePassword()}
         </button>
         <div className="spacer" />
-        <button type="button" className="btn small" onClick={() => logout.mutate()}>
+        <button type="button" className="btn small" onClick={() => logout.mutate()} disabled={logout.isPending}>
           <IconLogout size={16} />
           {m.settings_logout()}
         </button>
@@ -236,7 +246,11 @@ function CloudflareSolver({
         <label htmlFor="cf-solver">{m.cloudflare_label()}</label>
         <input
           id="cf-solver"
-          className="mono"
+          className="input mono"
+          type="url"
+          inputMode="url"
+          spellCheck={false}
+          autoCapitalize="off"
           value={s.cloudflareSolver}
           placeholder={env ?? 'http://byparr:8191'}
           onChange={(e) => onChange(e.target.value)}
@@ -385,14 +399,14 @@ export function SettingsPage() {
             <NumberField
               id="limit"
               label={m.settings_limit()}
-              help={m.settings_limitHelp()}
+              help={s.speedLimitKib > 0 ? `${m.settings_limitHelp()} · ${s.speedLimitKib} KiB/s = ${bytes(s.speedLimitKib * 1024)}/s` : m.settings_limitHelp()}
               value={s.speedLimitKib}
               min={0}
               onChange={(v) => set('speedLimitKib', v)}
             />
             <NumberField id="retries" label={m.settings_retries()} value={s.maxRetries} min={0} max={50} onChange={(v) => set('maxRetries', v)} />
           </div>
-          <div className="toolbar">
+          <div className="checks">
             <label className="checkbox">
               <input type="checkbox" checked={s.autoExtract} onChange={(e) => set('autoExtract', e.target.checked)} />
               {m.settings_autoExtract()}
@@ -421,11 +435,9 @@ export function SettingsPage() {
           )}
           <div className="toolbar">
             <div className="spacer" />
-            {save.isSuccess && (
-              <span className="subtitle" style={{ fontSize: 13 }}>
-                {m.settings_saved()}
-              </span>
-            )}
+            <span className="subtitle" style={{ fontSize: 13 }} role="status">
+              {save.isSuccess && m.settings_saved()}
+            </span>
             <button type="submit" className="btn primary small" disabled={save.isPending}>
               {m.common_save()}
             </button>

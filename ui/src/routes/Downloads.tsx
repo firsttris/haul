@@ -9,7 +9,7 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { api, type Download, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
 import { HashBadge } from '../components/HashBadge';
@@ -44,6 +44,8 @@ function progressOf(d: Download, live: Map<number, LiveProgress>) {
 // TanStack Table 9 exposes only the features registered here: packages expand into their downloads.
 const features = tableFeatures({ rowExpandingFeature, expandedRowModel: createExpandedRowModel() });
 const col = createColumnHelper<typeof features, Row>();
+/** Name, hoster, size, progress, speed, ETA, status, actions: what a row across the table spans */
+const COLUMNS = 8;
 
 export function DownloadsPage() {
   const { data: packages = [], isPending } = usePackages('queue');
@@ -84,7 +86,7 @@ export function DownloadsPage() {
         cell: ({ row }) =>
           row.original.kind === 'dl' && (
             <div className="name-with-badge">
-              <div className="cell-name" title={row.original.d.url}>
+              <div className="cell-name" title={`${row.original.d.name}\n${row.original.d.url}`}>
                 {row.original.d.subdir && <span className="cell-dir">{row.original.d.subdir}/</span>}
                 {row.original.d.name}
               </div>
@@ -166,24 +168,35 @@ export function DownloadsPage() {
       }),
       col.display({
         id: 'actions',
-        header: () => <span className="sr-only" />,
+        header: () => <span className="sr-only">{m.common_actions()}</span>,
         cell: ({ row }) => {
           if (row.original.kind !== 'dl') return null;
           const d = row.original.d;
           const running = isActive(d) || d.status === 'queued';
           const canResume = d.status === 'paused' || d.status === 'failed';
+          const toggleLabel = running ? m.common_pause({ name: d.name }) : m.common_resume({ name: d.name });
           return (
             <div className="actions">
               <button
                 type="button"
                 className="icon-btn"
-                aria-label={running ? m.common_pause({ name: d.name }) : m.common_resume({ name: d.name })}
+                aria-label={toggleLabel}
+                title={toggleLabel}
                 disabled={!running && !canResume}
                 onClick={() => action.mutate(`/downloads/${d.id}/${running ? 'pause' : 'resume'}`)}
               >
                 {running ? <IconPause size={16} /> : <IconPlay size={16} />}
               </button>
-              <button type="button" className="icon-btn" aria-label={m.common_remove({ name: d.name })} onClick={() => remove.mutate(`/downloads/${d.id}`)}>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={m.common_remove({ name: d.name })}
+                title={m.common_remove({ name: d.name })}
+                onClick={() => {
+                  // A finished download only leaves the list; one that is still loading loses its progress
+                  if (d.status === 'finished' || confirm(m.downloads_confirmRemove({ name: d.name }))) remove.mutate(`/downloads/${d.id}`);
+                }}
+              >
                 <IconX size={16} />
               </button>
             </div>
@@ -216,7 +229,7 @@ export function DownloadsPage() {
   return (
     <>
       <PageHeader title={m.downloads_title()} subtitle={m.downloads_subtitle({ active, queued: waiting, failed })}>
-        <div className="speed-total" aria-live="polite">
+        <div className="speed-total">
           <div className="value">
             {speed(live.totalSpeed).replace('/s', '')} <small>/s</small>
           </div>
@@ -246,7 +259,7 @@ export function DownloadsPage() {
           </div>
         )}
         {settings?.autoExtract && settings.extractors.length === 0 && (
-          <div className="notice" role="alert">
+          <div className="notice">
             <strong>{m.downloads_noExtractorTitle()}</strong> {m.downloads_noExtractorText()} <code className="mono">sudo apt install 7zip unrar</code>.{' '}
             {m.downloads_noExtractorThen()}
           </div>
@@ -257,7 +270,7 @@ export function DownloadsPage() {
             {m.downloads_noExtractorThen()}
           </div>
         )}
-        <div className="grid-4">
+        <div className="grid-4 stats">
           <div className="stat">
             <div className="k">{m.downloads_statActive()}</div>
             <div className="v">
@@ -270,7 +283,7 @@ export function DownloadsPage() {
           <div className="stat">
             <div className="k">{m.downloads_statQueue()}</div>
             <div className="v">
-              {stats?.queued ?? waiting} <small>· {bytes(stats?.queuedBytes ?? 0)}</small>
+              {stats?.queued ?? waiting} {!!stats?.queuedBytes && <small>· {bytes(stats.queuedBytes)}</small>}
             </div>
           </div>
           <div className="stat">
@@ -331,35 +344,52 @@ export function DownloadsPage() {
         </div>
 
         <div className="table">
-          <div className="table-scroll">
-            <div className="trow head" role="row">
-              {table.getHeaderGroups()[0].headers.map((h) => (
-                <div key={h.id} role="columnheader">
-                  {flexRender(h.column.columnDef.header, h.getContext())}
-                </div>
-              ))}
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard */}
+          <div className="table-scroll" role="table" aria-label={m.downloads_listAria()} tabIndex={0}>
+            <div className="rowgroup" role="rowgroup">
+              <div className="trow head" role="row">
+                {table.getHeaderGroups()[0].headers.map((h) => (
+                  <div key={h.id} role="columnheader" className={`col-${h.column.id}`}>
+                    {flexRender(h.column.columnDef.header, h.getContext())}
+                  </div>
+                ))}
+              </div>
             </div>
-            {table.getRowModel().rows.map((row) =>
-              row.original.kind === 'pkg' ? (
-                <PackageRow
-                  key={row.id}
-                  pkg={row.original.pkg}
-                  live={live.items}
-                  open={row.getIsExpanded()}
-                  onToggle={row.getToggleExpandedHandler()}
-                  onAction={(p) => action.mutate(p)}
-                  onDelete={() => remove.mutate(`/packages/${row.original.kind === 'pkg' ? row.original.pkg.id : 0}`)}
-                />
-              ) : (
-                <div className="trow" role="row" key={row.id}>
-                  {row.getAllCells().map((cell) => (
-                    <div key={cell.id} role="cell" style={{ minWidth: 0 }}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+            <div className="rowgroup" role="rowgroup">
+              {table.getRowModel().rows.map((row) =>
+                row.original.kind === 'pkg' ? (
+                  <PackageRow
+                    key={row.id}
+                    pkg={row.original.pkg}
+                    live={live.items}
+                    open={row.getIsExpanded()}
+                    onToggle={row.getToggleExpandedHandler()}
+                    onAction={(p) => action.mutate(p)}
+                    onDelete={() => {
+                      const pkg = row.original.kind === 'pkg' ? row.original.pkg : undefined;
+                      if (pkg && confirm(m.downloads_confirmRemovePackage({ name: pkg.name, n: pkg.downloads.length }))) remove.mutate(`/packages/${pkg.id}`);
+                    }}
+                  />
+                ) : (
+                  <Fragment key={row.id}>
+                    <div className="trow" role="row">
+                      {row.getAllCells().map((cell) => (
+                        <div key={cell.id} role="cell" className={`col-${cell.column.id}`} style={{ minWidth: 0 }}>
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              ),
-            )}
+                    {row.original.d.status === 'failed' && row.original.d.error && (
+                      <div className="pkg-error dl-error" role="row">
+                        <span role="cell" aria-colspan={COLUMNS}>
+                          {localize(row.original.d.error)}
+                        </span>
+                      </div>
+                    )}
+                  </Fragment>
+                ),
+              )}
+            </div>
             {!isPending && rows.length === 0 && (
               <div className="empty">
                 <strong>{all.length ? m.downloads_nothingFound() : m.downloads_empty()}</strong>
@@ -380,7 +410,6 @@ export function DownloadsPage() {
         <span>
           {m.downloads_doneDir()} → {settings?.doneDir}
         </span>
-        <span className="right">{m.downloads_liveUpdates()}</span>
       </footer>
     </>
   );
@@ -420,68 +449,81 @@ function PackageRow({
   return (
     <>
       <div className="pkg-row" role="row">
-        <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
-          <IconChevron size={14} strokeWidth={2.5} open={open} />
-        </button>
-        <IconFolder size={16} style={{ color: 'var(--accent)' }} />
-        <div className="name">{pkg.name}</div>
-        <div className="meta">
-          {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %
-          {extract && (
-            <span style={{ color: pkg.extract === 'failed' ? 'var(--err)' : undefined }} title={localize(pkg.extractError) ?? undefined}>
-              {' '}
-              · {extract}
-            </span>
-          )}
-        </div>
-        <div className="grow" />
-        {pkg.extract === 'running' && (
-          <div
-            className="extract-bar"
-            role="progressbar"
-            aria-label={m.pkg_beingExtracted({ name: pkg.name })}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={extractPercent ?? 0}
-          >
-            <div className="bar">
-              <div style={{ width: `${extractPercent ?? 0}%`, background: 'var(--accent)' }} />
-            </div>
+        <div className="pkg-cell" role="cell" aria-colspan={COLUMNS}>
+          <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
+            <IconChevron size={14} strokeWidth={2.5} open={open} />
+          </button>
+          <IconFolder size={16} style={{ color: 'var(--accent)' }} />
+          <div className="name" title={pkg.name}>
+            {pkg.name}
           </div>
-        )}
-        {/* Same group and spacing as a file row's actions, so pause/play and delete line up. */}
-        <div className="actions">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={m.pkg_extractName({ name: pkg.name })}
-            title={m.pkg_extract()}
-            disabled={pkg.extract === 'running' || !pkg.downloads.every((d) => d.status === 'finished')}
-            onClick={() => onAction(`/packages/${pkg.id}/extract`)}
-          >
-            <IconArchive size={16} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={running ? m.common_pause({ name: pkg.name }) : m.common_resume({ name: pkg.name })}
-            disabled={!running && !resumable}
-            onClick={() => onAction(`/packages/${pkg.id}/${running ? 'pause' : 'resume'}`)}
-          >
-            {running ? <IconPause size={16} /> : <IconPlay size={16} />}
-          </button>
-          <button type="button" className="icon-btn" aria-label={m.common_remove({ name: pkg.name })} onClick={onDelete}>
-            <IconTrash size={16} />
-          </button>
+          <div className="meta">
+            {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %
+            {extract && (
+              <span style={{ color: pkg.extract === 'failed' ? 'var(--err)' : undefined }} title={localize(pkg.extractError) ?? undefined}>
+                {' '}
+                · {extract}
+              </span>
+            )}
+          </div>
+          <div className="grow" />
+          {pkg.extract === 'running' && (
+            <div
+              className="extract-bar"
+              role="progressbar"
+              aria-label={m.pkg_beingExtracted({ name: pkg.name })}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={extractPercent ?? 0}
+            >
+              <div className="bar">
+                <div style={{ width: `${extractPercent ?? 0}%`, background: 'var(--accent)' }} />
+              </div>
+            </div>
+          )}
+          {/* Same group and spacing as a file row's actions, so pause/play and delete line up. */}
+          <div className="actions">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={m.pkg_extractName({ name: pkg.name })}
+              title={m.pkg_extract()}
+              disabled={pkg.extract === 'running' || !pkg.downloads.every((d) => d.status === 'finished')}
+              onClick={() => onAction(`/packages/${pkg.id}/extract`)}
+            >
+              <IconArchive size={16} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={running ? m.common_pause({ name: pkg.name }) : m.common_resume({ name: pkg.name })}
+              title={running ? m.common_pause({ name: pkg.name }) : m.common_resume({ name: pkg.name })}
+              disabled={!running && !resumable}
+              onClick={() => onAction(`/packages/${pkg.id}/${running ? 'pause' : 'resume'}`)}
+            >
+              {running ? <IconPause size={16} /> : <IconPlay size={16} />}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={m.common_remove({ name: pkg.name })}
+              title={m.common_remove({ name: pkg.name })}
+              onClick={onDelete}
+            >
+              <IconTrash size={16} />
+            </button>
+          </div>
         </div>
       </div>
       {pkg.extract === 'failed' && (
         <div className="pkg-error" role="row">
-          <span role="alert">{localize(pkg.extractError) ?? m.pkg_extractFailed()}</span>
-          <button type="button" className="btn small" onClick={() => onAction(`/packages/${pkg.id}/extract`)}>
-            <IconArchive size={16} />
-            {m.pkg_extractAgain()}
-          </button>
+          <div className="pkg-cell" role="cell" aria-colspan={COLUMNS}>
+            <span>{localize(pkg.extractError) ?? m.pkg_extractFailed()}</span>
+            <button type="button" className="btn small" onClick={() => onAction(`/packages/${pkg.id}/extract`)}>
+              <IconArchive size={16} />
+              {m.pkg_extractAgain()}
+            </button>
+          </div>
         </div>
       )}
     </>

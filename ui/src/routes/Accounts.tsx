@@ -42,7 +42,7 @@ function AddAccount({ plugins }: { plugins: PluginList['plugins'] }) {
       <div className="card-sub">
         {pluginText(form.help, lang) ?? m.accounts_defaultHelp()} {m.accounts_encrypted()} <span className="mono">APP_SECRET</span>.
       </div>
-      <div className="grid-4" style={{ gridTemplateColumns: `repeat(${form.secretMultiline ? 2 : 3}, minmax(0, 1fr)) auto`, alignItems: 'end' }}>
+      <div className={`grid-add${form.secretMultiline ? ' multiline' : ''}`}>
         <div className="field">
           <label htmlFor="acc-plugin">{m.accounts_hoster()}</label>
           <select id="acc-plugin" className="select" value={pluginId || withAccounts[0]?.id} onChange={(e) => setPluginId(e.target.value)}>
@@ -55,7 +55,15 @@ function AddAccount({ plugins }: { plugins: PluginList['plugins'] }) {
         </div>
         <div className="field">
           <label htmlFor="acc-user">{pluginText(form.userLabel, lang) ?? m.common_user()}</label>
-          <input id="acc-user" className="input" autoComplete="off" value={user} onChange={(e) => setUser(e.target.value)} />
+          <input
+            id="acc-user"
+            className="input"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            value={user}
+            onChange={(e) => setUser(e.target.value)}
+          />
         </div>
         {!form.secretMultiline && (
           <div className="field">
@@ -178,12 +186,11 @@ export function AccountsPage() {
           <div className="list">
             {accounts.data?.map((a) => {
               const s = { label: pickMsg(msgGroup.accounts_status, a.status), color: statusColor[a.status] };
+              const name = `${a.pluginName ?? a.pluginId} · ${a.user || m.accounts_sessionCookie()}`;
               return (
                 <div className="list-row" key={a.id}>
                   <div className="grow">
-                    <span className="title">
-                      {a.pluginName ?? a.pluginId} · {a.user || m.accounts_sessionCookie()}
-                    </span>
+                    <span className="title">{name}</span>
                     <span className="sub">
                       {a.premium === true ? m.accounts_premium() : a.premium === false ? m.accounts_noPremium() : m.accounts_typeUnknown()}
                       {a.validUntil ? m.accounts_until({ date: date(a.validUntil) }) : ''}
@@ -214,7 +221,7 @@ export function AccountsPage() {
                   <button
                     type="button"
                     className="icon-btn"
-                    aria-label={m.accounts_checkAria()}
+                    aria-label={m.accounts_checkAria({ name })}
                     title={m.accounts_check()}
                     onClick={() => act.mutate({ path: `/accounts/${a.id}/check` })}
                   >
@@ -223,8 +230,9 @@ export function AccountsPage() {
                   <button
                     type="button"
                     className="icon-btn"
-                    aria-label={m.accounts_deleteAria()}
-                    onClick={() => act.mutate({ path: `/accounts/${a.id}`, method: 'DELETE' })}
+                    aria-label={m.accounts_deleteAria({ name })}
+                    title={m.accounts_deleteAria({ name })}
+                    onClick={() => confirm(m.accounts_confirmDelete({ name })) && act.mutate({ path: `/accounts/${a.id}`, method: 'DELETE' })}
                   >
                     <IconTrash size={16} />
                   </button>
@@ -266,7 +274,7 @@ export function AccountsPage() {
                   {p.domains && p.domains.length > 0 && <span className="sub wrap-any">{m.accounts_supports({ domains: p.domains.join(', ') })}</span>}
                   <span className="sub mono wrap-any">{p.file}</span>
                   {p.replaces && (
-                    <span className="sub" style={{ color: p.replaces.newer ? 'var(--err)' : undefined }} role={p.replaces.newer ? 'alert' : undefined}>
+                    <span className="sub" style={{ color: p.replaces.newer ? 'var(--err)' : undefined }}>
                       {p.replaces.newer
                         ? m.accounts_replacesNewer({ builtin: p.replaces.version, own: p.version })
                         : m.accounts_replaces({ builtin: p.replaces.version })}

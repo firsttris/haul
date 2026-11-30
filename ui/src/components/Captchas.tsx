@@ -30,11 +30,10 @@ export function captchaUrl(c: Captcha, lang: string): string {
 function AnswerRow({ c, now }: { c: Captcha; now: number }) {
   const [value, setValue] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  // Focus a new question, but not away from a field the user is typing in (another question
-  // arriving must not take the keystrokes).
+  // Focus a new question, but only when nothing else has the focus: not away from a field the
+  // user is typing in, a select or a button about to be pressed.
   useEffect(() => {
-    const busy = document.activeElement;
-    if (!(busy instanceof HTMLInputElement || busy instanceof HTMLTextAreaElement)) input.current?.focus();
+    if (document.activeElement === document.body) input.current?.focus();
   }, []);
   const name = c.name ?? c.link ?? c.host;
   const minutes = Math.max(0, Math.ceil((c.expiresAt - now) / 60_000));
@@ -52,7 +51,7 @@ function AnswerRow({ c, now }: { c: Captcha; now: number }) {
       {isImage ? (
         <>
           <span className="mono">{m.captcha_item({ host: c.host, plugin: c.pluginName, minutes })}</span>
-          {c.image && <img className="captcha-image" src={c.image} alt={m.captcha_imageAlt()} />}
+          {c.image && <img className="captcha-image" src={c.image} alt={m.captcha_imageAlt()} height={48} />}
         </>
       ) : (
         <span className="mono">
@@ -126,7 +125,10 @@ export function CaptchaBanner() {
   // reCaptcha, hCaptcha, Turnstile: solved on the hoster's page with the userscript.
   const captchas = data.filter((c) => !['password', 'archive-password', 'image'].includes(c.kind));
   return (
-    <div className="captcha-banner" role="alert">
+    <section className="captcha-banner" aria-label={m.captcha_waiting({ n: data.length })}>
+      <span className="sr-only" role="status">
+        {m.captcha_waiting({ n: data.length })}
+      </span>
       {passwords.length > 0 && (
         <div className="captcha-head">
           <strong>{m.captcha_passwordsWaiting({ n: passwords.length })}</strong>
@@ -168,12 +170,13 @@ export function CaptchaBanner() {
           <div className="spacer" />
           <a className="btn small primary" href={captchaUrl(c, lang)} target="_blank" rel="noreferrer">
             {m.captcha_solve()}
+            <span className="sr-only"> {m.common_newTab()}</span>
           </a>
           <button type="button" className="btn small" onClick={() => cancel.mutate(c.id)} disabled={cancel.isPending}>
             {m.captcha_cancel()}
           </button>
         </div>
       ))}
-    </div>
+    </section>
   );
 }

@@ -28,7 +28,12 @@ function Root() {
   // Remounting on a language change re-renders every text, also those only formatted (numbers, dates).
   const lang = useLang();
   useLiveEvents(loggedIn);
-  if (auth.isPending) return null;
+  if (auth.isPending)
+    return (
+      <div className="login" role="status">
+        <span className="subtitle">{m.common_loading()}</span>
+      </div>
+    );
   if (auth.isError)
     return (
       <div className="login">
