@@ -36,7 +36,7 @@ function body(c, s, runUrl) {
     `| Steps | ${c.steps.map((st) => `${st.ok ? '✅' : '❌'} ${st.step}`).join(' → ') || '-'} |`,
     `| Run | ${runUrl} |`,
     '',
-    'The pages the hoster sent are in the run\'s encrypted `probe-pages` artifact (if `HAUL_PROBE_ZIP_PASSWORD` is set); locally: `haul probe --secrets links.json --only ' +
+    "The pages the hoster sent are in the run's encrypted `probe-pages` artifact (if `HAUL_PROBE_ZIP_PASSWORD` is set); locally: `haul probe --secrets links.json --only " +
       c.case +
       ' .github/hoster-probe.json`.',
   ].join('\n');

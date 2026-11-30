@@ -2,7 +2,23 @@
 // (TypeScript 7 no longer includes @types packages on its own).
 /// <reference types="node" />
 import { describe, expect, it } from 'vitest';
-import { base64Decode, bilingual, cookiesFrom, findCaptcha, importCookies, OfflineError, parseCookieExport, pickLang, decodeHtml, match, parseForms, parseSize, recaptchaKeyInCode, resolveUrl, sha1Hex } from './index';
+import {
+  base64Decode,
+  bilingual,
+  cookiesFrom,
+  decodeHtml,
+  findCaptcha,
+  importCookies,
+  match,
+  OfflineError,
+  parseCookieExport,
+  parseForms,
+  parseSize,
+  pickLang,
+  recaptchaKeyInCode,
+  resolveUrl,
+  sha1Hex,
+} from './index';
 import { fakeCtx } from './testing';
 
 describe('parseSize', () => {
@@ -127,7 +143,11 @@ describe('cookie exports (JD cookie login)', () => {
   });
 
   it('reads a Netscape cookies.txt, HttpOnly lines included', () => {
-    const txt = ['# Netscape HTTP Cookie File', '.google.com\tTRUE\t/\tTRUE\t1893456000\tSID\ts1', '#HttpOnly_.google.com\tTRUE\t/\tTRUE\t1893456000\tHSID\th1'].join('\n');
+    const txt = [
+      '# Netscape HTTP Cookie File',
+      '.google.com\tTRUE\t/\tTRUE\t1893456000\tSID\ts1',
+      '#HttpOnly_.google.com\tTRUE\t/\tTRUE\t1893456000\tHSID\th1',
+    ].join('\n');
     expect(parseCookieExport(txt).cookies).toEqual([
       { domain: '.google.com', hostOnly: false, path: '/', secure: true, name: 'SID', value: 's1' },
       { domain: '.google.com', hostOnly: false, path: '/', secure: true, name: 'HSID', value: 'h1' },

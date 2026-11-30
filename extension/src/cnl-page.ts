@@ -142,15 +142,21 @@ XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, 
 XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) {
   const action = cnlOf.get(this);
   if (!action) return realSend.call(this, body);
-  const xhr = this;
   void isOn().then(async (on) => {
-    if (!on) return realSend.call(xhr, body);
+    if (!on) return realSend.call(this, body);
     const ok = await forward(action, bodyText(body));
     const text = answer(ok);
-    for (const [k, v] of Object.entries({ readyState: 4, status: ok ? 200 : 502, statusText: ok ? 'OK' : 'Bad Gateway', responseText: text, response: text, responseURL: '' })) {
-      Object.defineProperty(xhr, k, { configurable: true, value: v });
+    for (const [k, v] of Object.entries({
+      readyState: 4,
+      status: ok ? 200 : 502,
+      statusText: ok ? 'OK' : 'Bad Gateway',
+      responseText: text,
+      response: text,
+      responseURL: '',
+    })) {
+      Object.defineProperty(this, k, { configurable: true, value: v });
     }
-    for (const type of ['readystatechange', 'load', 'loadend']) xhr.dispatchEvent(new ProgressEvent(type));
+    for (const type of ['readystatechange', 'load', 'loadend']) this.dispatchEvent(new ProgressEvent(type));
   });
 };
 
@@ -184,10 +190,9 @@ const realSubmit = HTMLFormElement.prototype.submit;
 HTMLFormElement.prototype.submit = function (this: HTMLFormElement) {
   const action = cnlAction(this.action);
   if (!action || enabled === false) return realSubmit.call(this);
-  const form = this;
-  const body = formBody(form);
+  const body = formBody(this);
   void isOn().then((on) => {
     if (on) void forward(action, body);
-    else realSubmit.call(form);
+    else realSubmit.call(this);
   });
 };

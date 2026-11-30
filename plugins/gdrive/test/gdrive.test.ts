@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
-import { sha1Hex } from '@haul/plugin-sdk';
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { sha1Hex } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin, { chooseExport, confirmUrl, exportName, fileApiKey, parseLink } from '../src/index';
 
 const ID = '1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123';
@@ -22,7 +22,12 @@ describe('google drive links', () => {
     expect(parseLink(`https://drive.usercontent.google.com/download?id=${ID}&export=download`)?.id).toBe(ID);
     expect(parseLink(`https://drive.google.com/file/d/${ID}/view?resourcekey=0-abc`)).toEqual({ id: ID, resourceKey: '0-abc' });
     expect(parseLink('https://drive.google.com/drive/folders/1xyz')).toBeUndefined();
-    for (const f of ['https://drive.google.com/drive/folders/1xyz', 'https://drive.google.com/drive/u/0/folders/1xyz', 'https://drive.google.com/folderview?id=1xyz', 'https://docs.google.com/folder/d/1xyz/edit']) {
+    for (const f of [
+      'https://drive.google.com/drive/folders/1xyz',
+      'https://drive.google.com/drive/u/0/folders/1xyz',
+      'https://drive.google.com/folderview?id=1xyz',
+      'https://docs.google.com/folder/d/1xyz/edit',
+    ]) {
       expect(plugin.matches.some((re) => re.test(f))).toBe(true);
     }
     // JD: Google Docs documents are file links too (exported when downloaded).
@@ -93,7 +98,9 @@ describe('google drive check and download', () => {
   it('reports the quota page during the download', async () => {
     const ctx = fakeCtx({
       [QUICK]: quick({ fileName: 'Film.mkv', sizeBytes: 5, downloadUrl: DL, scanResult: 'CLEAN_FILE' }),
-      [`GET ${DL}`]: { body: '<p class="error-subcaption">Too many users have viewed or downloaded this file recently. Please try accessing the file again later.</p>' },
+      [`GET ${DL}`]: {
+        body: '<p class="error-subcaption">Too many users have viewed or downloaded this file recently. Please try accessing the file again later.</p>',
+      },
     });
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 3600 });
   });
@@ -105,7 +112,7 @@ describe('google drive folders (JD GoogleDriveCrawler.crawlWebsite)', () => {
   // What JD reads from the folder page: the key pair, the team drive id (hex-escaped
   // _DRIVE_ivd) and the title.
   const ivd = `[null,null,1234567890123,5,"0ATeamDrive123456",null,null]`;
-  const hex = [...ivd].map((c) => (/[",\[\]]/.test(c) ? `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}` : c)).join('');
+  const hex = [...ivd].map((c) => (/[",[\]]/.test(c) ? `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}` : c)).join('');
   const PAGE = `<html><head><title>My Films – Google Drive</title></head><script>
     var cfg = ["${KEY}","${KEY.slice(0, 6)}Other_key_part",null];
     window['_DRIVE_ivd'] = '${hex}';</script></html>`;
@@ -120,7 +127,15 @@ describe('google drive folders (JD GoogleDriveCrawler.crawlWebsite)', () => {
         body: JSON.stringify({
           nextPageToken: 'p2',
           items: [
-            { kind: 'drive#file', id: 'f1', title: 'a.part1.rar', mimeType: 'application/x-rar', fileSize: '100', md5Checksum: 'aa'.repeat(16), sha256Checksum: 'BB'.repeat(32) },
+            {
+              kind: 'drive#file',
+              id: 'f1',
+              title: 'a.part1.rar',
+              mimeType: 'application/x-rar',
+              fileSize: '100',
+              md5Checksum: 'aa'.repeat(16),
+              sha256Checksum: 'BB'.repeat(32),
+            },
             { kind: 'drive#file', id: 'sub1', title: 'Extras', mimeType: 'application/vnd.google-apps.folder', resourceKey: '0-rk' },
           ],
         }),
@@ -131,7 +146,13 @@ describe('google drive folders (JD GoogleDriveCrawler.crawlWebsite)', () => {
         body: JSON.stringify({
           items: [
             // A shortcut stands for its target.
-            { kind: 'drive#file', id: 'short', title: 'b.rar', mimeType: 'application/vnd.google-apps.shortcut', shortcutDetails: { targetId: 'f2', targetMimeType: 'application/x-rar' } },
+            {
+              kind: 'drive#file',
+              id: 'short',
+              title: 'b.rar',
+              mimeType: 'application/vnd.google-apps.shortcut',
+              shortcutDetails: { targetId: 'f2', targetMimeType: 'application/x-rar' },
+            },
           ],
         }),
       };
@@ -281,7 +302,8 @@ describe('google drive with a Google account (JD cookie login)', () => {
 describe('google documents (JD parseGoogleDocumentPropertiesAPIAndSetFilename)', () => {
   const links = {
     'application/pdf': 'https://docs.google.com/feeds/download/documents/export/Export?id=D1&exportFormat=pdf',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'https://docs.google.com/feeds/download/documents/export/Export?id=D1&exportFormat=docx',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+      'https://docs.google.com/feeds/download/documents/export/Export?id=D1&exportFormat=docx',
     'application/vnd.oasis.opendocument.text': 'https://docs.google.com/feeds/download/documents/export/Export?id=D1&exportFormat=odt',
     'text/markdown': 'https://docs.google.com/feeds/download/documents/export/Export?id=D1&exportFormat=markdown',
   };
@@ -290,9 +312,22 @@ describe('google documents (JD parseGoogleDocumentPropertiesAPIAndSetFilename)',
   it('picks the format: the title’s own, then Google’s download format, then JD’s fallback, then ZIP', () => {
     expect(chooseExport('D1', 'Bericht.pdf', DOC, links).ext).toBe('pdf');
     expect(chooseExport('D1', 'Notizen.md', DOC, links).ext).toBe('md');
-    expect(chooseExport('D1', 'Bericht', DOC, links)).toEqual({ ext: 'docx', url: links['application/vnd.openxmlformats-officedocument.wordprocessingml.document'] });
-    expect(chooseExport('S1', 'Tabelle', 'application/vnd.google-apps.spreadsheet', { a: 'https://docs.google.com/spreadsheets/export?id=S1&exportFormat=xlsx', b: 'https://docs.google.com/spreadsheets/export?id=S1&exportFormat=pdf' }).ext).toBe('xlsx');
-    expect(chooseExport('X1', 'Zeichnung', 'application/vnd.google-apps.drawing', { a: 'https://docs.google.com/drawings/export?id=X1&exportFormat=svg', b: 'https://docs.google.com/drawings/export?id=X1&exportFormat=pdf' }).ext).toBe('pdf');
+    expect(chooseExport('D1', 'Bericht', DOC, links)).toEqual({
+      ext: 'docx',
+      url: links['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    });
+    expect(
+      chooseExport('S1', 'Tabelle', 'application/vnd.google-apps.spreadsheet', {
+        a: 'https://docs.google.com/spreadsheets/export?id=S1&exportFormat=xlsx',
+        b: 'https://docs.google.com/spreadsheets/export?id=S1&exportFormat=pdf',
+      }).ext,
+    ).toBe('xlsx');
+    expect(
+      chooseExport('X1', 'Zeichnung', 'application/vnd.google-apps.drawing', {
+        a: 'https://docs.google.com/drawings/export?id=X1&exportFormat=svg',
+        b: 'https://docs.google.com/drawings/export?id=X1&exportFormat=pdf',
+      }).ext,
+    ).toBe('pdf');
     expect(chooseExport('D1', 'Unbekannt', DOC, undefined)).toEqual({
       ext: 'zip',
       url: 'https://docs.google.com/feeds/download/documents/export/Export?id=D1&exportFormat=zip',

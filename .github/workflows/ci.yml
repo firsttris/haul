@@ -32,6 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the whole history, for the hints of `checks pr` against the base branch
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
@@ -41,6 +44,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - run: bun run lint
+      # Hints only, never fails: functions grown past 80 lines, code without docs, a fix without a test
+      - if: github.event_name == 'pull_request'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: bun checks pr --base "$BASE"
       - run: shellcheck scripts/install.sh
       - run: bun run test
       - run: bun run build

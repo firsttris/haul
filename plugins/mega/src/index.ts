@@ -31,8 +31,9 @@
  *   the folder key. Files become `/folder/<id>#<key>/file/<node>`; `/folder/<id>#<key>/folder/
  *   <sub>` takes only that subfolder.
  */
-import { AccountError, definePlugin, HosterLimitError, memo, OfflineError, PluginError, TemporaryError, withPassword, WRONG_PASSWORD } from '@haul/plugin-sdk';
+
 import type { AccountInfo, CrawledFile, Ctx, Resolved } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, HosterLimitError, memo, OfflineError, PluginError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
 
 const API = 'https://g.api.mega.co.nz/cs';
 const HOST = '(?:www\\.)?mega(?:\\.co)?\\.nz';
@@ -201,7 +202,8 @@ async function loginCommand(ctx: Ctx, cmd: Record<string, unknown>): Promise<Api
       headers = { 'X-Hashcash': `1:${parts[3]}:${nonce}` };
       continue;
     }
-    if (res.status >= 500) throw new HosterLimitError({ de: `MEGA: Server ausgelastet (HTTP ${res.status})`, en: `MEGA: server busy (HTTP ${res.status})` }, 60);
+    if (res.status >= 500)
+      throw new HosterLimitError({ de: `MEGA: Server ausgelastet (HTTP ${res.status})`, en: `MEGA: server busy (HTTP ${res.status})` }, 60);
     try {
       const body = res.json<unknown>();
       return (Array.isArray(body) ? body[0] : body) as ApiAnswer;
@@ -254,7 +256,10 @@ async function login(ctx: Ctx): Promise<string> {
     const code = typeof res === 'number' ? res : Number(res.e);
     // JD: -26 multi-factor authentication required, -16 user blocked, -9 user not found.
     if (code === -26) {
-      throw new AccountError({ de: 'MEGA: Zwei-Faktor-Anmeldung ist aktiv, das kann Haul noch nicht', en: 'MEGA: two-factor login is on, Haul cannot do that yet' });
+      throw new AccountError({
+        de: 'MEGA: Zwei-Faktor-Anmeldung ist aktiv, das kann Haul noch nicht',
+        en: 'MEGA: two-factor login is on, Haul cannot do that yet',
+      });
     }
     if (code === -16) throw new AccountError({ de: 'MEGA: Account gesperrt', en: 'MEGA: account blocked' });
     if (code === -3 || code === -4) throw new TemporaryError({ de: `MEGA: Login später erneut (${code})`, en: `MEGA: login later again (${code})` }, RETRY);
@@ -292,7 +297,15 @@ async function accountInfo(ctx: Ctx): Promise<AccountInfo> {
   const n = (k: string) => (typeof uq[k] === 'number' ? (uq[k] as number) : 0);
   const utype = n('utype');
   const names: Record<number, string> = {
-    1: 'Pro I', 2: 'Pro II', 3: 'Pro III', 4: 'Lite', 11: 'Starter', 12: 'Basic', 13: 'Essential', 100: 'Business', 101: 'Pro Flexi',
+    1: 'Pro I',
+    2: 'Pro II',
+    3: 'Pro III',
+    4: 'Lite',
+    11: 'Starter',
+    12: 'Basic',
+    13: 'Essential',
+    100: 'Business',
+    101: 'Pro Flexi',
   };
   let premium = utype in names;
   const info: AccountInfo = { valid: true, message: names[utype] ?? (utype === 0 ? 'Free' : `Type ${utype}`) };
@@ -359,10 +372,8 @@ function rootOf(nodes: FolderNode[]): string | undefined {
 
 /** A node's key, decrypted with the folder key (pyLoad build_key_dict + decrypt_key). */
 function nodeKey(ctx: Ctx, node: FolderNode, root: string | undefined, folderKey: number[]): number[] | undefined {
-  if (!node.k || !node.k.includes(':')) return undefined;
-  const keys = new Map(
-    node.k.split('/').map((part) => [part.slice(0, part.indexOf(':')), part.slice(part.indexOf(':') + 1)] as const),
-  );
+  if (!node.k?.includes(':')) return undefined;
+  const keys = new Map(node.k.split('/').map((part) => [part.slice(0, part.indexOf(':')), part.slice(part.indexOf(':') + 1)] as const));
   const enc = (root && keys.get(root)) ?? (keys.size === 1 ? [...keys.values()][0] : undefined);
   if (!enc) return undefined;
   try {
@@ -425,7 +436,7 @@ async function resolveFile(ctx: Ctx, t: Target): Promise<Resolved> {
     const node = nodes.find((n) => n.h === t.id && n.t === 0);
     if (!node) throw new OfflineError({ de: 'MEGA: Datei nicht mehr im Ordner', en: 'MEGA: the file is no longer in the folder' });
     const k = nodeKey(ctx, node, rootOf(nodes), folderKey);
-    if (!k || k.length !== 32) throw new PluginError('fatal', { de: 'MEGA: Schlüssel der Datei nicht lesbar', en: 'MEGA: file key not readable' });
+    if (k?.length !== 32) throw new PluginError('fatal', { de: 'MEGA: Schlüssel der Datei nicht lesbar', en: 'MEGA: file key not readable' });
     key = k;
     name = decryptAttr(ctx, at, fileCipher(key).k)?.n;
   } else {
@@ -492,7 +503,7 @@ async function crawlFolder(ctx: Ctx, link: string) {
   for (const n of nodes) {
     if (n.t !== 0 || (only && !inside(n))) continue;
     const k = nodeKey(ctx, n, root, folderKey);
-    if (!k || k.length !== 32) continue;
+    if (k?.length !== 32) continue;
     const name = n.a ? decryptAttr(ctx, n.a, fileCipher(k).k)?.n : undefined;
     files.push({ url: `https://mega.nz/folder/${folder}#${keyText}/file/${n.h}`, name, size: typeof n.s === 'number' ? n.s : undefined });
   }
@@ -511,7 +522,7 @@ export default definePlugin({
     secretLabel: { de: 'Passwort', en: 'Password' },
     help: {
       de: 'Wie bei JDownloader: E-Mail und Passwort des MEGA-Accounts. Mit Pro-Account zählt dessen Transfer-Kontingent statt des freien pro IP. Zwei-Faktor-Anmeldung geht noch nicht.',
-      en: 'Like JDownloader: the MEGA account\'s e-mail and password. With a Pro account its transfer quota counts instead of the free one per IP. Two-factor login does not work yet.',
+      en: "Like JDownloader: the MEGA account's e-mail and password. With a Pro account its transfer quota counts instead of the free one per IP. Two-factor login does not work yet.",
     },
   },
 

@@ -21,10 +21,7 @@ const manifest = (browser: string) => ({
   icons: { 16: 'icons/icon16.png', 32: 'icons/icon32.png', 48: 'icons/icon48.png', 128: 'icons/icon128.png' },
   action: { default_popup: 'popup.html', default_title: '__MSG_extName__' },
   options_ui: { page: 'options.html', open_in_tab: true },
-  background:
-    browser === 'firefox'
-      ? { scripts: ['background.js'], type: 'module' }
-      : { service_worker: 'background.js', type: 'module' },
+  background: browser === 'firefox' ? { scripts: ['background.js'], type: 'module' } : { service_worker: 'background.js', type: 'module' },
   permissions: ['contextMenus', 'storage'],
   // The Haul server's address is only known after setup; the settings page asks for it then.
   optional_host_permissions: pages,

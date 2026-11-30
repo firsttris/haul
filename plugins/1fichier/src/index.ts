@@ -25,6 +25,8 @@
  *   ("Flood detected", downloads still work). `download/get_token.cgi` with `{url, pass, no_ssl}`
  *   gives the download link. JD's default: 3 connections per file (MaxPremiumChunks).
  */
+
+import type { AccountInfo, CrawledFile, Ctx, HttpOptions, HttpResponse, Resolved } from '@haul/plugin-sdk';
 import {
   AccountError,
   bilingual,
@@ -32,21 +34,30 @@ import {
   definePlugin,
   HosterLimitError,
   OfflineError,
+  PluginError,
   parseForms,
   parseSize,
-  PluginError,
   resolveUrl,
   spaceRequests,
   TemporaryError,
-  withPassword,
   WRONG_PASSWORD,
+  withPassword,
 } from '@haul/plugin-sdk';
-import type { AccountInfo, Ctx, CrawledFile, HttpOptions, HttpResponse, Resolved } from '@haul/plugin-sdk';
 
 /** JD: getPluginDomains. */
 const DOMAINS = [
-  '1fichier.com', 'alterupload.com', 'cjoint.net', 'desfichiers.net', 'desfichiers.com', 'dfichiers.com',
-  'megadl.fr', 'mesfichiers.org', 'piecejointe.net', 'pjointe.com', 'tenvoi.com', 'dl4free.com',
+  '1fichier.com',
+  'alterupload.com',
+  'cjoint.net',
+  'desfichiers.net',
+  'desfichiers.com',
+  'dfichiers.com',
+  'megadl.fr',
+  'mesfichiers.org',
+  'piecejointe.net',
+  'pjointe.com',
+  'tenvoi.com',
+  'dl4free.com',
 ];
 const HOSTS = DOMAINS.map((d) => d.replace(/\./g, '\\.')).join('|');
 const FILE = new RegExp(`^https?://(?:www\\.)?(${HOSTS})/\\?([a-z0-9]{5,20})`, 'i');
@@ -161,15 +172,16 @@ export function checkErrors(res: HttpResponse): void {
   if (res.status === 503 && />\s*Our services are in maintenance/i.test(html)) {
     throw new HosterLimitError({ de: '1fichier: Wartung', en: '1fichier: maintenance' }, 20 * 60);
   }
-  if (
-    /professional infrastructure detected|identified as belonging to a server, proxy, VPN|Usage of professional services is restricted/i.test(html)
-  ) {
+  if (/professional infrastructure detected|identified as belonging to a server, proxy, VPN|Usage of professional services is restricted/i.test(html)) {
     throw new PluginError('fatal', {
       de: '1fichier: Server-, VPN- oder Proxy-IP erkannt; Downloads nur über private Anschlüsse',
       en: '1fichier: server, VPN or proxy IP detected; downloads only from private connections',
     });
   }
-  if (/The free offer is intended to/i.test(html) && /You already downloaded for free more than|It is not designed for intensive|These limitations are necessary to/i.test(html)) {
+  if (
+    /The free offer is intended to/i.test(html) &&
+    /You already downloaded for free more than|It is not designed for intensive|These limitations are necessary to/i.test(html)
+  ) {
     throw new HosterLimitError({ de: '1fichier: tägliches Free-Limit erreicht', en: '1fichier: daily free limit reached' }, 60 * 60);
   }
   if (/>\s*Free download is temporarily limited due to high demand|>\s*all free guest slots are currently in use/i.test(html)) {
@@ -300,7 +312,10 @@ async function accountInfo(ctx: Ctx): Promise<AccountInfo> {
     // JD: the account is fine, the details just cannot be read right now.
     return {
       valid: true,
-      message: bilingual('Account-Infos gerade gesperrt (Flood-Schutz), Downloads gehen trotzdem', 'Account info locked right now (flood protection), downloads still work'),
+      message: bilingual(
+        'Account-Infos gerade gesperrt (Flood-Schutz), Downloads gehen trotzdem',
+        'Account info locked right now (flood protection), downloads still work',
+      ),
     };
   }
   apiErrors(r, 'account');

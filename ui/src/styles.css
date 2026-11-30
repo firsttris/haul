@@ -26,9 +26,13 @@
   --ok: #6fcf97;
   --err: #f07a6a;
   --wait-bar: #3a3f46;
+  /* The frame of a field: 3.6:1 on --surface, so a field is seen without its text (WCAG 1.4.11) */
+  --control-line: #6b727c;
+  --bar-2: #7a8494;
+  --selected: #2a2418;
   --radius: 12px;
-  --font: 'Geist Variable', 'Geist', system-ui, sans-serif;
-  --mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace;
+  --font: "Geist Variable", "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
   color-scheme: dark;
 }
 
@@ -48,6 +52,7 @@ body {
   color: var(--text);
   font-family: var(--font);
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -94,7 +99,8 @@ textarea {
   gap: 28px;
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
 }
 
 .brand {
@@ -387,7 +393,7 @@ textarea {
   color: var(--text-strong);
 }
 .icon-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.5;
   cursor: default;
   background: transparent;
 }
@@ -401,6 +407,10 @@ textarea {
   color: var(--muted);
   font-size: 13px;
   cursor: pointer;
+}
+.chip:hover {
+  border-color: #3a3f46;
+  color: var(--text-strong);
 }
 .chip.on {
   border-color: #3a3f46;
@@ -418,7 +428,7 @@ textarea {
   height: 40px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid var(--line-3);
+  border: 1px solid var(--control-line);
   background: var(--surface);
   color: var(--text);
   font-size: 14px;
@@ -436,7 +446,6 @@ textarea {
 .input:focus,
 .select:focus,
 .textarea:focus {
-  outline: none;
   border-color: var(--accent);
 }
 
@@ -467,6 +476,7 @@ textarea {
 .checkbox input {
   width: 18px;
   height: 18px;
+  flex-shrink: 0;
   accent-color: var(--accent);
 }
 
@@ -556,11 +566,11 @@ textarea {
 /* The download list's rows: at least as wide as the file row's columns, 7 gaps and its padding
    (50px + 20px), so no column spills over the row's edge and all rows end at the same place. */
 .table-scroll {
-  --dl-row-min: calc(220px + 110px + 90px + 220px + 100px + 70px + 150px + 92px + 7 * 16px + 70px);
+  --dl-row-min: calc(180px + 90px + 80px + 130px + 96px + 64px + 140px + 92px + 7 * 16px + 70px);
 }
 .trow {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 110px 90px 220px 100px 70px 150px 92px;
+  grid-template-columns: minmax(180px, 1fr) 90px 80px minmax(130px, 220px) 96px 64px 140px 92px;
   gap: 16px;
   align-items: center;
   padding: 0 20px 0 50px;
@@ -590,11 +600,23 @@ textarea {
   background: var(--pkg-row);
   min-width: var(--dl-row-min);
 }
-.table > .table-scroll > div:nth-child(2) {
+/* The ARIA table's row groups and the one cell of a package row add no box of their own */
+.rowgroup,
+.pkg-cell {
+  display: contents;
+}
+.table-scroll > .rowgroup + .rowgroup > :first-child {
   border-top: 0;
 }
 .pkg-row .name {
   font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pkg-row .meta {
+  flex-shrink: 0;
 }
 .pkg-row .meta {
   font-size: 13px;
@@ -864,9 +886,13 @@ pre.code {
     flex-wrap: wrap;
   }
   .storage,
-  .conn,
   .brand-version {
     display: none;
+  }
+  /* Whether the server answers stays in sight, next to the name */
+  .conn {
+    margin-left: auto;
+    padding: 0;
   }
   .page-header,
   .content,
@@ -889,8 +915,47 @@ pre.code {
   .stat .v {
     font-size: 22px;
   }
+  /* Five places side by side, each with its name under the icon */
+  .nav {
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .nav a {
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: auto;
+    min-height: 52px;
+    padding: 6px 2px;
+    font-size: 11px;
+    text-align: center;
+  }
   .nav .label {
+    flex-grow: 0;
+    max-width: 100%;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .nav .count {
+    position: absolute;
+    top: 4px;
+    right: calc(50% - 24px);
+    font-size: 11px;
+  }
+  /* The numbers are in the subtitle and the filters too: the list comes first on a phone */
+  .stats {
     display: none;
+  }
+  .conn:not(.off) .conn-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 }
 
@@ -959,7 +1024,7 @@ pre.code {
 .crumb:hover {
   background: var(--active);
 }
-.crumb[aria-current='page'] {
+.crumb[aria-current="page"] {
   color: var(--text-strong);
   font-weight: 600;
 }
@@ -971,7 +1036,7 @@ pre.code {
   padding: 0 20px;
   min-height: 52px;
   border-top: 1px solid var(--line-soft);
-  min-width: 1100px;
+  min-width: calc(32px + 200px + 260px + 90px + 100px + 4 * 16px + 40px);
 }
 .frow.head {
   min-height: 40px;
@@ -987,7 +1052,7 @@ pre.code {
   min-width: 0;
 }
 .frow.selected {
-  background: #1a1d21;
+  background: var(--selected);
 }
 .list-row.pick {
   cursor: pointer;
@@ -997,8 +1062,17 @@ pre.code {
   cursor: pointer;
   padding: 8px 0;
 }
-.list-row.unchecked > :not(.row-check) {
-  opacity: 0.45;
+/* Left out, but still readable and its buttons still plain: only the name and the link fade */
+.list-row.unchecked > .grow,
+.list-row.unchecked > .pill,
+.list-row.unchecked > .pick-size {
+  opacity: 0.7;
+}
+.pick-size {
+  width: 80px;
+}
+.pick-status {
+  width: 140px;
 }
 .plugin-row {
   flex-wrap: nowrap;
@@ -1029,6 +1103,8 @@ pre.code {
   overflow-wrap: anywhere;
 }
 .patterns summary {
+  min-height: 24px;
+  padding: 4px 0;
   cursor: pointer;
   font-size: 12px;
   color: var(--dim);
@@ -1092,8 +1168,12 @@ pre.code {
 .folder-choice:hover {
   background: var(--active);
 }
+.folder-choice:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .folder-choice.on {
-  background: #2a2418;
+  background: var(--selected);
   color: var(--text-strong);
 }
 .folder-choice input {
@@ -1192,5 +1272,189 @@ pre.code {
 @media (max-width: 760px) {
   .captcha-banner {
     margin: 12px 16px 0;
+  }
+}
+
+/* ---- from the design review ---- */
+
+/* A link inside running text is told apart by more than its colour (WCAG 1.4.1) */
+.steps a,
+.empty a,
+.card-sub a,
+.notice a,
+.help a {
+  text-decoration: underline;
+}
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -60px;
+  z-index: 10;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.skip-link:focus {
+  top: 8px;
+}
+.main:focus {
+  outline: none;
+}
+.login .btn,
+.grid-add .btn {
+  justify-content: center;
+}
+.captcha-row .spacer {
+  flex-grow: 1;
+}
+.folder-list,
+.dialog {
+  overscroll-behavior: contain;
+}
+/* The reason a download failed, under its row */
+.dl-error {
+  padding-left: 56px;
+}
+/* Settings: one option per line */
+.checks {
+  display: flex;
+  flex-direction: column;
+}
+/* Accounts: hoster, user, secret and the button in a row; stacked on a phone */
+.grid-add {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 16px;
+  align-items: end;
+}
+.grid-add.multiline {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+}
+
+@media (max-width: 760px) {
+  .grid-add,
+  .grid-add.multiline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Downloads: a file takes two lines, name and actions over progress, speed and status; nothing
+     scrolls sideways. The host, the size and the ETA give way. */
+  .table-scroll {
+    --dl-row-min: 0px;
+    overflow-x: visible;
+  }
+  .trow.head,
+  .frow.head > :nth-child(n + 3),
+  .trow .col-hoster,
+  .trow .col-size,
+  .trow .col-eta {
+    display: none;
+  }
+  .trow {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "name name actions"
+      "progress speed status";
+    gap: 0 12px;
+    padding: 6px 12px 10px 16px;
+  }
+  .trow .col-name {
+    grid-area: name;
+  }
+  .trow .col-actions {
+    grid-area: actions;
+  }
+  .trow .col-progress {
+    grid-area: progress;
+  }
+  .trow .col-speed {
+    grid-area: speed;
+  }
+  .trow .col-status {
+    grid-area: status;
+    max-width: 40vw;
+  }
+  .pkg-row {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 4px 4px 4px 0;
+  }
+  .pkg-row .name {
+    flex: 1 1 0;
+  }
+  .pkg-row .meta {
+    order: 5;
+    flex-basis: 100%;
+    padding: 0 0 8px 44px;
+  }
+  .pkg-row .grow {
+    display: none;
+  }
+  .pkg-error,
+  .dl-error {
+    flex-wrap: wrap;
+    padding-left: 16px;
+  }
+  /* Done: the name over state, size and date */
+  .frow {
+    min-width: 0;
+    grid-template-columns: 32px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "check name name name"
+      ". state size date";
+    gap: 0 12px;
+    padding: 6px 16px 10px;
+  }
+  .frow.head {
+    grid-template-areas: "check name name name";
+    padding-bottom: 6px;
+  }
+  .frow > :nth-child(1) {
+    grid-area: check;
+  }
+  .frow > :nth-child(2) {
+    grid-area: name;
+  }
+  .frow > :nth-child(3) {
+    grid-area: state;
+  }
+  .frow > :nth-child(4) {
+    grid-area: size;
+  }
+  .frow > :nth-child(5) {
+    grid-area: date;
+  }
+  /* Link grabber: the checkbox, the name and the bin in one line, the rest under the name */
+  .list-row.pick {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "check name name bin"
+      ". host size status";
+    gap: 2px 10px;
+    align-items: center;
+  }
+  .list-row.pick > .row-check {
+    grid-area: check;
+  }
+  .list-row.pick > .grow {
+    grid-area: name;
+    min-width: 0;
+  }
+  .list-row.pick > .icon-btn {
+    grid-area: bin;
+  }
+  .list-row.pick > .pill {
+    grid-area: host;
+    justify-self: start;
+  }
+  .list-row.pick > .pick-size {
+    grid-area: size;
+    width: auto;
+  }
+  .list-row.pick > .pick-status {
+    grid-area: status;
+    width: auto;
   }
 }

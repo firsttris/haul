@@ -1,0 +1,56 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  // Lint, format and sorted imports: `bun run lint`, fixed by `bun run format` (docs/development.md, "Checks").
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**/*.{ts,tsx,js,cjs,mjs,json,jsonc,css}",
+      // captcha.user.js and plugins/prelude.js: plain scripts for the browser and QuickJS, in their own style
+      "!crates",
+      // data with their own layout: the messages (inlang) and the lists of the checks
+      "!ui/messages",
+      "!ui/project.inlang"
+    ]
+  },
+  // The widest lines the code was written with stay on one line
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 160 },
+  "javascript": { "formatter": { "quoteStyle": "single", "jsxQuoteStyle": "double" } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        // A note in the editor; `checks pr` hints at functions a pull request adds or grows past 80 lines
+        "noExcessiveLinesPerFunction": { "level": "info", "options": { "maxLines": 80, "skipBlankLines": true } }
+      },
+      "style": {
+        // `x!` states what the code already checked (a regex group, a looked-up key)
+        "noNonNullAssertion": "off",
+        // styles.css is ordered by component; it reports unrelated rules that share an ending (`span:last-child`)
+        "noDescendingSpecificity": "off"
+      },
+      "suspicious": {
+        // control characters in regexes are on purpose: file names and headers are cleaned of them
+        "noControlCharactersInRegex": "off",
+        // `while ((m = re.exec(text)))` is how the parsers walk their matches
+        "noAssignInExpressions": "off"
+      },
+      "a11y": {
+        // the first field of a dialog or form gets the focus when it opens
+        "noAutofocus": "off",
+        // the lists are ARIA tables on purpose (role="row"/"columnheader"/"cell" on a grid layout);
+        // a static table's rows and headers take no focus
+        "useSemanticElements": "off",
+        "useFocusableInteractive": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      // a fake hoster's answer that asserts on the request first: `(expect(…), { body })`
+      "includes": ["**/*.test.ts"],
+      "linter": { "rules": { "complexity": { "noCommaOperator": "off" } } }
+    }
+  ]
+}

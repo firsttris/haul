@@ -18,6 +18,10 @@ tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
+[workspace.lints.clippy]
+# With clippy.toml: a function past 80 lines gets split
+too_many_lines = "warn"
+
 [profile.release]
 lto = "thin"
 codegen-units = 4

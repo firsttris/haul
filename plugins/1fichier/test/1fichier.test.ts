@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin, { checkErrors, downloadLink, fileUrl } from '../src/index';
 
 const LINK = 'https://1fichier.com/?abc123def456';
@@ -187,7 +187,8 @@ describe('1fichier download', () => {
     const ROWS = `<table><tr><td><a href="https://1fichier.com/?aaaaa11111" target="_blank">a.part1.rar</a></td>
       <td class="normal">1.5 GB</td></tr>
       <tr><td><a href="https://1fichier.com/?bbbbb22222">b &amp; c.rar</a></td> <td>100 KB</td></tr></table>`;
-    const FORM = '<div class="bloc2">Shared folder Secret</div><form method="post" action="https://1fichier.com/dir/AbCd123"><input type="password" name="pass"></form>';
+    const FORM =
+      '<div class="bloc2">Shared folder Secret</div><form method="post" action="https://1fichier.com/dir/AbCd123"><input type="password" name="pass"></form>';
     const ctx = fakeCtx({
       'GET https://1fichier.com/dir/AbCd123?json=1': { body: '<html>password</html>' },
       'GET https://1fichier.com/dir/AbCd123?lg=en': { body: FORM },

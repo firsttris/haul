@@ -33,7 +33,7 @@ export function speed(bps: number | undefined): string {
 }
 
 export function duration(sec: number | null | undefined): string {
-  if (sec === null || sec === undefined || !isFinite(sec) || sec < 0) return '—';
+  if (sec === null || sec === undefined || !Number.isFinite(sec) || sec < 0) return '—';
   const s = Math.round(sec);
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);

@@ -14,10 +14,7 @@ const DOCS = path.join(ROOT, 'docs');
 const PACKAGES = [
   {
     packageName: 'Sintel & Tears of Steel 4K',
-    links: [
-      'http://download.blender.org/demo/movies/Sintel.2010.4K.HDR.mkv',
-      'http://download.blender.org/demo/movies/Tears.of.Steel.2012.2160p.mkv',
-    ],
+    links: ['http://download.blender.org/demo/movies/Sintel.2010.4K.HDR.mkv', 'http://download.blender.org/demo/movies/Tears.of.Steel.2012.2160p.mkv'],
   },
   {
     packageName: 'Linux ISOs',
@@ -42,8 +39,7 @@ test('downloads', async ({ page }) => {
   expect(put.ok()).toBe(true);
 
   await page.goto('/');
-  const add = (packageName: string, links: string[]) =>
-    api.post('/api/links', { data: { packageName, links: links.join('\n'), start: true } });
+  const add = (packageName: string, links: string[]) => api.post('/api/links', { data: { packageName, links: links.join('\n'), start: true } });
 
   // First the photos, finished and extracted
   expect((await add('Holiday Photos 2025', ['http://nas.example.com/Holiday-Photos-2025.7z'])).ok()).toBe(true);

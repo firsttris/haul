@@ -23,6 +23,7 @@ fn key16(v: &Value, name: &str) -> Result<[u8; 16]> {
 }
 
 /// Runs one operation; returns the result as hex (or base64url for the hashcash nonce).
+#[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
 pub fn run(op: &str, args: &Value) -> Result<String> {
     match op {
         "pbkdf2Sha512" => {

@@ -22,6 +22,8 @@
  * - Free limits (pyLoad check_errors): daily (until midnight) and hourly download limits, one
  *   file at a time, a delay between downloads, files up to a size or for premium only.
  */
+
+import type { AccountInfo, Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk';
 import {
   bilingual,
   CAPTCHA_FIELD,
@@ -30,13 +32,12 @@ import {
   HosterLimitError,
   memo,
   OfflineError,
+  PluginError,
   parseForms,
   parseSize,
-  PluginError,
   resolveUrl,
   TemporaryError,
 } from '@haul/plugin-sdk';
-import type { AccountInfo, Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk';
 
 const SITE = 'https://rapidgator.net';
 const API = `${SITE}/api`;
@@ -69,7 +70,9 @@ interface ApiAnswer {
 async function api(ctx: Ctx, method: string, params: Record<string, string>, post = false): Promise<ApiAnswer> {
   const url = `${API}/${method}`;
   const headers = { 'User-Agent': UA, Accept: 'application/json' };
-  const query = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  const query = Object.entries(params)
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
   const res = post ? await ctx.http.post(url, params, { headers }) : await ctx.http.get(`${url}?${query}`, { headers });
   let json: { response_status?: number; response_details?: string | null; response?: Record<string, unknown> | null };
   try {

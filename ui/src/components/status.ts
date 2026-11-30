@@ -1,7 +1,7 @@
 import type { Captcha, Download } from '../api';
-import type { LiveProgress } from '../live';
 import { duration } from '../format';
 import { localize } from '../i18n';
+import type { LiveProgress } from '../live';
 import * as m from '../paraglide/messages';
 
 export type Tone = 'ok' | 'run' | 'wait' | 'err';
@@ -15,12 +15,7 @@ export const toneColor: Record<Tone, { color: string; bar: string }> = {
 
 /** `waiting`: links whose plugin call waits for the user, and for what (see useCaptchas).
  *  `live`: the download's counters from the SSE stream, with the phase after the last byte. */
-export function describe(
-  d: Download,
-  waiting?: Map<string, Captcha['kind']>,
-  live?: LiveProgress,
-  now = Date.now(),
-): { label: string; tone: Tone } {
+export function describe(d: Download, waiting?: Map<string, Captcha['kind']>, live?: LiveProgress, now = Date.now()): { label: string; tone: Tone } {
   const asks = (d.status === 'resolving' || d.status === 'crawling') && waiting?.get(d.url);
   if (asks) return { label: asks === 'password' ? m.status_password() : m.status_captcha(), tone: 'run' };
   const error = localize(d.error);

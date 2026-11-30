@@ -47,10 +47,7 @@ function sandbox() {
   writeFileSync(join(dir, 'server.ts'), SERVER);
   writeFileSync(join(dir, 'bin', 'cargo'), `#!/bin/sh\nexec "${process.execPath}" "${dir}/server.ts" server\n`);
   chmodSync(join(dir, 'bin', 'cargo'), 0o755);
-  writeFileSync(
-    join(dir, 'ui', 'package.json'),
-    JSON.stringify({ name: 'ui', scripts: { dev: `"${process.execPath}" ../server.ts ui` } }),
-  );
+  writeFileSync(join(dir, 'ui', 'package.json'), JSON.stringify({ name: 'ui', scripts: { dev: `"${process.execPath}" ../server.ts ui` } }));
 }
 
 /** Runs `bun run dev` in a terminal (a pty from Bun.spawn) or with its output in a pipe */

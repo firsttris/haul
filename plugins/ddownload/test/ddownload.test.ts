@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { type HttpRequest, pickLang } from '@haul/plugin-sdk';
 import { fakeCtx } from '@haul/plugin-sdk/testing';
-import { pickLang, type HttpRequest } from '@haul/plugin-sdk';
+import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
 
 const LINK = 'https://ddownload.com/abcdefghijkl/Some.File.part1.rar';
@@ -253,12 +253,7 @@ describe('ddownload', () => {
     );
     await plugin.resolve(LINK, ctx);
     await plugin.resolve(LINK, ctx);
-    expect(seen).toEqual([
-      'xfss=PASTED; lang=english',
-      'xfss=RENEWED; lang=english',
-      'xfss=RENEWED; lang=english',
-      'xfss=RENEWED; lang=english',
-    ]);
+    expect(seen).toEqual(['xfss=PASTED; lang=english', 'xfss=RENEWED; lang=english', 'xfss=RENEWED; lang=english', 'xfss=RENEWED; lang=english']);
   });
 
   it('explains a redirect to the payments page (JD: premium-only URL)', async () => {
@@ -302,8 +297,7 @@ describe('ddownload', () => {
   it('falls back to the pasted cookie when the renewed one stopped working', async () => {
     const ctx = fakeCtx(
       {
-        'GET https://ddownload.com/?op=my_account': (req) =>
-          req.headers!.Cookie.includes('xfss=PASTED') ? { body: ACCOUNT_PAGE } : LOGGED_OUT,
+        'GET https://ddownload.com/?op=my_account': (req) => (req.headers!.Cookie.includes('xfss=PASTED') ? { body: ACCOUNT_PAGE } : LOGGED_OUT),
       },
       { id: 1, user: 'bob', secret: 'xfss=PASTED' },
     );
@@ -375,7 +369,10 @@ describe('ddownload', () => {
   });
 
   it('sends the download password with the premium form', async () => {
-    const page = FILE_PAGE.replace('<input type="hidden" name="method_free" value="">', '<input type="hidden" name="method_free" value=""><input type="password" name="password">');
+    const page = FILE_PAGE.replace(
+      '<input type="hidden" name="method_free" value="">',
+      '<input type="hidden" name="method_free" value=""><input type="password" name="password">',
+    );
     const sent: string[] = [];
     const ctx = fakeCtx(
       {

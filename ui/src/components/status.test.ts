@@ -1,4 +1,4 @@
-import { describe as group, expect, it } from 'vitest';
+import { expect, describe as group, it } from 'vitest';
 import type { Download } from '../api';
 import * as m from '../paraglide/messages';
 import { describe } from './status';

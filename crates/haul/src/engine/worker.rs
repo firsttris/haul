@@ -321,6 +321,7 @@ async fn cancellable<T>(
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
 async fn execute(
     engine: &Arc<Engine>,
     id: i64,

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
 
 const LINK = 'https://filekeeper.net/abcdefghijkl';
@@ -56,7 +56,9 @@ describe('filekeeper', () => {
       [`POST ${LINK}`]: (req) =>
         req.form?.op === 'download1'
           ? { body: page2 }
-          : (expect(req.form).toMatchObject({ op: 'download2', rand: 'x' }), expect(req.form?.down_direct).toBeUndefined(), { status: 302, headers: { location: CDN } }),
+          : (expect(req.form).toMatchObject({ op: 'download2', rand: 'x' }),
+            expect(req.form?.down_direct).toBeUndefined(),
+            { status: 302, headers: { location: CDN } }),
     });
     expect((await plugin.resolve(LINK, ctx)).url).toBe(CDN);
   });

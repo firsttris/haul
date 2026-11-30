@@ -151,9 +151,14 @@ export function fakeCtx(routes: Record<string, FakeRoute | Handler>, account: Ac
       // Node's crypto doing what plugins/crypto.rs does.
       async run(op, a) {
         const s = (k: string) => String(a[k]);
-        if (op === 'pbkdf2Sha512') return pbkdf2Sync(s('password'), Buffer.from(s('salt'), 'hex'), Number(a.iterations), Number(a.length), 'sha512').toString('hex');
+        if (op === 'pbkdf2Sha512')
+          return pbkdf2Sync(s('password'), Buffer.from(s('salt'), 'hex'), Number(a.iterations), Number(a.length), 'sha512').toString('hex');
         if (op === 'aesEncrypt') {
-          const c = createCipheriv(`aes-128-${s('mode')}`, Buffer.from(s('key'), 'hex'), s('mode') === 'cbc' ? Buffer.from(a.iv ? s('iv') : '0'.repeat(32), 'hex') : null);
+          const c = createCipheriv(
+            `aes-128-${s('mode')}`,
+            Buffer.from(s('key'), 'hex'),
+            s('mode') === 'cbc' ? Buffer.from(a.iv ? s('iv') : '0'.repeat(32), 'hex') : null,
+          );
           c.setAutoPadding(false);
           return Buffer.concat([c.update(Buffer.from(s('data'), 'hex')), c.final()]).toString('hex');
         }

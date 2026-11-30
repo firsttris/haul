@@ -217,6 +217,7 @@ fn parse_args(args: &[String]) -> Result<Args> {
 }
 
 /// `haul probe …`; returns the process exit code: 1 when a case needs attention.
+#[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
 pub async fn main(args: &[String]) -> Result<i32> {
     let args = parse_args(args)?;
     // Like the server: a Cloudflare solver from the environment passes the browser check.
@@ -541,6 +542,7 @@ impl Probe<'_> {
         let _ = tokio::fs::write(self.out.join(file), bytes).await;
     }
 
+    #[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
     async fn run(&mut self, plugin: &Plugin, account_id: i64) -> Outcome {
         let case = self.case;
         let account = case.account.as_ref().map(|a| AccountCreds {
@@ -650,6 +652,7 @@ impl Probe<'_> {
     }
 
     /// Downloads the file like the worker does (headers, cookies, decryption) and checks it.
+    #[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
     async fn download(
         &self,
         client: &reqwest::Client,

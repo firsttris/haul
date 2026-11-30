@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useNavigate, useSearch } from '@tanstack/react-router';
-import { api, post, type FileEntry, type FolderView } from '../api';
-import { PageHeader, useStats } from '../components/Layout';
+import { Link, useSearch } from '@tanstack/react-router';
+import { type FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { api, type FileEntry, type FolderView, post } from '../api';
 import { IconArchive, IconChevron, IconFolder, IconPlus, IconTrash } from '../components/icons';
-import { useLive } from '../live';
+import { PageHeader, useStats } from '../components/Layout';
 import { bytes, date } from '../format';
 import { localize } from '../i18n';
+import { useLive } from '../live';
 import * as m from '../paraglide/messages';
 
 type State = { label: string; tone: 'ok' | 'warn' | 'err' | 'muted' };
@@ -27,21 +27,23 @@ const toneColor = { ok: 'var(--ok)', warn: 'var(--accent)', err: 'var(--err)', m
 
 const displayPath = (p: string) => (p ? `${m.done_root()} / ${p.split('/').join(' / ')}` : m.done_root());
 
-function Breadcrumbs({ path, onOpen }: { path: string; onOpen: (p: string) => void }) {
-  const parts = path ? path.split('/') : [];
+/** The path as links; nothing at the top level, where the one crumb would only repeat the title. */
+function Breadcrumbs({ path }: { path: string }) {
+  if (!path) return null;
+  const parts = path.split('/');
   return (
     <nav className="crumbs" aria-label={m.done_pathAria()}>
-      <button type="button" className="crumb" onClick={() => onOpen('')} aria-current={parts.length === 0 ? 'page' : undefined}>
+      <Link to="/fertig" search={{ path: '' }} className="crumb">
         {m.done_root()}
-      </button>
+      </Link>
       {parts.map((part, i) => {
         const to = parts.slice(0, i + 1).join('/');
         return (
           <span key={to} className="crumb-sep">
             /
-            <button type="button" className="crumb" onClick={() => onOpen(to)} aria-current={i === parts.length - 1 ? 'page' : undefined}>
+            <Link to="/fertig" search={{ path: to }} className="crumb" aria-current={i === parts.length - 1 ? 'page' : undefined}>
               {part}
-            </button>
+            </Link>
           </span>
         );
       })}
@@ -50,7 +52,7 @@ function Breadcrumbs({ path, onOpen }: { path: string; onOpen: (p: string) => vo
 }
 
 /** A modal <dialog> that opens while `open` is true. */
-function Modal({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+function Modal({ open, onClose, labelledBy, children }: { open: boolean; onClose: () => void; labelledBy: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -59,7 +61,7 @@ function Modal({ open, onClose, children }: { open: boolean; onClose: () => void
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} className="dialog" onClose={onClose}>
+    <dialog ref={ref} className="dialog" onClose={onClose} aria-labelledby={labelledBy}>
       {open && children}
     </dialog>
   );
@@ -79,15 +81,19 @@ function NewFolderDialog({ open, parent, onClose }: { open: boolean; parent: str
     create.mutate();
   }
   return (
-    <Modal open={open} onClose={onClose}>
+    <Modal open={open} onClose={onClose} labelledBy="mkdir-title">
       <form onSubmit={submit}>
-        <h2>{m.done_newFolder()}</h2>
+        <h2 id="mkdir-title">{m.done_newFolder()}</h2>
         <div className="subtitle">{m.done_inFolder({ path: displayPath(parent) })}</div>
         <div className="field">
           <label htmlFor="new-folder">{m.common_name()}</label>
           <input id="new-folder" className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
         </div>
-        {create.error && <div className="notice" role="alert">{create.error.message}</div>}
+        {create.error && (
+          <div className="notice" role="alert">
+            {create.error.message}
+          </div>
+        )}
         <div className="buttons">
           <button type="button" className="btn small" onClick={onClose}>
             {m.common_cancel()}
@@ -126,11 +132,8 @@ function MoveDialog({
     }
   }, [open, current]);
   // Nothing may go into itself or where it already is.
-  const blocked = (f: string) =>
-    selected.some((s) => s.dir && (f === s.path || f.startsWith(`${s.path}/`)));
-  const choices = ['', ...(folders.data ?? [])].filter(
-    (f) => !blocked(f) && (!filter || f.toLowerCase().includes(filter.toLowerCase())),
-  );
+  const blocked = (f: string) => selected.some((s) => s.dir && (f === s.path || f.startsWith(`${s.path}/`)));
+  const choices = ['', ...(folders.data ?? [])].filter((f) => !blocked(f) && (!filter || f.toLowerCase().includes(filter.toLowerCase())));
   const move = useMutation({
     mutationFn: async () => {
       let to = dest;
@@ -150,12 +153,19 @@ function MoveDialog({
   }
   const n = selected.length;
   return (
-    <Modal open={open} onClose={onClose}>
+    <Modal open={open} onClose={onClose} labelledBy="move-title">
       <form onSubmit={submit}>
-        <h2>{n === 1 ? m.done_moveOne({ name: selected[0].name }) : m.done_moveMany({ n })}</h2>
+        <h2 id="move-title">{n === 1 ? m.done_moveOne({ name: selected[0].name }) : m.done_moveMany({ n })}</h2>
         <div className="field">
           <label htmlFor="move-filter">{m.done_targetFolder()}</label>
-          <input id="move-filter" className="input" type="search" placeholder={m.done_searchFolders()} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input
+            id="move-filter"
+            className="input"
+            type="search"
+            placeholder={m.done_searchFolders()}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
         </div>
         <div className="folder-list" role="radiogroup" aria-label={m.done_targetFolder()}>
           {choices.map((f) => (
@@ -169,11 +179,13 @@ function MoveDialog({
         <div className="field">
           <label htmlFor="move-new">{m.done_optionalNew()}</label>
           <input id="move-new" className="input" placeholder={m.done_newFolderName()} value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <span className="help">
-            {m.done_target({ path: `${displayPath(dest)}${newName.trim() ? ` / ${newName.trim()}` : ''}` })}
-          </span>
+          <span className="help">{m.done_target({ path: `${displayPath(dest)}${newName.trim() ? ` / ${newName.trim()}` : ''}` })}</span>
         </div>
-        {move.error && <div className="notice" role="alert">{move.error.message}</div>}
+        {move.error && (
+          <div className="notice" role="alert">
+            {move.error.message}
+          </div>
+        )}
         <div className="buttons">
           <button type="button" className="btn small" onClick={onClose}>
             {m.common_cancel()}
@@ -189,8 +201,6 @@ function MoveDialog({
 
 export function DonePage() {
   const { path } = useSearch({ from: '/fertig' });
-  const navigate = useNavigate();
-  const open = (p: string) => navigate({ to: '/fertig', search: { path: p } });
   const live = useLive();
   const stats = useStats().data;
   const view = useQuery({
@@ -199,6 +209,7 @@ export function DonePage() {
   });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<'none' | 'mkdir' | 'move'>('none');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another folder clears the selection
   useEffect(() => setSelected(new Set()), [path]);
 
   const data = view.data;
@@ -215,20 +226,24 @@ export function DonePage() {
     mutationFn: async (kind: 'extract' | 'delete-archives' | 'delete') => {
       const paths = chosen.map((e) => e.path);
       if (kind === 'extract') return post('/files/extract', { paths });
-      if (kind === 'delete-archives') {
-        const folders = chosen.filter((e) => e.dir && e.archives > 0).map((e) => e.path);
-        if (!confirm(m.done_confirmDeleteArchives({ folders: folders.length }))) return;
-        return post('/files/delete-archives', { paths: folders });
-      }
-      const question =
-        chosen.length === 1 ? m.done_confirmDeleteOne({ name: chosen[0].name, dir: String(chosen[0].dir) }) : m.done_confirmDeleteMany({ n: chosen.length });
-      if (!confirm(question)) return;
+      if (kind === 'delete-archives') return post('/files/delete-archives', { paths: chosen.filter((e) => e.dir && e.archives > 0).map((e) => e.path) });
       return post('/files/delete', { paths });
     },
     // Clear the selection after an action, so the next one starts fresh.
     onSuccess: () => setSelected(new Set()),
     onSettled: () => view.refetch(),
   });
+
+  /** Asks first; a cancelled question changes nothing, the selection included. */
+  function confirmed(kind: 'delete-archives' | 'delete') {
+    const question =
+      kind === 'delete-archives'
+        ? m.done_confirmDeleteArchives({ folders: chosen.filter((e) => e.dir && e.archives > 0).length })
+        : chosen.length === 1
+          ? m.done_confirmDeleteOne({ name: chosen[0].name, dir: String(chosen[0].dir) })
+          : m.done_confirmDeleteMany({ n: chosen.length });
+    if (confirm(question)) act.mutate(kind);
+  }
 
   const toggle = (p: string) =>
     setSelected((sel) => {
@@ -249,23 +264,25 @@ export function DonePage() {
         title={m.done_title()}
         subtitle={
           <>
-            <span className="mono">{data?.root ?? ''}</span>
+            <span className="mono">{data ? [data.root.replace(/\/$/, ''), path].filter(Boolean).join('/') : ''}</span>
             {data && ` · ${m.done_entries({ n: entries.length })} · ${bytes(total)}`}
             {doneDisk && ` · ${m.done_free({ amount: bytes(doneDisk.free) })}`}
           </>
         }
       />
       <div className="content">
-        <Breadcrumbs path={path} onOpen={open} />
+        <Breadcrumbs path={path} />
 
-        <div className="toolbar files-toolbar" role="toolbar" aria-label={m.done_actionsAria()}>
+        <div className="toolbar files-toolbar" role="group" aria-label={m.done_actionsAria()}>
           {chosen.length === 0 ? (
             <span className="subtitle" style={{ fontSize: 13 }}>
               {m.done_selectHint()}
             </span>
           ) : (
             <>
-              <strong style={{ fontSize: 14 }}>{m.done_selected({ n: chosen.length })}</strong>
+              <strong style={{ fontSize: 14 }} role="status">
+                {m.done_selected({ n: chosen.length })}
+              </strong>
               <button type="button" className="btn small" disabled={!canExtract || act.isPending} onClick={() => act.mutate('extract')}>
                 <IconArchive size={16} />
                 {m.done_extract()}
@@ -274,11 +291,11 @@ export function DonePage() {
                 {m.done_moveEllipsis()}
               </button>
               {canDeleteArchives && (
-                <button type="button" className="btn small" disabled={act.isPending} onClick={() => act.mutate('delete-archives')}>
+                <button type="button" className="btn small" disabled={act.isPending} onClick={() => confirmed('delete-archives')}>
                   {m.done_deleteArchives()}
                 </button>
               )}
-              <button type="button" className="btn small danger" disabled={chosen.some(busy) || act.isPending} onClick={() => act.mutate('delete')}>
+              <button type="button" className="btn small danger" disabled={chosen.some(busy) || act.isPending} onClick={() => confirmed('delete')}>
                 <IconTrash size={16} />
                 {m.done_delete()}
               </button>
@@ -294,102 +311,138 @@ export function DonePage() {
           </button>
         </div>
 
-        {view.error && <div className="notice" role="alert">{view.error.message}</div>}
-        {act.error && <div className="notice" role="alert">{act.error.message}</div>}
+        {view.error && (
+          <div className="notice" role="alert">
+            {view.error.message}
+          </div>
+        )}
+        {act.error && (
+          <div className="notice" role="alert">
+            {act.error.message}
+          </div>
+        )}
         {here !== undefined && (
           <div className="notice info" role="status">
             {m.done_extractingHere({ pct: here })}
           </div>
         )}
-        {data?.error && <div className="notice" role="alert">{localize(data.error)}</div>}
+        {data?.error && (
+          <div className="notice" role="alert">
+            {localize(data.error)}
+          </div>
+        )}
 
         <div className="table">
-          <div className="table-scroll">
-            <div className="frow head" role="row">
-              <div role="columnheader">
-                <input
-                  type="checkbox"
-                  className="row-check"
-                  aria-label={m.done_selectAll()}
-                  checked={allSelected}
-                  ref={(el) => {
-                    if (el) el.indeterminate = chosen.length > 0 && !allSelected;
-                  }}
-                  onChange={() => setSelected(allSelected ? new Set() : new Set(entries.map((e) => e.path)))}
-                  disabled={entries.length === 0}
-                />
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard */}
+          <div className="table-scroll" role="table" aria-label={m.done_listAria()} tabIndex={0}>
+            <div className="rowgroup" role="rowgroup">
+              <div className="frow head" role="row">
+                <div role="columnheader">
+                  <input
+                    type="checkbox"
+                    className="row-check"
+                    aria-label={m.done_selectAll()}
+                    checked={allSelected}
+                    ref={(el) => {
+                      if (el) el.indeterminate = chosen.length > 0 && !allSelected;
+                    }}
+                    onChange={() => setSelected(allSelected ? new Set() : new Set(entries.map((e) => e.path)))}
+                    disabled={entries.length === 0}
+                  />
+                </div>
+                <div role="columnheader">{m.common_name()}</div>
+                <div role="columnheader">{m.done_colState()}</div>
+                <div role="columnheader">{m.common_size()}</div>
+                <div role="columnheader">{m.done_colModified()}</div>
               </div>
-              <div role="columnheader">{m.common_name()}</div>
-              <div role="columnheader">{m.done_colState()}</div>
-              <div role="columnheader">{m.common_size()}</div>
-              <div role="columnheader">{m.done_colModified()}</div>
             </div>
-            {path && (
-              <div className="frow" role="row">
-                <div role="cell" />
-                <div className="fname" role="cell">
-                  <button type="button" className="link-btn" onClick={() => open(path.split('/').slice(0, -1).join('/'))}>
-                    <IconFolder size={16} style={{ color: 'var(--muted-2)' }} />
-                    <span>..</span>
-                  </button>
-                </div>
-              </div>
-            )}
-            {entries.map((e) => {
-              const state = folderState(e, path === '');
-              const progress = live.extractPaths.get(e.path) ?? e.extracting ?? undefined;
-              const error = localize(e.error ?? e.package?.extractError ?? null);
-              return (
-                <div key={e.path}>
-                  <div className={`frow${selected.has(e.path) ? ' selected' : ''}`} role="row">
-                    <div role="cell">
-                      <input type="checkbox" className="row-check" aria-label={m.done_select({ name: e.name })} checked={selected.has(e.path)} onChange={() => toggle(e.path)} />
-                    </div>
-                    <div className="fname" role="cell">
-                      {e.dir ? (
-                        <button type="button" className="link-btn" onClick={() => open(e.path)}>
-                          <IconFolder size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-                          <span>{e.name}</span>
-                          <IconChevron size={12} open={false} />
-                        </button>
-                      ) : (
-                        <label className="file-label" htmlFor={undefined} onClick={() => toggle(e.path)}>
-                          <span className="mono file-name">{e.name}</span>
-                        </label>
-                      )}
-                    </div>
-                    <div role="cell" className="fstate">
-                      {progress !== undefined ? (
-                        <div className="progress" role="progressbar" aria-label={m.done_beingExtracted({ name: e.name })} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-                          <div className="bar">
-                            <div style={{ width: `${progress}%`, background: 'var(--accent)' }} />
-                          </div>
-                          <span className="pct">{progress} %</span>
-                        </div>
-                      ) : (
-                        state && (
-                          <span className="status" style={{ color: toneColor[state.tone] }} title={error ?? state.label}>
-                            <span className="dot" style={{ background: toneColor[state.tone] }} />
-                            <span>{state.label}</span>
-                          </span>
-                        )
-                      )}
-                    </div>
-                    <div role="cell" className="cell-mono">
-                      {bytes(e.size)}
-                    </div>
-                    <div role="cell" className="cell-mono">
-                      {date(e.modified)}
-                    </div>
+            <div className="rowgroup" role="rowgroup">
+              {path && (
+                <div className="frow" role="row">
+                  <div role="cell" />
+                  <div className="fname" role="cell">
+                    <Link to="/fertig" search={{ path: path.split('/').slice(0, -1).join('/') }} className="link-btn">
+                      <IconFolder size={16} style={{ color: 'var(--muted-2)' }} />
+                      <span>..</span>
+                    </Link>
                   </div>
-                  {error && progress === undefined && (
-                    <div className="pkg-error" role="row">
-                      <span role="alert">{error}</span>
-                    </div>
-                  )}
+                  <div role="cell" />
+                  <div role="cell" />
+                  <div role="cell" />
                 </div>
-              );
-            })}
+              )}
+              {entries.map((e) => {
+                const state = folderState(e, path === '');
+                const progress = live.extractPaths.get(e.path) ?? e.extracting ?? undefined;
+                const error = localize(e.error ?? e.package?.extractError ?? null);
+                return (
+                  <Fragment key={e.path}>
+                    <div className={`frow${selected.has(e.path) ? ' selected' : ''}`} role="row">
+                      <div role="cell">
+                        <input
+                          id={`pick-${e.path}`}
+                          type="checkbox"
+                          className="row-check"
+                          aria-label={m.done_select({ name: e.name })}
+                          checked={selected.has(e.path)}
+                          onChange={() => toggle(e.path)}
+                        />
+                      </div>
+                      <div className="fname" role="cell">
+                        {e.dir ? (
+                          <Link to="/fertig" search={{ path: e.path }} className="link-btn">
+                            <IconFolder size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                            <span>{e.name}</span>
+                            <IconChevron size={12} open={false} />
+                          </Link>
+                        ) : (
+                          <label className="file-label" htmlFor={`pick-${e.path}`} title={e.name}>
+                            <span className="mono file-name">{e.name}</span>
+                          </label>
+                        )}
+                      </div>
+                      <div role="cell" className="fstate">
+                        {progress !== undefined ? (
+                          <div
+                            className="progress"
+                            role="progressbar"
+                            aria-label={m.done_beingExtracted({ name: e.name })}
+                            aria-valuenow={progress}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                          >
+                            <div className="bar">
+                              <div style={{ width: `${progress}%`, background: 'var(--accent)' }} />
+                            </div>
+                            <span className="pct">{progress} %</span>
+                          </div>
+                        ) : (
+                          state && (
+                            <span className="status" style={{ color: toneColor[state.tone] }} title={error ?? state.label}>
+                              <span className="dot" style={{ background: toneColor[state.tone] }} />
+                              <span>{state.label}</span>
+                            </span>
+                          )
+                        )}
+                      </div>
+                      <div role="cell" className="cell-mono">
+                        {bytes(e.size)}
+                      </div>
+                      <div role="cell" className="cell-mono">
+                        {date(e.modified)}
+                      </div>
+                    </div>
+                    {error && progress === undefined && (
+                      <div className="pkg-error" role="row">
+                        <span role="cell" aria-colspan={5}>
+                          {error}
+                        </span>
+                      </div>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </div>
             {data && entries.length === 0 && (
               <div className="empty">
                 <strong>{m.done_empty()}</strong>
@@ -401,13 +454,7 @@ export function DonePage() {
       </div>
 
       <NewFolderDialog open={dialog === 'mkdir'} parent={path} onClose={() => setDialog('none')} />
-      <MoveDialog
-        open={dialog === 'move'}
-        selected={chosen}
-        current={path}
-        onClose={() => setDialog('none')}
-        onMoved={() => setSelected(new Set())}
-      />
+      <MoveDialog open={dialog === 'move'} selected={chosen} current={path} onClose={() => setDialog('none')} onMoved={() => setSelected(new Set())} />
     </>
   );
 }

@@ -3,8 +3,8 @@
  * menu "Send to Haul", Click'n'Load requests from the pages, and the result on the toolbar icon.
  */
 import { forwardCnl, HaulError, sendLinks } from './api';
-import { linksInText } from './links';
 import { t } from './i18n';
+import { linksInText } from './links';
 import { loadSettings } from './settings';
 
 const BADGE_RESET_MS = 4000;

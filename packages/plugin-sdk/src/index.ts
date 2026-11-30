@@ -203,11 +203,7 @@ export const WRONG_PASSWORD: unique symbol = Symbol('wrong password');
  * forgotten, so a restart asks again). `attempt` sends the password and returns the result, or
  * `WRONG_PASSWORD`.
  */
-export async function withPassword<T>(
-  ctx: Ctx,
-  hoster: string,
-  attempt: (password: string) => Promise<T | typeof WRONG_PASSWORD>,
-): Promise<T> {
+export async function withPassword<T>(ctx: Ctx, hoster: string, attempt: (password: string) => Promise<T | typeof WRONG_PASSWORD>): Promise<T> {
   let password = await ctx.password.get();
   for (let tries = 1; ; tries++) {
     const result = await attempt(password);
@@ -348,9 +344,7 @@ const toText = (m: Message) => (typeof m === 'string' ? m : bilingual(m.de, m.en
 
 /** The text of `message` in one language, e.g. for tests and logs. */
 export function pickLang(message: string, lang: 'de' | 'en'): string {
-  return message.replace(/\u0002([^\u0003]*?)(?:\u001f([^\u0003]*))?(?:\u0003|$)/g, (_, de: string, en?: string) =>
-    lang === 'en' ? (en ?? de) : de,
-  );
+  return message.replace(/\u0002([^\u0003]*?)(?:\u001f([^\u0003]*))?(?:\u0003|$)/g, (_, de: string, en?: string) => (lang === 'en' ? (en ?? de) : de));
 }
 
 type Kind = 'offline' | 'temporary' | 'account' | 'fatal';
@@ -455,7 +449,7 @@ export function parseSize(text: string | null | undefined): number | undefined {
     num = num.replace(',', '.');
   }
   const value = parseFloat(num);
-  if (isNaN(value)) return undefined;
+  if (Number.isNaN(value)) return undefined;
   const unit = (m[2] || 'B').toUpperCase();
   return Math.round(value * (UNITS[unit] ?? 1));
 }
@@ -560,7 +554,10 @@ const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 /** Base64 (also URL-safe, with or without padding) → UTF-8 text. QuickJS has no `atob`. */
 export function base64Decode(input: string): string {
-  const clean = input.replace(/-/g, '+').replace(/_/g, '/').replace(/[^A-Za-z0-9+/]/g, '');
+  const clean = input
+    .replace(/-/g, '+')
+    .replace(/_/g, '/')
+    .replace(/[^A-Za-z0-9+/]/g, '');
   const bytes: number[] = [];
   let buffer = 0;
   let bits = 0;
@@ -643,7 +640,13 @@ export function sha1Hex(text: string): string {
     let [a, b, c, d, e] = [h0, h1, h2, h3, h4];
     for (let i = 0; i < 80; i++) {
       const [f, k] =
-        i < 20 ? [(b & c) | (~b & d), 0x5a827999] : i < 40 ? [b ^ c ^ d, 0x6ed9eba1] : i < 60 ? [(b & c) | (b & d) | (c & d), 0x8f1bbcdc] : [b ^ c ^ d, 0xca62c1d6];
+        i < 20
+          ? [(b & c) | (~b & d), 0x5a827999]
+          : i < 40
+            ? [b ^ c ^ d, 0x6ed9eba1]
+            : i < 60
+              ? [(b & c) | (b & d) | (c & d), 0x8f1bbcdc]
+              : [b ^ c ^ d, 0xca62c1d6];
       const t = (rotl(a, 5) + f + e + k + w[i]) | 0;
       [e, d, c, b, a] = [d, c, rotl(b, 30), a, t];
     }
@@ -671,10 +674,12 @@ export interface ExportedCookie {
 export function parseCookieExport(text: string): { cookies: ExportedCookie[]; userAgent?: string } {
   let rest = text.trim();
   let userAgent: string | undefined;
-  rest = rest.replace(/^\s*User-Agent\s*:\s*(.+)$/gim, (_, ua: string) => {
-    userAgent = ua.trim();
-    return '';
-  }).trim();
+  rest = rest
+    .replace(/^\s*User-Agent\s*:\s*(.+)$/gim, (_, ua: string) => {
+      userAgent = ua.trim();
+      return '';
+    })
+    .trim();
   const cookies: ExportedCookie[] = [];
   if (rest.startsWith('[') || rest.startsWith('{')) {
     let data: unknown;

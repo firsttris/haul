@@ -1,14 +1,14 @@
-import type { ReactNode } from 'react';
-import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { type ReactNode, useEffect } from 'react';
 import { api, type Package, type SettingsView, type Stats } from '../api';
-import { useLive } from '../live';
 import { bytes } from '../format';
-import { LANGS, setLang, useLang, type Lang, pickMsg } from '../i18n';
+import { LANGS, type Lang, pickMsg, setLang, useLang } from '../i18n';
+import { useLive } from '../live';
+import { msgGroup } from '../msg-groups';
+import * as m from '../paraglide/messages';
 import { CaptchaBanner } from './Captchas';
 import { IconDownload, IconFolder, IconKey, IconLink, IconSliders, Logo } from './icons';
-import * as m from '../paraglide/messages';
-import { msgGroup } from '../msg-groups';
 
 export function useStats() {
   return useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/stats'), refetchInterval: 30_000 });
@@ -26,7 +26,7 @@ function StorageBox() {
   const { data } = useStats();
   if (!data?.storage.length) return null;
   return (
-    <div className="storage" aria-label={m.nav_storageAria()}>
+    <div className="storage" role="group" aria-label={m.nav_storageAria()}>
       <div className="storage-title">{m.nav_storage()}</div>
       {data.storage.map((s, i) => {
         const used = s.total - s.free;
@@ -34,13 +34,16 @@ function StorageBox() {
         return (
           <div className="storage-row" key={s.label} title={s.path}>
             <div className="line">
-              <span>{pickMsg(msgGroup.disks, s.label) ?? s.label}</span>
+              <span>
+                {pickMsg(msgGroup.disks, s.label) ?? s.label}
+                <span className="sr-only"> {s.path}</span>
+              </span>
               <span>
                 {bytes(used)} / {bytes(s.total)}
               </span>
             </div>
             <div className="bar">
-              <div style={{ width: `${pct}%`, background: i === 0 ? 'var(--accent)' : '#7a8494' }} />
+              <div style={{ width: `${pct}%`, background: i === 0 ? 'var(--accent)' : 'var(--bar-2)' }} />
             </div>
           </div>
         );
@@ -80,6 +83,9 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="shell">
+      <a className="skip-link" href="#main">
+        {m.nav_skip()}
+      </a>
       <aside className="sidebar">
         <div className="brand">
           <Logo />
@@ -97,7 +103,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="label">{m.nav_collector()}</span>
             {collectorCount > 0 && <span className="count">{collectorCount}</span>}
           </Link>
-          <Link to="/fertig" search={{ path: '' }} activeProps={{ className: 'active' }}>
+          <Link to="/fertig" search={{ path: '' }} activeOptions={{ includeSearch: false }} activeProps={{ className: 'active' }}>
             <IconFolder />
             <span className="label">{m.nav_done()}</span>
           </Link>
@@ -111,13 +117,15 @@ export function Layout({ children }: { children: ReactNode }) {
           </Link>
         </nav>
         <StorageBox />
-        <div className="conn" role="status">
+        <div className={`conn${live.connected ? '' : ' off'}`}>
           <span className="dot" style={{ background: live.connected ? 'var(--ok)' : 'var(--err)' }} />
-          <span className="mono">{live.connected ? m.nav_connected({ host: location.hostname }) : m.nav_disconnected()}</span>
+          <span className="mono conn-text" role="status">
+            {live.connected ? m.nav_connected({ host: location.hostname }) : m.nav_disconnected()}
+          </span>
           <LanguageSwitch />
         </div>
       </aside>
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1}>
         <CaptchaBanner />
         {children}
       </main>
@@ -126,6 +134,11 @@ export function Layout({ children }: { children: ReactNode }) {
 }
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
+  // The tab's title names the page; CaptchaBanner keeps its "(n) " in front
+  useEffect(() => {
+    const count = /^\(\d+\) /.exec(document.title)?.[0] ?? '';
+    document.title = count + m.title_page({ page: title });
+  }, [title]);
   return (
     <header className="page-header">
       <div className="titles">

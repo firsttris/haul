@@ -624,6 +624,7 @@ impl Engine {
     /// Stores the links right away and returns. Folder links (plugins with `crawl`) are
     /// expanded afterwards in the background, so a slow crawl never holds up the request:
     /// Click'n'Load forwarders give up after a while, and a dropped request would lose the links.
+    #[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
     pub async fn add_links(self: &Arc<Self>, mut req: AddLinks) -> Result<i64> {
         if let Some(pw) = req.password.take().filter(|p| !p.trim().is_empty()) {
             let pw = pw.trim().to_string();
@@ -737,6 +738,7 @@ impl Engine {
     /// `crawl`, like JD's link crawler: each link is replaced by the files behind it. A failing
     /// crawl keeps the link, with the error, so it stays visible. Links deleted meanwhile are
     /// skipped.
+    #[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
     async fn crawl_package(self: &Arc<Self>, pkg_id: i64, rename: Rename) -> Result<()> {
         let links: Vec<Download> = db::package_downloads(&self.db, pkg_id)
             .await?

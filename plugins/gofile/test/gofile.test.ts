@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
 import type { FakeRoute, HttpRequest } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
 
 const TOKEN_ROUTE = {
@@ -9,9 +9,7 @@ const TOKEN_ROUTE = {
 };
 const wt = (req: HttpRequest, salt: string) => {
   const block = Math.floor(Date.now() / 1000 / 14400);
-  return createHash('sha256')
-    .update(`${req.headers?.['User-Agent']}::en-US::tok123::${block}::${salt}`)
-    .digest('hex');
+  return createHash('sha256').update(`${req.headers?.['User-Agent']}::en-US::tok123::${block}::${salt}`).digest('hex');
 };
 const contents = (code: string, data: unknown, status = 'ok') => ({
   [`GET https://api.gofile.io/contents/${code}?`]: (req: HttpRequest): FakeRoute => {
@@ -168,9 +166,7 @@ describe('gofile', () => {
   it('falls back to JD’s variant exactly and remembers the one that worked', async () => {
     const jdToken = (req: HttpRequest) => {
       const block = Math.floor(Date.now() / 1000 / 14400);
-      return createHash('sha256')
-        .update(`${req.headers?.['User-Agent']}::::tok123::${block}::9844d94d963d30`)
-        .digest('hex');
+      return createHash('sha256').update(`${req.headers?.['User-Agent']}::::tok123::${block}::9844d94d963d30`).digest('hex');
     };
     const seen: string[] = [];
     const ctx = fakeCtx({
@@ -178,10 +174,7 @@ describe('gofile', () => {
       'GET https://api.gofile.io/contents/AbC123': (req) => {
         seen.push(req.url);
         // JD's request: only contentId, no X-BL, token hashed without a language.
-        const jd =
-          req.url.endsWith('?contentId=AbC123') &&
-          req.headers?.['X-BL'] === undefined &&
-          req.headers?.['X-Website-Token'] === jdToken(req);
+        const jd = req.url.endsWith('?contentId=AbC123') && req.headers?.['X-BL'] === undefined && req.headers?.['X-Website-Token'] === jdToken(req);
         return { body: JSON.stringify(jd ? { status: 'ok', data: FOLDER } : { status: 'error-notPremium', data: {} }) };
       },
     });
@@ -263,7 +256,9 @@ describe('gofile account (JD fetchAccountInfo)', () => {
         subscriptionEndDate: 4102444800,
         subscriptionLimitDirectTraffic: 1000,
         statsCurrent: { trafficWebDownloaded: 100 },
-        statsHistory: { '2026': { '8': { '1': { trafficWebDownloaded: 999 } }, '9': { '1': { trafficWebDownloaded: 50 }, '2': { trafficWebDownloaded: 25 } } } },
+        statsHistory: {
+          '2026': { '8': { '1': { trafficWebDownloaded: 999 } }, '9': { '1': { trafficWebDownloaded: 50 }, '2': { trafficWebDownloaded: 25 } } },
+        },
       }),
       acc,
     );

@@ -11,8 +11,9 @@
  * when there is one per link; further pages via the `page-link` to `?op=user_public…&page=N`.
  * The package is named after the rest of the folder URL, like JD.
  */
-import { AccountError, decodeHtml, definePlugin, HosterLimitError, OfflineError, parseSize, PluginError, resolveUrl, TemporaryError } from '@haul/plugin-sdk';
+
 import type { CrawledFile, Ctx } from '@haul/plugin-sdk';
+import { AccountError, decodeHtml, definePlugin, HosterLimitError, OfflineError, PluginError, parseSize, resolveUrl, TemporaryError } from '@haul/plugin-sdk';
 import { createXfsPlugin, isApiAccount } from '@haul/plugin-sdk/xfs';
 
 /** JD SendNow.getPluginDomains. */
@@ -49,10 +50,7 @@ async function crawlFolder(link: string, ctx: Ctx) {
       });
     });
     if (!fresh) break;
-    const next = new RegExp(
-      `<a class\\s*=\\s*("|')page-link\\1[^>]*href\\s*=\\s*('|")(/\\?[^"']*op=user_public[^"']*page=${page})`,
-      'i',
-    ).exec(res.body)?.[3];
+    const next = new RegExp(`<a class\\s*=\\s*("|')page-link\\1[^>]*href\\s*=\\s*('|")(/\\?[^"']*op=user_public[^"']*page=${page})`, 'i').exec(res.body)?.[3];
     if (!next) break;
     res = await ctx.http.get(resolveUrl(res.url, decodeHtml(next)));
   }
@@ -123,8 +121,7 @@ const xfs = definePlugin(
   }),
 );
 
-const notAFile = () =>
-  new PluginError('fatal', { de: 'Send: Ordner-Link, bitte neu hinzufügen', en: 'Send: folder link, please add it again' });
+const notAFile = () => new PluginError('fatal', { de: 'Send: Ordner-Link, bitte neu hinzufügen', en: 'Send: folder link, please add it again' });
 
 export default definePlugin({
   ...xfs,

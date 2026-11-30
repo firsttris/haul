@@ -14,8 +14,8 @@
  * pyLoad has no plugin for the site.
  */
 import { definePlugin } from '@haul/plugin-sdk';
-import { createXfsPlugin, DEFAULT_NAMES } from '@haul/plugin-sdk/xfs';
 import type { FreeStep } from '@haul/plugin-sdk/xfs';
+import { createXfsPlugin, DEFAULT_NAMES } from '@haul/plugin-sdk/xfs';
 
 export default definePlugin(
   createXfsPlugin({

@@ -1,10 +1,9 @@
-import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useState } from 'react';
 import { post } from '../api';
 import { Logo } from '../components/icons';
 import { LanguageSwitch } from '../components/Layout';
 import * as m from '../paraglide/messages';
-
 
 export function Login({ setup }: { setup: boolean }) {
   const qc = useQueryClient();
@@ -35,12 +34,20 @@ export function Login({ setup }: { setup: boolean }) {
           <div className="brand-name">Haul</div>
           <LanguageSwitch />
         </div>
-        <div className="subtitle">
-          {setup ? m.login_setup() : m.login_title()}
-        </div>
+        <h1 className="subtitle">{setup ? m.login_setup() : m.login_title()}</h1>
         <div className="field">
           <label htmlFor="user">{m.login_userName()}</label>
-          <input id="user" className="input" autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} required />
+          <input
+            id="user"
+            name="username"
+            className="input"
+            autoComplete="username"
+            autoCapitalize="off"
+            spellCheck={false}
+            value={user}
+            onChange={(e) => setUser(e.target.value)}
+            required
+          />
         </div>
         <div className="field">
           <label htmlFor="password">{m.common_password()}</label>
@@ -56,7 +63,11 @@ export function Login({ setup }: { setup: boolean }) {
           />
           {setup && <span className="help">{m.login_minLength()}</span>}
         </div>
-        {error && <div className="notice" role="alert">{error}</div>}
+        {error && (
+          <div className="notice" role="alert">
+            {error}
+          </div>
+        )}
         <button className="btn primary" type="submit" disabled={busy}>
           {setup ? m.login_createUser() : m.login_submit()}
         </button>
