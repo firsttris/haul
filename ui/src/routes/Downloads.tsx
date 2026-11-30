@@ -197,6 +197,7 @@ export function DownloadsPage() {
     columns,
     state: { expanded },
     onExpandedChange: setExpanded,
+    autoResetExpanded: false,
     getSubRows: (r) => (r.kind === 'pkg' ? r.children : undefined),
     getRowId: (r) => (r.kind === 'pkg' ? `p${r.pkg.id}` : `d${r.d.id}`),
   });
