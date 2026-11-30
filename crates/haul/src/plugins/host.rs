@@ -399,7 +399,8 @@ pub async fn read_meta(code: &str) -> Result<String> {
         };
         run().catch(&ctx).map_err(|e| anyhow!("{e}"))
     })
-    .await
+    // rquickjs 0.15: a queued job that throws cancels the closure (JobError)
+    .await?
 }
 
 /// Calls `method(...args, ctx)` on the plugin and returns its JSON result.
@@ -724,8 +725,10 @@ async fn invoke_inner(
     })
     .await;
     drop(ctx);
-    rt.idle().await;
-    out
+    // Only clean-up: the result is in. idle() stops at a failed job; go on until the queue is empty.
+    while rt.idle().await.is_err() {}
+    // rquickjs 0.15: a queued job that throws cancels the closure (JobError)
+    out?
 }
 
 /// Runs an untrusted snippet in an isolated QuickJS instance without any host functions,
