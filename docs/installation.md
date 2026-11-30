@@ -41,7 +41,18 @@ services:
       - ./downloads/done:/downloads/done
     environment:
       - APP_SECRET=change-me    # openssl rand -hex 32
+      - HAUL_CF_SOLVER=http://byparr:8191
+
+  # Cloudflare solver, see Cloudflare check
+  byparr:
+    image: ghcr.io/thephaseless/byparr:latest
+    container_name: byparr
+    restart: unless-stopped
 ```
+
+`byparr` passes Cloudflare's browser check for hosters behind it (MegaUp); it starts and restarts
+with Haul. It needs a few hundred MB of memory; without it, delete the service and the
+`HAUL_CF_SOLVER` line. See [Cloudflare check](cloudflare.md).
 
 Point the two download volumes wherever your disks are, for example `/mnt/cache/downloads:/downloads/tmp`
 and `/mnt/disk1/downloads:/downloads/done`.
@@ -52,11 +63,14 @@ For Podman with systemd, [`docker/`](https://github.com/firsttris/haul/tree/main
 
 ```bash
 mkdir -p ~/.config/containers/systemd ~/haul/config ~/haul/downloads/{tmp,done}
-cp docker/haul.container docker/haul.network ~/.config/containers/systemd/
+cp docker/haul.container docker/haul.network docker/byparr.container ~/.config/containers/systemd/
 # set APP_SECRET, adjust the Volume= lines
 systemctl --user daemon-reload
-systemctl --user start haul
+systemctl --user start haul byparr
 ```
+
+`byparr.container` is the [Cloudflare solver](cloudflare.md); without it, leave out the file and the
+`HAUL_CF_SOLVER` line in `haul.container`.
 
 For a start at boot without a login, install the files into `/etc/containers/systemd/` and use
 `systemctl` without `--user` (or run `loginctl enable-linger $USER` for the user unit).
@@ -158,6 +172,7 @@ Then:
 | `HAUL_CNL_LISTEN` | `0.0.0.0:9666` in the image, else `127.0.0.1:9666` | Click'n'Load; `off` turns it off. Publish it only on `127.0.0.1`. |
 | `HAUL_BUILTIN_PLUGINS` | `/app/plugins` in the image, else unset | Folder with the plugins that come with Haul; unset means the ones built into the binary |
 | `HAUL_USER_AGENT` | a desktop browser | User-Agent sent to hosters |
+| `HAUL_CF_SOLVER` | – | [Cloudflare solver](cloudflare.md) (Byparr or FlareSolverr), e.g. `http://byparr:8191`; the address under **Settings** takes precedence |
 | `HAUL_7Z`, `HAUL_UNRAR` | found on `PATH` | Extractors: `7zz`, `7z` or `7za`, and `unrar` |
 | `RUST_LOG` | `info,sqlx=warn` | Log level. `haul=debug` also saves the hoster pages of failed downloads, see [Debugging a hoster](plugins.md#debugging-a-hoster). |
 
@@ -178,7 +193,8 @@ Everything else is under **Settings** in the web UI and stored in the database.
 | Verify the checksum after the download | on | |
 
 The same page holds the [archive password list](extraction.md), the [captcha userscript](captchas.md),
-the API token for [Click'n'Load](click-n-load.md), the folders and extractors Haul found, and:
+the [Cloudflare solver](cloudflare.md), the API token for [Click'n'Load](click-n-load.md), the folders
+and extractors Haul found, and:
 
 - **Language**: German or English for this browser, including messages from the server and the
   hosters. It is also switchable at the bottom of the sidebar.

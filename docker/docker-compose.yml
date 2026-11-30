@@ -26,3 +26,13 @@ services:
       # - HAUL_PASSWORD=change-me-too
       # Optional: keep the hoster pages of failed downloads in downloads/tmp
       # - RUST_LOG=info,haul=debug
+      # Cloudflare solver for hosters behind Cloudflare's browser check (MegaUp): the byparr
+      # service below. Without a solver, delete this line and the service.
+      - HAUL_CF_SOLVER=http://byparr:8191
+
+  # Passes Cloudflare's "Just a moment…" check for Haul (docs: Cloudflare check). Not reachable
+  # from outside; FlareSolverr (ghcr.io/flaresolverr/flaresolverr) works the same way.
+  byparr:
+    image: ghcr.io/thephaseless/byparr:latest
+    container_name: byparr
+    restart: unless-stopped

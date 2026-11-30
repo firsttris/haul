@@ -22,6 +22,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Google Drive | ✅ public files | browser cookies: private files, fewer quota problems | ✅ |
 | MEGA | ✅ free transfer quota | Pro account (no 2FA yet) | ✅ |
 | Mediafire | ✅ | e-mail and password | ✅ |
+| MegaUp | ✅ countdown, [Cloudflare solver](cloudflare.md) | – | – |
 | RapidGator | ✅ countdown, Turnstile in the browser | premium login (e-mail and password) | – |
 | Send (send.now, send.cm, tusfiles, userscloud) | ✅ countdown, text captcha | premium login or API key | ✅ |
 
@@ -80,6 +81,9 @@ optional line `User-Agent: …` makes Haul use the same browser identity.
   when a download resumes). If the key is missing from the link, Haul asks for it like for a password.
   When the free transfer quota is used up, all MEGA downloads wait the time MEGA names.
 - **Mediafire**: name and size come from the API when a link is added.
+- **MegaUp**: its download page is always behind Cloudflare's browser check; Haul passes it with a
+  [Cloudflare solver](cloudflare.md) and waits with a hint without one. The file itself comes from a
+  server of its own (`megadl.…`) without the check, with several connections.
 - **RapidGator**: without an account one file at a time, with a countdown and a Turnstile you solve
   in the browser ([userscript](captchas.md)); daily and hourly limits and the delay between downloads
   are waited out. A premium account downloads through RapidGator's API, without countdown or captcha,
