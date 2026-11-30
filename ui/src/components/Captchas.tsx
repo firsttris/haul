@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { api, post, type Captcha } from '../api';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { api, type Captcha, post } from '../api';
 import { useLang } from '../i18n';
 import * as m from '../paraglide/messages';
 
@@ -56,7 +56,9 @@ function AnswerRow({ c, now }: { c: Captcha; now: number }) {
         </>
       ) : (
         <span className="mono">
-          {c.kind === 'archive-password' ? m.captcha_archivePasswordFor({ name, pkg: c.pluginName ?? '', hasPkg: String(!!c.pluginName), minutes }) : m.captcha_passwordFor({ name, plugin: c.pluginName, minutes })}
+          {c.kind === 'archive-password'
+            ? m.captcha_archivePasswordFor({ name, pkg: c.pluginName ?? '', hasPkg: String(!!c.pluginName), minutes })
+            : m.captcha_passwordFor({ name, plugin: c.pluginName, minutes })}
           {c.wrong && <strong> {m.captcha_passwordWrong()}</strong>}
           {c.link && c.link !== name && <span className="subtitle"> {c.link}</span>}
         </span>
@@ -107,7 +109,8 @@ export function CaptchaBanner() {
       seen.current.add(c.id);
       try {
         if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-          const body = c.kind === 'password' || c.kind === 'archive-password' ? m.captcha_notifyPassword({ name: c.name ?? c.host }) : m.captcha_notify({ host: c.host });
+          const body =
+            c.kind === 'password' || c.kind === 'archive-password' ? m.captcha_notifyPassword({ name: c.name ?? c.host }) : m.captcha_notify({ host: c.host });
           new Notification('Haul', { body, tag: `haul-captcha-${c.id}` });
         }
       } catch {

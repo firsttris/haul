@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { api, post, type FileEntry, type FolderView } from '../api';
-import { PageHeader, useStats } from '../components/Layout';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { api, type FileEntry, type FolderView, post } from '../api';
 import { IconArchive, IconChevron, IconFolder, IconPlus, IconTrash } from '../components/icons';
-import { useLive } from '../live';
+import { PageHeader, useStats } from '../components/Layout';
 import { bytes, date } from '../format';
 import { localize } from '../i18n';
+import { useLive } from '../live';
 import * as m from '../paraglide/messages';
 
 type State = { label: string; tone: 'ok' | 'warn' | 'err' | 'muted' };
@@ -87,7 +87,11 @@ function NewFolderDialog({ open, parent, onClose }: { open: boolean; parent: str
           <label htmlFor="new-folder">{m.common_name()}</label>
           <input id="new-folder" className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
         </div>
-        {create.error && <div className="notice" role="alert">{create.error.message}</div>}
+        {create.error && (
+          <div className="notice" role="alert">
+            {create.error.message}
+          </div>
+        )}
         <div className="buttons">
           <button type="button" className="btn small" onClick={onClose}>
             {m.common_cancel()}
@@ -126,11 +130,8 @@ function MoveDialog({
     }
   }, [open, current]);
   // Nothing may go into itself or where it already is.
-  const blocked = (f: string) =>
-    selected.some((s) => s.dir && (f === s.path || f.startsWith(`${s.path}/`)));
-  const choices = ['', ...(folders.data ?? [])].filter(
-    (f) => !blocked(f) && (!filter || f.toLowerCase().includes(filter.toLowerCase())),
-  );
+  const blocked = (f: string) => selected.some((s) => s.dir && (f === s.path || f.startsWith(`${s.path}/`)));
+  const choices = ['', ...(folders.data ?? [])].filter((f) => !blocked(f) && (!filter || f.toLowerCase().includes(filter.toLowerCase())));
   const move = useMutation({
     mutationFn: async () => {
       let to = dest;
@@ -155,7 +156,14 @@ function MoveDialog({
         <h2>{n === 1 ? m.done_moveOne({ name: selected[0].name }) : m.done_moveMany({ n })}</h2>
         <div className="field">
           <label htmlFor="move-filter">{m.done_targetFolder()}</label>
-          <input id="move-filter" className="input" type="search" placeholder={m.done_searchFolders()} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input
+            id="move-filter"
+            className="input"
+            type="search"
+            placeholder={m.done_searchFolders()}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
         </div>
         <div className="folder-list" role="radiogroup" aria-label={m.done_targetFolder()}>
           {choices.map((f) => (
@@ -169,11 +177,13 @@ function MoveDialog({
         <div className="field">
           <label htmlFor="move-new">{m.done_optionalNew()}</label>
           <input id="move-new" className="input" placeholder={m.done_newFolderName()} value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <span className="help">
-            {m.done_target({ path: `${displayPath(dest)}${newName.trim() ? ` / ${newName.trim()}` : ''}` })}
-          </span>
+          <span className="help">{m.done_target({ path: `${displayPath(dest)}${newName.trim() ? ` / ${newName.trim()}` : ''}` })}</span>
         </div>
-        {move.error && <div className="notice" role="alert">{move.error.message}</div>}
+        {move.error && (
+          <div className="notice" role="alert">
+            {move.error.message}
+          </div>
+        )}
         <div className="buttons">
           <button type="button" className="btn small" onClick={onClose}>
             {m.common_cancel()}
@@ -295,14 +305,26 @@ export function DonePage() {
           </button>
         </div>
 
-        {view.error && <div className="notice" role="alert">{view.error.message}</div>}
-        {act.error && <div className="notice" role="alert">{act.error.message}</div>}
+        {view.error && (
+          <div className="notice" role="alert">
+            {view.error.message}
+          </div>
+        )}
+        {act.error && (
+          <div className="notice" role="alert">
+            {act.error.message}
+          </div>
+        )}
         {here !== undefined && (
           <div className="notice info" role="status">
             {m.done_extractingHere({ pct: here })}
           </div>
         )}
-        {data?.error && <div className="notice" role="alert">{localize(data.error)}</div>}
+        {data?.error && (
+          <div className="notice" role="alert">
+            {localize(data.error)}
+          </div>
+        )}
 
         <div className="table">
           <div className="table-scroll">
@@ -344,7 +366,13 @@ export function DonePage() {
                 <div key={e.path}>
                   <div className={`frow${selected.has(e.path) ? ' selected' : ''}`} role="row">
                     <div role="cell">
-                      <input type="checkbox" className="row-check" aria-label={m.done_select({ name: e.name })} checked={selected.has(e.path)} onChange={() => toggle(e.path)} />
+                      <input
+                        type="checkbox"
+                        className="row-check"
+                        aria-label={m.done_select({ name: e.name })}
+                        checked={selected.has(e.path)}
+                        onChange={() => toggle(e.path)}
+                      />
                     </div>
                     <div className="fname" role="cell">
                       {e.dir ? (
@@ -362,7 +390,14 @@ export function DonePage() {
                     </div>
                     <div role="cell" className="fstate">
                       {progress !== undefined ? (
-                        <div className="progress" role="progressbar" aria-label={m.done_beingExtracted({ name: e.name })} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+                        <div
+                          className="progress"
+                          role="progressbar"
+                          aria-label={m.done_beingExtracted({ name: e.name })}
+                          aria-valuenow={progress}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                        >
                           <div className="bar">
                             <div style={{ width: `${progress}%`, background: 'var(--accent)' }} />
                           </div>
@@ -403,13 +438,7 @@ export function DonePage() {
       </div>
 
       <NewFolderDialog open={dialog === 'mkdir'} parent={path} onClose={() => setDialog('none')} />
-      <MoveDialog
-        open={dialog === 'move'}
-        selected={chosen}
-        current={path}
-        onClose={() => setDialog('none')}
-        onMoved={() => setSelected(new Set())}
-      />
+      <MoveDialog open={dialog === 'move'} selected={chosen} current={path} onClose={() => setDialog('none')} onMoved={() => setSelected(new Set())} />
     </>
   );
 }

@@ -18,26 +18,26 @@ import {
   AccountError,
   type AccountInfo,
   type Bilingual,
-  type CheckResult,
-  type Ctx,
-  type FileHash,
-  type HttpOptions,
-  type HttpResponse,
-  OfflineError,
-  type PluginDefinition,
-  type Resolved,
-  TemporaryError,
-  match,
-  parseForms,
-  parseSize,
-  resolveUrl,
   bilingual,
   CAPTCHA_FIELD,
+  type CheckResult,
+  type Ctx,
   decodeHtml,
+  type FileHash,
   findCaptcha,
-  recaptchaKeyInCode,
   HosterLimitError,
+  type HttpOptions,
+  type HttpResponse,
+  match,
+  OfflineError,
+  type PluginDefinition,
   PluginError,
+  parseForms,
+  parseSize,
+  type Resolved,
+  recaptchaKeyInCode,
+  resolveUrl,
+  TemporaryError,
 } from './index';
 
 export interface XfsConfig {
@@ -141,8 +141,7 @@ const PREMIUM_ONLY = [
 export function parseWait(text: string): number {
   // Spelled out or short: "2 hours, 3 minutes", "2 hrs", "3 min", "45 sec", "1h 5m".
   const n = (unit: string) => Number(new RegExp(`(\\d+)\\s*(?:${unit})\\b`, 'i').exec(text)?.[1] ?? 0);
-  const total =
-    n('days?|d') * 86400 + n('hours?|hrs?|h') * 3600 + n('minutes?|mins?|m') * 60 + n('seconds?|secs?|s');
+  const total = n('days?|d') * 86400 + n('hours?|hrs?|h') * 3600 + n('minutes?|mins?|m') * 60 + n('seconds?|secs?|s');
   return total > 0 ? total + 1 : 3600;
 }
 
@@ -242,10 +241,7 @@ export function isApiAccount(user: string): boolean {
   return user.trim() === '' || user.trim().toLowerCase() === 'apikey';
 }
 
-type Mode =
-  | { kind: 'cookie'; cookie: string }
-  | { kind: 'api'; key: string }
-  | { kind: 'password'; user: string; password: string };
+type Mode = { kind: 'cookie'; cookie: string } | { kind: 'api'; key: string } | { kind: 'password'; user: string; password: string };
 
 const CAPTCHA_WORDS = /cf-turnstile|g-recaptcha|h-captcha|captcha/i;
 
@@ -327,7 +323,10 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
    */
   function web(ctx: Ctx, m: Mode | null) {
     if (m?.kind === 'cookie' && !/(?:^|;\s*)xfss=/.test(ctx.cookies.get(base))) {
-      const pairs = m.cookie.split(';').map((p) => p.trim()).filter((p) => p.includes('='));
+      const pairs = m.cookie
+        .split(';')
+        .map((p) => p.trim())
+        .filter((p) => p.includes('='));
       if (!pairs.some((p) => /^lang=/i.test(p))) pairs.push('lang=english');
       for (const pair of pairs) ctx.cookies.set(base, `${pair}; Domain=${host}; Path=/`);
     }
@@ -363,7 +362,10 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
 
   /** A page of the site itself (not a download server like srv12.ddownload.com or a CDN). */
   function isSitePage(url: string): boolean {
-    const hostOf = /^https?:\/\/([^/:?#]+)/i.exec(url)?.[1]?.toLowerCase().replace(/^www\./, '');
+    const hostOf = /^https?:\/\/([^/:?#]+)/i
+      .exec(url)?.[1]
+      ?.toLowerCase()
+      .replace(/^www\./, '');
     return !!hostOf && cfg.domains.includes(hostOf);
   }
 
@@ -376,7 +378,9 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
    * and maintenance pages answer 404 for a whole outage too, and offline is final.
    */
   function outage404(res: HttpResponse): boolean {
-    return res.status === 404 && /cf-chl|Just a moment|challenge-platform|cf-error-details|maintenance mode|under maintenance|Technical Maintenance/i.test(res.body);
+    return (
+      res.status === 404 && /cf-chl|Just a moment|challenge-platform|cf-error-details|maintenance mode|under maintenance|Technical Maintenance/i.test(res.body)
+    );
   }
 
   /** The file is gone: the site's offline texts, or a 404 that is not an outage. */
@@ -385,7 +389,10 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
   }
 
   function outageError(): TemporaryError {
-    return new TemporaryError({ de: `${cfg.name}: Seite nicht erreichbar (HTTP 404), später erneut`, en: `${cfg.name}: site unavailable (HTTP 404), trying later` });
+    return new TemporaryError({
+      de: `${cfg.name}: Seite nicht erreichbar (HTTP 404), später erneut`,
+      en: `${cfg.name}: site unavailable (HTTP 404), trying later`,
+    });
   }
 
   /** Errors that are certain wherever they show up. */
@@ -429,9 +436,11 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     const path = steps.join(' → ');
     const hops = redirects.map((r) => r.replace(/^https?:\/\/[^/]+/, '')).join(' → ');
     throw new TemporaryError({
-      de: `${cfg.name}: Direktlink nicht gefunden (${steps.length ? `nach ${path}` : 'kein Download-Formular'}, HTTP ${res.status}` +
+      de:
+        `${cfg.name}: Direktlink nicht gefunden (${steps.length ? `nach ${path}` : 'kein Download-Formular'}, HTTP ${res.status}` +
         `${hops ? `, weitergeleitet: ${hops}` : ''}${siteError ? `, Seite: „${siteError}“` : ''})`,
-      en: `${cfg.name}: direct link not found (${steps.length ? `after ${path}` : 'no download form'}, HTTP ${res.status}` +
+      en:
+        `${cfg.name}: direct link not found (${steps.length ? `after ${path}` : 'no download form'}, HTTP ${res.status}` +
         `${hops ? `, redirected: ${hops}` : ''}${siteError ? `, page: “${siteError}”` : ''})`,
     });
   }
@@ -520,9 +529,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     const loginUrl = `${base}${cfg.loginPath ?? '/login.html'}`;
     const page = await ctx.http.get(loginUrl);
     const forms = parseForms(page.body);
-    const form =
-      forms.find((f) => /name=["']FL["']/i.test(f.html)) ??
-      forms.find((f) => f.fields.op === 'login' || 'password' in f.fields);
+    const form = forms.find((f) => /name=["']FL["']/i.test(f.html)) ?? forms.find((f) => f.fields.op === 'login' || 'password' in f.fields);
     const fields: Record<string, string> = { ...(form?.fields ?? {}), op: 'login', redirect: base, login: m.user, password: m.password };
     const action = form?.action ? resolveUrl(loginUrl, form.action) : loginUrl;
     // A captcha on the login form (ddownload: Turnstile) goes to the user.
@@ -658,10 +665,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
 
   /** JD isPasswordProtectedHTML on the page, or a password field in the form itself. */
   function needsPassword(page: string, formHtml: string): boolean {
-    return (
-      /<br>\s*<b>\s*Passwor(?:d|t)\s*:?\s*<\/b>\s*(?:<input|<\/div)/i.test(page) ||
-      /<input[^>]+name=["']password["']/i.test(formHtml)
-    );
+    return /<br>\s*<b>\s*Passwor(?:d|t)\s*:?\s*<\/b>\s*(?:<input|<\/div)/i.test(page) || /<input[^>]+name=["']password["']/i.test(formHtml);
   }
 
   interface PasswordState {
@@ -710,7 +714,10 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
       fields.code = code;
       return;
     }
-    const image = /\/captchas\//i.test(form.html) || /\/captchas\//i.test(visible(page.body)) ? captchaImage(form.html) ?? captchaImage(visible(page.body), page.url) : undefined;
+    const image =
+      /\/captchas\//i.test(form.html) || /\/captchas\//i.test(visible(page.body))
+        ? (captchaImage(form.html) ?? captchaImage(visible(page.body), page.url))
+        : undefined;
     if (image) {
       ctx.log.info(`${cfg.name}: Bild-Captcha – wartet auf Eingabe`);
       fields.code = await ctx.captcha.solve({ kind: 'image', imageUrl: image, pageUrl: page.url, headers: cfg.headers });
@@ -750,7 +757,11 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     let fileHash: FileHash | undefined;
     const scan = (page: HttpResponse) => {
       const html = visible(page.body);
-      fileName ??= match(html, ...names) ?? parseForms(html).map((f) => f.fields.fname).find((x) => !!x && x.trim().length > 0);
+      fileName ??=
+        match(html, ...names) ??
+        parseForms(html)
+          .map((f) => f.fields.fname)
+          .find((x) => !!x && x.trim().length > 0);
       fileSize ??= parseSize(match(html, ...sizes));
       fileHash ??= sha256Of(html);
     };
@@ -909,8 +920,13 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
       const html = visible(res.body);
       if (gone(res, html)) return { online: false };
       if (outage404(res)) throw outageError();
-      const name = match(html, ...names) ?? parseForms(html).map((f) => f.fields.fname).find((n) => !!n && n.trim().length > 0);
-      if (!name) ctx.log.warn(`${cfg.name}: kein Dateiname auf der Dateiseite gefunden (HTTP ${res.status}, ${match(res.body, /<title>\s*([^<]*)</i) ?? 'ohne Titel'})`);
+      const name =
+        match(html, ...names) ??
+        parseForms(html)
+          .map((f) => f.fields.fname)
+          .find((n) => !!n && n.trim().length > 0);
+      if (!name)
+        ctx.log.warn(`${cfg.name}: kein Dateiname auf der Dateiseite gefunden (HTTP ${res.status}, ${match(res.body, /<title>\s*([^<]*)</i) ?? 'ohne Titel'})`);
       return { online: true, name, size: parseSize(match(html, ...sizes)), hash: sha256Of(html) };
     },
 
@@ -944,7 +960,10 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
       const scan = (page: HttpResponse) => {
         const html = visible(page.body);
         fileName ??=
-          match(html, ...names) ?? parseForms(html).map((f) => f.fields.fname).find((n) => !!n && n.trim().length > 0);
+          match(html, ...names) ??
+          parseForms(html)
+            .map((f) => f.fields.fname)
+            .find((n) => !!n && n.trim().length > 0);
         fileSize ??= parseSize(match(html, ...sizes));
         fileHash ??= sha256Of(html);
       };
@@ -973,9 +992,11 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
             // JD's isPremiumOnlyURL: the site does not treat this session as premium right now.
             const where = target.replace(/^https?:\/\/[^/]+/, '');
             throw new AccountError({
-              de: `${cfg.name} leitet zur Premium-Kaufseite um (${where}): ` +
+              de:
+                `${cfg.name} leitet zur Premium-Kaufseite um (${where}): ` +
                 'die Sitzung gilt dort gerade nicht als Premium (abgemeldet oder Sitzung erneuert).',
-              en: `${cfg.name} redirects to the premium sales page (${where}): ` +
+              en:
+                `${cfg.name} redirects to the premium sales page (${where}): ` +
                 'the session does not count as premium there right now (logged out or session renewed).',
             });
           }
@@ -1008,8 +1029,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
         }
         // Submit the download form (JD: form F1, pyLoad: op=download*); some sites need several steps.
         const forms = parseForms(visible(res.body));
-        const form =
-          forms.find((f) => /name=["']F1["']/i.test(f.html)) ?? forms.find((f) => /^download/.test(f.fields.op ?? ''));
+        const form = forms.find((f) => /name=["']F1["']/i.test(f.html)) ?? forms.find((f) => /^download/.test(f.fields.op ?? ''));
         if (!form || steps.length >= 5 + pw.tries) break;
         const fields: Record<string, string> = { ...form.fields, referer: form.fields.referer || url };
         delete fields.method_free;

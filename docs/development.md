@@ -46,11 +46,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 bun run test       # bun run dev's prepare step, SDK helpers and hoster plugins against a fake context
 bun run typecheck
-bun run lint       # Biome's linter, then file size, import rings and texts in the code
+bun run lint       # Biome (lint, format, imports), then file size, import rings and texts in the code
 ```
 
-`bun run lint` runs [Biome](https://biomejs.dev/)'s linter (`biome.jsonc`; lint only, the code is
-formatted by hand) and the rule checks of
+`bun run lint` runs [Biome](https://biomejs.dev/) (`biome.jsonc`: linter, formatter and sorted
+imports; `bun run format` fixes what it can) and the rule checks of
 [`@firsttris/checks`](https://github.com/firsttris/workflows#checks), set up in `checks.json`:
 
 | Check | Fails when |
@@ -64,6 +64,11 @@ files may still grow, but are split in a pull request of their own. `bun checks 
 drops the ones that are fixed. A function past 80 lines shows as a note of Biome in the editor and
 in `bun run lint`; on a pull request the CI prints `bun checks pr` as hints that never fail: a
 function new or grown past 80 lines, code without docs, a fix without a test.
+
+In Rust the same limit is clippy's `too_many_lines` (`clippy.toml`, `[workspace.lints]` in
+`Cargo.toml`), and there it fails. Tests are exempt; the functions that were longer before the
+check carry `#[expect(clippy::too_many_lines)]` until they are split, and clippy reports the
+attribute once it is no longer needed.
 
 CI runs all of them on every pull request, and weekly on main. It builds the image only when the
 image's own files change (`docker/`, `Cargo.lock`, the package manifests), by hand and on the

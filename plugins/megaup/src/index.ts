@@ -15,8 +15,9 @@
  * 3. That file server is not behind the check: plain requests, ranges and several connections at
  *    once work, `Content-Disposition` has the name.
  */
-import { checkCloudflare, decodeHtml, definePlugin, OfflineError, parseSize, PluginError, TemporaryError } from '@haul/plugin-sdk';
+
 import type { Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk';
+import { checkCloudflare, decodeHtml, definePlugin, OfflineError, PluginError, parseSize, TemporaryError } from '@haul/plugin-sdk';
 
 const FILE = /^https?:\/\/(?:www\.)?megaup\.net\/([a-z0-9]{20,40})(?:[/?#]|$)/i;
 const MIDDLE = /https:\/\/download\.megaup\.net\/\?url=[^'"\s<>]+/;

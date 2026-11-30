@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
 
 const LINK = 'https://fileq.net/abcdefghijkl/Film.part1.rar.html';

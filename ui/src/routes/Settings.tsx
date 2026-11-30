@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useEffect, useState } from 'react';
 import { api, post, type Settings } from '../api';
-import { PageHeader, useSettings } from '../components/Layout';
 import { IconLogout } from '../components/icons';
-import { LANGS, setLang, useLang, type Lang } from '../i18n';
+import { PageHeader, useSettings } from '../components/Layout';
+import { LANGS, type Lang, setLang, useLang } from '../i18n';
 import * as m from '../paraglide/messages';
 
 function NumberField({
@@ -70,8 +70,8 @@ function ApiToken({ isSet }: { isSet: boolean }) {
     <section className="card" aria-labelledby="cnl-title">
       <h2 id="cnl-title">{m.settings_cnlTitle()}</h2>
       <div className="card-sub">
-        {m.settings_cnlIntroA()} <span className="mono">127.0.0.1:9666</span> {m.settings_cnlIntroB()}{' '}
-        <span className="mono">haul-cnl</span> {m.settings_cnlIntroC()}
+        {m.settings_cnlIntroA()} <span className="mono">127.0.0.1:9666</span> {m.settings_cnlIntroB()} <span className="mono">haul-cnl</span>{' '}
+        {m.settings_cnlIntroC()}
       </div>
       {token ? (
         <>
@@ -124,17 +124,40 @@ function Password() {
       <div className="grid-2">
         <div className="field">
           <label htmlFor="pw-cur">{m.settings_currentPassword()}</label>
-          <input id="pw-cur" className="input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+          <input
+            id="pw-cur"
+            className="input"
+            type="password"
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            required
+          />
         </div>
         <div className="field">
           <label htmlFor="pw-new">{m.settings_newPassword()}</label>
-          <input id="pw-new" className="input" type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
+          <input
+            id="pw-new"
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            required
+          />
         </div>
       </div>
-      {change.error && <div className="notice" role="alert">{change.error.message}</div>}
+      {change.error && (
+        <div className="notice" role="alert">
+          {change.error.message}
+        </div>
+      )}
       {change.isSuccess && <div className="notice info">{m.settings_passwordChanged()}</div>}
       <div className="toolbar">
-        <button type="submit" className="btn small">{m.settings_changePassword()}</button>
+        <button type="submit" className="btn small">
+          {m.settings_changePassword()}
+        </button>
         <div className="spacer" />
         <button type="button" className="btn small" onClick={() => logout.mutate()}>
           <IconLogout size={16} />
@@ -177,7 +200,13 @@ function Captchas() {
 }
 
 /** Cloudflare solver: its address (saved with the settings form's values), and whether it answers. */
-function CloudflareSolver({ s, env, onChange, onSave, saving }: {
+function CloudflareSolver({
+  s,
+  env,
+  onChange,
+  onSave,
+  saving,
+}: {
   s: Settings;
   env: string | null;
   onChange: (v: string) => void;
@@ -251,8 +280,7 @@ function ArchivePasswords() {
   const [text, setText] = useState<string | null>(null);
   const saved = data?.passwords.join('\n') ?? '';
   const save = useMutation({
-    mutationFn: (passwords: string[]) =>
-      api<{ passwords: string[] }>('/settings/archive-passwords', { method: 'PUT', body: { passwords } }),
+    mutationFn: (passwords: string[]) => api<{ passwords: string[] }>('/settings/archive-passwords', { method: 'PUT', body: { passwords } }),
     onSuccess: (r) => {
       qc.setQueryData(['settings', 'archive-passwords'], r);
       setText(null);
@@ -281,13 +309,21 @@ function ArchivePasswords() {
           onChange={(e) => setText(e.target.value)}
         />
       </div>
-      {save.error && <div className="notice" role="alert">{save.error.message}</div>}
+      {save.error && (
+        <div className="notice" role="alert">
+          {save.error.message}
+        </div>
+      )}
       <div className="toolbar">
         <span className="subtitle" style={{ fontSize: 13 }}>
           {m.settings_archivePasswordsCount({ n: count })}
         </span>
         <div className="spacer" />
-        {save.isSuccess && text === null && <span className="subtitle" style={{ fontSize: 13 }}>{m.settings_saved()}</span>}
+        {save.isSuccess && text === null && (
+          <span className="subtitle" style={{ fontSize: 13 }}>
+            {m.settings_saved()}
+          </span>
+        )}
         <button type="submit" className="btn primary small" disabled={save.isPending || text === null}>
           {m.common_save()}
         </button>
@@ -338,7 +374,14 @@ export function SettingsPage() {
           <h2 id="dl-title">{m.settings_downloads()}</h2>
           <div className="grid-4">
             <NumberField id="par" label={m.settings_parallel()} value={s.maxParallel} min={1} max={20} onChange={(v) => set('maxParallel', v)} />
-            <NumberField id="conn" label={m.settings_connections()} value={s.connectionsPerFile} min={1} max={16} onChange={(v) => set('connectionsPerFile', v)} />
+            <NumberField
+              id="conn"
+              label={m.settings_connections()}
+              value={s.connectionsPerFile}
+              min={1}
+              max={16}
+              onChange={(v) => set('connectionsPerFile', v)}
+            />
             <NumberField
               id="limit"
               label={m.settings_limit()}
@@ -359,11 +402,7 @@ export function SettingsPage() {
               {m.settings_deleteArchives()}
             </label>
             <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={s.removeArchiveDownloads}
-                onChange={(e) => set('removeArchiveDownloads', e.target.checked)}
-              />
+              <input type="checkbox" checked={s.removeArchiveDownloads} onChange={(e) => set('removeArchiveDownloads', e.target.checked)} />
               {m.settings_removeArchiveDownloads()}
             </label>
             <label className="checkbox">
@@ -375,10 +414,18 @@ export function SettingsPage() {
               {m.settings_verifyChecksums()}
             </label>
           </div>
-          {save.error && <div className="notice" role="alert">{save.error.message}</div>}
+          {save.error && (
+            <div className="notice" role="alert">
+              {save.error.message}
+            </div>
+          )}
           <div className="toolbar">
             <div className="spacer" />
-            {save.isSuccess && <span className="subtitle" style={{ fontSize: 13 }}>{m.settings_saved()}</span>}
+            {save.isSuccess && (
+              <span className="subtitle" style={{ fontSize: 13 }}>
+                {m.settings_saved()}
+              </span>
+            )}
             <button type="submit" className="btn primary small" disabled={save.isPending}>
               {m.common_save()}
             </button>

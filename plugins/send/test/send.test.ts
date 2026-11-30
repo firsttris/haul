@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
 
 const LINK = 'https://send.now/abcdefghijkl';
@@ -18,7 +18,8 @@ const PAGE1 = `<h3 class="modal-title" id="qr">Film.part1.rar</h3>
     <input type="submit" name="method_premium" value="Premium Download">
   </form>`;
 // Plain-text captcha: ordered by padding-left (6, 26, 46, 66) the digits read 7391.
-const CAPTCHA = `<div style='width:80px;height:26px;font:bold 13px Arial;background:#ccc;text-align:left;direction:ltr;'>` +
+const CAPTCHA =
+  `<div style='width:80px;height:26px;font:bold 13px Arial;background:#ccc;text-align:left;direction:ltr;'>` +
   `<span style='position:absolute;padding-left:46px;padding-top:4px;'>&#57;</span>` +
   `<span style='position:absolute;padding-left:6px;padding-top:3px;'>&#55;</span>` +
   `<span style='position:absolute;padding-left:66px;padding-top:5px;'>&#49;</span>` +
@@ -257,7 +258,11 @@ describe('send', () => {
 
     it('downloads premium through file/direct_link', async () => {
       const ctx = fakeCtx(
-        { 'GET https://send.now/api/file/direct_link?key=abcdefghij0123456789&file_code=abcdefghijkl': { body: JSON.stringify({ status: 200, result: { url: CDN } }) } },
+        {
+          'GET https://send.now/api/file/direct_link?key=abcdefghij0123456789&file_code=abcdefghijkl': {
+            body: JSON.stringify({ status: 200, result: { url: CDN } }),
+          },
+        },
         acc,
       );
       expect((await plugin.resolve(LINK, ctx)).url).toBe(CDN);
@@ -308,7 +313,10 @@ describe('send', () => {
     });
 
     it('takes the id from the URL the short link ends on', async () => {
-      const ctx = fakeCtx({ 'GET https://send.now/d/1pLfI': { url: 'https://send.now/abcdefghijkl', body: PAGE1 }, 'GET https://send.now/abcdefghijkl': { body: PAGE1 } });
+      const ctx = fakeCtx({
+        'GET https://send.now/d/1pLfI': { url: 'https://send.now/abcdefghijkl', body: PAGE1 },
+        'GET https://send.now/abcdefghijkl': { body: PAGE1 },
+      });
       expect(await plugin.check!('https://send.now/d/1pLfI', ctx)).toMatchObject({ online: true, name: 'Film.part1.rar' });
     });
   });

@@ -1,17 +1,21 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  // Lint only: `bun run lint` (docs/development.md, "Checks"). The code is formatted by hand, so the
-  // formatter and the import sorting stay off.
+  // Lint, format and sorted imports: `bun run lint`, fixed by `bun run format` (docs/development.md, "Checks").
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
     "includes": [
-      "**/*.{ts,tsx,js,cjs,mjs}",
+      "**/*.{ts,tsx,js,cjs,mjs,json,jsonc,css}",
       // captcha.user.js and plugins/prelude.js: plain scripts for the browser and QuickJS, in their own style
-      "!crates"
+      "!crates",
+      // data with their own layout: the messages (inlang) and the lists of the checks
+      "!ui/messages",
+      "!ui/project.inlang"
     ]
   },
-  "formatter": { "enabled": false },
-  "assist": { "enabled": false },
+  // The widest lines the code was written with stay on one line
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 160 },
+  "javascript": { "formatter": { "quoteStyle": "single", "jsxQuoteStyle": "double" } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "linter": {
     "enabled": true,
     "rules": {
@@ -22,7 +26,9 @@
       },
       "style": {
         // `x!` states what the code already checked (a regex group, a looked-up key)
-        "noNonNullAssertion": "off"
+        "noNonNullAssertion": "off",
+        // styles.css is ordered by component; it reports unrelated rules that share an ending (`span:last-child`)
+        "noDescendingSpecificity": "off"
       },
       "suspicious": {
         // control characters in regexes are on purpose: file names and headers are cleaned of them

@@ -24,24 +24,25 @@
  *   following redirects ("pw protected files can directly redirect to download"). If the prompt
  *   comes back, the password was wrong: three tries.
  */
+
+import type { AccountInfo, Bilingual, CrawledFile, Ctx, FileHash, HttpResponse, Resolved } from '@haul/plugin-sdk';
 import {
   AccountError,
-  memo,
   base64Decode,
   CAPTCHA_FIELD,
-  findCaptcha,
-  HosterLimitError,
   decodeHtml,
   definePlugin,
+  findCaptcha,
+  HosterLimitError,
+  memo,
   OfflineError,
-  parseForms,
   PluginError,
+  parseForms,
   resolveUrl,
   TemporaryError,
-  withPassword,
   WRONG_PASSWORD,
+  withPassword,
 } from '@haul/plugin-sdk';
-import type { AccountInfo, Bilingual, Ctx, CrawledFile, FileHash, HttpResponse, Resolved } from '@haul/plugin-sdk';
 
 const SITE = 'https://www.mediafire.com';
 const API = `${SITE}/api/1.5`;
@@ -70,9 +71,7 @@ export function parseLink(link: string): Target | undefined {
   if (quick) return { kind: 'file', id: quick[1] };
   const folder = /\/folder\/([a-z0-9]+)/i.exec(link) ?? /[?&]sharekey=([a-z0-9]+)/i.exec(link);
   if (folder) return { kind: 'folder', key: folder[1] };
-  const file =
-    /\/(?:download|file|file_premium|listen|watch|view)\/([a-z0-9]+)/i.exec(link) ??
-    /\/(?:download\.php|i)\?([a-z0-9]+)/i.exec(link);
+  const file = /\/(?:download|file|file_premium|listen|watch|view)\/([a-z0-9]+)/i.exec(link) ?? /\/(?:download\.php|i)\?([a-z0-9]+)/i.exec(link);
   if (file) return { kind: 'file', id: file[1] };
   const ids = /^https?:\/\/[^/]+\/\?([a-z0-9,]+)/i.exec(link);
   if (ids) {
@@ -147,10 +146,15 @@ async function api(ctx: Ctx, command: string, query: Record<string, string>): Pr
   const r = body.response;
   if (!r) throw new TemporaryError(`Mediafire-API: HTTP ${res!.status}`);
   if (r.result === 'Error') {
-    if (r.error !== undefined && NOT_FOUND.includes(r.error)) throw new OfflineError(r.message ? `Mediafire: ${r.message}` : {
-      de: 'Mediafire: nicht gefunden',
-      en: 'Mediafire: not found',
-    });
+    if (r.error !== undefined && NOT_FOUND.includes(r.error))
+      throw new OfflineError(
+        r.message
+          ? `Mediafire: ${r.message}`
+          : {
+              de: 'Mediafire: nicht gefunden',
+              en: 'Mediafire: not found',
+            },
+      );
     throw new TemporaryError(`Mediafire-API: ${r.message ?? r.error}`);
   }
   return r;
@@ -207,8 +211,7 @@ async function login(ctx: Ctx): Promise<UserInfo> {
     throw new AccountError({ de: 'Mediafire: E-Mail oder Passwort falsch', en: 'Mediafire: wrong e-mail or password' });
   }
   const my = await ctx.http.get(`${SITE}/myaccount/`, { headers: { 'User-Agent': USER_AGENTS[0] } });
-  const token =
-    /parent\.bqx\("([a-f0-9]+)"\)/.exec(my.body)?.[1] ?? /LoadIframeLightbox\('\/templates\/tos\.php\?token=([a-f0-9]+)/.exec(my.body)?.[1];
+  const token = /parent\.bqx\("([a-f0-9]+)"\)/.exec(my.body)?.[1] ?? /LoadIframeLightbox\('\/templates\/tos\.php\?token=([a-f0-9]+)/.exec(my.body)?.[1];
   if (!token) throw new TemporaryError({ de: 'Mediafire: Session-Token nicht gefunden', en: 'Mediafire: session token not found' });
   memo.set(ctx, SITE, 'mf_session', token, 30 * 86400);
   const r = await sessionApi(ctx, 'user/get_info');
@@ -244,12 +247,21 @@ async function resolvePremium(ctx: Ctx, quickKey: string, info?: FileInfo): Prom
   }
   const link = (r?.links as Array<{ direct_download?: string; error?: string }> | undefined)?.[0];
   if (link?.direct_download) {
-    return { url: link.direct_download, headers: { 'User-Agent': USER_AGENTS[0] }, name: info?.filename, size: info ? sizeOf(info) : undefined, hash: info ? hashOf(info) : undefined };
+    return {
+      url: link.direct_download,
+      headers: { 'User-Agent': USER_AGENTS[0] },
+      name: info?.filename,
+      size: info ? sizeOf(info) : undefined,
+      hash: info ? hashOf(info) : undefined,
+    };
   }
   if (/User lacks permissions/i.test(link?.error ?? '')) {
     throw new PluginError('fatal', { de: 'Mediafire: dieser Account darf die Datei nicht laden', en: 'Mediafire: this account may not download the file' });
   }
-  throw new TemporaryError({ de: `Mediafire: kein Premium-Link (${link?.error ?? r?.message ?? '?'})`, en: `Mediafire: no premium link (${link?.error ?? r?.message ?? '?'})` });
+  throw new TemporaryError({
+    de: `Mediafire: kein Premium-Link (${link?.error ?? r?.message ?? '?'})`,
+    en: `Mediafire: no premium link (${link?.error ?? r?.message ?? '?'})`,
+  });
 }
 
 const deleted = (f: FileInfo) => !!f.delete_date && /^\d{4}-\d{2}-\d{2}/.test(f.delete_date);
@@ -257,8 +269,7 @@ const sizeOf = (f: FileInfo) => {
   const n = Number(f.size);
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 };
-const fileUrl = (f: FileInfo) =>
-  f.filename ? `${SITE}/file/${f.quickkey}/${encodeURIComponent(f.filename)}/file` : `${SITE}/file/${f.quickkey}`;
+const fileUrl = (f: FileInfo) => (f.filename ? `${SITE}/file/${f.quickkey}/${encodeURIComponent(f.filename)}/file` : `${SITE}/file/${f.quickkey}`);
 
 /** `file/get_info` for up to 100 quick keys (JD's checkLinks); keys it does not return are gone. */
 async function fileInfos(ctx: Ctx, ids: string[]): Promise<Map<string, FileInfo>> {
@@ -316,7 +327,8 @@ function pageErrors(res: HttpResponse) {
     };
     const g = gone[errno];
     if (g) throw new OfflineError({ de: `Mediafire: ${g.de}`, en: `Mediafire: ${g.en}` });
-    if (errno === '394') throw new PluginError('fatal', {
+    if (errno === '394')
+      throw new PluginError('fatal', {
         de: 'Mediafire: verschlüsseltes Archiv, Download-Limit des Uploaders erreicht',
         en: 'Mediafire: encrypted archive, the uploader’s download limit is reached',
       });
@@ -426,7 +438,7 @@ export default definePlugin({
     secretLabel: { de: 'Passwort', en: 'Password' },
     help: {
       de: 'Wie bei JDownloader: E-Mail und Passwort des Mediafire-Accounts. Premium lädt über den Direktlink der API, ein Free-Account wie ohne Account.',
-      en: 'Like JDownloader: the Mediafire account\'s e-mail and password. Premium downloads through the API\'s direct link, a free account like without one.',
+      en: "Like JDownloader: the Mediafire account's e-mail and password. Premium downloads through the API's direct link, a free account like without one.",
     },
   },
 
@@ -443,7 +455,10 @@ export default definePlugin({
     }
     const ids = t.kind === 'ids' ? t.ids : [t.id];
     const folders = ids.filter(isFolderKey);
-    const infos = await fileInfos(ctx, ids.filter((id) => !isFolderKey(id)));
+    const infos = await fileInfos(
+      ctx,
+      ids.filter((id) => !isFolderKey(id)),
+    );
     if (t.kind === 'file') {
       const f = infos.get(t.id);
       if (!f || deleted(f)) {

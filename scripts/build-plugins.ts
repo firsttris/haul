@@ -4,9 +4,10 @@
 // Still esbuild, not Bun.build: Bun.build cannot lower the syntax to es2020 (its own helpers use
 // `??=`, class fields stay as they are) and has no `globalName`, so its IIFE would not hand the
 // plugin to the core.
-import { build } from 'esbuild';
+
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { build } from 'esbuild';
 
 const root = join(import.meta.dir, '..', 'plugins');
 const out = join(root, 'dist');

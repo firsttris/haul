@@ -146,7 +146,14 @@ XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body?: Document 
     if (!on) return realSend.call(this, body);
     const ok = await forward(action, bodyText(body));
     const text = answer(ok);
-    for (const [k, v] of Object.entries({ readyState: 4, status: ok ? 200 : 502, statusText: ok ? 'OK' : 'Bad Gateway', responseText: text, response: text, responseURL: '' })) {
+    for (const [k, v] of Object.entries({
+      readyState: 4,
+      status: ok ? 200 : 502,
+      statusText: ok ? 'OK' : 'Bad Gateway',
+      responseText: text,
+      response: text,
+      responseURL: '',
+    })) {
       Object.defineProperty(this, k, { configurable: true, value: v });
     }
     for (const type of ['readystatechange', 'load', 'loadend']) this.dispatchEvent(new ProgressEvent(type));

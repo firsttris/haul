@@ -52,3 +52,6 @@ url = "2"
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 tempfile = "3"
+
+[lints]
+workspace = true

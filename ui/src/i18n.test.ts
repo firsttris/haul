@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { localize, pluginText } from './i18n';
 import { bilingual } from '../../packages/plugin-sdk/src/index';
+import { localize, pluginText } from './i18n';
 
 // What the Rust side's msg! produces: the key and its inputs as JSON between \u0002 and \u0003.
 const rust = (key: string, inputs: Record<string, string> = {}) => `\u0002${JSON.stringify([key, inputs])}\u0003`;
@@ -37,17 +37,14 @@ describe('localize', () => {
   });
 });
 
-const read = (lang: string) =>
-  JSON.parse(readFileSync(new URL(`../messages/${lang}.json`, import.meta.url), 'utf8')) as Record<string, unknown>;
+const read = (lang: string) => JSON.parse(readFileSync(new URL(`../messages/${lang}.json`, import.meta.url), 'utf8')) as Record<string, unknown>;
 const de = read('de');
 const en = read('en');
 const keys = Object.keys(en).filter((k) => k !== '$schema');
 
 /** Placeholders a message uses, over all variants; escaped braces are text. */
-const placeholders = (v: unknown) =>
-  [...new Set([...JSON.stringify(v).matchAll(/(?<!\\\\)\{(\w+)\}/g)].map((m) => m[1]))].sort().join(',');
-const variants = (v: unknown): string[] =>
-  typeof v === 'string' ? [v] : (v as { match: Record<string, string> }[]).flatMap((x) => Object.values(x.match));
+const placeholders = (v: unknown) => [...new Set([...JSON.stringify(v).matchAll(/(?<!\\\\)\{(\w+)\}/g)].map((m) => m[1]))].sort().join(',');
+const variants = (v: unknown): string[] => (typeof v === 'string' ? [v] : (v as { match: Record<string, string> }[]).flatMap((x) => Object.values(x.match)));
 
 const files = (dir: string, ext: RegExp): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

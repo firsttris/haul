@@ -1,14 +1,14 @@
-import type { ReactNode } from 'react';
-import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import { api, type Package, type SettingsView, type Stats } from '../api';
-import { useLive } from '../live';
 import { bytes } from '../format';
-import { LANGS, setLang, useLang, type Lang, pickMsg } from '../i18n';
+import { LANGS, type Lang, pickMsg, setLang, useLang } from '../i18n';
+import { useLive } from '../live';
+import { msgGroup } from '../msg-groups';
+import * as m from '../paraglide/messages';
 import { CaptchaBanner } from './Captchas';
 import { IconDownload, IconFolder, IconKey, IconLink, IconSliders, Logo } from './icons';
-import * as m from '../paraglide/messages';
-import { msgGroup } from '../msg-groups';
 
 export function useStats() {
   return useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/stats'), refetchInterval: 30_000 });

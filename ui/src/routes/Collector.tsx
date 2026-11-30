@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { api, post, type Package } from '../api';
-import { PageHeader, usePackages } from '../components/Layout';
-import { IconPlay, IconRefresh, IconTrash } from '../components/icons';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { api, type Package, post } from '../api';
 import { partialArchives } from '../components/archive';
-import { loadUnchecked, pruneUnchecked, saveUnchecked, type Unchecked } from '../components/unchecked';
+import { IconPlay, IconRefresh, IconTrash } from '../components/icons';
+import { PageHeader, usePackages } from '../components/Layout';
 import { describe, toneColor } from '../components/status';
+import { loadUnchecked, pruneUnchecked, saveUnchecked, type Unchecked } from '../components/unchecked';
 import { bytes } from '../format';
 import { localize } from '../i18n';
 import * as m from '../paraglide/messages';
@@ -53,7 +53,13 @@ function AddLinksForm() {
       <div className="grid-2">
         <div className="field">
           <label htmlFor="pkg">{m.collector_packageName()}</label>
-          <input id="pkg" className="input" placeholder={m.collector_packageNamePlaceholder()} value={packageName} onChange={(e) => setPackageName(e.target.value)} />
+          <input
+            id="pkg"
+            className="input"
+            placeholder={m.collector_packageNamePlaceholder()}
+            value={packageName}
+            onChange={(e) => setPackageName(e.target.value)}
+          />
         </div>
         <div className="field">
           <label htmlFor="dir">{m.collector_targetDir()}</label>
@@ -72,7 +78,11 @@ function AddLinksForm() {
         />
         <span className="help">{m.collector_passwordHelp()}</span>
       </div>
-      {add.error && <div className="notice" role="alert">{add.error.message}</div>}
+      {add.error && (
+        <div className="notice" role="alert">
+          {add.error.message}
+        </div>
+      )}
       <div className="toolbar">
         <label className="checkbox">
           <input type="checkbox" checked={start} onChange={(e) => setStart(e.target.checked)} />
@@ -224,7 +234,9 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
                 </span>
               </div>
               <span className="pill">{d.pluginId ?? 'http'}</span>
-              <span className="cell-mono" style={{ width: 80 }}>{bytes(d.size)}</span>
+              <span className="cell-mono" style={{ width: 80 }}>
+                {bytes(d.size)}
+              </span>
               <div className="status" style={{ color: toneColor[s.tone].color, width: 140 }} title={localize(d.error) ?? s.label}>
                 <span className="dot" style={{ background: toneColor[s.tone].color }} />
                 <span>{s.label}</span>
@@ -260,7 +272,11 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
           </button>
         </div>
       ))}
-      {failed && <div className="notice" role="alert">{localize(failed.message)}</div>}
+      {failed && (
+        <div className="notice" role="alert">
+          {localize(failed.message)}
+        </div>
+      )}
       <div className="toolbar">
         <button type="button" className="btn small" onClick={() => act.mutate(`/packages/${pkg.id}/check`)}>
           <IconRefresh size={16} />
@@ -303,10 +319,7 @@ export function CollectorPage() {
   const links = packages.reduce((n, p) => n + p.downloads.length, 0);
   return (
     <>
-      <PageHeader
-        title={m.collector_title()}
-        subtitle={m.collector_subtitle({ packages: packages.length, links })}
-      >
+      <PageHeader title={m.collector_title()} subtitle={m.collector_subtitle({ packages: packages.length, links })}>
         {packages.length > 0 && (
           <button type="button" className="btn primary" onClick={() => startAll.mutate()} disabled={startAll.isPending}>
             <IconPlay size={16} />
@@ -317,12 +330,7 @@ export function CollectorPage() {
       <div className="content">
         <AddLinksForm />
         {packages.map((p) => (
-          <CollectedPackage
-            key={p.id}
-            pkg={p}
-            unchecked={uncheckedOf(p)}
-            setUnchecked={(s) => setUnchecked((prev) => new Map(prev).set(p.id, s))}
-          />
+          <CollectedPackage key={p.id} pkg={p} unchecked={uncheckedOf(p)} setUnchecked={(s) => setUnchecked((prev) => new Map(prev).set(p.id, s))} />
         ))}
       </div>
     </>

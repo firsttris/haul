@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
 
 const LINK = 'https://datanodes.to/abcdefghijkl/Film.part1.rar';
@@ -60,7 +60,10 @@ describe('datanodes', () => {
         'GET https://datanodes.to/abcdefghijkl': { body: PAGE1 },
         'POST https://datanodes.to/abcdefghijkl': { body: `<a href="/premium">Premium</a><div class="alert">${text}</div>` },
       });
-    await expect(plugin.resolve(LINK, limited('All download slots are in use, try again later'))).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 900 });
+    await expect(plugin.resolve(LINK, limited('All download slots are in use, try again later'))).rejects.toMatchObject({
+      haulKind: 'temporary',
+      haulWait: 900,
+    });
     await expect(plugin.resolve(LINK, limited('Download-limit reached. Please wait 2 hours'))).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 7201 });
     await expect(plugin.resolve(LINK, limited('Buy premium'))).rejects.toMatchObject({ haulKind: 'fatal' });
   });
@@ -119,8 +122,7 @@ describe('datanodes', () => {
       <script>grecaptcha.render('newsletter', { 'sitekey': '6LdNewsletterKey1234567' });</script>`;
     const ctx = fakeCtx({
       'GET https://datanodes.to/abcdefghijkl': { body: PAGE1 },
-      'POST https://datanodes.to/abcdefghijkl': (req) =>
-        req.form?.op === 'download1' ? { body: page2 } : { status: 302, headers: { location: CDN } },
+      'POST https://datanodes.to/abcdefghijkl': (req) => (req.form?.op === 'download1' ? { body: page2 } : { status: 302, headers: { location: CDN } }),
     });
     expect((await plugin.resolve(LINK, ctx)).url).toBe(CDN);
     expect(ctx.captchas).toEqual([]);
@@ -133,9 +135,7 @@ describe('datanodes', () => {
     const ctx = fakeCtx({
       'GET https://datanodes.to/abcdefghijkl': { body: page1 },
       'POST https://datanodes.to/abcdefghijkl': (req) =>
-        req.form?.op === 'download1'
-          ? (expect(req.form?.method_free).toBeTruthy(), { body: PAGE2_JS })
-          : { body: JSON.stringify({ url: CDN }) },
+        req.form?.op === 'download1' ? (expect(req.form?.method_free).toBeTruthy(), { body: PAGE2_JS }) : { body: JSON.stringify({ url: CDN }) },
     });
     expect((await plugin.resolve(LINK, ctx)).url).toBe(CDN);
   });
@@ -231,7 +231,8 @@ describe('datanodes', () => {
   it('stops when the site takes free downloads only from a browser (2026-09)', async () => {
     const page2 = `<download-countdown countdown="1" rand="r" dl-token="t"></download-countdown>`;
     const answer = JSON.stringify({
-      error: 'Free downloads are only available through your web browser. Please open this link in a browser, or upgrade to Premium for direct and download-manager support.',
+      error:
+        'Free downloads are only available through your web browser. Please open this link in a browser, or upgrade to Premium for direct and download-manager support.',
     });
     const ctx = fakeCtx({
       'GET https://datanodes.to/abcdefghijkl': { body: PAGE1 },

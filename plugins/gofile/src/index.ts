@@ -25,8 +25,9 @@
  *   password goes along with the first request, the user is asked up to 3 times. The files get
  *   the folder's password, so an expired link can be listed again without asking.
  */
+
+import type { AccountInfo, CrawledFile, Ctx, FileHash, HttpResponse } from '@haul/plugin-sdk';
 import { AccountError, definePlugin, HosterLimitError, memo, OfflineError, PluginError, spaceRequests, TemporaryError } from '@haul/plugin-sdk';
-import type { AccountInfo, Ctx, CrawledFile, FileHash, HttpResponse } from '@haul/plugin-sdk';
 
 const SITE = 'https://gofile.io';
 const API = 'https://api.gofile.io';
@@ -201,7 +202,10 @@ async function tokenFor(ctx: Ctx): Promise<string> {
   if (!acc) return guestToken(ctx);
   const token = acc.secret.trim();
   if (!looksLikeToken(token)) {
-    throw new AccountError({ de: 'Gofile: ungültiger API-Token (32 Zeichen, gofile.io → Profil)', en: 'Gofile: invalid API token (32 characters, gofile.io → profile)' });
+    throw new AccountError({
+      de: 'Gofile: ungültiger API-Token (32 Zeichen, gofile.io → Profil)',
+      en: 'Gofile: invalid API token (32 characters, gofile.io → profile)',
+    });
   }
   // JD: the token as cookie too, downloads check it.
   ctx.cookies.set(SITE + '/', `${TOKEN_COOKIE}=${token}; Domain=gofile.io; Path=/`);
@@ -224,8 +228,7 @@ async function guestToken(ctx: Ctx): Promise<string> {
 }
 
 /** JD: a folder whose listing needs the (right) password. */
-const locked = (r: ApiResponse) =>
-  r.data?.passwordStatus === 'passwordRequired' || r.data?.passwordStatus === 'passwordWrong';
+const locked = (r: ApiResponse) => r.data?.passwordStatus === 'passwordRequired' || r.data?.passwordStatus === 'passwordWrong';
 
 /** The folder listing, with the password if it has one; the user is asked for it if needed. */
 async function contents(ctx: Ctx, code: string): Promise<{ data: Item; token: string }> {
@@ -256,9 +259,7 @@ async function list(ctx: Ctx, code: string, token: string, password?: string): P
   for (const v of variantOrder(ctx)) {
     const pw = password !== undefined ? `&password=${ctx.hash.sha256(password)}` : '';
     const url = `${API}/contents/${encodeURIComponent(code)}?${v.query(code)}${pw}`;
-    r = await api(ctx, () =>
-      ctx.http.get(url, { headers: { ...headers(token, v.lang), 'X-Website-Token': websiteToken(ctx, token, v) } }),
-    );
+    r = await api(ctx, () => ctx.http.get(url, { headers: { ...headers(token, v.lang), 'X-Website-Token': websiteToken(ctx, token, v) } }));
     // A wrong token is answered with error-notPremium (gofile-dl); try the other variant.
     if (r.status !== 'error-notPremium') {
       memo.set(ctx, SITE, 'wt', String(WT_VARIANTS.indexOf(v)));

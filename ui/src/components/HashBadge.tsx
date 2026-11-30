@@ -1,7 +1,6 @@
 import type { Download } from '../api';
-
-import { IconShieldAlert, IconShieldCheck } from './icons';
 import * as m from '../paraglide/messages';
+import { IconShieldAlert, IconShieldCheck } from './icons';
 
 const KIND: Record<NonNullable<Download['hashType']>, string> = {
   md5: 'MD5',

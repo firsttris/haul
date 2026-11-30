@@ -38,6 +38,8 @@
  *   Excel), then JD's fallback pdf, odt, ods, txt, and last JD's ZIP export.
  * - Not yet: video streams.
  */
+
+import type { CrawledFile, Ctx, FileHash, HttpResponse } from '@haul/plugin-sdk';
 import {
   AccountError,
   decodeHtml,
@@ -45,14 +47,13 @@ import {
   HosterLimitError,
   importCookies,
   OfflineError,
+  PluginError,
   parseCookieExport,
   parseForms,
-  PluginError,
   resolveUrl,
   sha1Hex,
   TemporaryError,
 } from '@haul/plugin-sdk';
-import type { CrawledFile, Ctx, FileHash, HttpResponse } from '@haul/plugin-sdk';
 
 const HOSTS = '(?:drive|docs|drive\\.usercontent)\\.google\\.com';
 /** JD getAnnotationUrls: file links and Google Docs documents (`document/d/`). */
@@ -61,7 +62,8 @@ const LINK = new RegExp(
   'i',
 );
 /** JD GoogleDriveCrawler: PATTERN_FOLDER_NORMAL, PATTERN_FOLDERVIEW, PATTERN_FOLDER_CURRENT. */
-const FOLDER = /^https?:\/\/(?:drive|docs)\.google\.com\/(?:folder\/d\/[A-Za-z0-9_-]+|(?:embedded)?folderview\?[^#]*id=[A-Za-z0-9_-]+|[^?#]*\/folders\/[A-Za-z0-9_-]+)/i;
+const FOLDER =
+  /^https?:\/\/(?:drive|docs)\.google\.com\/(?:folder\/d\/[A-Za-z0-9_-]+|(?:embedded)?folderview\?[^#]*id=[A-Za-z0-9_-]+|[^?#]*\/folders\/[A-Za-z0-9_-]+)/i;
 /** JD PATTERN_REDIRECT: a file or a folder. */
 const OPEN = /^https?:\/\/(?:drive|docs)\.google\.com\/open\?id=[A-Za-z0-9_-]+/i;
 const HEADERS = { 'Accept-Language': 'en-gb, en;q=0.9' };
@@ -121,9 +123,7 @@ function privateError(ctx: Ctx, what: 'file' | 'folder'): PluginError {
 
 /** File id and resource key (JD getFID / getFileResourceKey). */
 export function parseLink(link: string): { id: string; resourceKey?: string } | undefined {
-  const id =
-    /\/(?:file|document)\/d\/([A-Za-z0-9_-]+)/i.exec(link)?.[1] ??
-    /[?&]id=([A-Za-z0-9_-]+)/i.exec(link)?.[1];
+  const id = /\/(?:file|document)\/d\/([A-Za-z0-9_-]+)/i.exec(link)?.[1] ?? /[?&]id=([A-Za-z0-9_-]+)/i.exec(link)?.[1];
   if (!id || !LINK.test(link)) return undefined;
   const resourceKey = /[?&]resourcekey=([^&#]+)/i.exec(link)?.[1];
   return { id, resourceKey: resourceKey ? decodeURIComponent(resourceKey) : undefined };
@@ -154,7 +154,10 @@ export function pageErrors(ctx: Ctx, res: HttpResponse): void {
   }
   if (res.status === 403 && /but your computer or network may be sending automated queries/i.test(html)) {
     // JD checkErrorBlockedByGoogle: ERROR_IP_BLOCKED.
-    throw new HosterLimitError({ de: 'Google Drive: von Google blockiert (automatische Anfragen)', en: 'Google Drive: blocked by Google (automated queries)' }, RATE_WAIT);
+    throw new HosterLimitError(
+      { de: 'Google Drive: von Google blockiert (automatische Anfragen)', en: 'Google Drive: blocked by Google (automated queries)' },
+      RATE_WAIT,
+    );
   }
   if (/>\s*Sorry, this file is infected with a virus/i.test(html)) {
     throw new PluginError('fatal', {
@@ -162,9 +165,7 @@ export function pageErrors(ctx: Ctx, res: HttpResponse): void {
       en: 'Google Drive: file infected according to Google, only the owner can download it',
     });
   }
-  if (
-    /error-subcaption">Too many users have viewed or downloaded this file recently|<title>Google Drive – (?:Quota|Cuota|Kuota|La quota|Quote)/i.test(html)
-  ) {
+  if (/error-subcaption">Too many users have viewed or downloaded this file recently|<title>Google Drive – (?:Quota|Cuota|Kuota|La quota|Quote)/i.test(html)) {
     throw new TemporaryError(
       { de: 'Google Drive: Download-Kontingent der Datei erschöpft, später erneut', en: 'Google Drive: download quota of the file exceeded, trying later' },
       QUOTA_WAIT,
@@ -204,7 +205,9 @@ export function folderTitle(html: string): string | undefined {
   const raw = /"title":"([^"]+)","urlPrefix"/.exec(html)?.[1] ?? /<title>([^<]+)<\/title>/i.exec(html)?.[1];
   if (!raw) return undefined;
   // JD strips " - ", " – " and " – " (no-break space) variants of the suffix.
-  const title = decodeHtml(unescapeJs(raw)).trim().replace(/[\s\u00a0][-–][\s\u00a0]Google Drive$/, '');
+  const title = decodeHtml(unescapeJs(raw))
+    .trim()
+    .replace(/[\s\u00a0][-–][\s\u00a0]Google Drive$/, '');
   return title || undefined;
 }
 
@@ -378,7 +381,8 @@ async function quickCheck(ctx: Ctx, id: string, resourceKey: string | undefined,
   if (res.status === 403) throw privateError(ctx, 'file');
   pageErrors(ctx, res);
   const json = /(\{[\s\S]+\})\s*$/.exec(res.body)?.[1];
-  if (!json) throw new TemporaryError({ de: `Google Drive: unerwartete Antwort (HTTP ${res.status})`, en: `Google Drive: unexpected answer (HTTP ${res.status})` });
+  if (!json)
+    throw new TemporaryError({ de: `Google Drive: unerwartete Antwort (HTTP ${res.status})`, en: `Google Drive: unexpected answer (HTTP ${res.status})` });
   return JSON.parse(json) as Quick;
 }
 
@@ -397,7 +401,12 @@ const FALLBACK = ['pdf', 'odt', 'ods', 'txt'];
  * parseGoogleDocumentPropertiesAPIAndSetFilename, see the top of the file), or JD's ZIP export
  * when no known format is offered.
  */
-export function chooseExport(id: string, title: string, mimeType: string | undefined, exportLinks: Record<string, string> | undefined): { url: string; ext: string } {
+export function chooseExport(
+  id: string,
+  title: string,
+  mimeType: string | undefined,
+  exportLinks: Record<string, string> | undefined,
+): { url: string; ext: string } {
   const byExt = new Map<string, string>();
   for (const url of Object.values(exportLinks ?? {})) {
     const fmt = /[?&]exportFormat=([^&#]+)/i.exec(url)?.[1]?.toLowerCase();
@@ -426,7 +435,10 @@ async function resolveDocument(ctx: Ctx, t: { id: string; resourceKey?: string }
   pageErrors(ctx, page);
   const key = fileApiKey(page.body) ?? webApiInfo(page.body).key;
   if (!key) {
-    throw new TemporaryError({ de: 'Google Drive: Schlüssel für die Dokument-Details nicht gefunden', en: 'Google Drive: key for the document details not found' });
+    throw new TemporaryError({
+      de: 'Google Drive: Schlüssel für die Dokument-Details nicht gefunden',
+      en: 'Google Drive: key for the document details not found',
+    });
   }
   const query = [`fields=${encodeURIComponent(FIELDS)}`, 'supportsTeamDrives=true', 'enforceSingleParent=true', `key=${encodeURIComponent(key)}`];
   // JD: logged in `clients6.google.com/drive/v2internal`, else `content.googleapis.com/drive/v2beta`.
@@ -450,7 +462,10 @@ async function resolveDocument(ctx: Ctx, t: { id: string; resourceKey?: string }
   try {
     info = res.json();
   } catch {
-    throw new TemporaryError({ de: `Google Drive: Dokument-Details nicht lesbar (HTTP ${res.status})`, en: `Google Drive: document details not readable (HTTP ${res.status})` });
+    throw new TemporaryError({
+      de: `Google Drive: Dokument-Details nicht lesbar (HTTP ${res.status})`,
+      en: `Google Drive: document details not readable (HTTP ${res.status})`,
+    });
   }
   const title = info.title || fallbackTitle || t.id;
   const chosen = chooseExport(t.id, title, info.mimeType, info.exportLinks);
@@ -553,7 +568,8 @@ export default definePlugin({
     const done = (url: string) => ({ url, name, size, headers, maxConnections: CONNECTIONS });
     // JD constructFileDirectDownloadUrl: `/u/0/uc` when logged in, "mimic browser behavior".
     const uc = ctx.account.get() ? `${DRIVE}/u/0/uc` : `${DRIVE}/uc`;
-    let url = q.downloadUrl || `${uc}?id=${encodeURIComponent(t.id)}&export=download${t.resourceKey ? `&resourcekey=${encodeURIComponent(t.resourceKey)}` : ''}`;
+    let url =
+      q.downloadUrl || `${uc}?id=${encodeURIComponent(t.id)}&export=download${t.resourceKey ? `&resourcekey=${encodeURIComponent(t.resourceKey)}` : ''}`;
     // Big files: a warning page ("too big for Google to virus-scan") links to the confirmed download.
     for (let step = 0; step < 2; step++) {
       const res = await ctx.http.get(url, { headers });

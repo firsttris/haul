@@ -1,26 +1,26 @@
-import { useMemo, useState } from 'react';
-import { Link } from '@tanstack/react-router';
 import { useMutation } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import {
   createColumnHelper,
   createExpandedRowModel,
+  type ExpandedState,
   flexRender,
   rowExpandingFeature,
   tableFeatures,
   useTable,
-  type ExpandedState,
 } from '@tanstack/react-table';
-import { post, api, type Download, type Package } from '../api';
-import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
-import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconPlus, IconTrash, IconX } from '../components/icons';
+import { useMemo, useState } from 'react';
+import { api, type Download, type Package, post } from '../api';
+import { useCaptchas } from '../components/Captchas';
 import { HashBadge } from '../components/HashBadge';
+import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconPlus, IconTrash, IconX } from '../components/icons';
+import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
 import { describe, isActive, isWaiting, toneColor } from '../components/status';
-import { useLive, type LiveProgress } from '../live';
 import { bytes, duration, percent, speed } from '../format';
 import { localize, pickMsg } from '../i18n';
-import { useCaptchas } from '../components/Captchas';
-import * as m from '../paraglide/messages';
+import { type LiveProgress, useLive } from '../live';
 import { msgGroup } from '../msg-groups';
+import * as m from '../paraglide/messages';
 
 type Filter = 'all' | 'active' | 'waiting' | 'finished' | 'failed';
 
@@ -81,15 +81,16 @@ export function DownloadsPage() {
       col.display({
         id: 'name',
         header: m.common_name(),
-        cell: ({ row }) => row.original.kind === 'dl' && (
-          <div className="name-with-badge">
-            <div className="cell-name" title={row.original.d.url}>
-              {row.original.d.subdir && <span className="cell-dir">{row.original.d.subdir}/</span>}
-              {row.original.d.name}
+        cell: ({ row }) =>
+          row.original.kind === 'dl' && (
+            <div className="name-with-badge">
+              <div className="cell-name" title={row.original.d.url}>
+                {row.original.d.subdir && <span className="cell-dir">{row.original.d.subdir}/</span>}
+                {row.original.d.name}
+              </div>
+              <HashBadge d={row.original.d} />
             </div>
-            <HashBadge d={row.original.d} />
-          </div>
-        ),
+          ),
       }),
       col.display({
         id: 'hoster',
@@ -114,7 +115,14 @@ export function DownloadsPage() {
           const pct = d.status === 'finished' ? 100 : percent(p.done, p.size);
           const tone = describe(d, undefined, live.items.get(d.id)).tone;
           return (
-            <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={m.downloads_progressOf({ name: d.name })}>
+            <div
+              className="progress"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={m.downloads_progressOf({ name: d.name })}
+            >
               <div className="bar">
                 <div style={{ width: `${pct}%`, background: toneColor[tone].bar }} />
               </div>
@@ -175,12 +183,7 @@ export function DownloadsPage() {
               >
                 {running ? <IconPause size={16} /> : <IconPlay size={16} />}
               </button>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label={m.common_remove({ name: d.name })}
-                onClick={() => remove.mutate(`/downloads/${d.id}`)}
-              >
+              <button type="button" className="icon-btn" aria-label={m.common_remove({ name: d.name })} onClick={() => remove.mutate(`/downloads/${d.id}`)}>
                 <IconX size={16} />
               </button>
             </div>
@@ -232,12 +235,20 @@ export function DownloadsPage() {
       </PageHeader>
 
       <div className="content">
-        {action.error && <div className="notice" role="alert">{action.error.message}</div>}
-        {remove.error && <div className="notice" role="alert">{remove.error.message}</div>}
+        {action.error && (
+          <div className="notice" role="alert">
+            {action.error.message}
+          </div>
+        )}
+        {remove.error && (
+          <div className="notice" role="alert">
+            {remove.error.message}
+          </div>
+        )}
         {settings?.autoExtract && settings.extractors.length === 0 && (
           <div className="notice" role="alert">
-            <strong>{m.downloads_noExtractorTitle()}</strong> {m.downloads_noExtractorText()}{' '}
-            <code className="mono">sudo apt install 7zip unrar</code>. {m.downloads_noExtractorThen()}
+            <strong>{m.downloads_noExtractorTitle()}</strong> {m.downloads_noExtractorText()} <code className="mono">sudo apt install 7zip unrar</code>.{' '}
+            {m.downloads_noExtractorThen()}
           </div>
         )}
         {settings?.autoExtract && settings.extractors.length > 0 && !settings.extractors.some((p) => /(^|\/)(unrar|unar)$/.test(p)) && (
@@ -250,7 +261,10 @@ export function DownloadsPage() {
           <div className="stat">
             <div className="k">{m.downloads_statActive()}</div>
             <div className="v">
-              {stats?.active ?? active} <small>/ {stats?.slots ?? '–'} {m.downloads_slots()}</small>
+              {stats?.active ?? active}{' '}
+              <small>
+                / {stats?.slots ?? '–'} {m.downloads_slots()}
+              </small>
             </div>
           </div>
           <div className="stat">
@@ -405,71 +419,71 @@ function PackageRow({
   const n = pkg.downloads.length;
   return (
     <>
-    <div className="pkg-row" role="row">
-      <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
-        <IconChevron size={14} strokeWidth={2.5} open={open} />
-      </button>
-      <IconFolder size={16} style={{ color: 'var(--accent)' }} />
-      <div className="name">{pkg.name}</div>
-      <div className="meta">
-        {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %
-        {extract && (
-          <span style={{ color: pkg.extract === 'failed' ? 'var(--err)' : undefined }} title={localize(pkg.extractError) ?? undefined}>
-            {' '}
-            · {extract}
-          </span>
-        )}
-      </div>
-      <div className="grow" />
-      {pkg.extract === 'running' && (
-        <div
-          className="extract-bar"
-          role="progressbar"
-          aria-label={m.pkg_beingExtracted({ name: pkg.name })}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={extractPercent ?? 0}
-        >
-          <div className="bar">
-            <div style={{ width: `${extractPercent ?? 0}%`, background: 'var(--accent)' }} />
+      <div className="pkg-row" role="row">
+        <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
+          <IconChevron size={14} strokeWidth={2.5} open={open} />
+        </button>
+        <IconFolder size={16} style={{ color: 'var(--accent)' }} />
+        <div className="name">{pkg.name}</div>
+        <div className="meta">
+          {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %
+          {extract && (
+            <span style={{ color: pkg.extract === 'failed' ? 'var(--err)' : undefined }} title={localize(pkg.extractError) ?? undefined}>
+              {' '}
+              · {extract}
+            </span>
+          )}
+        </div>
+        <div className="grow" />
+        {pkg.extract === 'running' && (
+          <div
+            className="extract-bar"
+            role="progressbar"
+            aria-label={m.pkg_beingExtracted({ name: pkg.name })}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={extractPercent ?? 0}
+          >
+            <div className="bar">
+              <div style={{ width: `${extractPercent ?? 0}%`, background: 'var(--accent)' }} />
+            </div>
           </div>
+        )}
+        {/* Same group and spacing as a file row's actions, so pause/play and delete line up. */}
+        <div className="actions">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={m.pkg_extractName({ name: pkg.name })}
+            title={m.pkg_extract()}
+            disabled={pkg.extract === 'running' || !pkg.downloads.every((d) => d.status === 'finished')}
+            onClick={() => onAction(`/packages/${pkg.id}/extract`)}
+          >
+            <IconArchive size={16} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={running ? m.common_pause({ name: pkg.name }) : m.common_resume({ name: pkg.name })}
+            disabled={!running && !resumable}
+            onClick={() => onAction(`/packages/${pkg.id}/${running ? 'pause' : 'resume'}`)}
+          >
+            {running ? <IconPause size={16} /> : <IconPlay size={16} />}
+          </button>
+          <button type="button" className="icon-btn" aria-label={m.common_remove({ name: pkg.name })} onClick={onDelete}>
+            <IconTrash size={16} />
+          </button>
+        </div>
+      </div>
+      {pkg.extract === 'failed' && (
+        <div className="pkg-error" role="row">
+          <span role="alert">{localize(pkg.extractError) ?? m.pkg_extractFailed()}</span>
+          <button type="button" className="btn small" onClick={() => onAction(`/packages/${pkg.id}/extract`)}>
+            <IconArchive size={16} />
+            {m.pkg_extractAgain()}
+          </button>
         </div>
       )}
-      {/* Same group and spacing as a file row's actions, so pause/play and delete line up. */}
-      <div className="actions">
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={m.pkg_extractName({ name: pkg.name })}
-          title={m.pkg_extract()}
-          disabled={pkg.extract === 'running' || !pkg.downloads.every((d) => d.status === 'finished')}
-          onClick={() => onAction(`/packages/${pkg.id}/extract`)}
-        >
-          <IconArchive size={16} />
-        </button>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={running ? m.common_pause({ name: pkg.name }) : m.common_resume({ name: pkg.name })}
-          disabled={!running && !resumable}
-          onClick={() => onAction(`/packages/${pkg.id}/${running ? 'pause' : 'resume'}`)}
-        >
-          {running ? <IconPause size={16} /> : <IconPlay size={16} />}
-        </button>
-        <button type="button" className="icon-btn" aria-label={m.common_remove({ name: pkg.name })} onClick={onDelete}>
-          <IconTrash size={16} />
-        </button>
-      </div>
-    </div>
-    {pkg.extract === 'failed' && (
-      <div className="pkg-error" role="row">
-        <span role="alert">{localize(pkg.extractError) ?? m.pkg_extractFailed()}</span>
-        <button type="button" className="btn small" onClick={() => onAction(`/packages/${pkg.id}/extract`)}>
-          <IconArchive size={16} />
-          {m.pkg_extractAgain()}
-        </button>
-      </div>
-    )}
     </>
   );
 }

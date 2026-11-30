@@ -237,6 +237,7 @@ async fn fetch_image(
     ))
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
 async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
     let req: HttpReq = serde_json::from_str(raw)?;
     let client = if req.follow_redirects {
@@ -554,6 +555,7 @@ async fn invoke_timed(
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
 #[allow(clippy::too_many_arguments)]
 async fn invoke_inner(
     plugin_id: &str,

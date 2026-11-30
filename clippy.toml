@@ -1,0 +1,2 @@
+# A function past 80 lines gets split (docs/development.md, "Checks"), as in the TypeScript code
+too-many-lines-threshold = 80

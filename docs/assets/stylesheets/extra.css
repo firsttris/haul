@@ -13,9 +13,9 @@
   max-width: 100%;
   height: auto;
   border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 /* Wide, scrollable tables (hosters, environment variables) */
 .md-typeset table:not([class]) {
-  font-size: .75rem;
+  font-size: 0.75rem;
 }

@@ -1,16 +1,16 @@
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { Outlet, RouterProvider, createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
-import { ApiError, api, type AuthState } from './api';
-import { useLiveEvents } from './live';
+import { ApiError, type AuthState, api } from './api';
 import { Layout } from './components/Layout';
-import { Login } from './routes/Login';
 import { useLang } from './i18n';
+import { useLiveEvents } from './live';
 import * as m from './paraglide/messages';
+import { Login } from './routes/Login';
 
 const onAuthError = (err: unknown) => {
   if (err instanceof ApiError && err.status === 401) queryClient.invalidateQueries({ queryKey: ['auth'] });
@@ -29,7 +29,12 @@ function Root() {
   const lang = useLang();
   useLiveEvents(loggedIn);
   if (auth.isPending) return null;
-  if (auth.isError) return <div className="login"><div className="notice">{m.app_serverUnreachable({ error: auth.error.message })}</div></div>;
+  if (auth.isError)
+    return (
+      <div className="login">
+        <div className="notice">{m.app_serverUnreachable({ error: auth.error.message })}</div>
+      </div>
+    );
   if (!loggedIn) return <Login setup={!!auth.data?.setupRequired} />;
   return (
     <Layout key={lang}>

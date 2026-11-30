@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
-import { pickLang } from '@haul/plugin-sdk';
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { pickLang } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin, { checkErrors, fileUrl } from '../src/index';
 
 const LINK = 'https://rg.to/file/0123456789abcdef0123456789abcdef/test-file.zip.html';
@@ -26,8 +26,7 @@ const CAPTCHA_PAGE = `<form id="captchaform" action="/download/captcha" method="
 <input type="submit" value="Download"></form>`;
 const LINK_PAGE = `<script>function getUrl(){ return '${DIRECT}'; }</script>`;
 const json = (data: unknown) => ({ body: JSON.stringify(data), headers: { 'content-type': 'application/json' } });
-const api = (status: number, response: unknown = null, details: string | null = null) =>
-  json({ response, response_status: status, response_details: details });
+const api = (status: number, response: unknown = null, details: string | null = null) => json({ response, response_status: status, response_details: details });
 
 /** The free flow up to the captcha page. */
 const freeRoutes = (captcha: Record<string, unknown> = {}) => ({
@@ -62,7 +61,12 @@ describe('rapidgator check without account', () => {
   });
 
   it('is offline when the site redirects to the premium page (seen 2026-11-30) or answers 404', async () => {
-    expect(await plugin.check!(LINK, fakeCtx({ [`GET ${URL}`]: { body: '<title>Rapidgator: Buy premium account</title>', url: 'https://rapidgator.net/article/premium' } }))).toEqual({ online: false });
+    expect(
+      await plugin.check!(
+        LINK,
+        fakeCtx({ [`GET ${URL}`]: { body: '<title>Rapidgator: Buy premium account</title>', url: 'https://rapidgator.net/article/premium' } }),
+      ),
+    ).toEqual({ online: false });
     expect(await plugin.check!(LINK, fakeCtx({ [`GET ${URL}`]: { body: '<h1>404 File not found</h1>', status: 404 } }))).toEqual({ online: false });
   });
 });

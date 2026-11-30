@@ -1125,6 +1125,7 @@ impl Engine {
     /// (through its package if it has one, which keeps passwords and status). A file: the set
     /// it belongs to, whichever volume was picked; several volumes of one set run once. Runs in
     /// the background, one job after the other.
+    #[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
     pub fn extract_paths(self: &Arc<Self>, paths: &[String]) -> Result<()> {
         let mut jobs: Vec<(PathBuf, Option<ArchiveSet>)> = Vec::new();
         for rel in paths {

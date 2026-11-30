@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin, { findDownloadLink, parseLink } from '../src/index';
 
 const API = 'https://www.mediafire.com/api/1.5';
@@ -77,8 +77,7 @@ describe('mediafire crawl and check', () => {
       const key = q.get('folder_key');
       const type = q.get('content_type');
       const chunk = q.get('chunk');
-      if (key === 'abcdefghijklm' && type === 'files' && chunk === '1')
-        return ok({ folder_content: { files: [INFO], more_chunks: 'yes' } });
+      if (key === 'abcdefghijklm' && type === 'files' && chunk === '1') return ok({ folder_content: { files: [INFO], more_chunks: 'yes' } });
       if (key === 'abcdefghijklm' && type === 'files' && chunk === '2')
         return ok({
           folder_content: {
@@ -111,7 +110,10 @@ describe('mediafire crawl and check', () => {
 
   it('treats an unknown folder as offline', async () => {
     const ctx = fakeCtx({
-      [`GET ${API}/folder/get_info.php`]: { status: 403, body: JSON.stringify({ response: { message: 'Session Token is missing', error: 104, result: 'Error' } }) },
+      [`GET ${API}/folder/get_info.php`]: {
+        status: 403,
+        body: JSON.stringify({ response: { message: 'Session Token is missing', error: 104, result: 'Error' } }),
+      },
     });
     await expect(plugin.crawl!('https://www.mediafire.com/folder/abcdefghijklm', ctx)).rejects.toMatchObject({ haulKind: 'offline' });
   });

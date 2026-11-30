@@ -25,9 +25,9 @@
  * Not taken over: JD gives Datanodes a random User-Agent (`UserAgents.generate()`, no reason in
  * the source; the only JD plugin that does so).
  */
-import { decodeHtml, definePlugin, HosterLimitError, match, parseForms, PluginError } from '@haul/plugin-sdk';
-import { createXfsPlugin, parseWait } from '@haul/plugin-sdk/xfs';
+import { decodeHtml, definePlugin, HosterLimitError, match, PluginError, parseForms } from '@haul/plugin-sdk';
 import type { FreeStep } from '@haul/plugin-sdk/xfs';
+import { createXfsPlugin, parseWait } from '@haul/plugin-sdk/xfs';
 
 const SITE = 'https://datanodes.to';
 
@@ -87,8 +87,8 @@ export default definePlugin(
     },
     freeHooks: {
       download1(page) {
-        const form = parseForms(page.body).find((f) => /id=["']downloadForm["']/i.test(f.html)) ??
-          parseForms(page.body).find((f) => f.fields.op === 'download1');
+        const form =
+          parseForms(page.body).find((f) => /id=["']downloadForm["']/i.test(f.html)) ?? parseForms(page.body).find((f) => f.fields.op === 'download1');
         return form && { fields: { ...form.fields }, action: form.action ?? undefined, html: form.html };
       },
       download2(page, fileId, found): FreeStep | undefined {

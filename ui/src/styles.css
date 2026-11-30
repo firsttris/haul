@@ -27,8 +27,8 @@
   --err: #f07a6a;
   --wait-bar: #3a3f46;
   --radius: 12px;
-  --font: 'Geist Variable', 'Geist', system-ui, sans-serif;
-  --mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace;
+  --font: "Geist Variable", "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
   color-scheme: dark;
 }
 
@@ -959,7 +959,7 @@ pre.code {
 .crumb:hover {
   background: var(--active);
 }
-.crumb[aria-current='page'] {
+.crumb[aria-current="page"] {
   color: var(--text-strong);
   font-weight: 600;
 }

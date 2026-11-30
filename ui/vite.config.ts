@@ -1,7 +1,7 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import { redact } from '@tanstack/redact/vite';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
+import { redact } from '@tanstack/redact/vite';
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
 
 // In dev, the Rust server runs on :8080 and Vite proxies the API to it.
 export default defineConfig({

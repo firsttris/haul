@@ -1,6 +1,6 @@
 import { HaulError, stats } from './api';
 import { localize, t } from './i18n';
-import { loadSettings, normalizeServer, originPattern, saveSettings, type Settings } from './settings';
+import { loadSettings, normalizeServer, originPattern, type Settings, saveSettings } from './settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('form');

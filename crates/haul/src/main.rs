@@ -1,3 +1,6 @@
+// Tests are not held to the limit of 80 lines, as in the TypeScript code
+#![cfg_attr(test, allow(clippy::too_many_lines))]
+
 mod api;
 mod auth;
 mod captcha;
@@ -31,6 +34,7 @@ use crate::engine::Engine;
 use crate::events::Events;
 use crate::plugins::PluginManager;
 
+#[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
 #[tokio::main]
 async fn main() -> Result<()> {
     // `haul probe …`: tries the plugins on real hosters (see probe.rs), then exits.

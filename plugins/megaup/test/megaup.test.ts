@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { fakeCtx } from '@haul/plugin-sdk/testing';
-import { pickLang } from '@haul/plugin-sdk';
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { pickLang } from '@haul/plugin-sdk';
+import { fakeCtx } from '@haul/plugin-sdk/testing';
+import { describe, expect, it } from 'vitest';
 import plugin, { directLink, fileInfo, fileUrl } from '../src/index';
 
 const LINK = 'https://megaup.net/0123456789abcdef0123456789abcdef/Film.part1.rar';

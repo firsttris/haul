@@ -24,7 +24,7 @@ function initialLang(): Lang {
   } catch {
     /* storage blocked */
   }
-  const browser = typeof navigator !== 'undefined' ? navigator.languages?.[0] ?? navigator.language : '';
+  const browser = typeof navigator !== 'undefined' ? (navigator.languages?.[0] ?? navigator.language) : '';
   return browser?.toLowerCase().startsWith('de') ? 'de' : 'en';
 }
 
@@ -73,9 +73,7 @@ export function localize(text: string | null | undefined, lang: Lang = current):
       try {
         const [key, inputs] = JSON.parse(body) as [string, Inputs | undefined];
         // Inputs can be messages themselves (a tool's line inside an extraction error).
-        const resolved = Object.fromEntries(
-          Object.entries(inputs ?? {}).map(([k, v]) => [k, typeof v === 'string' ? localize(v, lang) : v]),
-        );
+        const resolved = Object.fromEntries(Object.entries(inputs ?? {}).map(([k, v]) => [k, typeof v === 'string' ? localize(v, lang) : v]));
         return messages[key]?.(resolved, { locale: lang }) ?? key;
       } catch {
         return whole;

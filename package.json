@@ -19,7 +19,8 @@
     "build:extension": "bun run --filter @haul/extension build",
     "test": "bun test ./scripts/dev-prepare.test.ts ./scripts/dev-run.test.ts && bun run --filter @haul/ui i18n && bun --bun vitest run",
     "typecheck": "bun run --workspaces typecheck",
-    "lint": "bun --bun biome lint --error-on-warnings && checks",
+    "lint": "bun --bun biome check --error-on-warnings && checks",
+    "format": "bun --bun biome check --write",
     "screenshots": "bun --bun playwright test -c scripts/screenshots/playwright.config.ts"
   },
   "devDependencies": {
