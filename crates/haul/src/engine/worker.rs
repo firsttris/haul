@@ -11,7 +11,7 @@ use anyhow::Result;
 use futures::StreamExt;
 use reqwest::header::{
     HeaderMap, HeaderName, HeaderValue, ACCEPT_ENCODING, CONTENT_DISPOSITION, CONTENT_RANGE,
-    CONTENT_TYPE, COOKIE, RANGE,
+    CONTENT_TYPE, COOKIE, RANGE, USER_AGENT,
 };
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
@@ -419,6 +419,12 @@ async fn execute(
         .and_then(|c| HeaderValue::from_str(&c).ok())
     {
         headers.insert(COOKIE, c);
+    }
+    // A file server behind the Cloudflare check the solver passed wants its browser identity.
+    if let Some(ua) = crate::cloudflare::user_agent_for(&resolved.url)
+        .and_then(|ua| HeaderValue::from_str(&ua).ok())
+    {
+        headers.insert(USER_AGENT, ua);
     }
     let source = Arc::new(Source {
         client,

@@ -1,6 +1,7 @@
 mod api;
 mod auth;
 mod captcha;
+mod cloudflare;
 mod cnl;
 mod config;
 mod crypto;

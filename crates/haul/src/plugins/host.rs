@@ -250,8 +250,17 @@ async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
         .timeout(Duration::from_millis(
             req.timeout_ms.unwrap_or(60_000).min(300_000),
         ));
+    // A site the Cloudflare solver cleared accepts its cf_clearance only with the solver's
+    // browser identity, whatever User-Agent the plugin sends.
+    let cleared_ua = crate::cloudflare::user_agent_for(&req.url);
     for (k, v) in &req.headers {
+        if cleared_ua.is_some() && k.eq_ignore_ascii_case("user-agent") {
+            continue;
+        }
         rb = rb.header(k, v);
+    }
+    if let Some(ua) = &cleared_ua {
+        rb = rb.header(reqwest::header::USER_AGENT, ua);
     }
     let empty =
         req.json.is_none() && req.form.is_none() && req.body.as_deref().is_none_or(str::is_empty);
@@ -311,11 +320,46 @@ async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
             return Err(anyhow!("response body larger than {MAX_BODY} bytes"));
         }
     }
+    let body = String::from_utf8_lossy(&body).into_owned();
+    if method == reqwest::Method::GET && crate::cloudflare::is_challenge(status, &headers, &body) {
+        if let Some(solver) = crate::cloudflare::solver() {
+            return solve_challenge(clients, &solver, &req.url).await;
+        }
+    }
     Ok(HttpResp {
         status,
         url,
         headers,
-        body: String::from_utf8_lossy(&body).into_owned(),
+        body,
+        file: false,
+    })
+}
+
+/// Cloudflare's browser check on a GET: the solver loads the page; its cookies go into the
+/// plugin's jar and the page is the answer, as if the check had not been there.
+async fn solve_challenge(clients: &HttpClients, solver: &str, url: &str) -> Result<HttpResp> {
+    let parsed = url::Url::parse(url)?;
+    let sent = clients
+        .jar
+        .as_ref()
+        .and_then(|j| j.cookies(&parsed))
+        .and_then(|v| v.to_str().ok().map(str::to_string))
+        .unwrap_or_default();
+    tracing::info!(url = %parsed.origin().ascii_serialization(), "Cloudflare check, asking the solver");
+    let solution = crate::cloudflare::solve(&clients.follow, solver, url, &sent).await?;
+    if let Some(jar) = &clients.jar {
+        let at = url::Url::parse(&solution.url).unwrap_or(parsed);
+        for c in &solution.cookies {
+            if let Ok(v) = HeaderValue::from_str(&c.set_cookie()) {
+                jar.set_cookies(&mut std::iter::once(&v), &at);
+            }
+        }
+    }
+    Ok(HttpResp {
+        status: solution.status,
+        url: solution.url,
+        headers: solution.headers,
+        body: solution.response,
         file: false,
     })
 }
@@ -1186,6 +1230,85 @@ mod cookie_and_file_tests {
         .unwrap();
         // 20 MB would exceed the page limit: the file is recognised without reading it.
         assert_eq!(v["url"], "xfss=PASTED|xfss=RENEWED|xfss=RENEWED|true|0");
+    }
+
+    /// Cloudflare's browser check on a GET goes to the solver: the plugin gets the solved page,
+    /// the cookies land in its jar, and later requests to that site carry the solver's
+    /// User-Agent instead of the plugin's.
+    #[tokio::test]
+    async fn cloudflare_check_goes_through_the_solver() {
+        let app = axum::Router::new()
+            .route(
+                "/page",
+                get(|h: HeaderMap| async move {
+                    let cookie = h.get(header::COOKIE).map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
+                    let ua = h.get(header::USER_AGENT).map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
+                    if cookie.contains("cf_clearance=OK") && ua == "Mozilla/5.0 SolverBrowser" {
+                        (axum::http::StatusCode::OK, [("cf-mitigated", "")], "the page".to_string())
+                    } else {
+                        (axum::http::StatusCode::FORBIDDEN, [("cf-mitigated", "challenge")], "<title>Just a moment...</title>".to_string())
+                    }
+                }),
+            )
+            .route(
+                "/v1",
+                axum::routing::post(|axum::Json(req): axum::Json<serde_json::Value>| async move {
+                    let url = req["url"].as_str().unwrap().to_string();
+                    axum::Json(serde_json::json!({
+                        "status": "ok",
+                        "message": "Challenge solved!",
+                        "solution": {
+                            "url": url, "status": 200, "response": "solved page",
+                            "userAgent": "Mozilla/5.0 SolverBrowser",
+                            "cookies": [{ "name": "cf_clearance", "value": "OK", "domain": "localhost", "path": "/", "httpOnly": true, "secure": false }]
+                        }
+                    }))
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        // `localhost`: other tests talk to 127.0.0.1, which must keep their own User-Agent.
+        let base = format!("http://localhost:{port}");
+        crate::cloudflare::configure(&format!("127.0.0.1:{port}"), None);
+
+        let jar: Arc<CookieStoreMutex> = Arc::default();
+        let build = || {
+            Client::builder()
+                .cookie_provider(jar.clone())
+                .build()
+                .unwrap()
+        };
+        let clients = HttpClients {
+            follow: build(),
+            no_follow: build(),
+            jar: Some(jar.clone()),
+        };
+        let code = r#"
+            var __plugin = { default: { id: "c", version: 1, matches: [],
+                async resolve(base, ctx) {
+                    const first = await ctx.http.get(base + "/page", { headers: { "User-Agent": "PluginUA" } });
+                    const second = await ctx.http.get(base + "/page", { headers: { "User-Agent": "PluginUA" } });
+                    return { url: [first.status, first.body, second.status, second.body, ctx.cookies.get(base)].join("|") };
+                },
+            }};
+        "#;
+        let v = invoke(
+            "c",
+            code,
+            "resolve",
+            serde_json::json!([base]),
+            serde_json::json!({}),
+            clients,
+        )
+        .await
+        .unwrap();
+        crate::cloudflare::configure("", None);
+        assert_eq!(v["url"], "200|solved page|200|the page|cf_clearance=OK");
+        assert_eq!(
+            crate::cloudflare::user_agent_for(&format!("{base}/file.bin")).as_deref(),
+            Some("Mozilla/5.0 SolverBrowser")
+        );
     }
 
     /// An image captcha is loaded with the plugin's cookies and shown as a data: URL; the typed

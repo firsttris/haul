@@ -19,6 +19,8 @@ pub struct Config {
     pub initial_user: Option<(String, String)>,
     /// User-Agent sent to hosters; default: a current desktop browser.
     pub user_agent: Option<String>,
+    /// Cloudflare solver (FlareSolverr/Byparr), used when the setting is empty.
+    pub cf_solver: Option<String>,
 }
 
 impl Config {
@@ -53,6 +55,7 @@ impl Config {
             app_secret,
             initial_user,
             user_agent: var("HAUL_USER_AGENT"),
+            cf_solver: var("HAUL_CF_SOLVER"),
         })
     }
 }
