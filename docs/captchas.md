@@ -8,6 +8,9 @@ Haul handles three kinds of captchas.
 | Image captchas (XFileSharing `/captchas/…`) | You type the text in Haul's banner, no browser extension needed |
 | reCaptcha, hCaptcha, Cloudflare Turnstile | You, in your browser, with the userscript |
 
+Cloudflare's automatic browser check ("Just a moment…") is not a captcha you solve: a
+[Cloudflare solver](cloudflare.md) passes it.
+
 ## The userscript
 
 reCaptcha, hCaptcha and Turnstile only work on the hoster's own page. Haul lets you solve them in your

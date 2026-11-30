@@ -94,6 +94,7 @@ one from `crawl` or `check`.
 | `base64Decode(s)`, `sha1Hex(text)` | Base64 (also URL-safe) to text; hex SHA-1 |
 | `cookiesFrom(res)` | the cookies a response set |
 | `findCaptcha(html)`, `recaptchaKeyInCode(html)`, `CAPTCHA_FIELD` | find a reCaptcha, hCaptcha or Turnstile widget and its site key; the form field for the token |
+| `isCloudflareChallenge(res)`, `checkCloudflare(res, hoster)` | Cloudflare's browser check left on a page (no [Cloudflare solver](cloudflare.md) set up, or it failed); `checkCloudflare` throws a temporary error that says how to set one up. With a solver, GET requests pass the check in the core and the plugin gets the page. |
 | `withPassword(ctx, name, attempt)`, `WRONG_PASSWORD` | up to three password attempts; `attempt` returns `WRONG_PASSWORD` when the hoster rejects one |
 | `memo.get(ctx, site, key)`, `memo.set(ctx, site, key, value, maxAgeSeconds?)` | small values kept between calls, stored in the account's cookie jar |
 | `spaceRequests(ctx, site, ms)` | keeps at least `ms` between requests to a site, also across calls |

@@ -1,0 +1,22 @@
+# Podman Quadlet unit for Byparr, the Cloudflare solver Haul uses for hosters behind Cloudflare's
+# browser check (haul.container sets HAUL_CF_SOLVER=http://byparr:8191). Copy it next to
+# haul.container, then: systemctl --user daemon-reload && systemctl --user start byparr
+# Not published to the host: only Haul on haul.network talks to it.
+
+[Unit]
+Description=Byparr, Cloudflare solver for Haul
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/thephaseless/byparr:latest
+ContainerName=byparr
+AutoUpdate=registry
+Network=haul.network
+
+[Service]
+Restart=always
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

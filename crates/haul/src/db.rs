@@ -186,6 +186,9 @@ pub struct Settings {
     /// Verify a checksum the hoster published after the download (JD GeneralSettings
     /// `isHashCheckEnabled`, default on).
     pub verify_checksums: bool,
+    /// Address of a Cloudflare solver (FlareSolverr or Byparr, e.g. `http://byparr:8191`);
+    /// empty: `HAUL_CF_SOLVER`, else none.
+    pub cloudflare_solver: String,
 }
 
 /// Settings key of the archive password list (JD ExtractionConfig `getPasswordList`): tried on
@@ -205,6 +208,7 @@ impl Default for Settings {
             remove_archive_downloads: false,
             ask_archive_password: true,
             verify_checksums: true,
+            cloudflare_solver: String::new(),
         }
     }
 }
@@ -253,6 +257,7 @@ impl Settings {
         self.max_parallel = self.max_parallel.clamp(1, 20);
         self.connections_per_file = self.connections_per_file.clamp(1, 16);
         self.max_retries = self.max_retries.min(50);
+        self.cloudflare_solver = self.cloudflare_solver.trim().to_string();
         self
     }
 }

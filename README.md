@@ -54,6 +54,7 @@ board like the Raspberry Pi. Without Docker it installs as a single binary with 
   folder links resolved into their files, hoster-wide limits respected
 - **Captchas**: simple ones solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and
   Turnstile solved in your own browser through a userscript
+- **Cloudflare's browser check** passed automatically with an optional solver (Byparr or FlareSolverr)
 - **Link grabber**: online check, package name, target folder and password before you start; pick
   single files with checkboxes
 - **Browser extension** for Chrome and Firefox: Click'n'Load 1 and 2 without anything running on your
@@ -78,6 +79,7 @@ board like the Raspberry Pi. Without Docker it installs as a single binary with 
 | **Google Drive** (incl. Docs export) | ✅ | browser cookies | ✅ |
 | **MEGA** | ✅ | ✅ | ✅ |
 | **Mediafire** | ✅ | ✅ | ✅ |
+| **MegaUp** | ✅ ([Cloudflare solver](https://firsttris.github.io/haul/cloudflare.html)) | | |
 | **RapidGator** (rg.to) | ✅ | ✅ premium | |
 | **Send** (send.now, send.cm, tusfiles, userscloud) | ✅ | ✅ premium, API key | ✅ |
 
@@ -174,6 +176,7 @@ The full documentation, with search, is at **[firsttris.github.io/haul](https://
 | [Installation](https://firsttris.github.io/haul/installation.html) | Compose, Quadlet, volumes, environment variables, updates, reverse proxy |
 | [Hosters](https://firsttris.github.io/haul/hosters.html) | accounts, passwords, checksums, waits and limits |
 | [Captchas](https://firsttris.github.io/haul/captchas.html) | the userscript for reCaptcha, hCaptcha and Turnstile |
+| [Cloudflare check](https://firsttris.github.io/haul/cloudflare.html) | Byparr or FlareSolverr for hosters behind Cloudflare's "Just a moment…" |
 | [Extraction](https://firsttris.github.io/haul/extraction.html) | archives, passwords, incomplete sets, the Done view |
 | [Browser extension](https://firsttris.github.io/haul/browser-extension.html) | Click'n'Load and *Send to Haul* in Chrome and Firefox |
 | [Click'n'Load](https://firsttris.github.io/haul/click-n-load.html) | how links from link sites reach the server, `haul-cnl` |

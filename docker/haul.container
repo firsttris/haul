@@ -1,6 +1,6 @@
 # Podman Quadlet unit for Haul.
-# Copy this file and haul.network to ~/.config/containers/systemd/ (or /etc/containers/systemd/),
-# then: systemctl --user daemon-reload && systemctl --user start haul
+# Copy this file, haul.network and byparr.container to ~/.config/containers/systemd/ (or
+# /etc/containers/systemd/), then: systemctl --user daemon-reload && systemctl --user start haul byparr
 
 [Unit]
 Description=Haul download server
@@ -33,6 +33,9 @@ Environment=APP_SECRET=change-me
 # Environment=HAUL_PASSWORD=change-me-too
 # Optional: keep the hoster pages of failed downloads in downloads/tmp
 # Environment=RUST_LOG=info,haul=debug
+# Cloudflare solver for hosters behind Cloudflare's browser check (MegaUp): byparr.container on
+# the same network. Without it, leave this out.
+Environment=HAUL_CF_SOLVER=http://byparr:8191
 
 [Service]
 Restart=always

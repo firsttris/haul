@@ -105,6 +105,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/plugins/reload", post(reload_plugins))
         .route("/settings", get(get_settings).put(put_settings))
         .route("/settings/api-token", post(auth::rotate_token))
+        .route("/settings/cloudflare-test", post(test_cloudflare_solver))
         .route(
             "/settings/archive-passwords",
             get(get_archive_passwords).put(put_archive_passwords),
@@ -936,6 +937,8 @@ struct SettingsView {
     version: &'static str,
     /// Installed extractors (7-Zip, unrar, unar), best first.
     extractors: Vec<String>,
+    /// The solver address from `HAUL_CF_SOLVER`, used while the setting is empty.
+    cloudflare_solver_env: Option<String>,
 }
 
 async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsView>> {
@@ -953,6 +956,7 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
             .iter()
             .map(|t| t.describe())
             .collect(),
+        cloudflare_solver_env: cfg.cf_solver.clone(),
     }))
 }
 
@@ -961,6 +965,25 @@ async fn put_settings(
     Json(s): Json<Settings>,
 ) -> ApiResult<Json<Settings>> {
     Ok(Json(app.engine.update_settings(s).await?))
+}
+
+#[derive(Deserialize)]
+struct SolverTest {
+    address: String,
+}
+
+/// **Test** next to the Cloudflare solver: whether it answers at that address.
+async fn test_cloudflare_solver(
+    State(app): State<Arc<App>>,
+    Json(body): Json<SolverTest>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let client = app.engine.plugins.direct_clients().follow;
+    match crate::cloudflare::test(&client, &body.address).await {
+        Ok(message) => Ok(Json(serde_json::json!({ "ok": true, "message": message }))),
+        Err(e) => Ok(Json(
+            serde_json::json!({ "ok": false, "message": e.to_string() }),
+        )),
+    }
 }
 
 /// The archive password list, apart from the settings form (see `db::ARCHIVE_PASSWORDS`).

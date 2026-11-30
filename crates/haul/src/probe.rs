@@ -219,6 +219,8 @@ fn parse_args(args: &[String]) -> Result<Args> {
 /// `haul probe …`; returns the process exit code: 1 when a case needs attention.
 pub async fn main(args: &[String]) -> Result<i32> {
     let args = parse_args(args)?;
+    // Like the server: a Cloudflare solver from the environment passes the browser check.
+    crate::cloudflare::configure("", std::env::var("HAUL_CF_SOLVER").ok().as_deref());
     if args.cases.is_none() && args.secrets.is_none() {
         bail!("no cases\n{USAGE}");
     }

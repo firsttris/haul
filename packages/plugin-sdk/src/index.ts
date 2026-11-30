@@ -408,6 +408,28 @@ export class AccountError extends PluginError {
   }
 }
 
+/**
+ * Cloudflare's browser check ("Just a moment…") instead of the page. With a Cloudflare solver
+ * set up (Settings), the core passes the check itself and the plugin gets the page; this is what
+ * is left without one, or when the solver failed.
+ */
+export function isCloudflareChallenge(res: HttpResponse): boolean {
+  if (res.status !== 403 && res.status !== 503) return false;
+  return /^challenge$/i.test(res.header('cf-mitigated') ?? '') || /<title>Just a moment\.\.\.<\/title>|\/cdn-cgi\/challenge-platform\//.test(res.body);
+}
+
+/** Throws when `res` is Cloudflare's browser check: try later, and say how a solver helps. */
+export function checkCloudflare(res: HttpResponse, hoster: string): void {
+  if (!isCloudflareChallenge(res)) return;
+  throw new TemporaryError(
+    {
+      de: `${hoster}: Cloudflare-Prüfung. Ein Cloudflare-Solver (Byparr oder FlareSolverr, Einstellungen) erledigt sie automatisch.`,
+      en: `${hoster}: Cloudflare check. A Cloudflare solver (Byparr or FlareSolverr, Settings) passes it automatically.`,
+    },
+    30 * 60,
+  );
+}
+
 const UNITS: Record<string, number> = {
   B: 1,
   KB: 1024,

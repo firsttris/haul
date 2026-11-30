@@ -23,6 +23,7 @@ nav:
       - Installation: installation.md
       - Hosters: hosters.md
       - Captchas: captchas.md
+      - Cloudflare check: cloudflare.md
       - Extraction: extraction.md
       - Browser extension: browser-extension.md
       - "Click'n'Load": click-n-load.md

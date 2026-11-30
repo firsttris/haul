@@ -116,6 +116,7 @@ impl Engine {
         events: Events,
     ) -> Result<Arc<Self>> {
         let settings = Settings::load(&db).await?;
+        crate::cloudflare::configure(&settings.cloudflare_solver, cfg.cf_solver.as_deref());
         let limiter = Limiter::new(settings.speed_limit_kib);
         // Anything that was running when the process stopped goes back to the queue;
         // segment progress in the database makes it resume where it left off.
@@ -155,6 +156,7 @@ impl Engine {
         let s = s.clamp();
         s.save(&self.db).await?;
         self.limiter.set_limit(s.speed_limit_kib);
+        crate::cloudflare::configure(&s.cloudflare_solver, self.cfg.cf_solver.as_deref());
         *self.settings.write().unwrap() = s.clone();
         self.events.changed(Topic::Settings);
         self.wake.notify_one();
@@ -1379,6 +1381,7 @@ mod engine_tests {
             app_secret: "test".into(),
             initial_user: None,
             user_agent: None,
+            cf_solver: None,
         };
         std::fs::create_dir_all(&cfg.config_dir).unwrap();
         let db = db::connect(&cfg.db_path()).await.unwrap();

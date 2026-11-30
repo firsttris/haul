@@ -176,6 +176,69 @@ function Captchas() {
   );
 }
 
+/** Cloudflare solver: its address (saved with the settings form's values), and whether it answers. */
+function CloudflareSolver({ s, env, onChange, onSave, saving }: {
+  s: Settings;
+  env: string | null;
+  onChange: (v: string) => void;
+  onSave: () => void;
+  saving: boolean;
+}) {
+  const address = s.cloudflareSolver.trim() || env || '';
+  const test = useMutation({
+    mutationFn: (a: string) => post<{ ok: boolean; message: string }>('/settings/cloudflare-test', { address: a }),
+  });
+  const { mutate } = test;
+  // The saved or environment address: show at once whether it answers.
+  useEffect(() => {
+    if (address) mutate(address);
+  }, [env, mutate]);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    onSave();
+    if (address) mutate(address);
+  }
+  return (
+    <form className="card" onSubmit={submit} aria-labelledby="cf-title">
+      <h2 id="cf-title">{m.cloudflare_title()}</h2>
+      <div className="card-sub">{m.cloudflare_intro()}</div>
+      <div className="field">
+        <label htmlFor="cf-solver">{m.cloudflare_label()}</label>
+        <input
+          id="cf-solver"
+          className="mono"
+          value={s.cloudflareSolver}
+          placeholder={env ?? 'http://byparr:8191'}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <span className="help">{env && !s.cloudflareSolver.trim() ? m.cloudflare_env({ address: env }) : m.cloudflare_help()}</span>
+      </div>
+      <div className="toolbar">
+        <span className="subtitle" style={{ fontSize: 13 }} role="status">
+          {!address
+            ? m.cloudflare_none()
+            : test.isPending
+              ? m.cloudflare_testing()
+              : test.data
+                ? test.data.ok
+                  ? test.data.message
+                    ? m.cloudflare_ok({ message: test.data.message })
+                    : m.cloudflare_okPlain()
+                  : m.cloudflare_failed({ message: test.data.message })
+                : ''}
+        </span>
+        <div className="spacer" />
+        <button type="button" className="btn small" disabled={!address || test.isPending} onClick={() => mutate(address)}>
+          {m.cloudflare_test()}
+        </button>
+        <button type="submit" className="btn primary small" disabled={saving}>
+          {m.common_save()}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** The archive password list; saved on its own, so the settings form never overwrites a
  *  password extraction just added (see db::ARCHIVE_PASSWORDS). */
 function ArchivePasswords() {
@@ -343,6 +406,13 @@ export function SettingsPage() {
         <ArchivePasswords />
         <Language />
         <Captchas />
+        <CloudflareSolver
+          s={s}
+          env={data.cloudflareSolverEnv}
+          onChange={(v) => set('cloudflareSolver', v)}
+          onSave={() => save.mutate(s)}
+          saving={save.isPending}
+        />
         <ApiToken isSet={data.apiTokenSet} />
         <Password />
       </div>
