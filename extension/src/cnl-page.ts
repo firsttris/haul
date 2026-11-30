@@ -9,11 +9,12 @@
  * passes it to Haul; the page gets the "success" JDownloader would answer.
  *
  * `jdownloader` is what `http://127.0.0.1:9666/jdcheck.js` sets; pages look at it to see whether
- * Click'n'Load is available.
+ * Click'n'Load is available. Many load that script first (keeplinks.org: a `<script>` tag, and
+ * only in its `onload` the links are sent); it is answered here as loaded, without a request.
  *
  * With Click'n'Load turned off in the extension, everything goes out unchanged.
  */
-import { cnlAction } from './links';
+import { cnlAction, isJdcheck } from './links';
 
 type Action = 'add' | 'addcrypted2';
 
@@ -83,6 +84,39 @@ try {
 } catch {
   // A page that defined it itself keeps it.
 }
+
+// jdcheck.js added by a script (`script.src = …` or `setAttribute('src', …)`): with Click'n'Load on,
+// not loaded but reported as loaded, after the page has added the tag; with it off, loaded as asked.
+// A `<script src>` in the page's HTML is fetched by the parser before this can see it.
+function jdcheckTag(script: HTMLScriptElement, value: unknown, load: () => void): boolean {
+  let url: string;
+  try {
+    url = new URL(String(value), location.href).href;
+  } catch {
+    return false;
+  }
+  if (!isJdcheck(url) || enabled === false) return false;
+  void isOn().then((on) => {
+    if (on) setTimeout(() => script.dispatchEvent(new Event('load')));
+    else load();
+  });
+  return true;
+}
+const scriptSrc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'src');
+if (scriptSrc?.set) {
+  const realSet = scriptSrc.set;
+  Object.defineProperty(HTMLScriptElement.prototype, 'src', {
+    ...scriptSrc,
+    set(this: HTMLScriptElement, value: string) {
+      if (!jdcheckTag(this, value, () => realSet.call(this, value))) realSet.call(this, value);
+    },
+  });
+}
+const realSetAttribute = Element.prototype.setAttribute;
+Element.prototype.setAttribute = function (this: Element, name: string, value: string) {
+  if (this instanceof HTMLScriptElement && name.toLowerCase() === 'src' && jdcheckTag(this, value, () => realSetAttribute.call(this, name, value))) return;
+  return realSetAttribute.call(this, name, value);
+};
 
 // fetch
 const realFetch = window.fetch;

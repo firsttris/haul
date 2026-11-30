@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cnlAction, linksInText } from '../src/links';
+import { cnlAction, isJdcheck, linksInText } from '../src/links';
 import { normalizeServer, originPattern } from '../src/settings';
 
 describe('linksInText', () => {
@@ -31,6 +31,21 @@ describe('cnlAction', () => {
     'http://127.0.0.1:9666/flash/addx',
   ])('ignores %s', (url) => {
     expect(cnlAction(url)).toBeUndefined();
+  });
+});
+
+describe('isJdcheck', () => {
+  it('knows the presence check on every loopback address', () => {
+    expect(isJdcheck('http://127.0.0.1:9666/jdcheck.js')).toBe(true);
+    expect(isJdcheck('http://localhost:9666/jdcheck.js?t=1')).toBe(true);
+    expect(isJdcheck('http://[::1]:9666/jdcheck.js')).toBe(true);
+  });
+
+  it('ignores other scripts', () => {
+    expect(isJdcheck('http://127.0.0.1:9666/flash/add')).toBe(false);
+    expect(isJdcheck('http://127.0.0.1:9667/jdcheck.js')).toBe(false);
+    expect(isJdcheck('https://example.com:9666/jdcheck.js')).toBe(false);
+    expect(isJdcheck('http://127.0.0.1:9666/jdcheck.json')).toBe(false);
   });
 });
 
