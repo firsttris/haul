@@ -90,7 +90,7 @@ export function pickMsg(map: Record<string, () => string>, key: string): string 
   return map[key]?.() ?? key;
 }
 
-/** A text from a plugin: plain, or one per language (`{ de, en }`). */
+/** A text from a plugin: plain, or localized by language; missing translations fall back to English. */
 export type PluginText = string | Partial<Record<Lang, string>>;
 
 export function pluginText(text: PluginText | null | undefined, lang: Lang): string | undefined {
