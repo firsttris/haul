@@ -78,10 +78,10 @@
     "message": "测试连接"
   },
   "connected": {
-    "message": "已连接：{?} 个进行中的任务，{?} 个排队任务。"
+    "message": "已连接：$1 个进行中的任务，$2 个排队任务。"
   },
   "statsLine": {
-    "message": "{?} 个进行中 · {?} 个排队中"
+    "message": "$1 个进行中 · $2 个排队中"
   },
   "pastePlaceholder": {
     "message": "粘贴一个或多个链接…"
