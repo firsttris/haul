@@ -159,7 +159,7 @@ mod tests {
             }
         }
         assert!(used.len() > 50, "found {} keys", used.len());
-        for lang in ["de", "en"] {
+        for lang in ["de", "en", "zh"] {
             let file = format!("{root}/ui/messages/{lang}.json");
             let texts: serde_json::Map<String, serde_json::Value> =
                 serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
