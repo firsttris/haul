@@ -35,6 +35,7 @@ describe('localize', () => {
 
   it('localizes plugin texts', () => {
     expect(pluginText({ de: 'Passwort', en: 'Password' }, 'en')).toBe('Password');
+    expect(pluginText({ de: 'Passwort', en: 'Password' }, 'zh')).toBe('Password');
     expect(pluginText(bilingual('Passwort', 'Password'), 'de')).toBe('Passwort');
   });
 });
