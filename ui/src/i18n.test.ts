@@ -14,6 +14,7 @@ describe('localize', () => {
     const msg = `Paket 3: ${rust('server_download_offline', { status: '404' })} ${rust('server_download_afterAttempts', { attempts: '5' })}`;
     expect(localize(msg, 'de')).toBe('Paket 3: Datei offline (HTTP 404) (nach 5 Versuchen)');
     expect(localize(msg, 'en')).toBe('Paket 3: File offline (HTTP 404) (after 5 attempts)');
+    expect(localize(msg, 'zh')).toBe('Paket 3: 文件已失效（HTTP 404）（已尝试 5 次）');
     const nested = rust('server_extract_failed', { detail: `7-Zip (${rust('server_extract_code', { code: '2' })}): x` });
     expect(localize(nested, 'de')).toBe('Entpacken fehlgeschlagen: 7-Zip (Code 2): x');
     expect(localize(rust('no_such_key'), 'en')).toBe('no_such_key');
@@ -23,6 +24,7 @@ describe('localize', () => {
     expect(localize('unrar: CRC failed', 'en')).toBe('unrar: CRC failed');
     expect(localize(null, 'en')).toBeNull();
     expect(localize(`Paket 3: ${old('Datei offline', 'File offline')}`, 'en')).toBe('Paket 3: File offline');
+    expect(localize(`Paket 3: ${old('Datei offline', 'File offline')}`, 'zh')).toBe('Paket 3: File offline');
   });
 
   it('reads plugin messages and survives a cut-off message', () => {
@@ -40,6 +42,7 @@ describe('localize', () => {
 const read = (lang: string) => JSON.parse(readFileSync(new URL(`../messages/${lang}.json`, import.meta.url), 'utf8')) as Record<string, unknown>;
 const de = read('de');
 const en = read('en');
+const zh = read('zh');
 const keys = Object.keys(en).filter((k) => k !== '$schema');
 
 /** Placeholders a message uses, over all variants; escaped braces are text. */
@@ -55,8 +58,9 @@ const files = (dir: string, ext: RegExp): string[] =>
 describe('messages/*.json', () => {
   it('has every message in both languages, none empty, with the same placeholders', () => {
     expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort());
-    expect(keys.filter((k) => placeholders(de[k]) !== placeholders(en[k]))).toEqual([]);
-    expect(keys.filter((k) => [...variants(de[k]), ...variants(en[k])].some((t) => !t.trim()))).toEqual([]);
+    expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
+    expect(keys.filter((k) => placeholders(de[k]) !== placeholders(en[k]) || placeholders(zh[k]) !== placeholders(en[k]))).toEqual([]);
+    expect(keys.filter((k) => [...variants(de[k]), ...variants(en[k]), ...variants(zh[k])].some((t) => !t.trim()))).toEqual([]);
   });
 
   it('every message is used, every used key exists', () => {
