@@ -24,7 +24,7 @@
     "screenshots": "bun --bun playwright test -c scripts/screenshots/playwright.config.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.9",
     "@firsttris/checks": "github:firsttris/workflows#v1",
     "@playwright/test": "1.65.1",
     "esbuild": "^0.28.0",
