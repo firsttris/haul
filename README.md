@@ -64,7 +64,7 @@ board like the Raspberry Pi. Without Docker it installs as a single binary with 
 - **Checksums** verified where the hoster publishes them (MD5, SHA-1, SHA-256, MEGA MAC)
 - **Done view**: the download folder as it is on disk, with extract, move and delete
 - **Password-protected files and folders**, asked for in the UI when needed
-- **English and German UI**, including every message from the server and the plugins
+- **English, German and Simplified Chinese UI**, including every message from the server and the plugins; the browser extension is available in all three languages
 
 ## 🗂️ Supported hosters
 
