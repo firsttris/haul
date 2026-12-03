@@ -1,5 +1,5 @@
 /**
- * The interface language. The texts live in messages/{de,en}.json and are compiled by Paraglide
+ * The interface language. The texts live in messages/{de,en,zh}.json and are compiled by Paraglide
  * to src/paraglide: components call them directly (m.settings_title()). The language is the one
  * picked in the UI (kept in localStorage), else the browser's; a change reloads the page.
  *
@@ -10,22 +10,25 @@
 import * as m from './paraglide/messages';
 import { overwriteGetLocale } from './paraglide/runtime';
 
-export type Lang = 'de' | 'en';
+export type Lang = 'de' | 'en' | 'zh';
+/** Each language's name in that language, so it is never translated. */
 export const LANGS: { id: Lang; label: string }[] = [
-  { id: 'de', label: 'Deutsch' },
-  { id: 'en', label: 'English' },
+  { id: 'de', label: 'Deutsch' }, // i18n-ignore
+  { id: 'en', label: 'English' }, // i18n-ignore
+  { id: 'zh', label: '简体中文' }, // i18n-ignore
 ];
 const STORAGE_KEY = 'haul.lang';
 
 function initialLang(): Lang {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'de' || saved === 'en') return saved;
+    if (saved === 'de' || saved === 'en' || saved === 'zh') return saved;
   } catch {
     /* storage blocked */
   }
   const browser = typeof navigator !== 'undefined' ? (navigator.languages?.[0] ?? navigator.language) : '';
-  return browser?.toLowerCase().startsWith('de') ? 'de' : 'en';
+  const normalized = (browser ?? '').toLowerCase();
+  return normalized.startsWith('zh') ? 'zh' : normalized.startsWith('de') ? 'de' : 'en';
 }
 
 const current: Lang = initialLang();
@@ -54,7 +57,7 @@ export function useLang(): Lang {
 }
 
 /** Intl locale of the current language. */
-export const localeOf = (lang: Lang = current) => (lang === 'de' ? 'de-DE' : 'en-US');
+export const localeOf = (lang: Lang = current) => (lang === 'de' ? 'de-DE' : lang === 'zh' ? 'zh-CN' : 'en-US');
 
 type Inputs = Record<string, string | number>;
 const messages = m as unknown as Record<string, ((inputs: Inputs, options: { locale: Lang }) => string) | undefined>;
@@ -79,7 +82,7 @@ export function localize(text: string | null | undefined, lang: Lang = current):
         return whole;
       }
     }
-    return lang === 'en' ? (en ?? body) : body;
+    return lang === 'de' ? body : (en ?? body);
   });
 }
 
@@ -88,7 +91,7 @@ export function pickMsg(map: Record<string, () => string>, key: string): string 
   return map[key]?.() ?? key;
 }
 
-/** A text from a plugin: plain, or one per language (`{ de, en }`). */
+/** A text from a plugin: plain, or localized by language; missing translations fall back to English. */
 export type PluginText = string | Partial<Record<Lang, string>>;
 
 export function pluginText(text: PluginText | null | undefined, lang: Lang): string | undefined {

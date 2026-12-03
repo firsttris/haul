@@ -23,6 +23,7 @@ jobs:
   screenshots:
     needs: image
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # The browser and its fonts of the @playwright/test version in bun.lock
     container:
       image: ${{ needs.image.outputs.image }}
@@ -40,7 +41,13 @@ jobs:
           key: screenshots
       # The npm package brings the Bun of packageManager without unzip, which the image lacks.
       # node reads the version: the image has no jq. Its own line, so a failure stops the step.
+      # Packages from the cache: a slow or failing npm registry otherwise stalls bun install for minutes
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-container-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
       - name: Install
+        timeout-minutes: 5
         run: |
           version=$(node -p 'require("./package.json").packageManager.split("@")[1]')
           npm install --global "bun@$version"

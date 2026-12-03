@@ -30,6 +30,8 @@ jobs:
     # Draft pull requests do not build; "Ready for review" starts the run
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    # Usually 2 minutes; without the Rust cache about 10. A stalled step ends here, not after 6 hours
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,7 +44,13 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      # Packages from the cache: a slow or failing npm registry otherwise stalls bun install for minutes
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
+        timeout-minutes: 5
       - run: bun run typecheck
       - run: bun run lint
       # Hints only, never fails: functions grown past 80 lines, code without docs, a fix without a test

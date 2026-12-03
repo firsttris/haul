@@ -43,6 +43,7 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -55,7 +56,13 @@ jobs:
         with:
           key: musl-${{ matrix.arch }}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      # Packages from the cache: a slow or failing npm registry otherwise stalls bun install for minutes
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
+        timeout-minutes: 5
       - run: bun run build
       - run: cargo build --release --locked -p haul --target ${{ matrix.arch }}-unknown-linux-musl
       - name: Pack

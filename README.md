@@ -71,7 +71,8 @@ Also: [password-protected files and folders](https://firsttris.github.io/haul/ho
 a [Click'n'Load forwarder](https://firsttris.github.io/haul/click-n-load.html) for the desktop,
 a [REST API](https://firsttris.github.io/haul/development.html#api), a debug mode that saves exactly the pages a
 hoster sent ([Debugging a hoster](https://firsttris.github.io/haul/plugins.html#debugging-a-hoster)), and an interface
-in English and German, including every message from the server and the plugins.
+in English, German and Simplified Chinese, including every message from the server; plugin messages without a
+Chinese text appear in English. The browser extension speaks all three.
 
 ## Supported hosters
 
@@ -291,7 +292,7 @@ How it works inside is in [Architecture](https://firsttris.github.io/haul/archit
 | `crates/haul-cnl` | Click'n'Load forwarder for the desktop |
 | `packages/plugin-sdk` | Types, helpers, XFileSharing base and test context for plugins |
 | `plugins` | One folder per hoster, with tests |
-| `ui` | Web UI in React, in German and English (`messages/`), embedded in the binary |
+| `ui` | Web UI in React, in English, German and Simplified Chinese (`messages/`), embedded in the binary |
 | `extension` | Browser extension for Chrome and Firefox |
 | `.claude/skills` | `hoster-plugin`, `browser-profile` and `design-pruefen` |
 
