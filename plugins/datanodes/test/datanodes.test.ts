@@ -35,7 +35,7 @@ describe('datanodes', () => {
         // download1 as a plain form; download2 as the page's script sends it (2026-09-30).
         expect(req.headers?.Referer).toBe(req.form?.op === 'download1' ? 'https://datanodes.to/users' : 'https://datanodes.to/download');
         if (req.form?.op === 'download1') return { body: PAGE2_JS };
-        return { body: JSON.stringify({ url: encodeURIComponent(CDN) + '\n' }) };
+        return { body: JSON.stringify({ url: `${encodeURIComponent(CDN)}\n` }) };
       },
     });
     const r = await plugin.resolve(LINK, ctx);

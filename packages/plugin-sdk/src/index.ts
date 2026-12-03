@@ -531,7 +531,7 @@ export function resolveUrl(base: string, href: string): string {
   if (/^https?:\/\//i.test(href)) return href;
   const m = /^(https?:\/\/[^/]+)(\/[^?#]*)?/i.exec(base);
   if (!m) return href;
-  if (href.startsWith('//')) return base.split(':')[0] + ':' + href;
+  if (href.startsWith('//')) return `${base.split(':')[0]}:${href}`;
   if (href.startsWith('/')) return m[1] + href;
   const dir = (m[2] || '/').replace(/[^/]*$/, '');
   return m[1] + dir + href;

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, post, type Settings } from '../api';
 import { IconLogout } from '../components/icons';
 import { PageHeader, useSettings } from '../components/Layout';
@@ -228,10 +228,13 @@ function CloudflareSolver({
     mutationFn: (a: string) => post<{ ok: boolean; message: string }>('/settings/cloudflare-test', { address: a }),
   });
   const { mutate } = test;
-  // The saved or environment address: show at once whether it answers.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on mount and when the environment's address changes, not on every change of the field
+  // The saved or environment address: show at once whether it answers, on mount and when the
+  // environment's address changes, not on every change of the field (hence the ref).
+  const field = useRef(s.cloudflareSolver);
+  field.current = s.cloudflareSolver;
   useEffect(() => {
-    if (address) mutate(address);
+    const initial = field.current.trim() || env || '';
+    if (initial) mutate(initial);
   }, [env, mutate]);
   function submit(e: FormEvent) {
     e.preventDefault();

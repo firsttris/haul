@@ -494,7 +494,7 @@ export default definePlugin({
       });
     }
     if (t.direct && (await directLinkWorks(ctx, t.direct, USER_AGENTS[0]))) {
-      return download(t.direct, USER_AGENTS[0], SITE + '/');
+      return download(t.direct, USER_AGENTS[0], `${SITE}/`);
     }
     const info = (await fileInfos(ctx, [t.id])).get(t.id);
     if (!info || deleted(info)) {
