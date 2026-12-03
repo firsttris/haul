@@ -11,10 +11,11 @@ import * as m from './paraglide/messages';
 import { overwriteGetLocale } from './paraglide/runtime';
 
 export type Lang = 'de' | 'en' | 'zh';
+/** Each language's name in that language, so it is never translated. */
 export const LANGS: { id: Lang; label: string }[] = [
-  { id: 'de', label: 'Deutsch' },
-  { id: 'en', label: 'English' },
-  { id: 'zh', label: '简体中文' },
+  { id: 'de', label: 'Deutsch' }, // i18n-ignore
+  { id: 'en', label: 'English' }, // i18n-ignore
+  { id: 'zh', label: '简体中文' }, // i18n-ignore
 ];
 const STORAGE_KEY = 'haul.lang';
 
@@ -26,7 +27,7 @@ function initialLang(): Lang {
     /* storage blocked */
   }
   const browser = typeof navigator !== 'undefined' ? (navigator.languages?.[0] ?? navigator.language) : '';
-  const normalized = browser.toLowerCase();
+  const normalized = (browser ?? '').toLowerCase();
   return normalized.startsWith('zh') ? 'zh' : normalized.startsWith('de') ? 'de' : 'en';
 }
 
