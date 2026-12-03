@@ -209,7 +209,6 @@ export function DonePage() {
   });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<'none' | 'mkdir' | 'move'>('none');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another folder clears the selection
   useEffect(() => setSelected(new Set()), [path]);
 
   const data = view.data;

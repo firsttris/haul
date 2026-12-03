@@ -170,7 +170,7 @@ function headers(token: string, lang = ''): Record<string, string> {
     Accept: '*/*',
     ...(lang ? { 'X-BL': lang } : {}),
     Origin: SITE,
-    Referer: SITE + '/',
+    Referer: `${SITE}/`,
   };
   if (token) h.Authorization = `Bearer ${token}`;
   return h;
@@ -208,12 +208,12 @@ async function tokenFor(ctx: Ctx): Promise<string> {
     });
   }
   // JD: the token as cookie too, downloads check it.
-  ctx.cookies.set(SITE + '/', `${TOKEN_COOKIE}=${token}; Domain=gofile.io; Path=/`);
+  ctx.cookies.set(`${SITE}/`, `${TOKEN_COOKIE}=${token}; Domain=gofile.io; Path=/`);
   return token;
 }
 
 async function guestToken(ctx: Ctx): Promise<string> {
-  const saved = /(?:^|;\s*)accountToken=([^;]+)/.exec(ctx.cookies.get(SITE + '/'))?.[1];
+  const saved = /(?:^|;\s*)accountToken=([^;]+)/.exec(ctx.cookies.get(`${SITE}/`))?.[1];
   if (saved) return saved;
   const r = await api(ctx, () => ctx.http.post(`${API}/accounts`, null, { json: {}, headers: headers('') }));
   const token = r.data?.token;
@@ -223,7 +223,7 @@ async function guestToken(ctx: Ctx): Promise<string> {
       en: `Gofile: no guest token (${r.status})`,
     });
   }
-  ctx.cookies.set(SITE + '/', `${TOKEN_COOKIE}=${token}; Domain=gofile.io; Path=/; Max-Age=86400`);
+  ctx.cookies.set(`${SITE}/`, `${TOKEN_COOKIE}=${token}; Domain=gofile.io; Path=/; Max-Age=86400`);
   return token;
 }
 
@@ -319,7 +319,7 @@ async function directLinkWorks(ctx: Ctx, url: string, token: string): Promise<bo
     const res = await ctx.http.request({
       method: 'HEAD',
       url,
-      headers: { 'User-Agent': UA, Referer: SITE + '/', Cookie: `${TOKEN_COOKIE}=${token}` },
+      headers: { 'User-Agent': UA, Referer: `${SITE}/`, Cookie: `${TOKEN_COOKIE}=${token}` },
       timeoutMs: 20000,
     });
     return res.ok() && res.file && !/gofile\.io\/d\//.test(res.url);
@@ -333,7 +333,7 @@ function download(url: string, token: string, item?: Item) {
     url,
     name: item?.name,
     size: item?.size,
-    headers: { 'User-Agent': UA, Referer: SITE + '/' },
+    headers: { 'User-Agent': UA, Referer: `${SITE}/` },
     cookies: { [TOKEN_COOKIE]: token },
     hash: md5Of(item),
     // JD: getMaxChunks() = -3, for free and premium.

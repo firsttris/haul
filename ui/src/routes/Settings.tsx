@@ -229,7 +229,6 @@ function CloudflareSolver({
   });
   const { mutate } = test;
   // The saved or environment address: show at once whether it answers.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on mount and when the environment's address changes, not on every change of the field
   useEffect(() => {
     if (address) mutate(address);
   }, [env, mutate]);

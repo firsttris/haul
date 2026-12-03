@@ -282,7 +282,7 @@ async function login(ctx: Ctx): Promise<string> {
     const csid = mpis(b64(res.csid), 1);
     if (!rsa || !csid) throw loginFailed();
     let sidHex = await ctx.crypto.run('modPow', { base: csid[0], exp: rsa[2], mod: [rsa[0], rsa[1]] });
-    if (sidHex.length % 2) sidHex = '0' + sidHex;
+    if (sidHex.length % 2) sidHex = `0${sidHex}`;
     sid = b64url(unhex(sidHex).slice(0, 43));
   }
   if (!sid) throw loginFailed();
