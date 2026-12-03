@@ -52,7 +52,7 @@ function StorageBox() {
   );
 }
 
-/** DE | EN switch; also on the login page. */
+/** DE | EN | ZH switch; also on the login page. */
 export function LanguageSwitch() {
   const lang = useLang();
   return (

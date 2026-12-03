@@ -66,7 +66,8 @@ Briefly per area; the details are on the linked page of the [documentation](http
 | 📦 [Extraction](https://firsttris.github.io/haul/extraction.html) | RAR, 7z and ZIP with progress, a password list that learns, incomplete multi-part sets left alone until they are complete; the Done view shows the download folder as it is on disk, with extract, move and delete |
 | 🧪 [Plugins](https://firsttris.github.io/haul/plugins.html) | Small TypeScript files run in QuickJS inside the server, your own loaded from `/config/plugins` with one click, a debug mode that saves exactly the pages a hoster sent |
 
-The UI is in English and German, including every message from the server and the plugins.
+The UI is in English, German and Simplified Chinese, including every message from the server;
+plugin messages without a Chinese text appear in English. The browser extension speaks all three.
 
 ## 🗂️ Supported hosters
 

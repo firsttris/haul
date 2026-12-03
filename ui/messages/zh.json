@@ -1,0 +1,578 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "common_cancel": "取消",
+  "common_save": "保存",
+  "common_add": "添加",
+  "common_name": "名称",
+  "common_size": "大小",
+  "common_status": "状态",
+  "common_user": "用户名",
+  "common_password": "密码",
+  "common_remove": "移除 {name}",
+  "common_pause": "暂停 {name}",
+  "common_resume": "继续 {name}",
+  "common_files": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "{n} 个文件",
+        "nPlural=other": "{n} 个文件"
+      }
+    }
+  ],
+  "app_serverUnreachable": "无法连接到服务器：{error}",
+  "nav_main": "主导航",
+  "nav_downloads": "下载",
+  "nav_collector": "链接收集器",
+  "nav_done": "已完成",
+  "nav_accounts": "账号与插件",
+  "nav_settings": "设置",
+  "nav_storageAria": "磁盘空间",
+  "nav_storage": "存储空间",
+  "nav_connected": "已连接到 {host}",
+  "nav_disconnected": "连接已断开",
+  "nav_language": "语言",
+  "disks_tmp": "临时",
+  "disks_fertig": "已完成",
+  "status_finished": "已完成",
+  "status_downloading": "下载中",
+  "status_resolving": "正在连接…",
+  "status_paused": "已暂停",
+  "status_crawling": "正在读取文件夹…",
+  "status_captcha": "等待验证码",
+  "status_password": "等待输入密码",
+  "status_verifying": "正在校验文件…",
+  "status_verifyWait": "等待校验",
+  "status_offline": "文件已失效",
+  "status_online": "在线",
+  "status_unchecked": "未检查",
+  "status_error": "错误",
+  "status_waiting": "等待中",
+  "status_retryIn": "将在 {time} 后重试",
+  "hash_ok": "已验证",
+  "hash_bad": "校验和不匹配",
+  "hash_okTitle": "{kind} 与文件托管服务提供的值一致，文件完整。",
+  "hash_badTitle": "{kind} 与文件托管服务提供的值不一致，文件可能已损坏。",
+  "captcha_waiting": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "有验证码等待处理",
+        "nPlural=other": "有 {n} 个验证码等待处理"
+      }
+    }
+  ],
+  "captcha_item": "{host}（{plugin}）· 剩余 {minutes} 分钟",
+  "captcha_solve": "处理验证码",
+  "captcha_cancel": "取消",
+  "captcha_hint": "将在新标签页中打开文件托管服务页面，用户脚本会在该页面显示验证码。",
+  "captcha_setup": "设置用户脚本",
+  "captcha_notify": "{host} 有待处理的验证码",
+  "captcha_passwordsWaiting": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "有一个下载任务需要密码",
+        "nPlural=other": "有 {n} 个下载任务需要密码"
+      }
+    }
+  ],
+  "captcha_passwordFor": "{name}（{plugin}）需要密码 · 剩余 {minutes} 分钟",
+  "captcha_passwordWrong": "密码不正确。",
+  "captcha_passwordLabel": "{name} 的密码",
+  "captcha_passwordOk": "确定",
+  "captcha_notifyPassword": "{name} 需要密码",
+  "captcha_archivesWaiting": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "有一个压缩包需要密码",
+        "nPlural=other": "有 {n} 个压缩包需要密码"
+      }
+    }
+  ],
+  "captcha_archiveHint": "已保存的密码均无法解压此压缩包。Haul 会将正确的密码记住，并保存到“设置 → 压缩包密码”中。",
+  "captcha_archivePasswordFor": [
+    {
+      "declarations": [
+        "input name",
+        "input pkg",
+        "input minutes",
+        "input hasPkg"
+      ],
+      "selectors": [
+        "hasPkg"
+      ],
+      "match": {
+        "hasPkg=true": "压缩包“{name}”（{pkg}）的密码 · 剩余 {minutes} 分钟",
+        "hasPkg=*": "压缩包“{name}”的密码 · 剩余 {minutes} 分钟"
+      }
+    }
+  ],
+  "captcha_imageHint": "请输入图片中显示的文字。",
+  "captcha_imageAlt": "验证码图片",
+  "captcha_imageLabel": "验证码图片中的文字",
+  "captcha_title": "验证码",
+  "captcha_intro": "reCaptcha、hCaptcha 和 Turnstile 只能在文件托管服务自己的网页上完成。因此 Haul 会在浏览器中打开对应页面，由一个小型用户脚本显示验证码，并将答案发送回 Haul。",
+  "captcha_step1": "在浏览器中安装 Tampermonkey 或 Violentmonkey（Brave 用户可从 Chrome 网上应用店安装）。在 Chrome、Edge 和 Brave 中，还需要前往 chrome://extensions → 详情，开启“允许用户脚本”，否则脚本无法运行。",
+  "captcha_step2": "安装用户脚本：",
+  "captcha_install": "安装 haul-captcha.user.js",
+  "captcha_step3": "有验证码等待处理时，页面顶部会出现提示，点击“处理验证码”即可打开。完成验证后 Haul 会继续下载，可以关闭该标签页。",
+  "captcha_notifications": "有新验证码时发送浏览器通知",
+  "captcha_notificationsOn": "通知已开启。",
+  "captcha_notificationsBlocked": "浏览器已阻止通知。",
+  "captcha_notificationsEnable": "允许通知",
+  "cloudflare_title": "Cloudflare 浏览器验证",
+  "cloudflare_intro": "部分文件托管服务（例如 MegaUp）会受到 Cloudflare 浏览器验证（“Just a moment…”）保护。可以在 Haul 旁边单独运行 Byparr 或 FlareSolverr 容器，自动完成此类验证。它不能处理需要你手动点击的验证码；这类验证码仍通过用户脚本处理。",
+  "cloudflare_label": "验证服务地址",
+  "cloudflare_help": "例如：http://byparr:8191。留空表示不使用验证服务。",
+  "cloudflare_env": "如果留空，将使用 HAUL_CF_SOLVER 中配置的地址：{address}",
+  "cloudflare_test": "测试",
+  "cloudflare_testing": "正在测试…",
+  "cloudflare_ok": "可以访问：{message}",
+  "cloudflare_okPlain": "可以访问",
+  "cloudflare_failed": "无法访问：{message}",
+  "cloudflare_none": "尚未配置验证服务。需要 Cloudflare 验证的下载会一直等待，直到配置完成。",
+  "login_setup": "首次启动：创建用于登录 Web 界面的用户。",
+  "login_title": "登录",
+  "login_userName": "用户名",
+  "login_minLength": "至少 8 个字符。",
+  "login_createUser": "创建用户",
+  "login_submit": "登录",
+  "downloads_title": "下载",
+  "downloads_subtitle": "{active} 个进行中 · {queued} 个排队中 · {failed} 个失败",
+  "downloads_filters_all": "全部",
+  "downloads_filters_active": "进行中",
+  "downloads_filters_waiting": "等待中",
+  "downloads_filters_finished": "已完成",
+  "downloads_filters_failed": "失败",
+  "downloads_filterAria": "筛选",
+  "downloads_colHoster": "文件托管服务",
+  "downloads_colProgress": "进度",
+  "downloads_colSpeed": "速度",
+  "downloads_colEta": "预计剩余时间",
+  "downloads_progressOf": "{name} 的下载进度",
+  "downloads_total": "总计",
+  "downloads_limit": "限速 {value}",
+  "downloads_noLimit": "不限速",
+  "downloads_pauseAll": "全部暂停",
+  "downloads_resumeAll": "全部继续",
+  "downloads_addLinks": "添加链接",
+  "downloads_noExtractorTitle": "未安装解压工具。",
+  "downloads_noExtractorText": "已完成的压缩包不会自动解压。建议安装 7-Zip 和 unrar；Ubuntu/Debian 用户可运行：",
+  "downloads_noUnrarTitle": "未安装 unrar。",
+  "downloads_noUnrarText": "现在由 7-Zip 解压 RAR 压缩包，但它的 RAR 模块在处理某些压缩包时会崩溃（7-Zip 23.01）。处理 RAR 文件时 unrar 更可靠；Ubuntu/Debian 用户可从 multiverse 软件源安装：",
+  "downloads_noExtractorThen": "完成安装后，点击相关任务上的“重新解压”。",
+  "downloads_statActive": "进行中",
+  "downloads_slots": "并发数",
+  "downloads_statQueue": "队列",
+  "downloads_statToday": "今日完成",
+  "downloads_premium": "高级会员",
+  "downloads_left": "剩余 {unit}",
+  "downloads_trafficUnknown": "流量未知",
+  "downloads_addAccount": "添加账号",
+  "downloads_clearFinished": "移除已完成项",
+  "downloads_search": "搜索",
+  "downloads_searchPlaceholder": "文件名…",
+  "downloads_nothingFound": "没有找到结果",
+  "downloads_adjustFilter": "请调整筛选条件或搜索关键词。",
+  "downloads_empty": "暂无下载任务",
+  "downloads_emptyHint": "粘贴链接，或通过 Click'n'Load 发送链接。",
+  "downloads_parallel": "{n} 个并行任务",
+  "downloads_connections": "每个文件的连接数：{n}",
+  "downloads_tmpDir": "临时",
+  "downloads_doneDir": "已完成",
+  "pkg_toggle": "展开或折叠 {name}",
+  "pkg_extractingPct": "正在解压 {pct}%",
+  "pkg_extracting": "正在解压…",
+  "pkg_extracted": "已解压",
+  "pkg_extractFailed": "解压失败",
+  "pkg_beingExtracted": "正在解压 {name}",
+  "pkg_extract": "解压",
+  "pkg_extractName": "解压 {name}",
+  "pkg_extractAgain": "重新解压",
+  "collector_title": "链接收集器",
+  "collector_subtitle": [
+    {
+      "declarations": [
+        "input packages",
+        "input links",
+        "local packagesPlural = packages: plural",
+        "local linksPlural = links: plural"
+      ],
+      "selectors": [
+        "packagesPlural",
+        "linksPlural"
+      ],
+      "match": {
+        "packagesPlural=one, linksPlural=one": "{packages} 个任务包 · {links} 个链接 · Click'n'Load 收到的链接会显示在这里，不会自动开始下载",
+        "packagesPlural=one, linksPlural=other": "{packages} 个任务包 · {links} 个链接 · Click'n'Load 收到的链接会显示在这里，不会自动开始下载",
+        "packagesPlural=other, linksPlural=one": "{packages} 个任务包 · {links} 个链接 · Click'n'Load 收到的链接会显示在这里，不会自动开始下载",
+        "packagesPlural=other, linksPlural=other": "{packages} 个任务包 · {links} 个链接 · Click'n'Load 收到的链接会显示在这里，不会自动开始下载"
+      }
+    }
+  ],
+  "collector_startAll": "全部开始",
+  "collector_paste": "粘贴链接",
+  "collector_linksLabel": "链接（每行一个，也可以混合粘贴在任意文本中）",
+  "collector_linksPlaceholder": "https://ddownload.com/abc123def456\nhttps://example.org/file.iso",
+  "collector_packageName": "任务包名称",
+  "collector_packageNamePlaceholder": "根据文件名自动生成",
+  "collector_targetDir": "目标文件夹（相对于已完成目录）",
+  "collector_targetDirPlaceholder": "= 任务包名称",
+  "collector_password": "密码（可选）",
+  "collector_passwordPlaceholder": "例如：链接页面中标注的“PW:”",
+  "collector_passwordHelp": "用于受保护的下载和压缩包。如果未填写或密码不正确，Haul 会提示输入；所有压缩包的密码列表位于“设置 → 压缩包密码”。",
+  "collector_startNow": "立即开始，跳过链接收集器",
+  "collector_addN": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "添加 {n} 个链接",
+        "nPlural=other": "添加 {n} 个链接"
+      }
+    }
+  ],
+  "collector_packageAria": "任务包 {name}",
+  "collector_target": "目标文件夹",
+  "collector_manual": "手动添加",
+  "collector_extension": "浏览器扩展",
+  "collector_from": "来源",
+  "collector_withPassword": "已设置密码",
+  "collector_offline": "{n} 个离线文件",
+  "collector_check": "检查在线状态",
+  "collector_discard": "丢弃",
+  "collector_start": "开始",
+  "collector_startN": "开始 {n} 个",
+  "collector_startSome": "开始 {n}/{total} 个",
+  "collector_startChecked": "开始已勾选项",
+  "collector_checkAll": "全部文件",
+  "collector_checkedOf": "已勾选 {n}/{total} 个",
+  "collector_include": "下载 {name}",
+  "collector_partialArchive": "{name}：仅勾选了 {n}/{total} 个分卷，无法按此状态解压。",
+  "collector_checkAllParts": "勾选全部分卷",
+  "accounts_title": "账号与插件",
+  "accounts_subtitle": "文件托管服务的高级会员账号，以及已加载的文件托管插件",
+  "accounts_status_unchecked": "未检查",
+  "accounts_status_checking": "正在检查…",
+  "accounts_status_valid": "有效",
+  "accounts_status_invalid": "无效",
+  "accounts_status_error": "错误",
+  "accounts_add": "添加账号",
+  "accounts_defaultHelp": "文件托管服务账号的用户名和密码。",
+  "accounts_encrypted": "加密存储，使用",
+  "accounts_hoster": "文件托管服务",
+  "accounts_newSecret": "新建：{label}",
+  "accounts_saveAndCheck": "保存并检查",
+  "accounts_list": "账号列表",
+  "accounts_none": "尚未添加账号。",
+  "accounts_sessionCookie": "会话 Cookie",
+  "accounts_premium": "高级会员",
+  "accounts_noPremium": "非高级会员",
+  "accounts_typeUnknown": "类型未知",
+  "accounts_until": "有效期至 {date}",
+  "accounts_trafficLeft": " · 剩余流量 {amount}",
+  "accounts_checked": " · 检查时间 {when}",
+  "accounts_enabled": "已启用",
+  "accounts_changeLogin": "修改登录信息",
+  "accounts_checkAria": "检查账号 {name}",
+  "accounts_check": "检查",
+  "accounts_deleteAria": "删除账号 {name}",
+  "accounts_plugins": "插件",
+  "accounts_reload": "重新加载",
+  "accounts_builtin": "Haul 内置",
+  "accounts_custom": "自定义文件",
+  "accounts_patterns": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "显示链接匹配规则",
+        "nPlural=other": "显示 {n} 条链接匹配规则"
+      }
+    }
+  ],
+  "accounts_premiumRequired": "仅限高级会员账号",
+  "accounts_noAccountNeeded": "无需账号即可使用",
+  "accounts_accountPossible": "支持使用账号",
+  "accounts_supports": "支持：{domains}",
+  "accounts_noPlugins": "未加载任何插件。",
+  "accounts_replacesNewer": "已过时：此自定义文件（v{own}）覆盖了 Haul 内置的 v{builtin} 插件。删除该文件并点击“重新加载”即可使用内置版本。",
+  "accounts_replaces": "替换 Haul 内置的 v{builtin} 插件。",
+  "settings_title": "设置",
+  "settings_downloads": "下载",
+  "settings_parallel": "并行下载数",
+  "settings_connections": "每个文件的连接数",
+  "settings_limit": "带宽限制（KiB/s）",
+  "settings_limitHelp": "0 = 不限速",
+  "settings_retries": "重试次数",
+  "settings_autoExtract": "下载完成后自动解压任务包",
+  "settings_deleteArchives": "成功解压后删除压缩包",
+  "settings_removeArchiveDownloads": "成功解压后，从列表中移除相关下载任务",
+  "settings_askArchivePassword": "没有匹配的密码时，询问压缩包密码",
+  "settings_verifyChecksums": "如果文件托管服务提供校验和，则在下载后验证文件",
+  "settings_archivePasswords": "压缩包密码",
+  "settings_archivePasswordsIntro": "Haul 会在任务包自身密码之后，尝试此处的密码来解压每个受保护的压缩包。成功解压的密码会自动移到列表顶部。",
+  "settings_archivePasswordsLabel": "每行输入一个密码",
+  "settings_archivePasswordsCount": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "1 个密码",
+        "nPlural=other": "{n} 个密码"
+      }
+    }
+  ],
+  "settings_saved": "已保存。",
+  "settings_folders": "文件夹",
+  "settings_tmpDir": "正在下载的文件",
+  "settings_doneDir": "已完成的文件",
+  "settings_pluginDir": "自定义插件",
+  "settings_extractors": "解压工具",
+  "settings_noExtractor": "未找到：sudo apt install 7zip unrar",
+  "settings_language": "界面语言",
+  "settings_languageHelp": "仅应用于当前浏览器，包括服务器和文件托管服务返回的消息。",
+  "settings_cnlTitle": "来自桌面端的 Click'n'Load",
+  "settings_cnlIntroA": "网页会将链接发送到",
+  "settings_cnlIntroB": "（浏览器所在的设备）。Haul 浏览器扩展会拦截这些请求，并通过 API 令牌将链接发送到此服务器；如果未安装扩展，则由",
+  "settings_cnlIntroC": "负责转发。收到的链接会进入链接收集器。",
+  "settings_tokenOnce": "令牌只会显示这一次。请复制并填入浏览器扩展或 haul-cnl：",
+  "settings_tokenSet": "已设置令牌。创建新令牌后，旧令牌将被替换。",
+  "settings_tokenNone": "尚未创建令牌。",
+  "settings_sshComment": "# 不使用 haul-cnl 时的测试命令：",
+  "settings_cnlTest": "在此浏览器中测试 Click'n'Load",
+  "settings_newToken": "创建新令牌",
+  "settings_createToken": "创建令牌",
+  "settings_cnlOther": "9666 端口响应的不是 Haul（HTTP {status}）。",
+  "settings_cnlForwarder": "9666 端口可访问：haul-cnl 正在运行，并将请求转发到服务器。",
+  "settings_cnlLocal": "9666 端口可访问：Haul 正在此设备上监听。",
+  "settings_cnlExtension": "Haul 浏览器扩展正在此浏览器中处理 Click'n'Load。",
+  "settings_cnlUnreachable": "此浏览器无法访问 9666 端口。如果 Haul 运行在另一台设备上，请安装浏览器扩展，或在当前设备上启动 haul-cnl（或 SSH 隧道）。如果浏览器询问是否允许访问本地网络，请选择允许。",
+  "settings_loginTitle": "登录",
+  "settings_currentPassword": "当前密码",
+  "settings_newPassword": "新密码",
+  "settings_passwordChanged": "密码已修改。",
+  "settings_changePassword": "修改密码",
+  "settings_logout": "退出登录",
+  "done_title": "已完成",
+  "done_root": "已完成",
+  "done_topLevel": "已完成（顶层目录）",
+  "done_archives": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "{n} 个压缩包文件",
+        "nPlural=other": "{n} 个压缩包文件"
+      }
+    }
+  ],
+  "done_stateArchive": "压缩包",
+  "done_stateFailed": "解压失败",
+  "done_stateLeft": "剩余 {archives}",
+  "done_stateNotExtracted": "{archives}，尚未解压",
+  "done_stateExtracted": "已解压",
+  "done_stateFinished": "已完成",
+  "done_stateForeign": "非 Haul 下载",
+  "done_pathAria": "文件夹路径",
+  "done_newFolder": "新建文件夹",
+  "done_inFolder": "位于 {path}",
+  "done_create": "创建",
+  "done_moveOne": "移动“{name}”",
+  "done_moveMany": "移动 {n} 个项目",
+  "done_targetFolder": "目标文件夹",
+  "done_searchFolders": "搜索文件夹…",
+  "done_optionalNew": "可选：在目标位置中新建文件夹",
+  "done_newFolderName": "新文件夹名称",
+  "done_target": "目标：{path}",
+  "done_move": "移动",
+  "done_moveEllipsis": "移动…",
+  "done_confirmDeleteArchives": [
+    {
+      "declarations": [
+        "input folders",
+        "local foldersPlural = folders: plural"
+      ],
+      "selectors": [
+        "foldersPlural"
+      ],
+      "match": {
+        "foldersPlural=one": "确定删除此文件夹中的所有压缩包吗？",
+        "foldersPlural=other": "确定删除 {folders} 个文件夹中的所有压缩包吗？"
+      }
+    }
+  ],
+  "done_confirmDeleteOne": [
+    {
+      "declarations": [
+        "input name",
+        "input dir"
+      ],
+      "selectors": [
+        "dir"
+      ],
+      "match": {
+        "dir=true": "确定永久删除“{name}”及其全部内容吗？",
+        "dir=*": "确定永久删除“{name}”吗？"
+      }
+    }
+  ],
+  "done_confirmDeleteMany": "确定永久删除 {n} 个项目吗？",
+  "done_entries": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "{n} 个项目",
+        "nPlural=other": "{n} 个项目"
+      }
+    }
+  ],
+  "done_free": "可用空间：{amount}",
+  "done_actionsAria": "所选项目的操作",
+  "done_selectHint": "选择项目后，可以解压、移动或删除。",
+  "done_selected": "已选择 {n} 项",
+  "done_extract": "解压",
+  "done_deleteArchives": "删除压缩包",
+  "done_delete": "删除",
+  "done_clearSelection": "清除选择",
+  "done_extractingHere": "正在此文件夹中解压：{pct}%",
+  "done_selectAll": "全选",
+  "done_select": "选择 {name}",
+  "done_colState": "状态",
+  "done_colModified": "修改时间",
+  "done_beingExtracted": "正在解压 {name}",
+  "done_empty": "空",
+  "done_emptyFolder": "此文件夹为空。",
+  "done_emptyRoot": "已完成的下载会显示在这里，每个任务包对应一个文件夹。",
+  "collector_add": "添加链接",
+  "server_auth_notLoggedIn": "未登录",
+  "server_auth_userExists": "用户已存在",
+  "server_auth_credentialsRequired": "请输入用户名和至少包含 8 个字符的密码",
+  "server_auth_wrongCredentials": "用户名或密码错误",
+  "server_auth_wrongCurrentPassword": "当前密码错误",
+  "server_auth_newPasswordTooShort": "新密码至少需要 8 个字符",
+  "server_files_invalidPath": "路径无效",
+  "server_files_notFoundAt": "未找到：{path}",
+  "server_files_outsideDone": "路径位于已完成目录之外",
+  "server_files_doneFolderItself": "不能直接修改已完成目录本身",
+  "server_files_invalidName": "名称无效",
+  "server_files_moveIntoItself": "不能将文件夹移动到自身内部",
+  "server_cnl_noHexKey": "jk 未返回十六进制密钥",
+  "server_cnl_keyLength": "密钥长度为 {len} 字节，应为 16 字节",
+  "server_cnl_notBase64": "crypted 不是有效的 Base64：{error}",
+  "server_cnl_decryptFailed": "解密失败",
+  "server_crypto_secretTooShort": "已保存的密钥过短",
+  "server_crypto_cannotDecrypt": "无法解密账号密码；是否更改过 APP_SECRET？",
+  "server_api_notFound": "未找到",
+  "server_api_unknownPlugin": "未知插件",
+  "server_api_secretMissing": "缺少密码或 API Key",
+  "server_api_pluginNotLoaded": "未加载插件 {plugin}",
+  "server_api_loginFailed": "登录失败",
+  "server_api_notAFolder": "不是文件夹",
+  "server_api_extracting": "{path}：正在解压",
+  "server_api_targetNotAFolder": "目标不是文件夹",
+  "server_api_alreadyExists": "此处已存在“{name}”",
+  "server_download_fileError": "文件错误：{error}",
+  "server_download_databaseError": "数据库错误：{error}",
+  "server_download_offline": "文件已失效（HTTP {status}）",
+  "server_download_forbidden": "HTTP 403：直链已过期或访问被拒绝",
+  "server_download_busy": "HTTP {status}：服务器繁忙或连接数过多",
+  "server_download_networkError": "网络错误：{error}",
+  "server_download_afterAttempts": "（已尝试 {attempts} 次）",
+  "server_download_noAccount": "没有可用于 {plugin} 的有效账号",
+  "server_download_webPage": "服务器返回的是网页，而不是文件：{text}",
+  "server_download_internalError": "内部错误：{error}",
+  "server_download_incomplete": "下载不完整：已写入 {written} 字节，共 {total} 字节",
+  "server_download_checksumWrongAgain": "第二次尝试后校验和（{kind}）仍然不匹配",
+  "server_download_checksumWrong": "校验和（{kind}）不匹配，正在重新下载文件",
+  "server_download_rangeIgnored": "服务器未遵循 Range 分段请求",
+  "server_download_closedEarly": "连接提前关闭",
+  "server_download_readTimeout": "读取超时",
+  "server_links_noneValid": "没有找到有效链接",
+  "server_links_folderEmpty": "文件夹为空",
+  "server_package_notFound": "未找到任务包",
+  "server_package_noFileSelected": "未选择文件",
+  "server_extract_crashedSignal": "程序崩溃（信号 {signal}）",
+  "server_extract_crashedCode": "程序崩溃（退出代码 {code}）",
+  "server_extract_code": "退出代码 {code}",
+  "server_extract_exists": "{path} 已作为文件或文件夹存在",
+  "server_extract_noTool": "未找到解压工具。建议安装 7-Zip 和 unrar；Ubuntu/Debian 可运行“sudo apt install 7zip unrar”；Docker 镜像已包含所需工具",
+  "server_extract_notMoved": "已解压，但移动失败：{error}",
+  "server_extract_noSpace": "磁盘空间不足",
+  "server_extract_wrongPassword": "未填写密码或密码不正确：请在“设置 → 压缩包密码”中添加，或在重新解压时输入",
+  "server_extract_rarNeedsUnrar": "7-Zip 无法解压此 RAR 压缩包；请安装 unrar（“sudo apt install unrar”），Haul 会优先使用它处理 RAR 文件",
+  "server_extract_crashed": "解压工具崩溃",
+  "server_extract_damaged": "压缩包已损坏或不完整",
+  "server_extract_failedHint": "解压失败：{hint}。{detail}",
+  "server_extract_failed": "解压失败：{detail}",
+  "server_extract_notDownloaded": "{archive}：压缩包不完整，尚未下载：{names}",
+  "server_extract_partsMissing": "{archive}：压缩包不完整，缺少：{missing}",
+  "server_extract_notArchive": "{name} 不是压缩包，或缺少第一个分卷",
+  "server_extract_nothingSelected": "没有选择要解压的内容",
+  "server_extract_alreadyRunning": "正在解压 {path}",
+  "server_plugin_timeout": "插件执行超时",
+  "common_actions": "操作",
+  "common_loading": "加载中…",
+  "common_newTab": "（在新标签页中打开）",
+  "downloads_confirmRemove": "确定从列表中移除“{name}”吗？该下载尚未完成。",
+  "downloads_confirmRemovePackage": "确定从列表中移除任务包“{name}”及其 {n} 个下载任务吗？",
+  "downloads_listAria": "按任务包分组的下载列表",
+  "accounts_confirmDelete": "确定删除账号 {name} 吗？保存的登录凭据也会被删除。",
+  "settings_confirmNewToken": "确定创建新令牌吗？当前令牌将立即失效，haul-cnl 和浏览器扩展都需要更新为新令牌。",
+  "collector_confirmDiscard": "确定丢弃任务包“{name}”及其中的 {n} 个链接吗？",
+  "done_listAria": "文件和文件夹",
+  "nav_skip": "跳转到正文",
+  "title_page": "{page} – Haul"
+}

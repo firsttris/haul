@@ -1,0 +1,101 @@
+{
+  "extName": {
+    "message": "Haul"
+  },
+  "extDescription": {
+    "message": "将链接发送到你的 Haul 下载服务器：支持右键菜单和 Click'n'Load。"
+  },
+  "menuLink": {
+    "message": "将链接发送到 Haul"
+  },
+  "menuSelection": {
+    "message": "将选中的链接发送到 Haul"
+  },
+  "menuPage": {
+    "message": "将当前页面发送到 Haul"
+  },
+  "sentOne": {
+    "message": "链接已发送到 Haul"
+  },
+  "sentMany": {
+    "message": "已向 Haul 发送 $1 个链接"
+  },
+  "cnlSent": {
+    "message": "Click'n'Load 请求已发送到 Haul"
+  },
+  "notConfigured": {
+    "message": "请先设置 Haul 的服务器地址和 API 令牌。"
+  },
+  "unauthorized": {
+    "message": "Haul 拒绝了此 API 令牌。"
+  },
+  "unreachable": {
+    "message": "无法通过此地址连接到 Haul。"
+  },
+  "serverError": {
+    "message": "Haul 返回了错误。"
+  },
+  "noLinks": {
+    "message": "未找到链接。"
+  },
+  "noPermission": {
+    "message": "扩展程序需要获得连接 Haul 的权限。"
+  },
+  "badServer": {
+    "message": "服务器地址无效。"
+  },
+  "optionsTitle": {
+    "message": "Haul 设置"
+  },
+  "connection": {
+    "message": "连接"
+  },
+  "serverLabel": {
+    "message": "Haul 服务器地址"
+  },
+  "tokenLabel": {
+    "message": "API 令牌"
+  },
+  "tokenHint": {
+    "message": "在 Haul 的“设置 → 来自桌面端的 Click'n'Load”中创建。haul-cnl 也使用同一个令牌。"
+  },
+  "behaviour": {
+    "message": "行为"
+  },
+  "cnlLabel": {
+    "message": "接管 Click'n'Load 按钮"
+  },
+  "cnlHint": {
+    "message": "通过 Click'n'Load 按钮发送的链接将转发到 Haul。如果此电脑上运行着 JDownloader 或 haul-cnl，请关闭此选项。"
+  },
+  "startLabel": {
+    "message": "发送链接后立即开始下载，而不是先放入链接收集器"
+  },
+  "save": {
+    "message": "保存"
+  },
+  "test": {
+    "message": "测试连接"
+  },
+  "connected": {
+    "message": "已连接：$1 个进行中的任务，$2 个排队任务。"
+  },
+  "statsLine": {
+    "message": "$1 个进行中 · $2 个排队中"
+  },
+  "pastePlaceholder": {
+    "message": "粘贴一个或多个链接…"
+  },
+  "sendLinks": {
+    "message": "发送链接"
+  },
+  "sendPage": {
+    "message": "发送此页面"
+  },
+  "openHaul": {
+    "message": "打开 Haul"
+  },
+  "settings": {
+    "message": "设置"
+  }
+}
