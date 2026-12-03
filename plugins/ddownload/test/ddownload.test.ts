@@ -92,7 +92,7 @@ describe('ddownload', () => {
       {
         'GET https://ddownload.com/?op=my_account': LOGGED_OUT,
         'GET https://ddownload.com/login.html': { body: LOGIN_PAGE },
-        'POST https://ddownload.com/': { body: LOGIN_PAGE + '<div class="alert">Wrong captcha</div>' },
+        'POST https://ddownload.com/': { body: `${LOGIN_PAGE}<div class="alert">Wrong captcha</div>` },
       },
       { id: 1, user: 'bob', secret: 'pw' },
     );

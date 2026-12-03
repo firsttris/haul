@@ -65,7 +65,7 @@ describe('mega download', () => {
       name: 'Film ä.part1.rar',
       size: 1234,
       maxConnections: 10,
-      decrypt: { cipher: 'aes-128-ctr', key: K.toString('hex'), iv: FILE_KEY.subarray(16, 24).toString('hex') + '0000000000000000' },
+      decrypt: { cipher: 'aes-128-ctr', key: K.toString('hex'), iv: `${FILE_KEY.subarray(16, 24).toString('hex')}0000000000000000` },
       // The core checks the meta MAC in the key after the download.
       hash: { type: 'mega', value: FILE_KEY.toString('hex') },
     });
@@ -188,16 +188,16 @@ describe('mega account (JD apiLogin, pyLoad hashcash)', async () => {
   privk = Buffer.concat([privk, Buffer.alloc((16 - (privk.length % 16)) % 16)]);
   // The session id: 43 bytes, encrypted with the public key (m^e mod n).
   const sid = Buffer.concat([Buffer.from([0x42]), randomBytes(42)]);
-  const m = BigInt('0x' + Buffer.concat([sid, randomBytes(20)]).toString('hex'));
-  const n = BigInt('0x' + big(jwk.n).toString('hex'));
+  const m = BigInt(`0x${Buffer.concat([sid, randomBytes(20)]).toString('hex')}`);
+  const n = BigInt(`0x${big(jwk.n).toString('hex')}`);
   let c = 1n;
   let b = m % n;
-  for (let e = BigInt('0x' + big(jwk.e).toString('hex')); e > 0n; e >>= 1n) {
+  for (let e = BigInt(`0x${big(jwk.e).toString('hex')}`); e > 0n; e >>= 1n) {
     if (e & 1n) c = (c * b) % n;
     b = (b * b) % n;
   }
   let cHex = c.toString(16);
-  if (cHex.length % 2) cHex = '0' + cHex;
+  if (cHex.length % 2) cHex = `0${cHex}`;
   const csid = mpi(Buffer.from(cHex, 'hex'));
   const SID = enc64(sid);
 

@@ -48,7 +48,7 @@ describe('send', () => {
 
   it('passes on the SHA-256 of the file page (JD SendNow)', async () => {
     const sha = 'ab'.repeat(32);
-    const page = PAGE1 + `<span><b>SHA-256 :</b> ${sha}</span>`;
+    const page = `${PAGE1}<span><b>SHA-256 :</b> ${sha}</span>`;
     const ctx = fakeCtx({
       'GET https://send.now/abcdefghijkl': { body: page },
       'POST https://send.now/abcdefghijkl': (req) => (req.form?.op === 'download1' ? { body: PAGE2() } : { status: 302, headers: { location: CDN } }),

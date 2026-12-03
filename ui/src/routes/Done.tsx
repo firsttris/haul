@@ -209,8 +209,12 @@ export function DonePage() {
   });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<'none' | 'mkdir' | 'move'>('none');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another folder clears the selection
-  useEffect(() => setSelected(new Set()), [path]);
+  // Another folder clears the selection, while rendering (no effect, no extra pass).
+  const [selectedIn, setSelectedIn] = useState(path);
+  if (selectedIn !== path) {
+    setSelectedIn(path);
+    setSelected(new Set());
+  }
 
   const data = view.data;
   const entries = useMemo(() => data?.entries ?? [], [data]);

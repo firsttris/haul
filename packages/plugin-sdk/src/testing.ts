@@ -163,10 +163,10 @@ export function fakeCtx(routes: Record<string, FakeRoute | Handler>, account: Ac
           return Buffer.concat([c.update(Buffer.from(s('data'), 'hex')), c.final()]).toString('hex');
         }
         if (op === 'modPow') {
-          let base = BigInt('0x' + s('base'));
-          let exp = BigInt('0x' + s('exp'));
+          let base = BigInt(`0x${s('base')}`);
+          let exp = BigInt(`0x${s('exp')}`);
           // The modulus as hex or as factors (RSA p and q), like plugins/crypto.rs.
-          const mod = Array.isArray(a.mod) ? a.mod.reduce((acc: bigint, f) => acc * BigInt('0x' + String(f)), 1n) : BigInt('0x' + s('mod'));
+          const mod = Array.isArray(a.mod) ? a.mod.reduce((acc: bigint, f) => acc * BigInt(`0x${String(f)}`), 1n) : BigInt(`0x${s('mod')}`);
           let r = 1n;
           base %= mod;
           while (exp > 0n) {
