@@ -1,74 +1,83 @@
 <div align="center">
 
-<img src="ui/public/favicon.svg" alt="Haul logo" width="72">
+<h1>Your downloads? Hauled.</h1>
 
-<h1>Haul: your downloads, on your server.</h1>
-
-**A self-hosted download manager for file hosters: a headless JDownloader and pyLoad alternative for
-Docker, your home server or NAS.**
-
-Paste links or send them with Click'n'Load. Your server downloads, extracts and sorts them, your
-browser shows it live. One Rust binary, a web UI and hoster plugins in TypeScript that an AI agent
-can write for you.
-
-[![CI](https://github.com/firsttris/haul/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/haul/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/firsttris/haul?logo=github&label=release)](https://github.com/firsttris/haul/releases/latest)
-[![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/haul?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/haul)
-[![Image Size](https://img.shields.io/docker/image-size/tristanteu/haul/latest?logo=docker&logoColor=white&label=image)](https://hub.docker.com/r/tristanteu/haul)
-[![Platforms](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-lightgrey)](https://hub.docker.com/r/tristanteu/haul/tags)
-[![Rust](https://img.shields.io/badge/built%20with-Rust-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![Docs](https://img.shields.io/badge/docs-firsttris.github.io%2Fhaul-f0a43a?logo=materialformkdocs&logoColor=white)](https://firsttris.github.io/haul/)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
-
-[Why?](#-why-haul) •
-[Features](#-features) •
-[Hosters](#-supported-hosters) •
-[Quick start](#-quick-start) •
-[FAQ](#-faq) •
-[Documentation](https://firsttris.github.io/haul/) •
-[Contributing](#-contributing)
+**Paste the links, close the laptop. Your server does the rest.**
 
 <img src="docs/screenshot.png" alt="Haul web UI: download queue with four packages, five downloads running under a 60 MB/s limit" width="900">
 
+Haul is a self-hosted download manager for file hosters: a headless JDownloader and pyLoad alternative for Docker,
+your home server or NAS. It downloads, extracts and sorts, and your browser shows it live. Open source, one small
+binary, and hoster plugins that an AI agent writes and repairs.
+
+![Status: Beta](https://img.shields.io/badge/Status-Beta-orange)
+[![CI](https://github.com/firsttris/haul/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/haul/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/firsttris/haul?logo=github&label=release)](https://github.com/firsttris/haul/releases/latest)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
+[![Hosters](https://img.shields.io/badge/Hosters-12-16a34a)](#supported-hosters)
+[![Docs](https://img.shields.io/badge/Docs-firsttris.github.io%2Fhaul-4f46e5?logo=materialformkdocs&logoColor=white)](https://firsttris.github.io/haul/)
+[![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/haul?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/haul)
+
+[Why?](#why-haul) •
+[Features](#features) •
+[Hosters](#supported-hosters) •
+[Quick start](#quick-start) •
+[Writing plugins](#writing-plugins) •
+[FAQ](#faq) •
+[Documentation](https://firsttris.github.io/haul/) •
+[Development](#development)
+
+🤖 **[Let an agent set it up](#quick-start)**: give it this repository and SSH access to your server
+
+<sub>Deutsch: Haul ist ein selbst gehosteter Download-Manager für Filehoster, eine schlanke Alternative zu JDownloader
+und pyLoad für Docker, Heimserver und NAS. Die Oberfläche gibt es auf Deutsch und Englisch, die
+[Dokumentation](https://firsttris.github.io/haul/) auf Englisch.</sub>
+
 </div>
 
-## 💡 Why Haul?
+> [!WARNING]
+> **Beta:** Haul is young. Hosters change their pages, and then a plugin breaks; Haul saves the pages the hoster
+> sent, and an agent repairs the plugin from them. Read the [release notes](https://github.com/firsttris/haul/releases)
+> before you update.
+
+## Why Haul?
 
 **Your downloads belong on the machine that stores them, not on the laptop that has to stay awake.**
 
-JDownloader has the best hoster support there is, but it is a Java desktop app; on a server it runs
-behind VNC or a cloud remote. pyLoad is made for servers, but many of its hoster plugins have fallen
-behind. Haul is one small container built for a home server:
+JDownloader has the best hoster support there is, but it is a Java desktop app; on a server it runs behind VNC or a
+cloud remote. pyLoad is made for servers, but many of its hoster plugins have fallen behind. Haul is one small
+container built for a home server.
 
-- **Headless from the start**: one Rust binary with an embedded web UI, no desktop, no VNC, no account
-  in someone's cloud.
-- **Light**: a Debian slim image with `7z` and `unrar`, SQLite, nothing else to run.
-- **Hoster plugins you can fix yourself**: small TypeScript files, loaded from `/config/plugins` with
-  one click, and a debug mode that saves exactly the pages a hoster sent.
-- **…or let an AI agent write them**: the repository comes with a [Claude Code](https://code.claude.com/docs)
-  skill. Name a hoster, and the agent writes the plugin and its tests, tries it on the real hoster
-  and fixes it when the hoster changes its pages.
+**For whom?** Everyone who downloads from file hosters and has a server, a NAS or a Raspberry Pi running anyway,
+with or without premium accounts.
 
-It runs wherever Docker or Podman runs: a Linux server, a NAS like Synology or Unraid, or an arm64
-board like the Raspberry Pi. Without Docker it installs as a single binary with a systemd service.
+- **Headless from the start**: one Rust binary with the web UI built in, no desktop, no VNC, no account in someone's cloud
+- **Light**: a Debian slim image with `7z` and `unrar`, SQLite, nothing else to run, on amd64 and arm64
+- **Plugins you can fix**: small TypeScript files, your own loaded from `/config/plugins` with one click
+- **…or let an agent fix them**: name a hoster, and the agent writes the plugin and its tests, tries it on the real
+  hoster and repairs it when the hoster changes its pages, see [Writing plugins](#writing-plugins)
 
-## ✨ Features
+## Features
 
 Briefly per area; the details are on the linked page of the [documentation](https://firsttris.github.io/haul/).
 
 | Area | What Haul does |
 |---|---|
-| ⬇️ [Downloads](https://firsttris.github.io/haul/architecture.html) | Parallel queue, segmented downloads over range requests, resume after restarts, retries with backoff, a global bandwidth limit, live progress over Server-Sent Events |
-| 🗂️ [Hosters](https://firsttris.github.io/haul/hosters.html) | Premium accounts, free downloads with countdowns and waits, folder links resolved into their files, hoster-wide limits respected, [checksums](https://firsttris.github.io/haul/hosters.html#checksums) verified (MD5, SHA-1, SHA-256, MEGA MAC), [password-protected files](https://firsttris.github.io/haul/hosters.html#password-protected-files) |
+| ⬇️ [Downloads](https://firsttris.github.io/haul/architecture.html) | Parallel queue, segmented downloads over range requests, resume after restarts, retries with backoff, a global bandwidth limit, live progress |
+| 🗂️ [Hosters](https://firsttris.github.io/haul/hosters.html) | Premium accounts, free downloads with countdowns and waits, folder links resolved into their files, hoster-wide limits respected, checksums verified (MD5, SHA-1, SHA-256, MEGA MAC) |
 | 🧩 [Captchas](https://firsttris.github.io/haul/captchas.html) · [Cloudflare](https://firsttris.github.io/haul/cloudflare.html) | Simple captchas solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and Turnstile in your own browser through a userscript; Cloudflare's browser check with Byparr or FlareSolverr |
 | 🔗 Link grabber | Online check, package name, target folder and password before you start; single files picked with checkboxes |
-| 🧭 [Browser extension](https://firsttris.github.io/haul/browser-extension.html) · [Click'n'Load](https://firsttris.github.io/haul/click-n-load.html) | Chrome and Firefox: Click'n'Load 1 and 2 without anything running on your desktop, and *Send to Haul* in the right-click menu |
-| 📦 [Extraction](https://firsttris.github.io/haul/extraction.html) | RAR, 7z and ZIP with progress, a password list that learns, incomplete multi-part sets left alone until they are complete; the Done view shows the download folder as it is on disk, with extract, move and delete |
-| 🧪 [Plugins](https://firsttris.github.io/haul/plugins.html) | Small TypeScript files run in QuickJS inside the server, your own loaded from `/config/plugins` with one click, a debug mode that saves exactly the pages a hoster sent |
+| 🧭 [Browser extension](https://firsttris.github.io/haul/browser-extension.html) | Chrome and Firefox: Click'n'Load 1 and 2 without anything running on your desktop, and *Send to Haul* in the right-click menu |
+| 📦 [Extraction](https://firsttris.github.io/haul/extraction.html) | RAR, 7z and ZIP with progress, a password list that learns, incomplete multi-part sets left alone until they are complete |
+| 📁 Done view | The download folder as it is on disk, with extract, move and delete |
 
-The UI is in English and German, including every message from the server and the plugins.
+Also: [password-protected files and folders](https://firsttris.github.io/haul/hosters.html#password-protected-files),
+a [Click'n'Load forwarder](https://firsttris.github.io/haul/click-n-load.html) for the desktop,
+a [REST API](https://firsttris.github.io/haul/development.html#api), a debug mode that saves exactly the pages a
+hoster sent ([Debugging a hoster](https://firsttris.github.io/haul/plugins.html#debugging-a-hoster)), and an interface
+in English and German, including every message from the server and the plugins.
 
-## 🗂️ Supported hosters
+## Supported hosters
 
 | Hoster | Free | Account | Folders |
 |---|:---:|:---:|:---:|
@@ -85,81 +94,60 @@ The UI is in English and German, including every message from the server and the
 | **RapidGator** (rg.to) | ✅ | ✅ premium | |
 | **Send** (send.now, send.cm, tusfiles, userscloud) | ✅ | ✅ premium, API key | ✅ |
 
-Plus every direct HTTP(S) link. Details per hoster: [Hosters](https://firsttris.github.io/haul/hosters.html) in the documentation.
+Plus every direct HTTP(S) link. Details per hoster: [Hosters](https://firsttris.github.io/haul/hosters.html).
+Missing one? [Let an agent write the plugin](#writing-plugins) or [ask for it](https://github.com/firsttris/haul/issues/new).
 
-### 🤖 Missing a hoster? Let an agent write the plugin
+## How it works
 
-Start [Claude Code](https://code.claude.com/docs) in a checkout of Haul and say which hoster you
-need. The skill in [`.claude/skills/hoster-plugin`](.claude/skills/hoster-plugin/SKILL.md) tells
-the agent how plugins are made here:
-
-```text
-> Write a plugin for example-hoster.com: free downloads and premium accounts, with folder links.
+```mermaid
+flowchart LR
+  Links["🔗 Links<br/>pasted, Click'n'Load, extension"] --> Haul["📥 Haul<br/>on your server"]
+  Haul -->|"plugin per hoster"| Hoster["🌐 File hoster"]
+  Hoster -->|"file"| Haul
+  Haul --> Done["📁 /downloads/done<br/>extracted, one folder per package"]
+  You(["👤 you"]) -.->|"captchas, in your browser"| Haul
+  Agent(["🤖 your agent"]) -.->|"writes and repairs"| Plugin["🧩 Plugin"]
+  Plugin -.-> Haul
 ```
 
-1. It starts from the closest existing plugin and reads the hoster's pages, also in a browser
-   ([Playwright MCP](https://github.com/microsoft/playwright-mcp)) that it starts with a profile of
-   its own. You log in to the hoster there once.
-2. It writes the plugin with tests against those pages.
-3. It tries the plugin on the real hoster with `haul probe`: check, resolve, download, compare
-   name, size and checksum, and fixes it until the download works.
-4. When a hoster changes its pages later, it repairs the plugin from the pages Haul saved.
+1. You add **links**: pasted in the UI, from link sites over Click'n'Load, or with *Send to Haul* in the browser.
+2. The **plugin** of the hoster turns each link into a direct download, with your account or as a free download.
+   Everything that touches the file's bytes (segments, resume, speed limit, checksums) is Haul's own Rust core.
+3. Finished packages are **extracted** and land in `/downloads/done`, one folder each.
 
-You give it a test file and an account where one is needed, and solve the captchas. Drop the
-built plugin into `/config/plugins`, or open a pull request so everyone gets it. How it works,
-what it needs and what it may do: [Plugins with Claude Code](https://firsttris.github.io/haul/plugins-with-claude.html).
+## Haul and the alternatives
 
-## 🐳 Quick start
+| | What it is | Where Haul differs |
+|---|---|---|
+| JDownloader | Java desktop app with the widest hoster support | Built headless: no desktop, no VNC, no cloud remote. Haul's plugins are based in part on JDownloader's and name the version they follow |
+| pyLoad | Python download manager with a web UI, made for servers | Same idea, but one small binary, and plugins in TypeScript that an agent writes and repairs against the real hoster |
+| A debrid service | Downloads through someone else's premium accounts, for a fee | Haul uses your own accounts and free downloads, on your own server |
 
-```bash
-mkdir haul && cd haul
-curl -O https://raw.githubusercontent.com/firsttris/haul/main/docker/docker-compose.yml
-# set APP_SECRET (openssl rand -hex 32) and your download folders, then
-docker compose up -d
-```
+## Quick start
 
-Open **http://localhost:8080**, create your login and add your hoster accounts under
-*Accounts & plugins*.
+Haul runs as one container (`tristanteu/haul`, amd64 and arm64) with SQLite inside; `7z` and `unrar` come with the
+image. You need Docker or Podman on a Linux server, a NAS like Synology or Unraid, or a Raspberry Pi.
 
-<details>
-<summary><b>docker run</b></summary>
+Pick the way that suits your server:
 
-```bash
-docker run -d --name haul --restart unless-stopped \
-  -p 8080:8080 -p 127.0.0.1:9666:9666 \
-  -v ./config:/config \
-  -v ./downloads/tmp:/downloads/tmp \
-  -v ./downloads/done:/downloads/done \
-  -e APP_SECRET="$(openssl rand -hex 32)" \
-  tristanteu/haul:latest
-```
+- **By an agent:** give Claude Code or another coding agent this repository and SSH access to your server and say:
+  "Set up Haul on my server, following the [installation guide](https://firsttris.github.io/haul/installation.html)."
+- **Docker Compose:**
 
-</details>
+  ```bash
+  mkdir haul && cd haul
+  curl -O https://raw.githubusercontent.com/firsttris/haul/main/docker/docker-compose.yml
+  # set APP_SECRET (openssl rand -hex 32) and your download folders, then
+  docker compose up -d
+  ```
 
-<details>
-<summary><b>Podman Quadlet</b></summary>
+- **Podman Quadlet:** unit files and start under [Podman Quadlet](https://firsttris.github.io/haul/installation.html#podman-quadlet).
+- **docker run:** one command, under [docker run](https://firsttris.github.io/haul/installation.html#docker-run).
+- **Without Docker:** one binary as a systemd service, with 7-Zip and unrar:
+  `curl -fsSL https://raw.githubusercontent.com/firsttris/haul/main/scripts/install.sh | sudo sh`
+  ([Without Docker](https://firsttris.github.io/haul/installation.html#without-docker)).
 
-```bash
-mkdir -p ~/.config/containers/systemd ~/haul/config ~/haul/downloads/{tmp,done}
-curl -o ~/.config/containers/systemd/haul.container https://raw.githubusercontent.com/firsttris/haul/main/docker/haul.container
-curl -o ~/.config/containers/systemd/haul.network https://raw.githubusercontent.com/firsttris/haul/main/docker/haul.network
-# set APP_SECRET in haul.container, then
-systemctl --user daemon-reload && systemctl --user start haul
-```
-
-</details>
-
-<details>
-<summary><b>Without Docker (systemd)</b></summary>
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/firsttris/haul/main/scripts/install.sh | sudo sh
-```
-
-One binary with the UI and plugins built in, run as a systemd service; the script also installs 7-Zip
-and unrar. Details: [Without Docker](https://firsttris.github.io/haul/installation.html#without-docker).
-
-</details>
+Then open **http://localhost:8080**, create your login and add your hoster accounts under *Accounts & plugins*.
 
 | Volume | Content |
 |---|---|
@@ -167,118 +155,169 @@ and unrar. Details: [Without Docker](https://firsttris.github.io/haul/installati
 | `/downloads/tmp` | downloads in progress |
 | `/downloads/done` | finished downloads, one folder per package |
 
-Everything else, from environment variables to a reverse proxy setup, is in the
-[installation guide](https://firsttris.github.io/haul/installation.html).
+Environment variables, updates and a reverse proxy: [Installation](https://firsttris.github.io/haul/installation.html).
 
-## ⚖️ Haul and the alternatives
+> [!IMPORTANT]
+> `APP_SECRET` encrypts the stored account passwords. Keep it in a second place and do not change it later;
+> without it, the saved accounts cannot be read.
 
-| | What it is | Where Haul differs |
+## Writing plugins
+
+**Plugins are written by an AI agent, but run by Haul.** The agent studies the hoster once, writes the plugin with
+tests and proves it on the real hoster. Then the plugin runs without any AI, inside Haul's QuickJS sandbox.
+
+| Kind | When | Template |
 |---|---|---|
-| JDownloader | Java desktop app with the widest hoster support | Haul is built headless: no desktop, no VNC, no cloud remote. Its plugins are based in part on JDownloader's and name the version they follow |
-| pyLoad | Python download manager with a web UI, made for servers | Same idea, but one small binary, and plugins in TypeScript that an agent writes and repairs against the real hoster |
-| A debrid service | Downloads through someone else's premium accounts, for a fee | Haul uses your own accounts and free downloads, on your own server |
+| **XFileSharing site** (`createXfsPlugin`) | URLs like `/<12 chars>/name`, forms `op=download1/download2` | [`plugins/ddownload`](plugins/ddownload/), with quirks [`plugins/datanodes`](plugins/datanodes/) |
+| **JSON API** | Guest tokens, API keys, folders | [`plugins/gofile`](plugins/gofile/), [`plugins/1fichier`](plugins/1fichier/) |
+| **Plain pages** | A download button on the page | [`plugins/mediafire`](plugins/mediafire/) |
 
-## ❓ FAQ
+### In the repository, with an agent
+
+The repository comes with skills for Claude Code and other agents that read skills (`.claude/skills/`):
+
+| Skill | What for |
+|---|---|
+| [`hoster-plugin`](.claude/skills/hoster-plugin/SKILL.md) | Writes a new plugin or repairs a broken one: picks the closest existing plugin, reads JDownloader's and pyLoad's plugin for the hoster, writes plugin and tests, proves it with `haul probe` on the real hoster, updates the docs |
+| [`browser-profile`](.claude/skills/browser-profile/SKILL.md) | Starts a **developer browser profile** (Brave, Chrome, Chromium, Edge, Vivaldi; native, Flatpak or macOS) with debugging port 9225 for the Playwright MCP from [`.mcp.json`](.mcp.json). You log in to the hoster there yourself, once |
+| [`design-pruefen`](.claude/skills/design-pruefen/SKILL.md) | Reviews the UI's design: a whole area, or a pull request that changes the look |
+
+This is how it goes:
+
+1. Start Claude Code in a checkout and say: **"Write a plugin for example-hoster.com: free downloads and premium
+   accounts, with folder links."**
+2. The agent starts from the closest plugin and looks at the hoster: as a guest in a headless browser, and for login,
+   uploads and captchas in the developer profile it starts itself. There you log in and solve captchas; it never
+   sees your password.
+3. It writes `plugins/<name>/` with tests against trimmed copies of the hoster's pages.
+4. It runs `haul probe`: check, resolve, download the shared test file, compare name, size and MD5, and fixes the
+   plugin until the download works.
+5. Pull request with the plugin – done. The [hoster probe workflow](https://firsttris.github.io/haul/plugins.html#testing-on-real-hosters)
+   tries it on the real hoster again.
+
+**Repairing** works the same: "Gofile fails with 'file not found' for links that work in the browser." The agent
+reads the pages Haul saved, replays the flow, fixes the plugin and raises its version. What it needs from you and
+what it may do: [Plugins with Claude Code](https://firsttris.github.io/haul/plugins-with-claude.html).
+
+### By hand
+
+1. Create `plugins/<name>/` after one of the templates; the API is in [Plugins](https://firsttris.github.io/haul/plugins.html),
+   the SDK in [`packages/plugin-sdk`](packages/plugin-sdk/).
+2. `bun run build:plugins`, then copy `plugins/dist/<name>.js` to `/config/plugins/` and click **Reload** under
+   *Accounts & plugins*.
+3. Test with `bun run test` and on the real hoster with `haul probe`, then open a pull request.
+
+**Rules:** only `@haul/plugin-sdk` may be imported · throw the SDK's errors so the queue does the right thing ·
+every message in German and English · no accounts, cookies or private links in the repository · captchas are
+solved by people, not by plugins.
+
+## FAQ
 
 <details>
 <summary><b>My hoster is missing or a plugin broke. What now?</b></summary>
 
-Open an [issue](https://github.com/firsttris/haul/issues/new), or let an agent do it: start Claude Code
-in a checkout and name the hoster ([above](#-missing-a-hoster-let-an-agent-write-the-plugin)). Until a
-fix is released, drop the built plugin into `/config/plugins` and click **Reload** under
-*Accounts & plugins*.
-
+Open an [issue](https://github.com/firsttris/haul/issues/new), or let an agent do it ([Writing plugins](#writing-plugins)).
+Until a fix is released, drop the built plugin into `/config/plugins` and click **Reload** under *Accounts & plugins*.
 </details>
 
 <details>
 <summary><b>Does it run on my NAS or Raspberry Pi?</b></summary>
 
-Wherever Docker or Podman runs, on amd64 and arm64: a Linux server, Synology, Unraid, a Raspberry Pi.
-Without Docker it installs as a single binary with a systemd service
-([Installation](https://firsttris.github.io/haul/installation.html)).
-
+Wherever Docker or Podman runs, on amd64 and arm64: a Linux server, Synology, Unraid, a Raspberry Pi. Without Docker
+it installs as a single binary with a systemd service ([Installation](https://firsttris.github.io/haul/installation.html)).
 </details>
 
 <details>
 <summary><b>What about captchas?</b></summary>
 
-Simple ones Haul solves itself; image captchas you type in the banner. reCaptcha, hCaptcha and
-Turnstile you solve in your own browser, a userscript hands the answer to Haul
-([Captchas](https://firsttris.github.io/haul/captchas.html)). Hosters behind Cloudflare's "Just a moment…" work with an optional
-solver ([Cloudflare check](https://firsttris.github.io/haul/cloudflare.html)).
-
+Simple ones Haul solves itself; image captchas you type in the banner. reCaptcha, hCaptcha and Turnstile you solve in
+your own browser, and a userscript hands the answer to Haul ([Captchas](https://firsttris.github.io/haul/captchas.html)).
+Hosters behind Cloudflare's "Just a moment…" work with an optional solver
+([Cloudflare check](https://firsttris.github.io/haul/cloudflare.html)).
 </details>
 
 <details>
 <summary><b>How do links get from my browser to the server?</b></summary>
 
-Paste them in the UI, or install the [browser extension](https://firsttris.github.io/haul/browser-extension.html): it takes
-Click'n'Load from link sites and adds *Send to Haul* to the right-click menu, with nothing running
-on your desktop.
-
+Paste them in the UI, or install the [browser extension](https://firsttris.github.io/haul/browser-extension.html): it
+takes Click'n'Load from link sites and adds *Send to Haul* to the right-click menu, with nothing running on your desktop.
 </details>
 
 <details>
 <summary><b>Is it legal?</b></summary>
 
-Haul is a download manager, like a browser's. Use it only for files you are allowed to download, and
-within the terms of the hosters you use. It is not affiliated with any file hoster, JDownloader or
-pyLoad.
-
+Haul is a download manager, like the one in your browser. Use it only for files you are allowed to download, and
+within the terms of the hosters you use. It is not affiliated with any file hoster, JDownloader or pyLoad.
 </details>
 
-## 📚 Documentation
+<details>
+<summary><b>Is Haul developed with AI?</b></summary>
 
-The full documentation, with search, is at **[firsttris.github.io/haul](https://firsttris.github.io/haul/)**.
+Yes, largely with coding agents, but not unchecked: every change brings tests, plugins are proven on the real hoster
+with `haul probe`, CI runs tests, Clippy and Biome, and a person merges. The skills the agents follow are in the
+repository, see [Writing plugins](#writing-plugins).
+</details>
 
-| | |
-|---|---|
-| [Installation](https://firsttris.github.io/haul/installation.html) | Compose, Quadlet, volumes, environment variables, updates, reverse proxy |
-| [Hosters](https://firsttris.github.io/haul/hosters.html) | accounts, passwords, checksums, waits and limits |
-| [Captchas](https://firsttris.github.io/haul/captchas.html) | the userscript for reCaptcha, hCaptcha and Turnstile |
-| [Cloudflare check](https://firsttris.github.io/haul/cloudflare.html) | Byparr or FlareSolverr for hosters behind Cloudflare's "Just a moment…" |
-| [Extraction](https://firsttris.github.io/haul/extraction.html) | archives, passwords, incomplete sets, the Done view |
-| [Browser extension](https://firsttris.github.io/haul/browser-extension.html) | Click'n'Load and *Send to Haul* in Chrome and Firefox |
-| [Click'n'Load](https://firsttris.github.io/haul/click-n-load.html) | how links from link sites reach the server, `haul-cnl` |
-| [Architecture](https://firsttris.github.io/haul/architecture.html) | how the server, queue, plugins and downloads fit together |
-| [Plugins](https://firsttris.github.io/haul/plugins.html) | writing and debugging hoster plugins |
-| [Plugins with Claude Code](https://firsttris.github.io/haul/plugins-with-claude.html) | letting an AI agent write, test and repair a hoster plugin |
-| [Development](https://firsttris.github.io/haul/development.html) | building, checks, architecture, API, releases |
+## Documentation
 
-## 🛠️ Development
+Everything in detail, with search: **https://firsttris.github.io/haul/**. To get started
+[Installation](https://firsttris.github.io/haul/installation.html) and [Hosters](https://firsttris.github.io/haul/hosters.html),
+for links from the browser the [browser extension](https://firsttris.github.io/haul/browser-extension.html) and
+[Click'n'Load](https://firsttris.github.io/haul/click-n-load.html), for your own plugins
+[Plugins](https://firsttris.github.io/haul/plugins.html) and [Plugins with Claude Code](https://firsttris.github.io/haul/plugins-with-claude.html),
+and how it all fits together in [Architecture](https://firsttris.github.io/haul/architecture.html).
 
-Requires Rust (stable) and [Bun](https://bun.sh/) 1.4 (the version in `packageManager` of package.json).
+## Development
+
+[![Rust](https://img.shields.io/badge/Rust-tokio%20%7C%20axum-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![SQLite](https://img.shields.io/badge/SQLite-sqlx-003b57?logo=sqlite&logoColor=white)](https://github.com/launchbadge/sqlx)
+[![TypeScript](https://img.shields.io/badge/TypeScript-QuickJS-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Bun](https://img.shields.io/badge/Bun-000000?logo=bun&logoColor=white)](https://bun.sh)
+[![React](https://img.shields.io/badge/React-149eca?logo=react&logoColor=white)](https://react.dev)
+[![TanStack](https://img.shields.io/badge/TanStack-Router%20%7C%20Query%20%7C%20Table-ff4154?logo=reactquery&logoColor=white)](https://tanstack.com)
+[![Vite](https://img.shields.io/badge/Vite-646cff?logo=vite&logoColor=white)](https://vite.dev)
+
+Requirements: Rust (stable) and Bun in the version from `packageManager` in `package.json`.
 
 ```bash
-git clone https://github.com/firsttris/haul
-cd haul
 bun install
-bun run dev    # server on :8080, UI with hot reload on :5173, login admin / adminadmin
+bun run dev                          # server on :8080, UI with hot reload on :5173, login admin / adminadmin
+bun run test && bun run lint         # plus cargo test, cargo clippy, cargo fmt --check
+scripts/browser-profile.sh start     # developer browser profile on port 9225 for the agent
 ```
 
-**Stack**: Rust with tokio, axum, reqwest and SQLite · hoster plugins in TypeScript, run in QuickJS
-inside the server · React (rendered by TanStack Redact), TanStack Router, Query and Table, embedded in the binary.
-More in [Architecture](https://firsttris.github.io/haul/architecture.html) and the [development guide](https://firsttris.github.io/haul/development.html).
+How it works inside is in [Architecture](https://firsttris.github.io/haul/architecture.html), everything else in
+[Development](https://firsttris.github.io/haul/development.html).
 
-## 🤝 Contributing
+| Part | Content |
+|---|---|
+| `crates/haul` | Server: API, download engine, plugin host (QuickJS), Click'n'Load, extraction, `haul probe` |
+| `crates/haul-cnl` | Click'n'Load forwarder for the desktop |
+| `packages/plugin-sdk` | Types, helpers, XFileSharing base and test context for plugins |
+| `plugins` | One folder per hoster, with tests |
+| `ui` | Web UI in React, in German and English (`messages/`), embedded in the binary |
+| `extension` | Browser extension for Chrome and Firefox |
+| `.claude/skills` | `hoster-plugin`, `browser-profile` and `design-pruefen` |
 
-A hoster changed its pages or one is missing? Issues and pull requests are welcome, plugins most of
-all: see [writing plugins](https://firsttris.github.io/haul/plugins.html), or let Claude Code write
-one with the skill in the repository ([Plugins with Claude Code](https://firsttris.github.io/haul/plugins-with-claude.html)).
-Please run `cargo test`, `cargo clippy`, `bun run test`, `bun run typecheck` and `bun run lint` before
-opening a pull request ([Checks]({D}/development.html#checks)).
+Rules for agents in [`CLAUDE.md`](CLAUDE.md).
+
+## Contributing
+
+Bugs and ideas are welcome as an [issue](https://github.com/firsttris/haul/issues/new). The most helpful contribution
+is a **plugin** for a hoster you use, or a fix for one that broke: skill `hoster-plugin` or [by hand](#by-hand).
+Before a pull request, run the checks from [Development](https://firsttris.github.io/haul/development.html#checks).
 
 ---
 
 <div align="center">
 
-⭐ Like Haul? A [star on GitHub](https://github.com/firsttris/haul) helps others find it.<br>
-🐛 [Report a bug](https://github.com/firsttris/haul/issues/new) · 💡 [Request a feature](https://github.com/firsttris/haul/issues/new)
+⭐ **Like Haul?** A [star on GitHub](https://github.com/firsttris/haul) helps others find it.
+
+[Report a bug](https://github.com/firsttris/haul/issues/new) &nbsp;·&nbsp; [Request a hoster](https://github.com/firsttris/haul/issues/new) &nbsp;·&nbsp; [Documentation](https://firsttris.github.io/haul/)
 
 <sub>License: <a href="LICENSE">AGPL-3.0</a> · © Tristan Teufel and contributors<br>
 The hoster plugins are based in part on JDownloader's GPL code and stay under <a href="plugins/LICENSE">GPL-3.0-or-later</a>.<br>
 Changed versions you pass on or run for others must offer their source code under the AGPL; a commercial license without these obligations is available via <a href="https://teufel-it.de">teufel-it.de</a>.<br>
-Haul is not affiliated with any file hoster, JDownloader or pyLoad. Use it only for files you
-are allowed to download, and within the terms of the hosters you use.</sub>
+Haul is not affiliated with any file hoster, JDownloader or pyLoad. Use it only for files you are allowed to download, and within the terms of the hosters you use.</sub>
 
 </div>
