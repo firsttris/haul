@@ -65,6 +65,12 @@ jobs:
         if: ${{ !steps.cases.outputs.skip }}
       - uses: Swatinem/rust-cache@v2
         if: ${{ !steps.cases.outputs.skip }}
+      # Packages from the cache: a slow or failing npm registry otherwise stalls bun install for minutes
+      - uses: actions/cache@v6
+        if: ${{ !steps.cases.outputs.skip }}
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
       - name: Build
         if: ${{ !steps.cases.outputs.skip }}
         run: |

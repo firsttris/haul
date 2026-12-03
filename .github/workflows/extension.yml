@@ -22,12 +22,19 @@ jobs:
     # Draft pull requests do not build; "Ready for review" starts the run
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
+      # Packages from the cache: a slow or failing npm registry otherwise stalls bun install for minutes
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
       - run: bun install --frozen-lockfile
+        timeout-minutes: 5
       - run: bun run --filter @haul/extension typecheck
       - run: bun run build:extension
       - run: bunx web-ext@8 lint --source-dir extension/dist/firefox --warnings-as-errors
