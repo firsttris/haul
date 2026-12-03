@@ -29,10 +29,6 @@ binary, and hoster plugins that an AI agent writes and repairs.
 
 🤖 **[Let an agent set it up](#quick-start)**: give it this repository and SSH access to your server
 
-<sub>Deutsch: Haul ist ein selbst gehosteter Download-Manager für Filehoster, eine schlanke Alternative zu JDownloader
-und pyLoad für Docker, Heimserver und NAS. Die Oberfläche gibt es auf Deutsch und Englisch, die
-[Dokumentation](https://firsttris.github.io/haul/) auf Englisch.</sub>
-
 </div>
 
 > [!WARNING]
