@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "haul-browser": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest", "--cdp-endpoint=http://127.0.0.1:9225"]
+    },
+    "haul-headless": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest", "--headless", "--isolated"]
+    }
+  }
+}
