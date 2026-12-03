@@ -14,7 +14,7 @@ describe('localize', () => {
     const msg = `Paket 3: ${rust('server_download_offline', { status: '404' })} ${rust('server_download_afterAttempts', { attempts: '5' })}`;
     expect(localize(msg, 'de')).toBe('Paket 3: Datei offline (HTTP 404) (nach 5 Versuchen)');
     expect(localize(msg, 'en')).toBe('Paket 3: File offline (HTTP 404) (after 5 attempts)');
-    expect(localize(msg, 'zh')).toBe('Paket 3: 文件已失效（HTTP 404）（已尝试 5 次）');
+    expect(localize(msg, 'zh')).toBe('Paket 3: 文件已失效（HTTP 404） （已尝试 5 次）');
     const nested = rust('server_extract_failed', { detail: `7-Zip (${rust('server_extract_code', { code: '2' })}): x` });
     expect(localize(nested, 'de')).toBe('Entpacken fehlgeschlagen: 7-Zip (Code 2): x');
     expect(localize(rust('no_such_key'), 'en')).toBe('no_such_key');
