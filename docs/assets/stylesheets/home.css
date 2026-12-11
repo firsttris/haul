@@ -47,7 +47,9 @@
 
 [data-md-color-scheme="default"] .md-typeset .showcase-shot img,
 [data-md-color-scheme="default"] .md-typeset .showcase-phone img {
-  box-shadow: 0 0 0 1px var(--md-default-fg-color--lightest), 0 0.8rem 2.4rem rgb(0 0 0 / 18%);
+  box-shadow:
+    0 0 0 1px var(--md-default-fg-color--lightest),
+    0 0.8rem 2.4rem rgb(0 0 0 / 18%);
 }
 
 .md-typeset .showcase-shot--hero img {
@@ -55,7 +57,9 @@
 }
 
 [data-md-color-scheme="default"] .md-typeset .showcase-shot--hero img {
-  box-shadow: 0 0 0 1px var(--md-default-fg-color--lightest), 0 1.2rem 3.2rem rgb(0 0 0 / 28%);
+  box-shadow:
+    0 0 0 1px var(--md-default-fg-color--lightest),
+    0 1.2rem 3.2rem rgb(0 0 0 / 28%);
 }
 
 /* 16rem at most, but never wider than the column: with a large font 1rem is more than 20 px */
