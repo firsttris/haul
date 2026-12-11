@@ -93,8 +93,8 @@ optional line `User-Agent: …` makes Haul use the same browser identity.
 - **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it
   is reached, all Gofile downloads wait.
 - **ddownload**: free downloads without an account, or web login with a premium account. ddownload
-  has turned off downloads through its API, so API keys no longer work. It is tested against recorded pages, not yet against a real
-  premium account.
+  has turned off downloads through its API, so API keys no longer work. It is tested against
+  recorded pages, not yet against a real premium account.
 
 ## Password-protected files
 
