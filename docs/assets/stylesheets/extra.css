@@ -19,3 +19,18 @@
 .md-typeset table:not([class]) {
   font-size: 0.75rem;
 }
+/* Active entry in the navigation (Zensical); without this it stays indigo */
+:root {
+  --md-accent-fg-color--transparent: rgba(199, 127, 26, .1);
+}
+[data-md-color-scheme="slate"] {
+  --md-accent-fg-color--transparent: rgba(240, 164, 58, .15);
+}
+/* Dark scheme: a black shadow disappears on the dark page, so a thin light edge and a soft glow instead */
+[data-md-color-scheme="slate"] .md-typeset img {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .16), 0 0 20px 1px rgb(255 255 255 / .08);
+}
+/* Grid cards on the overview: the edge in the accent color on hover */
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--md-accent-fg-color);
+}

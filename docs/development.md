@@ -83,12 +83,13 @@ The documentation in `docs/` is published to https://firsttris.github.io/haul/ b
 
 ```bash
 pip install -r requirements-docs.txt
-mkdocs serve        # http://localhost:8000
+zensical serve      # http://localhost:8000
 ```
 
 ### Screenshots
 
-The picture in the README (`docs/screenshot.png`) and the repository's social media image
+The pictures in the README and on the documentation's home page (`docs/screenshot*.png`: queue,
+queue on a phone, link grabber, Done view, accounts) and the repository's social media image
 (`docs/social-preview.png`, 1280 × 640, uploaded under *Settings → Social preview*, rendered
 from `scripts/social-preview/social-preview.html`) come from `bun run screenshots`. It starts a
 fresh haul with its own data directory (`scripts/screenshots/serve.ts`) whose `HTTP_PROXY`

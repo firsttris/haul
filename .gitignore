@@ -11,7 +11,7 @@ node_modules/
 # Paraglide (generated from ui/messages/*.json)
 ui/src/paraglide
 
-# MkDocs build (mkdocs build)
+# Docs build (zensical build)
 site/
 
 # Playwright (bun run screenshots)

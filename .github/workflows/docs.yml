@@ -1,5 +1,7 @@
-# Builds docs/ with MkDocs Material and publishes it to GitHub Pages:
+# Builds docs/ with Zensical and publishes it to GitHub Pages:
 # https://firsttris.github.io/haul/
+# In pull requests it only builds, so a broken link or a page missing from the navigation shows
+# before the merge.
 # One-time prerequisite: Settings → Pages → Source "GitHub Actions"
 # (configure-pages with enablement turns that on itself on the first run).
 name: Docs
@@ -10,26 +12,35 @@ on:
     paths:
       - 'docs/**'
       - 'mkdocs.yml'
+      - 'overrides/**'
+      - 'requirements-docs.txt'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - 'overrides/**'
       - 'requirements-docs.txt'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# Publishing never runs twice at once; each pull request has its own group and cancels outdated runs
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    # configure-pages needs write access to Pages; it does not run in pull requests
+    permissions:
+      contents: read
+      pages: write
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # git-revision-date needs the history
       - uses: actions/setup-python@v7
         with:
           python-version: '3.15'
@@ -37,16 +48,27 @@ jobs:
           cache-dependency-path: requirements-docs.txt
       - run: pip install -r requirements-docs.txt
       - uses: actions/configure-pages@v6
+        if: github.event_name != 'pull_request'
         with:
           enablement: true
-      - run: mkdocs build --strict
+      - run: zensical build --strict
+      # Link previews: Open Graph on every page, structured data on the home page
+      - run: test -z "$(grep -L 'property="og:image"' site/*.html)"
+      - run: grep -q 'application/ld+json' site/index.html
+      # Privacy: fonts come from the site itself (privacy plugin), not from Google Fonts
+      - run: "! grep -rlE '//fonts\\.(googleapis|gstatic)\\.com' site --include='*.html'"
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           path: site
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

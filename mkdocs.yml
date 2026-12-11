@@ -1,6 +1,7 @@
 # Documentation as a website: https://firsttris.github.io/haul/
-# Source is docs/, built with MkDocs Material (.github/workflows/docs.yml).
-# Locally: pip install -r requirements-docs.txt && mkdocs serve
+# Source is docs/, built with Zensical (.github/workflows/docs.yml), the successor of MkDocs
+# Material; it reads this file as it is (https://zensical.org/docs/setup/basics/).
+# Locally: pip install -r requirements-docs.txt && zensical serve
 site_name: Haul
 site_description: >-
   Haul, the self-hosted download manager for file hosters: one Rust binary with an
@@ -18,7 +19,8 @@ docs_dir: docs
 use_directory_urls: false
 
 nav:
-  - Overview: README.md
+  - Home: index.md
+  - Overview: overview.md
   - For users:
       - Installation: installation.md
       - Hosters: hosters.md
@@ -35,6 +37,8 @@ nav:
 
 theme:
   name: material
+  # Meta tags for link previews (overrides/main.html)
+  custom_dir: overrides
   language: en
   logo: assets/icon.svg
   favicon: assets/icon.svg
@@ -61,7 +65,6 @@ theme:
     - navigation.instant.progress
     - navigation.tracking
     - navigation.sections
-    - navigation.expand
     - navigation.top
     - navigation.footer
     - search.suggest
@@ -73,17 +76,21 @@ theme:
 
 extra_css:
   - assets/stylesheets/extra.css
+  - assets/stylesheets/home.css
 
 plugins:
-  - search:
-      lang: en
-  - git-revision-date-localized:
-      type: date
-      locale: en
-      fallback_to_build_date: true
+  # Built into Zensical; its language comes from theme.language
+  - search
+  # Fonts and other external files are downloaded at build time and served from the site itself, so
+  # the browser asks no Google Fonts or CDN. Only in CI (GitHub sets CI=true): offline, --strict would fail.
+  - privacy:
+      enabled: !ENV [CI, false]
 
 markdown_extensions:
   - admonition
+  # GitHub-style notes (> [!NOTE]) as boxes, on GitHub and on the site alike
+  - pymdownx.quotes:
+      callouts: true
   - attr_list
   - md_in_html
   - tables
