@@ -4,7 +4,7 @@
 
 **Paste the links, close the laptop. Your server does the rest.**
 
-<img src="docs/screenshot.png" alt="Haul web UI: download queue with four packages, five downloads running under a 60 MB/s limit" width="900">
+<img src="docs/screenshot.png" alt="Haul web UI: download queue with five packages, five downloads running under a 60 MB/s limit" width="900">
 
 Haul is a self-hosted download manager for file hosters: a headless JDownloader and pyLoad alternative for Docker,
 your home server or NAS. It downloads, extracts and sorts, and your browser shows it live. Open source, one small

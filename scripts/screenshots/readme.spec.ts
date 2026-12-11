@@ -35,7 +35,7 @@ test('downloads', async ({ page, browser }) => {
   expect((await api.post('/api/auth/login', { data: { user: 'demo', password: 'demo-password' } })).ok()).toBe(true);
   const settings = await (await api.get('/api/settings')).json();
   const put = await api.put('/api/settings', {
-    data: { ...settings, maxParallel: 5, connectionsPerFile: 1, speedLimitKib: 60 * 1024 },
+    data: { ...settings, maxParallel: 5, connectionsPerFile: 1, speedLimitKib: 60 * 1024, deleteArchives: true },
   });
   expect(put.ok()).toBe(true);
 
@@ -80,12 +80,19 @@ test('downloads', async ({ page, browser }) => {
   await mobile.goto('/');
   await expect(mobile.getByText('Linux ISOs')).toBeVisible();
   await mobile.waitForTimeout(3_000);
+  // From the page title down: speed, filters and the first packages
+  await mobile.getByRole('heading', { name: 'Downloads' }).evaluate((h) => window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - 16));
   await mobile.screenshot({ path: path.join(DOCS, 'screenshot-mobile.png'), animations: 'disabled', caret: 'hide' });
   await phone.close();
 
   await page.goto('/linksammler');
-  await expect(page.getByText('Charge.2022.4K.mkv')).toBeVisible();
-  await expect(page.getByText(/2\.6 GB|2\.6 GiB|2\.79 GB/).first()).toBeVisible();
+  await expect(page.getByText('Charge.2022.4K.mkv', { exact: true })).toBeVisible();
+  await page.waitForTimeout(3_000);
+  // The package with its checked links, not the empty paste form above it
+  await page
+    .locator('section.card')
+    .first()
+    .evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 24));
   await page.mouse.move(0, 0);
   await shot('screenshot-collector.png');
 
@@ -95,7 +102,8 @@ test('downloads', async ({ page, browser }) => {
   await shot('screenshot-done.png');
 
   await page.goto('/accounts');
-  await expect(page.getByText('RapidGator').first()).toBeVisible();
+  await expect(page.locator('option[value="rapidgator"]')).toBeAttached();
+  await page.waitForTimeout(1_000);
   await page.mouse.move(0, 0);
   await shot('screenshot-accounts.png');
 });

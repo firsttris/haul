@@ -7,6 +7,8 @@
 }
 [data-md-color-scheme="slate"] {
   --md-accent-fg-color: #f0a43a;
+  /* Links in the orange of the icon: the near-black primary color cannot be read on the dark page */
+  --md-typeset-a-color: #f0a43a;
 }
 /* Screenshots: border and shadow, never wider than the text */
 .md-typeset img {
@@ -33,4 +35,16 @@
 /* Grid cards on the overview: the edge in the accent color on hover */
 .md-typeset .grid.cards > ul > li:hover {
   border-color: var(--md-accent-fg-color);
+}
+/* Primary buttons in the orange of the app's "Add links", not in the near-black of the header */
+.md-typeset .md-button--primary {
+  background-color: var(--md-accent-fg-color);
+  border-color: var(--md-accent-fg-color);
+  color: #14171a;
+}
+.md-typeset .md-button--primary:hover,
+.md-typeset .md-button--primary:focus {
+  background-color: #f0a43a;
+  border-color: #f0a43a;
+  color: #14171a;
 }

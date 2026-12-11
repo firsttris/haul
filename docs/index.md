@@ -28,7 +28,7 @@ and sorts, and your browser shows it live. A headless alternative to JDownloader
 </div>
 
 <div class="showcase-shot showcase-shot--hero" markdown>
-![Haul's download queue: four packages, five downloads running under a 60 MB/s limit, two waiting](screenshot.png){ .showcase-wide width="1440" height="860" }
+![Haul's download queue: five packages, five downloads running under a 60 MB/s limit, two waiting](screenshot.png){ .showcase-wide width="1440" height="860" }
 ![The download queue on a phone: packages with progress, speed and time left](screenshot-mobile.png){ .showcase-narrow width="390" height="844" loading="lazy" }
 </div>
 
