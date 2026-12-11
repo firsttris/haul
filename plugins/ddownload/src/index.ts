@@ -22,7 +22,8 @@ export default definePlugin(
     apiBase: 'https://api-v2.ddownload.com/api',
     // JD: API downloads were turned off by the admins (2024-11-28); accounts use the website.
     userApiKeys: false,
-    accountRequired: true,
+    accountRequired: false,
+    free: true,
     // JD: getMaxChunks() = 1 for free and premium.
     maxConnections: 1,
     downloadHosts: ['ucdn.to'],

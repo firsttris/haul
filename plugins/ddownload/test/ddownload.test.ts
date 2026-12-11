@@ -473,7 +473,12 @@ describe('ddownload', () => {
     });
   });
 
-  it('needs an account', async () => {
-    await expect(plugin.resolve(LINK, fakeCtx({}))).rejects.toMatchObject({ haulKind: 'account' });
+  it('does not need an account for free downloads', async () => {
+    const ctx = fakeCtx({
+      'GET https://ddownload.com/abcdefghijkl': { body: FILE_PAGE },
+      'POST https://ddownload.com/abcdefghijkl': { status: 302, headers: { location: 'https://srv12.ddownload.com/d/HASH/Some.File.part1.rar' } },
+    });
+    const r = await plugin.resolve(LINK, ctx);
+    expect(r.url).toBe('https://srv12.ddownload.com/d/HASH/Some.File.part1.rar');
   });
 });
