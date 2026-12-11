@@ -15,7 +15,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 |---|:---:|---|:---:|
 | 1fichier | ✅ waits between downloads | API key, no waits | ✅ |
 | Datanodes | ✅ Turnstile in the browser | account login | – |
-| ddownload | – | premium login (or `xfss` cookie) | – |
+| ddownload | ✅ | premium login (or `xfss` cookie) | – |
 | FileQ | ✅ text captcha | premium login | – |
 | Filekeeper | ✅ reCaptcha in the browser | premium login | – |
 | Gofile | ✅ guest token | API token | ✅ |
@@ -92,9 +92,9 @@ optional line `User-Agent: …` makes Haul use the same browser identity.
   attempts.
 - **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it
   is reached, all Gofile downloads wait.
-- **ddownload**: web login with a premium account. ddownload has turned off downloads through its
-  API, so API keys no longer work. It is tested against recorded pages, not yet against a real
-  premium account.
+- **ddownload**: free downloads without an account, or web login with a premium account. ddownload
+  has turned off downloads through its API, so API keys no longer work. It is tested against
+  recorded pages, not yet against a real premium account.
 
 ## Password-protected files
 

@@ -80,7 +80,7 @@ Chinese text appear in English. The browser extension speaks all three.
 |---|:---:|:---:|:---:|
 | **1fichier** | ✅ | API key | ✅ |
 | **Datanodes** | ✅ | ✅ | |
-| **ddownload** | | ✅ premium | |
+| **ddownload** | ✅ | ✅ premium | |
 | **FileQ** | ✅ | ✅ | |
 | **Filekeeper** | ✅ | ✅ | |
 | **Gofile** | ✅ | API token | ✅ |
