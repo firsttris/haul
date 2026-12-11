@@ -1,6 +1,6 @@
 name: Update screenshots
 
-# Takes docs/screenshot.png and docs/social-preview.png from a real haul that downloads from a
+# Takes docs/screenshot*.png and docs/social-preview.png from a real haul that downloads from a
 # stand-in for the internet (scripts/screenshots/, docs/development.md) and commits the ones
 # that changed. Run it after a change to the look.
 on:
@@ -64,5 +64,9 @@ jobs:
         with:
           paths: |
             docs/screenshot.png
+            docs/screenshot-mobile.png
+            docs/screenshot-collector.png
+            docs/screenshot-done.png
+            docs/screenshot-accounts.png
             docs/social-preview.png
           message: Update screenshots

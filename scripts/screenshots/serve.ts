@@ -1,4 +1,4 @@
-// The server behind the README picture (bun run screenshots): a fresh haul with its own data
+// The server behind the pictures of the README and the docs' home page (bun run screenshots): a fresh haul with its own data
 // directory, whose downloads go to a stand-in for the internet on 127.0.0.1:8899. haul's HTTP
 // client honors HTTP_PROXY, so every http:// link it fetches ends up here, where the files of
 // FILES are served with their real sizes, each at its own speed, with HEAD and Range like a
@@ -21,6 +21,10 @@ const GiB = 1024 * MiB;
 /** url → size and speed (bytes per second); `file` is served from disk instead of zeros */
 const FILES = {
   'http://nas.example.com/Holiday-Photos-2025.7z': { file: path.join(DATA, 'Holiday-Photos-2025.7z'), rate: 40 * MiB },
+  'http://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_60fps_normal.mp4': { size: 355 * MiB, rate: 90 * MiB },
+  'http://download.blender.org/demo/movies/Cosmos.Laundromat.2015.4K.mkv': { size: 7.2 * GiB, rate: 10 * MiB },
+  'http://download.blender.org/demo/movies/Spring.2019.4K.mkv': { size: 3.1 * GiB, rate: 10 * MiB },
+  'http://download.blender.org/demo/movies/Charge.2022.4K.mkv': { size: 2.6 * GiB, rate: 10 * MiB },
   'http://download.blender.org/demo/movies/Sintel.2010.4K.HDR.mkv': { size: 6.4 * GiB, rate: 14.6 * MiB },
   'http://download.blender.org/demo/movies/Tears.of.Steel.2012.2160p.mkv': { size: 4.9 * GiB, rate: 11.1 * MiB },
   'http://releases.ubuntu.com/24.04.1/ubuntu-24.04.1-desktop-amd64.iso': { size: 5.7 * GiB, rate: 11.4 * MiB },

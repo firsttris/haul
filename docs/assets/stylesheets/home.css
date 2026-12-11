@@ -1,0 +1,199 @@
+/* Home page (index.md): large pictures, little text, one feature per row. Layout like the home pages
+   of Haben and Kontext. The pictures are dark like the app; light and dark scheme show the same ones. */
+
+.showcase-hero {
+  text-align: center;
+  margin: 1rem 0 2.5rem;
+}
+
+.md-typeset .showcase-hero h1 {
+  margin: 0 auto 0.8rem;
+  max-width: 22em;
+  font-size: 2.6rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--md-default-fg-color);
+}
+
+.showcase-hero .showcase-claim,
+.showcase-center .showcase-claim {
+  margin: 0 auto 1.4rem;
+  max-width: 36em;
+  font-size: 1.05rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.showcase-kicker {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--md-accent-fg-color);
+}
+
+/* "Hauled." and "Your server." in the orange of the icon */
+.md-typeset .showcase-accent {
+  color: var(--md-accent-fg-color);
+}
+
+/* The pictures carry their size, so the page does not jump while loading. A thin edge and a shadow lift
+   them off the light page; on the dark page the edge and glow from extra.css apply */
+.md-typeset .showcase-shot img,
+.md-typeset .showcase-phone img {
+  display: block;
+  height: auto;
+  border-radius: 0.6rem;
+}
+
+[data-md-color-scheme="default"] .md-typeset .showcase-shot img,
+[data-md-color-scheme="default"] .md-typeset .showcase-phone img {
+  box-shadow:
+    0 0 0 1px var(--md-default-fg-color--lightest),
+    0 0.8rem 2.4rem rgb(0 0 0 / 18%);
+}
+
+.md-typeset .showcase-shot--hero img {
+  margin: 0 auto 1rem;
+}
+
+[data-md-color-scheme="default"] .md-typeset .showcase-shot--hero img {
+  box-shadow:
+    0 0 0 1px var(--md-default-fg-color--lightest),
+    0 1.2rem 3.2rem rgb(0 0 0 / 28%);
+}
+
+/* 16rem at most, but never wider than the column: with a large font 1rem is more than 20 px */
+.md-typeset .showcase-phone img {
+  max-width: min(16rem, 100%);
+  margin: 0 auto;
+  border-radius: 1.4rem;
+}
+
+.showcase-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+  gap: 2.5rem;
+  align-items: center;
+  margin: 4.5rem 0;
+}
+
+.showcase-feature--flip {
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+}
+
+.showcase-feature--flip > :first-child {
+  order: 2;
+}
+
+.md-typeset .showcase-feature h2 {
+  margin-top: 0.2rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.md-typeset .showcase-center h2,
+.md-typeset .showcase-hero h2 {
+  font-weight: 700;
+}
+
+.showcase-center {
+  text-align: center;
+}
+
+.showcase-cards {
+  display: grid;
+  /* min(): with a large font 14rem is wider than the column on a phone */
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0 3rem;
+}
+
+/* Six cards: three columns on the desktop instead of a half-empty second row */
+@media screen and (min-width: 60em) {
+  .showcase-cards--six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.md-typeset .showcase-cards > div {
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.6rem;
+  transition: border-color 125ms;
+}
+
+.md-typeset .showcase-cards > div:hover {
+  border-color: var(--md-accent-fg-color);
+}
+
+.md-typeset .showcase-cards p {
+  margin: 0.3rem 0 0;
+}
+
+/* The buttons under a heading: side by side with a gap, stacked on a phone */
+.md-typeset .showcase-hero p:has(> .md-button) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.8rem;
+}
+
+.md-typeset .showcase-hero .md-button {
+  margin: 0;
+}
+
+/* The beta note small under the buttons, not in the claim */
+.md-typeset .showcase-hero .showcase-note {
+  margin: 0.4rem auto 0;
+  font-size: 0.75rem;
+  color: var(--md-default-fg-color--light);
+}
+
+/* Phone and tablet: one column, the text above its picture */
+@media screen and (max-width: 59.99em) {
+  .showcase-feature,
+  .showcase-feature--flip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    margin: 3rem 0;
+  }
+
+  .showcase-feature--flip > :first-child {
+    order: 0;
+  }
+
+  .md-typeset .showcase-hero h1 {
+    font-size: 1.9rem;
+  }
+}
+
+/* On a phone the picture from the phone (.showcase-narrow), otherwise the one from the desktop
+   (.showcase-wide): a desktop window shrunk to phone width cannot be read */
+@media screen and (min-width: 30em) {
+  .md-typeset .showcase-shot img.showcase-narrow {
+    display: none;
+  }
+}
+
+@media screen and (max-width: 29.99em) {
+  .md-typeset .showcase-hero .md-button {
+    width: 100%;
+    max-width: 20rem;
+    text-align: center;
+  }
+
+  .md-typeset .showcase-shot img.showcase-wide {
+    display: none;
+  }
+
+  .md-typeset .showcase-shot img.showcase-narrow {
+    max-width: min(16rem, 100%);
+    margin: 0 auto;
+    border-radius: 1.4rem;
+  }
+
+  /* "Runs while you are away" shows the same phone picture as the top of the page: the text is enough */
+  .showcase-phone {
+    display: none;
+  }
+}

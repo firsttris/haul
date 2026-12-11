@@ -908,7 +908,9 @@ mod bundled {
         let meta: serde_json::Value =
             serde_json::from_str(&read_meta(&code).await.unwrap()).unwrap();
         assert_eq!(meta["id"], "ddownload");
-        assert_eq!(meta["accountRequired"], true);
+        // Free downloads without an account since plugin version 16: resolving without an account
+        // goes to the hoster, which the plugin's own tests cover against recorded pages
+        assert_eq!(meta["accountRequired"], false);
         assert_eq!(meta["hasCheckAccount"], true);
         assert!(meta["account"]["help"]["de"]
             .as_str()
@@ -918,22 +920,6 @@ mod bundled {
             .as_str()
             .unwrap()
             .contains("xfss"));
-        let clients = HttpClients {
-            follow: Client::new(),
-            no_follow: Client::new(),
-            jar: None,
-        };
-        let err = invoke(
-            "ddownload",
-            &code,
-            "resolve",
-            serde_json::json!(["https://ddownload.com/abcdefghijkl"]),
-            serde_json::json!({ "pluginId": "ddownload", "account": null }),
-            clients,
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(err.kind, ErrorKind::Account, "{}", err.message);
     }
 
     /// The 1fichier bundle's error handling in QuickJS: waits with their seconds, the link.
