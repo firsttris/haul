@@ -10,7 +10,7 @@ use super::*;
 use crate::ytdlp::args::{Quality, SponsorBlock};
 
 /// Answers `-J` by the link: `video`, `slow` and `busy` are videos, `private` is gone,
-/// `playlist` a playlist, anything else no video site. Downloads write `My Clip [abc].mp4`;
+/// `playlist` a playlist, anything else no video site; on `broken` it cannot start at all. Downloads write `My Clip [abc].mp4`;
 /// `slow` waits for `<dir>/go` first, `busy` fails with HTTP 429. Logs its arguments.
 const FAKE: &str = r#"#!/bin/sh
 echo "$@" >> "$HAUL_TEST_DIR/calls"
@@ -21,6 +21,9 @@ for a in "$@"; do
   prev="$a"; url="$a"
 done
 case "$1" in --version) echo 2026.12.01; exit 0 ;; esac
+case "$url" in
+  *broken*) echo "/usr/bin/env: 'python3': No such file or directory" >&2; exit 127 ;;
+esac
 if [ -n "$probe" ]; then
   case "$url" in
     *private*) echo "ERROR: [site] abc: Private video. Sign in if you've been granted access" >&2; exit 1 ;;
@@ -262,5 +265,43 @@ async fn deleting_a_video_removes_its_pieces() {
     assert!(work.is_dir());
     s.e.delete(&[id]).await.unwrap();
     assert!(!work.exists());
+    s.e.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_video_started_at_once_lands_in_the_renamed_package_folder() {
+    let s = setup().await;
+    let (pkg, id) = add(&s.e, "https://videos.example/video3", true).await;
+    wait_for(&s.e, id, status::FINISHED).await;
+    let p = db::get_package(&s.e.db, pkg).await.unwrap().unwrap();
+    assert_eq!(p.target_dir, "My Clip");
+    assert!(
+        s.root.join("done/My Clip/My Clip [abc].mp4").is_file(),
+        "not in the package's folder: {:?}",
+        std::fs::read_dir(s.root.join("done"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .collect::<Vec<_>>()
+    );
+    s.e.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_yt_dlp_that_cannot_run_does_not_turn_files_into_videos() {
+    let base = range_server(Arc::new(vec![7u8; 64]), Arc::default()).await;
+    let s = setup().await;
+    let (_, id) = add(&s.e, &format!("{base}/broken.bin"), true).await;
+    let mut d = db::get_download(&s.e.db, id).await.unwrap().unwrap();
+    for _ in 0..400 {
+        if d.status == status::FINISHED || d.error.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        d = db::get_download(&s.e.db, id).await.unwrap().unwrap();
+    }
+    assert_ne!(d.kind.as_deref(), Some(db::KIND_VIDEO), "{d:?}");
+    assert_eq!(d.status, status::FINISHED, "{d:?}");
+    assert!(s.root.join("done/broken/broken.bin").is_file());
     s.e.shutdown().await;
 }
