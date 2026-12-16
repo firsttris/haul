@@ -80,17 +80,7 @@ pub(super) async fn resolve(
     }
     match &hoster {
         Some(p) if p.account_required && own.is_none() => {
-            Err(match (multi_error, candidates.paused) {
-                (Some(e), _) => multihoster_failure(e),
-                // Only multihosters that pause for this hoster: the link waits for them.
-                (None, Some((until, message))) => {
-                    let secs = (until - crate::util::now_ms()).max(1000) / 1000;
-                    Failure::Wait(message, secs as u64)
-                }
-                (None, None) => {
-                    Failure::Fail(crate::msg!("server_download_noAccount", plugin = p.name))
-                }
-            })
+            Err(no_account(p, multi_error, candidates.paused))
         }
         Some(p) => match call(engine, p, d, own.as_ref(), &password, cancel).await? {
             Ok(r) => Ok(route(engine, p, own.as_ref(), r)),
@@ -146,6 +136,23 @@ fn route(engine: &Engine, plugin: &Plugin, acc: Option<&AccountCreds>, r: Resolv
         max_conns: r.max_connections,
         resolved: r,
         client: clients.follow,
+    }
+}
+
+/// A hoster that needs an account, without one of its own: the multihosters' error, the wait
+/// for a multihoster that pauses for this hoster, or "no account".
+fn no_account(
+    p: &Plugin,
+    multi_error: Option<PluginError>,
+    paused: Option<(i64, String)>,
+) -> Failure {
+    match (multi_error, paused) {
+        (Some(e), _) => multihoster_failure(e),
+        (None, Some((until, message))) => {
+            let secs = (until - crate::util::now_ms()).max(1000) / 1000;
+            Failure::Wait(message, secs as u64)
+        }
+        (None, None) => Failure::Fail(crate::msg!("server_download_noAccount", plugin = p.name)),
     }
 }
 
