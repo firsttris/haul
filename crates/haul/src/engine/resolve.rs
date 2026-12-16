@@ -86,9 +86,12 @@ pub(super) async fn resolve(
             Ok(r) => Ok(route(engine, p, own.as_ref(), r)),
             Err(e) => Err(e.into()),
         },
-        None => match multi_error {
-            Some(e) => Err(multihoster_failure(e)),
-            None => Ok(Route {
+        None => match (multi_error, candidates.paused) {
+            (Some(e), _) => Err(multihoster_failure(e)),
+            // Only a paused multihoster serves this site (a video site): wait for it rather
+            // than download the link as it is.
+            (None, Some((until, message))) => Err(wait_for_pause(until, message)),
+            (None, None) => Ok(Route {
                 resolved: direct(&d.url),
                 client: engine.plugins.direct_clients().follow,
                 max_conns: None,
@@ -148,12 +151,15 @@ fn no_account(
 ) -> Failure {
     match (multi_error, paused) {
         (Some(e), _) => multihoster_failure(e),
-        (None, Some((until, message))) => {
-            let secs = (until - crate::util::now_ms()).max(1000) / 1000;
-            Failure::Wait(message, secs as u64)
-        }
+        (None, Some((until, message))) => wait_for_pause(until, message),
         (None, None) => Failure::Fail(crate::msg!("server_download_noAccount", plugin = p.name)),
     }
+}
+
+/// The link waits until the multihoster's pause for its hoster ends.
+fn wait_for_pause(until: i64, message: String) -> Failure {
+    let secs = (until - crate::util::now_ms()).max(1000) / 1000;
+    Failure::Wait(message, secs as u64)
 }
 
 /// A multihoster's limit holds for the multihoster, not for every download of the hoster.

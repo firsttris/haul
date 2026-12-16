@@ -62,7 +62,7 @@ const ERRORS: Record<string, { de: string; en: string; wait?: number; account?: 
 
 /** Throws the SDK error for an API error code. */
 export function fail(code: string | undefined, description?: string): never {
-  const known = code ? ERRORS[code] : undefined;
+  const known = code && Object.hasOwn(ERRORS, code) ? ERRORS[code] : undefined;
   if (!known) {
     const text = description || code || 'unknown error';
     throw new TemporaryError({ de: `Debrid-Link: ${text}`, en: `Debrid-Link: ${text}` }, 10 * 60);

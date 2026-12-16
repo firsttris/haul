@@ -824,8 +824,10 @@ mod replace_tests {
         let one = pm.find_for("https://1fichier.com/?abc123def456").unwrap();
         assert!(one.serial && one.has_crawl && !one.account_required);
         // The multihoster has no links of its own; its accounts serve other hosters.
-        let debrid = pm.get("debrid-link").unwrap();
-        assert!(debrid.multihoster && debrid.account_required && debrid.matches.is_empty());
+        for id in ["debrid-link", "real-debrid", "alldebrid"] {
+            let debrid = pm.get(id).unwrap();
+            assert!(debrid.multihoster && debrid.account_required && debrid.matches.is_empty());
+        }
         assert!(!one.multihoster);
         // Domains for the plugin list, also through the XFS base.
         assert!(one.domains.iter().any(|d| d == "alterupload.com"));

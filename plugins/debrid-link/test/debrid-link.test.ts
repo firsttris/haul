@@ -55,6 +55,7 @@ describe('Debrid-Link', () => {
     await expect(add(err('fileNotFound'))).rejects.toMatchObject({ haulKind: 'offline' });
     await expect(add(err('maxLinkHost'))).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 3600 });
     await expect(add(err('disabledHost'))).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 3600 });
+    await expect(add(err('constructor'))).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 600 });
     await expect(add(err('somethingNew'))).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 600 });
     await expect(add({ status: 502, body: '<html>Bad Gateway</html>' })).rejects.toMatchObject({ haulKind: 'temporary' });
     await expect(plugin.checkAccount!(fakeCtx({ [`GET ${API}/account/infos`]: err('badToken', 401) }, ACCOUNT))).rejects.toMatchObject({
