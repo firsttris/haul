@@ -86,7 +86,7 @@ impl Engine {
             return Ok(Candidates::default());
         }
         let rows: Vec<db::Account> = sqlx::query_as(
-            "SELECT * FROM accounts WHERE enabled = 1 AND status != 'invalid' AND hosts IS NOT NULL
+            "SELECT * FROM accounts WHERE enabled = 1 AND status != 'invalid'
              ORDER BY traffic_left IS NULL, traffic_left DESC, id",
         )
         .fetch_all(&self.db)
@@ -97,10 +97,13 @@ impl Engine {
             let Some(plugin) = self.plugins.get(&a.plugin_id).filter(|p| p.multihoster) else {
                 continue;
             };
+            // Also when the old list lacks the hoster, or the first check gave none.
+            if plugin.has_check_account {
+                self.refresh_if_stale(&a, now);
+            }
             let Some(domain) = covering(&a.host_list(), &domains) else {
                 continue;
             };
-            self.refresh_if_stale(&a, now);
             let skip = self
                 .multihoster_skips
                 .lock()
