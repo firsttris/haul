@@ -10,6 +10,7 @@ To have an AI agent write, test and repair one, see [Plugins with Claude Code](p
 - [The context](#the-context)
 - [Helpers](#helpers)
 - [Errors](#errors)
+- [Multihosters](#multihosters)
 - [XFileSharing sites](#xfilesharing-sites)
 - [Messages in two languages](#messages-in-two-languages)
 - [Building and installing](#building-and-installing)
@@ -52,6 +53,7 @@ export default definePlugin({
 | `accountRequired` | without an account, links of this hoster are not even tried |
 | `serial` | run calls without an account one at a time too, for hosters that rate-limit guests |
 | `crawlWithAccount` | `crawl` gets the account, e.g. to list private folders |
+| `multihoster` | a debrid service: its accounts download links of other hosters (see below) |
 | `account` | the account form: `userLabel`, `secretLabel`, `help`, and `secretMultiline` for a text area (exported cookies) |
 
 | Function | Returns |
@@ -59,7 +61,7 @@ export default definePlugin({
 | `resolve(link, ctx)` (required) | `url`, and optionally `headers`, `cookies`, `name`, `size`, `maxConnections`, `hash`, and `decrypt: { cipher: 'aes-128-ctr', key, iv }` for files the hoster stores encrypted |
 | `check(link, ctx)` | `online`, and optionally `name`, `size`, `hash`; runs when links are added and on **Check** |
 | `crawl(link, ctx)` | `{ packageName?, files: [{ url, name?, size?, hash?, path? }] }` for a folder link (see `plugins/gofile`); runs in the background after a link is added. `path` is the file's subfolder below the crawled folder (`CD1/Extras`): it lands there inside the package folder, and its archives are extracted there |
-| `checkAccount(ctx)` | `valid`, and optionally `premium`, `trafficLeft` (bytes), `validUntil` (ms), `message`; shown under **Accounts & plugins** |
+| `checkAccount(ctx)` | `valid`, and optionally `premium`, `trafficLeft` (bytes), `validUntil` (ms), `message`; shown under **Accounts & plugins**. Multihosters also return `hosts`, the domains the account downloads from |
 
 A `hash` is `{ type: 'md5' | 'sha1' | 'sha256' | 'mega', value }`. The one from `resolve` wins over the
 one from `crawl` or `check`.
@@ -110,6 +112,15 @@ one from `crawl` or `check`.
 | `HosterLimitError(message, seconds)` | the whole hoster is limited (IP limit, free slots); all its downloads wait |
 | `AccountError` | the account is wrong or expired; during a download Haul then runs `checkAccount` again and drops the account if that fails too |
 | `PluginError('fatal', message)` | give up |
+
+## Multihosters
+
+A plugin with `multihoster: true` has no links of its own (`matches: []`). Its `checkAccount` lists
+the domains the account can download from in `hosts`; Haul stores them and checks the account again
+every 12 hours. Its `resolve` then gets links of those hosters, when the user has no premium account
+of the hoster itself, and returns the direct URL as any plugin does. A `TemporaryError` with seconds
+leaves the hoster out at this account for that time; any error hands the link on to the next
+multihoster or the hoster's own plugin. See `plugins/debrid-link`.
 
 ## XFileSharing sites
 

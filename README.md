@@ -90,6 +90,7 @@ Chinese text appear in English. The browser extension speaks all three.
 | **MegaUp** | ✅ ([Cloudflare solver](https://firsttris.github.io/haul/cloudflare.html)) | | |
 | **RapidGator** (rg.to) | ✅ | ✅ premium | |
 | **Send** (send.now, send.cm, tusfiles, userscloud) | ✅ | ✅ premium, API key | ✅ |
+| **Debrid-Link** (multihoster) | | API key: the hosters it supports | |
 
 Plus every direct HTTP(S) link. Details per hoster: [Hosters](https://firsttris.github.io/haul/hosters.html).
 Missing one? [Let an agent write the plugin](#writing-plugins) or [ask for it](https://github.com/firsttris/haul/issues/new).
@@ -118,7 +119,7 @@ flowchart LR
 |---|---|---|
 | JDownloader | Java desktop app with the widest hoster support | Built headless: no desktop, no VNC, no cloud remote. Haul's plugins are based in part on JDownloader's and name the version they follow |
 | pyLoad | Python download manager with a web UI, made for servers | Same idea, but one small binary, and plugins in TypeScript that an agent writes and repairs against the real hoster |
-| A debrid service | Downloads through someone else's premium accounts, for a fee | Haul uses your own accounts and free downloads, on your own server |
+| A debrid service | Downloads through someone else's premium accounts, for a fee | Haul is the download manager on your own server; it can use a debrid account ([Debrid-Link](https://firsttris.github.io/haul/hosters.html#multihosters)) next to your own accounts and free downloads |
 
 ## Quick start
 

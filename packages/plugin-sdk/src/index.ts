@@ -276,6 +276,11 @@ export interface AccountInfo {
   /** Unix time in milliseconds. */
   validUntil?: number;
   message?: string;
+  /**
+   * Multihosters only: the domains the account can download from right now (`rapidgator.net`).
+   * Links of these hosters go through the multihoster when no own premium account is there.
+   */
+  hosts?: string[];
 }
 
 /** A text shown in the UI: the same for every language, or one per language (`de`, `en`). */
@@ -298,6 +303,11 @@ export interface PluginDefinition {
   serial?: boolean;
   /** `crawl` gets the account too (`ctx.account`), e.g. to list private folders. */
   crawlWithAccount?: boolean;
+  /**
+   * A multihoster (debrid service): its accounts download links of other hosters. `resolve` gets
+   * those links; `checkAccount` lists the hosters in `hosts`. Its own `matches` may stay empty.
+   */
+  multihoster?: boolean;
   /**
    * Labels and hint for the account form in the UI; plain or per UI language.
    * `secretMultiline`: the secret is several lines (exported browser cookies), a text area.

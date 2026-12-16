@@ -167,6 +167,7 @@
       accountRequired: !!p.accountRequired,
       serial: !!p.serial,
       crawlWithAccount: !!p.crawlWithAccount,
+      multihoster: !!p.multihoster,
       account: p.account || null,
       hasCheck: typeof p.check === 'function',
       hasCheckAccount: typeof p.checkAccount === 'function',

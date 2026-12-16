@@ -4,6 +4,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 
 - [Supported hosters](#supported-hosters)
 - [Accounts](#accounts)
+- [Multihosters](#multihosters)
 - [Hoster notes](#hoster-notes)
 - [Password-protected files](#password-protected-files)
 - [Checksums](#checksums)
@@ -15,6 +16,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 |---|:---:|---|:---:|
 | 1fichier | ✅ waits between downloads | API key, no waits | ✅ |
 | Datanodes | ✅ Turnstile in the browser | account login | – |
+| Debrid-Link ([multihoster](#multihosters)) | – | API key: the hosters Debrid-Link supports | – |
 | ddownload | ✅ | premium login (or `xfss` cookie) | – |
 | FileQ | ✅ text captcha | premium login | – |
 | Filekeeper | ✅ reCaptcha in the browser | premium login | – |
@@ -50,6 +52,7 @@ Add accounts under **Accounts & plugins**. Each plugin says there what it expect
 | ddownload, Datanodes, FileQ, Filekeeper | user name | password, or the `xfss` cookie as `xfss=…` |
 | Send | user name, or empty | password, `xfss=…`, or the API key with an empty user |
 | 1fichier | – | API key from the 1fichier settings |
+| Debrid-Link (multihoster) | any name | API key from debrid-link.com/webapp/apikey |
 | Gofile | – | API token from your profile |
 | Mediafire | e-mail | password |
 | RapidGator | e-mail | password |
@@ -70,6 +73,30 @@ as the password: `xfss=…`.
 drive.google.com: export them with an extension such as
 Cookie-Editor (JSON, `cookies.txt` or a `Cookie: …` line) and paste them into the password field. An
 optional line `User-Agent: …` makes Haul use the same browser identity.
+
+## Multihosters
+
+A multihoster (debrid service) downloads links of many hosters through one account. Haul supports
+**Debrid-Link**: add its API key under **Accounts & plugins**, and the account shows the hosters it
+downloads from. Haul asks Debrid-Link for that list when the account is checked, and again every
+12 hours.
+
+Which way a link takes:
+
+1. A premium account of the hoster itself comes first.
+2. Otherwise, or when that account fails, a multihoster account that lists the hoster. Several of
+   them: the one with the most traffic left first.
+3. Otherwise the hoster's plugin without premium: free, or with a free account. Hosters that need an
+   account wait for one.
+
+Links of hosters Haul has no plugin for go through the multihoster too, when it lists them. If the
+multihoster cannot take a link right now (daily limit for that hoster, hoster down at the service),
+the link goes on to the next step, and that hoster is left out at that multihoster for the time the
+service names.
+
+Debrid services are meant for downloads from your own internet connection, which is where Haul runs
+on a home server. Some refuse requests from servers in data centres or from VPNs; Haul then shows the
+service's error at the download.
 
 ## Hoster notes
 

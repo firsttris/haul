@@ -549,6 +549,7 @@ impl Probe<'_> {
             id: account_id,
             user: a.user.clone(),
             secret: a.secret.clone(),
+            premium: None,
         });
         let password = crate::captcha::Password::new(case.password.clone());
         let job = Job {

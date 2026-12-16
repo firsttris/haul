@@ -482,6 +482,8 @@ struct AccountView {
     #[serde(flatten)]
     account: Account,
     plugin_name: Option<String>,
+    /// Multihosters: the hosters the account downloads from.
+    hosts: Vec<String>,
 }
 
 async fn list_accounts(State(app): State<Arc<App>>) -> ApiResult<Json<Vec<AccountView>>> {
@@ -492,6 +494,7 @@ async fn list_accounts(State(app): State<Arc<App>>) -> ApiResult<Json<Vec<Accoun
         rows.into_iter()
             .map(|a| AccountView {
                 plugin_name: app.engine.plugins.get(&a.plugin_id).map(|p| p.name.clone()),
+                hosts: a.host_list(),
                 account: a,
             })
             .collect(),

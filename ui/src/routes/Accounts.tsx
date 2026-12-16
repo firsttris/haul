@@ -197,6 +197,12 @@ export function AccountsPage() {
                       {a.trafficLeft !== null ? m.accounts_trafficLeft({ amount: bytes(a.trafficLeft) }) : ''}
                       {a.checkedAt ? m.accounts_checked({ when: dateTime(a.checkedAt) }) : ''}
                     </span>
+                    {a.hosts.length > 0 && (
+                      <details className="patterns">
+                        <summary>{m.accounts_multihosterHosts({ n: a.hosts.length })}</summary>
+                        <span className="sub wrap-any">{a.hosts.join(', ')}</span>
+                      </details>
+                    )}
                     {a.error && (
                       <span className="sub" style={{ color: 'var(--err)' }}>
                         {localize(a.error)}
@@ -271,7 +277,11 @@ export function AccountsPage() {
                   <span className="title">
                     {p.name} <span className="pill">v{p.version}</span>
                   </span>
-                  {p.domains && p.domains.length > 0 && <span className="sub wrap-any">{m.accounts_supports({ domains: p.domains.join(', ') })}</span>}
+                  {p.multihoster ? (
+                    <span className="sub">{m.accounts_multihoster()}</span>
+                  ) : (
+                    p.domains && p.domains.length > 0 && <span className="sub wrap-any">{m.accounts_supports({ domains: p.domains.join(', ') })}</span>
+                  )}
                   <span className="sub mono wrap-any">{p.file}</span>
                   {p.replaces && (
                     <span className="sub" style={{ color: p.replaces.newer ? 'var(--err)' : undefined }}>
@@ -280,14 +290,16 @@ export function AccountsPage() {
                         : m.accounts_replaces({ builtin: p.replaces.version })}
                     </span>
                   )}
-                  <details className="patterns">
-                    <summary>{m.accounts_patterns({ n: p.matches.length })}</summary>
-                    <ul>
-                      {p.matches.map((re) => (
-                        <li key={re.source} className="mono wrap-any">{`/${re.source}/${re.flags}`}</li>
-                      ))}
-                    </ul>
-                  </details>
+                  {p.matches.length > 0 && (
+                    <details className="patterns">
+                      <summary>{m.accounts_patterns({ n: p.matches.length })}</summary>
+                      <ul>
+                        {p.matches.map((re) => (
+                          <li key={re.source} className="mono wrap-any">{`/${re.source}/${re.flags}`}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </div>
                 <div className="plugin-meta">
                   <span className="pill">{p.builtin ? m.accounts_builtin() : m.accounts_custom()}</span>

@@ -148,6 +148,20 @@ and the session is saved with the account. Heavy crypto runs in Rust through `ct
 `RUST_LOG=haul=debug` the pages a failed call received are saved next to the download, see
 [Debugging a hoster](plugins.md#debugging-a-hoster).
 
+## Multihosters
+
+A multihoster plugin (`multihoster: true`, e.g. Debrid-Link) has no URL patterns of its own. Its
+`checkAccount` names the domains the account serves; they are stored with the account
+(`accounts.hosts`). Before a download, `engine/resolve.rs` picks the way:
+
+1. the hoster plugin with a premium account of the hoster (premium unknown counts as premium),
+2. the multihoster accounts whose list covers the link's host or one of the hoster plugin's
+   `domains`, most traffic left first,
+3. the hoster plugin without premium, or the link itself when no plugin knows it.
+
+A multihoster that fails hands the link on; a wait it names (`TemporaryError` with seconds) leaves
+that hoster out at that account until then. Its limits never become hoster-wide waits.
+
 ## Captchas and passwords
 
 reCaptcha, hCaptcha and Turnstile tokens only work on the hoster's own domain. A plugin that meets one

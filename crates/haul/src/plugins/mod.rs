@@ -45,6 +45,8 @@ struct Meta {
     serial: bool,
     #[serde(default)]
     crawl_with_account: bool,
+    #[serde(default)]
+    multihoster: bool,
 }
 
 /// Labels and hint for the account form, provided by the plugin.
@@ -84,6 +86,9 @@ pub struct Plugin {
     pub serial: bool,
     /// `crawl` gets the account too, e.g. to list private folders (JD's crawlers log in).
     pub crawl_with_account: bool,
+    /// A multihoster (debrid service): its accounts download links of other hosters, those in
+    /// the `hosts` its `checkAccount` lists.
+    pub multihoster: bool,
     pub builtin: bool,
     pub file: PathBuf,
     /// A custom plugin that hides the built-in one with the same id.
@@ -205,6 +210,8 @@ pub struct AccountInfo {
     pub traffic_left: Option<i64>,
     pub valid_until: Option<i64>,
     pub message: Option<String>,
+    /// Multihosters: the domains the account downloads from.
+    pub hosts: Option<Vec<String>>,
 }
 
 /// Decrypted account handed to plugins.
@@ -213,6 +220,9 @@ pub struct AccountCreds {
     pub id: i64,
     pub user: String,
     pub secret: String,
+    /// What the last check said; not for the plugin.
+    #[serde(skip)]
+    pub premium: Option<bool>,
 }
 
 impl AccountCreds {
@@ -221,6 +231,7 @@ impl AccountCreds {
             id: a.id,
             user: a.user.clone(),
             secret,
+            premium: a.premium,
         }
     }
 }
@@ -629,6 +640,7 @@ async fn load_plugin(code: String, file: &Path, builtin: bool) -> Result<Plugin>
         has_crawl: meta.has_crawl,
         serial: meta.serial,
         crawl_with_account: meta.crawl_with_account,
+        multihoster: meta.multihoster,
         builtin,
         file: file.to_path_buf(),
         replaces: None,
@@ -811,6 +823,10 @@ mod replace_tests {
         }
         let one = pm.find_for("https://1fichier.com/?abc123def456").unwrap();
         assert!(one.serial && one.has_crawl && !one.account_required);
+        // The multihoster has no links of its own; its accounts serve other hosters.
+        let debrid = pm.get("debrid-link").unwrap();
+        assert!(debrid.multihoster && debrid.account_required && debrid.matches.is_empty());
+        assert!(!one.multihoster);
         // Domains for the plugin list, also through the XFS base.
         assert!(one.domains.iter().any(|d| d == "alterupload.com"));
         let send = pm.find_for("https://send.now/abcdefghijkl").unwrap();
@@ -889,6 +905,7 @@ mod cookie_login_tests {
             id: 3,
             user: String::new(),
             secret: "COOKIES".into(),
+            premium: None,
         };
         let password = crate::captcha::Password::new(None);
         let job = Job {

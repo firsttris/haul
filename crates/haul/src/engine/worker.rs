@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Segment};
 use crate::events::Topic;
-use crate::plugins::{ErrorKind, PluginError, Resolved};
+use crate::plugins::{ErrorKind, PluginError};
 use crate::util::{self, now_ms};
 
 const MIN_SEGMENT: u64 = 4 * 1024 * 1024;
@@ -282,7 +282,7 @@ async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
 /// Writes the pages a failed plugin call received to `<tmp>/<id>.plugin-<n>.html`, each with
 /// method, status and URL in a comment on top, like the page a direct link gave instead of the
 /// file.
-async fn save_plugin_pages(
+pub(super) async fn save_plugin_pages(
     engine: &Engine,
     id: i64,
     pages: &[crate::plugins::host::RecordedPage],
@@ -311,7 +311,7 @@ async fn save_plugin_pages(
     );
 }
 
-async fn cancellable<T>(
+pub(super) async fn cancellable<T>(
     cancel: &CancellationToken,
     fut: impl std::future::Future<Output = T>,
 ) -> Result<T, Failure> {
@@ -346,66 +346,12 @@ async fn execute(
     }
     engine.events.changed(Topic::Downloads);
 
-    // 1. Resolve the link to a direct URL.
-    let (resolved, client, max_conns) = match engine.plugins.find_for(&d.url) {
-        Some(plugin) => {
-            let acc = engine
-                .pick_account(&plugin.id)
-                .await
-                .map_err(|e| Failure::Fail(format!("{e:#}")))?;
-            if plugin.account_required && acc.is_none() {
-                return Err(Failure::Fail(crate::msg!(
-                    "server_download_noAccount",
-                    plugin = plugin.name
-                )));
-            }
-            let password = crate::captcha::Password::new(d.password.clone());
-            let job = crate::plugins::Job {
-                name: Some(&d.name),
-                password: &password,
-            };
-            let r = cancellable(
-                cancel,
-                engine.plugins.resolve(&plugin, &d.url, acc.as_ref(), &job),
-            )
-            .await?;
-            if let Some(a) = &acc {
-                engine.save_session(&plugin.id, a.id).await;
-                if let Err(e) = &r {
-                    engine.recheck_rejected_account(a.id, e).await;
-                }
-            }
-            // Debug logging: the pages the plugin got from the hoster, saved when it failed.
-            let pages = crate::plugins::host::take_pages(&plugin.id, &d.url);
-            if let Err(e) = &r {
-                save_plugin_pages(engine, id, &pages, e).await;
-            }
-            // Entered or rejected, whatever the call's outcome (JD: setDownloadPassword).
-            if let Some(p) = password.changed() {
-                engine.save_password(id, p.as_deref()).await?;
-            }
-            let r = r?;
-            let clients = engine
-                .plugins
-                .clients_for(&plugin.id, acc.as_ref().map(|a| a.id));
-            let conns = r.max_connections;
-            (r, clients.follow, conns)
-        }
-        None => (
-            Resolved {
-                url: d.url.clone(),
-                headers: Default::default(),
-                cookies: None,
-                name: None,
-                size: None,
-                max_connections: None,
-                decrypt: None,
-                hash: None,
-            },
-            engine.plugins.direct_clients().follow,
-            None,
-        ),
-    };
+    // 1. Resolve the link to a direct URL: through the hoster's plugin or a multihoster.
+    let super::resolve::Route {
+        resolved,
+        client,
+        max_conns,
+    } = super::resolve::resolve(engine, &d, cancel).await?;
     let mut headers = HeaderMap::new();
     for (k, v) in &resolved.headers {
         if let (Ok(k), Ok(v)) = (
