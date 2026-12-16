@@ -3,6 +3,9 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 
+/// yt-dlp's latest release on GitHub.
+pub const YTDLP_RELEASE: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download";
+
 /// Runtime configuration, read once from environment variables.
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -21,6 +24,14 @@ pub struct Config {
     pub user_agent: Option<String>,
     /// Cloudflare solver (FlareSolverr/Byparr), used when the setting is empty.
     pub cf_solver: Option<String>,
+    /// yt-dlp: a fixed program (`HAUL_YTDLP`), used as it is and never updated.
+    pub ytdlp: Option<PathBuf>,
+    /// The yt-dlp shipped in the image (`HAUL_YTDLP_BUNDLED`), copied to `<config>/bin` on the
+    /// first start.
+    pub ytdlp_bundled: Option<PathBuf>,
+    /// Where yt-dlp's release files are downloaded from when there is none
+    /// (`HAUL_YTDLP_RELEASE`, `off`: never download).
+    pub ytdlp_release: Option<String>,
 }
 
 impl Config {
@@ -56,6 +67,13 @@ impl Config {
             initial_user,
             user_agent: var("HAUL_USER_AGENT"),
             cf_solver: var("HAUL_CF_SOLVER"),
+            ytdlp: var("HAUL_YTDLP").map(PathBuf::from),
+            ytdlp_bundled: var("HAUL_YTDLP_BUNDLED").map(PathBuf::from),
+            ytdlp_release: match var("HAUL_YTDLP_RELEASE") {
+                Some(v) if v == "off" => None,
+                Some(v) => Some(v),
+                None => Some(YTDLP_RELEASE.into()),
+            },
         })
     }
 }

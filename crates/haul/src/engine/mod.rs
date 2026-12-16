@@ -92,6 +92,8 @@ pub struct Engine {
     /// One checksum check at a time, the others wait (JD GeneralSettings
     /// `getMaxConcurrentHashChecks`, default 1): several at once only compete for the disk.
     pub(crate) hash_checks: tokio::sync::Semaphore,
+    /// yt-dlp for video sites: found, installed and updated on start.
+    pub ytdlp: Arc<crate::ytdlp::Ytdlp>,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -136,7 +138,12 @@ impl Engine {
         sqlx::query("UPDATE packages SET extract = 'pending' WHERE extract = 'running'")
             .execute(&db)
             .await?;
+        let ytdlp = Arc::new(crate::ytdlp::Ytdlp::new(
+            &cfg,
+            plugins.direct_clients().follow,
+        ));
         Ok(Arc::new(Self {
+            ytdlp,
             secrets: SecretBox::new(&cfg.app_secret),
             db,
             cfg,
@@ -241,6 +248,8 @@ impl Engine {
         let this = self.clone();
         tokio::spawn(async move { this.resume_pending_extractions().await });
         tokio::spawn(self.clone().resume_crawls());
+        let ytdlp = self.ytdlp.clone();
+        tokio::spawn(async move { ytdlp.refresh().await });
         loop {
             if let Err(e) = self.fill_slots().await {
                 tracing::error!("scheduler: {e:#}");
@@ -1403,6 +1412,9 @@ mod engine_tests {
             initial_user: None,
             user_agent: None,
             cf_solver: None,
+            ytdlp: None,
+            ytdlp_bundled: None,
+            ytdlp_release: None,
         };
         std::fs::create_dir_all(&cfg.config_dir).unwrap();
         let db = db::connect(&cfg.db_path()).await.unwrap();

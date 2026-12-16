@@ -9,13 +9,15 @@
 #   /etc/systemd/system/haul.service runs Haul as the system user "haul"
 #   /var/lib/haul                   database and own plugins
 #   /var/lib/haul/downloads         downloads, unless HAUL_DOWNLOADS says otherwise on the first install
-# and installs 7-Zip and unrar for extraction where the package manager has them.
+# and installs 7-Zip and unrar for extraction, and ffmpeg for videos, where the package manager has
+# them. Haul downloads yt-dlp itself on its first start.
 #
 # Variables:
 #   HAUL_VERSION=1.2.3     install that release instead of the latest
 #   HAUL_DOWNLOADS=/path   download folder on the first install (tmp/ and done/ inside)
 #   HAUL_PORT=8080         port of the web UI on the first install
 #   HAUL_NO_EXTRACTORS=1   do not install 7-Zip and unrar
+#   HAUL_NO_FFMPEG=1       do not install ffmpeg
 set -eu
 
 REPO=firsttris/haul
@@ -150,6 +152,14 @@ if [ -z "${HAUL_NO_EXTRACTORS:-}" ]; then
   fi
   has_7z || warn "7-Zip could not be installed: archives are not extracted until it is (the web UI says so too)."
   have unrar || warn "unrar could not be installed (Debian: non-free, Ubuntu: multiverse, Fedora: RPM Fusion). 7-Zip extracts RAR, but unrar is more reliable."
+fi
+
+# ffmpeg merges the video and audio of video sites; yt-dlp itself Haul downloads to
+# /var/lib/haul/bin on its first start and keeps current.
+if [ -z "${HAUL_NO_FFMPEG:-}" ] && ! have ffmpeg; then
+  say "Installing ffmpeg for videos"
+  if have apt-get; then apt-get update -qq >/dev/null 2>&1 || true; fi
+  pkg_install ffmpeg || warn "ffmpeg could not be installed: videos come only in the qualities that need no merging."
 fi
 
 # ---- 4. Service -------------------------------------------------------------------------

@@ -116,8 +116,16 @@ not in every distribution's default sources (Debian: `non-free`, Ubuntu: `multiv
 Fusion); without it 7-Zip extracts RAR too. If no extractor could be installed, the downloads page
 says so, and archives are extracted after you install one and click **Extract again**.
 
+It installs ffmpeg as well, for [videos](videos.md); yt-dlp itself Haul downloads to
+`/var/lib/haul/bin` on its first start. For YouTube, yt-dlp also needs [Deno](https://deno.com) on the
+`PATH`; this puts it at `/usr/local/bin/deno`:
+
+```bash
+curl -fsSL https://deno.land/install.sh | sudo DENO_INSTALL=/usr/local sh -s -- -y
+```
+
 Options for the first install, before `sh`: `HAUL_DOWNLOADS=/mnt/disk1/downloads` puts the
-downloads there, `HAUL_PORT=8090` changes the port, `HAUL_NO_EXTRACTORS=1` leaves the packages alone,
+downloads there, `HAUL_PORT=8090` changes the port, `HAUL_NO_EXTRACTORS=1` leaves the packages alone, `HAUL_NO_FFMPEG=1` skips ffmpeg,
 `HAUL_VERSION=1.2.3` picks a release. For example:
 
 ```bash
@@ -174,6 +182,10 @@ Then:
 | `HAUL_USER_AGENT` | a desktop browser | User-Agent sent to hosters |
 | `HAUL_CF_SOLVER` | – | [Cloudflare solver](cloudflare.md) (Byparr or FlareSolverr), e.g. `http://byparr:8191`; the address under **Settings** takes precedence |
 | `HAUL_7Z`, `HAUL_UNRAR` | found on `PATH` | Extractors: `7zz`, `7z` or `7za`, and `unrar` |
+| `HAUL_YTDLP` | – | A fixed yt-dlp for [videos](videos.md), used as it is and never updated; unset: Haul's own copy in `<config>/bin` |
+| `HAUL_YTDLP_BUNDLED` | `/app/bin/yt-dlp` in the image, else unset | yt-dlp copied to `<config>/bin` on the first start |
+| `HAUL_YTDLP_RELEASE` | yt-dlp's latest GitHub release | Where yt-dlp is downloaded from when there is none; `off`: never |
+| `HAUL_FFMPEG` | found on `PATH` | ffmpeg for videos |
 | `RUST_LOG` | `info,sqlx=warn` | Log level. `haul=debug` also saves the hoster pages of failed downloads, see [Debugging a hoster](plugins.md#debugging-a-hoster). |
 
 ## Settings in the UI
