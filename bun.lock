@@ -33,6 +33,13 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/alldebrid": {
+      "name": "@haul/plugin-alldebrid",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/datanodes": {
       "name": "@haul/plugin-datanodes",
       "version": "0.1.0",
@@ -105,6 +112,13 @@
     },
     "plugins/rapidgator": {
       "name": "@haul/plugin-rapidgator",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/real-debrid": {
+      "name": "@haul/plugin-real-debrid",
       "version": "0.1.0",
       "dependencies": {
         "@haul/plugin-sdk": "workspace:*",
@@ -259,6 +273,8 @@
 
     "@haul/plugin-1fichier": ["@haul/plugin-1fichier@workspace:plugins/1fichier"],
 
+    "@haul/plugin-alldebrid": ["@haul/plugin-alldebrid@workspace:plugins/alldebrid"],
+
     "@haul/plugin-datanodes": ["@haul/plugin-datanodes@workspace:plugins/datanodes"],
 
     "@haul/plugin-ddownload": ["@haul/plugin-ddownload@workspace:plugins/ddownload"],
@@ -280,6 +296,8 @@
     "@haul/plugin-megaup": ["@haul/plugin-megaup@workspace:plugins/megaup"],
 
     "@haul/plugin-rapidgator": ["@haul/plugin-rapidgator@workspace:plugins/rapidgator"],
+
+    "@haul/plugin-real-debrid": ["@haul/plugin-real-debrid@workspace:plugins/real-debrid"],
 
     "@haul/plugin-sdk": ["@haul/plugin-sdk@workspace:packages/plugin-sdk"],
 

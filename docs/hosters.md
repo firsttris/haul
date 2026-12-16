@@ -15,6 +15,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Hoster | Without account | With account | Folders |
 |---|:---:|---|:---:|
 | 1fichier | ✅ waits between downloads | API key, no waits | ✅ |
+| AllDebrid ([multihoster](#multihosters)) | – | API key: the hosters AllDebrid supports | – |
 | Datanodes | ✅ Turnstile in the browser | account login | – |
 | Debrid-Link ([multihoster](#multihosters)) | – | API key: the hosters Debrid-Link supports | – |
 | ddownload | ✅ | premium login (or `xfss` cookie) | – |
@@ -26,6 +27,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Mediafire | ✅ | e-mail and password | ✅ |
 | MegaUp | ✅ countdown, [Cloudflare solver](cloudflare.md) | – | – |
 | RapidGator | ✅ countdown, Turnstile in the browser | premium login (e-mail and password) | – |
+| Real-Debrid ([multihoster](#multihosters)) | – | API token: the hosters Real-Debrid supports | – |
 | Send (send.now, send.cm, tusfiles, userscloud) | ✅ countdown, text captcha | premium login or API key | ✅ |
 
 The plugins also recognise the other domains of these hosters:
@@ -53,6 +55,8 @@ Add accounts under **Accounts & plugins**. Each plugin says there what it expect
 | Send | user name, or empty | password, `xfss=…`, or the API key with an empty user |
 | 1fichier | – | API key from the 1fichier settings |
 | Debrid-Link (multihoster) | any name | API key from debrid-link.com/webapp/apikey |
+| Real-Debrid (multihoster) | any name | private API token from real-debrid.com/apitoken |
+| AllDebrid (multihoster) | any name | API key from alldebrid.com/apikeys |
 | Gofile | – | API token from your profile |
 | Mediafire | e-mail | password |
 | RapidGator | e-mail | password |
@@ -77,9 +81,10 @@ optional line `User-Agent: …` makes Haul use the same browser identity.
 ## Multihosters
 
 A multihoster (debrid service) downloads links of many hosters through one account. Haul supports
-**Debrid-Link**: add its API key under **Accounts & plugins**, and the account shows the hosters it
-downloads from. Haul asks Debrid-Link for that list when the account is checked, and again every
-12 hours.
+**Real-Debrid**, **AllDebrid** and **Debrid-Link**: add the API key under **Accounts & plugins**, and
+the account shows the hosters it downloads from. Haul asks the service for that list when the
+account is checked, and again every 12 hours. Links that AllDebrid only offers as a video stream
+are not supported.
 
 Which way a link takes:
 
