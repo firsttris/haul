@@ -138,7 +138,23 @@ impl Engine {
         }
         let (this, id) = (self.clone(), a.id);
         tokio::spawn(async move {
-            if let Err(e) = this.check_account(id).await {
+            // Downloads that start together all see the stale account: the first one to mark
+            // it `checking` checks it, the others leave it.
+            let claimed = sqlx::query(
+                "UPDATE accounts SET status = 'checking' WHERE id = ? AND status != 'checking'
+                 AND (checked_at IS NULL OR checked_at < ?)",
+            )
+            .bind(id)
+            .bind(now - REFRESH_MS)
+            .execute(&this.db)
+            .await
+            .map(|r| r.rows_affected() == 1);
+            let result = match claimed {
+                Ok(true) => this.check_account(id).await,
+                Ok(false) => Ok(()),
+                Err(e) => Err(e.into()),
+            };
+            if let Err(e) = result {
                 tracing::warn!(account = id, "multihoster account check: {e:#}");
             }
         });
