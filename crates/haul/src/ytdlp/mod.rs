@@ -85,6 +85,8 @@ impl Ytdlp {
             return self.state();
         };
         self.state.lock().unwrap().busy = true;
+        // Dropped mid-way (a closed tab cancels **Update now**): no longer busy.
+        let _idle = Idle(&self.state);
         let mut next = State {
             ffmpeg: ffmpeg().map(|p| p.display().to_string()),
             deno: find_program("deno").map(|p| p.display().to_string()),
@@ -137,6 +139,17 @@ impl Ytdlp {
             Ok(()) => Ok((self.managed.clone(), true)),
             // A system package still serves when Haul's own copy could not be installed.
             Err(e) => find_program("yt-dlp").map(|p| (p, false)).ok_or(e),
+        }
+    }
+}
+
+/// Clears `busy` when `refresh` ends, also when it is cancelled.
+struct Idle<'a>(&'a Mutex<State>);
+
+impl Drop for Idle<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut s) = self.0.lock() {
+            s.busy = false;
         }
     }
 }
