@@ -1,6 +1,7 @@
 //! Installs Haul's own copy of yt-dlp: from the image, or from yt-dlp's releases.
 
 use std::path::Path;
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
@@ -46,13 +47,33 @@ pub(super) async fn download(
     write(dest, &bytes).await
 }
 
+/// How long the release server may stay silent: before its answer, and between two pieces of
+/// the file. A slow download goes on as long as data comes.
+const IDLE: Duration = if cfg!(test) {
+    Duration::from_secs(1)
+} else {
+    Duration::from_secs(60)
+};
+
 async fn fetch(client: &reqwest::Client, url: &str) -> Result<Vec<u8>, String> {
-    let resp = client.get(url).send().await.map_err(|e| e.to_string())?;
+    let stalled = || format!("no data for {} s ({url})", IDLE.as_secs());
+    let mut resp = tokio::time::timeout(IDLE, client.get(url).send())
+        .await
+        .map_err(|_| stalled())?
+        .map_err(|e| e.to_string())?;
     let status = resp.status();
     if !status.is_success() {
         return Err(format!("HTTP {status} ({url})"));
     }
-    Ok(resp.bytes().await.map_err(|e| e.to_string())?.to_vec())
+    let mut body = Vec::new();
+    while let Some(chunk) = tokio::time::timeout(IDLE, resp.chunk())
+        .await
+        .map_err(|_| stalled())?
+        .map_err(|e| e.to_string())?
+    {
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 /// The checksum of `asset` in a `sha256sum` listing (`<hex>  <name>` per line).
