@@ -83,8 +83,9 @@ optional line `User-Agent: …` makes Haul use the same browser identity.
 A multihoster (debrid service) downloads links of many hosters through one account. Haul supports
 **Real-Debrid**, **AllDebrid** and **Debrid-Link**: add the API key under **Accounts & plugins**, and
 the account shows the hosters it downloads from. Haul asks the service for that list when the
-account is checked, and again every 12 hours. Links that AllDebrid only offers as a video stream
-are not supported.
+account is checked, and again every 12 hours. AllDebrid also downloads from video sites such as
+YouTube or Vimeo, always in the best quality it offers; while it prepares a video, Haul waits up to
+3 minutes and otherwise tries again later.
 
 Which way a link takes:
 

@@ -1,7 +1,7 @@
 import type { HttpRequest } from '@haul/plugin-sdk';
 import { fakeCtx } from '@haul/plugin-sdk/testing';
 import { describe, expect, it } from 'vitest';
-import plugin, { API, supportedHosts } from '../src/index';
+import plugin, { API, bestStream, supportedHosts } from '../src/index';
 
 const ACCOUNT = { id: 1, user: '', secret: ' KEY/+1 ' };
 const AUTH = 'agent=Haul&apikey=KEY%2F%2B1';
@@ -46,10 +46,6 @@ describe('AllDebrid', () => {
     expect(await plugin.resolve(LINK, plain)).toEqual({ url: 'https://xyz.debrid.it/dl/abc/x', name: undefined, size: undefined, maxConnections: 16 });
   });
 
-  it('does not take stream-only links', async () => {
-    await expect(unlock(ok({ link: '', id: 'x', streams: [{ quality: 720 }] }))).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 43200 });
-  });
-
   it('reads premium, expiry and the hosters that are up', async () => {
     const ctx = fakeCtx(
       {
@@ -60,7 +56,7 @@ describe('AllDebrid', () => {
             down: { name: 'down', type: 'premium', domains: ['down.example'], status: false },
             free: { name: 'free', type: 'free', domains: ['free.example'] },
           },
-          streams: { youtube: { domains: ['youtube.com'] } },
+          streams: { youtube: { domains: ['youtube.com', 'youtu.be'], status: true }, off: { domains: ['off.example'], status: false } },
         }),
       },
       ACCOUNT,
@@ -69,7 +65,7 @@ describe('AllDebrid', () => {
       valid: true,
       premium: true,
       validUntil: 1893456000 * 1000,
-      hosts: ['rapidgator.net', 'rg.to', 'free.example'],
+      hosts: ['rapidgator.net', 'rg.to', 'free.example', 'youtube.com', 'youtu.be'],
     });
     expect(supportedHosts({})).toEqual([]);
   });
@@ -86,5 +82,78 @@ describe('AllDebrid', () => {
     await expect(unlock(err('constructor'))).rejects.toMatchObject({ haulKind: 'temporary' });
     await expect(unlock({ status: 502, body: '<html>Bad Gateway</html>' })).rejects.toMatchObject({ haulKind: 'temporary' });
     await expect(plugin.resolve(LINK, fakeCtx({}, null))).rejects.toMatchObject({ haulKind: 'account' });
+  });
+});
+
+describe('AllDebrid videos', () => {
+  const VIDEO = 'https://www.youtube.com/watch?v=abc';
+  const STREAMS = {
+    link: '',
+    id: 'U1',
+    filename: 'Clip',
+    streams: [
+      { id: 's360', quality: 360, ext: 'mp4', filesize: 1000 },
+      { id: 's1080', quality: 1080, ext: 'mp4', filesize: 9000 },
+      { id: 'audio', quality: 'audio', ext: 'm4a', filesize: 50 },
+      { id: 's720', quality: 720, ext: 'mp4', filesize: 5000 },
+    ],
+  };
+
+  it('takes the best quality of a video', async () => {
+    const ctx = fakeCtx(
+      {
+        [`POST ${API}/link/unlock?${AUTH}`]: ok(STREAMS),
+        [`POST ${API}/link/streaming?${AUTH}`]: (req: HttpRequest) => {
+          expect(req.form).toEqual({ id: 'U1', stream: 's1080' });
+          return ok({ link: 'https://xyz.debrid.it/dl/v/Clip.mp4', filename: 'Clip.mp4', filesize: 9000 });
+        },
+      },
+      ACCOUNT,
+    );
+    expect(await plugin.resolve(VIDEO, ctx)).toEqual({ url: 'https://xyz.debrid.it/dl/v/Clip.mp4', name: 'Clip.mp4', size: 9000, maxConnections: 16 });
+    expect(ctx.waits).toEqual([]);
+    expect(bestStream([{ id: 'a', quality: 'audio' }])).toEqual({ id: 'a', quality: 'audio' });
+    expect(bestStream([])).toBeUndefined();
+  });
+
+  it('waits while AllDebrid prepares a video', async () => {
+    let asked = 0;
+    const ctx = fakeCtx(
+      {
+        [`POST ${API}/link/unlock?${AUTH}`]: ok({ ...STREAMS, filename: 'Clip.mp4' }),
+        [`POST ${API}/link/streaming?${AUTH}`]: ok({ delayed: 77 }),
+        [`POST ${API}/link/delayed?${AUTH}`]: (req: HttpRequest) => {
+          expect(req.form).toEqual({ id: '77' });
+          asked++;
+          return asked < 3 ? ok({ status: 1, time_left: 20 }) : ok({ status: 2, link: 'https://xyz.debrid.it/dl/v/ready.mp4' });
+        },
+      },
+      ACCOUNT,
+    );
+    expect(await plugin.resolve(VIDEO, ctx)).toMatchObject({ url: 'https://xyz.debrid.it/dl/v/ready.mp4', name: 'Clip.mp4' });
+    expect(ctx.waits).toEqual([5, 5, 5]);
+  });
+
+  it('gives up on a video that takes too long or fails', async () => {
+    const slow = fakeCtx(
+      {
+        [`POST ${API}/link/unlock?${AUTH}`]: ok(STREAMS),
+        [`POST ${API}/link/streaming?${AUTH}`]: ok({ delayed: 77 }),
+        [`POST ${API}/link/delayed?${AUTH}`]: ok({ status: 1 }),
+      },
+      ACCOUNT,
+    );
+    await expect(plugin.resolve(VIDEO, slow)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 300 });
+    expect(slow.waits.reduce((a, b) => a + b, 0)).toBe(180);
+    const broken = fakeCtx(
+      {
+        [`POST ${API}/link/unlock?${AUTH}`]: ok(STREAMS),
+        [`POST ${API}/link/streaming?${AUTH}`]: ok({ delayed: 77 }),
+        [`POST ${API}/link/delayed?${AUTH}`]: ok({ status: 3 }),
+      },
+      ACCOUNT,
+    );
+    await expect(plugin.resolve(VIDEO, broken)).rejects.toMatchObject({ haulKind: 'temporary' });
+    await expect(unlock(ok({ link: '', id: 'x', streams: [] }))).rejects.toMatchObject({ haulKind: 'temporary' });
   });
 });

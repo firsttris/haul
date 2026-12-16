@@ -8,11 +8,15 @@
  *   `apikey` and names the client as `agent`, as pyLoad does.
  * - Answers are `{ status: 'success', data }` or `{ status: 'error', error: { code, message } }`.
  * - `GET user`: `user.isPremium`, `user.premiumUntil` (Unix seconds).
- * - `GET hosts`: `hosts` by name, each with `domains`, `status` (up) and `type`; pyLoad takes those
- *   that are up or free. Stream hosters (`streams`) are left out, like pyLoad's default.
+ * - `GET hosts`: `hosts` and `streams` (video sites) by name, each with `domains`, `status` (up)
+ *   and `type`; pyLoad takes those that are up or free (the video sites with `streams_also`).
  * - `POST link/unlock` with `link` and `password`: `link`, `filename`, `filesize`, `max_chunks`
- *   (pyLoad allows 16 without it). An empty `link` means a stream with qualities to pick from,
- *   which Haul does not offer.
+ *   (pyLoad allows 16 without it).
+ * - Video sites: `link/unlock` answers with an empty `link`, an `id` and `streams`, one per quality
+ *   (`quality` a number like 1080, `ext`, `filesize`). Haul takes the highest, pyLoad's default
+ *   ("Highest"). `POST link/streaming` with `id` and `stream` gives the `link`, or a `delayed` id
+ *   while AllDebrid prepares the file: `POST link/delayed` with it is asked every 5 s until it
+ *   has a `link` (pyLoad waits without end; Haul gives up after 3 minutes and tries again later).
  * - `LINK_DOWN` is offline (pyLoad); for the other codes the API's own message is shown, and
  *   limits wait, so Haul leaves the hoster to its plugin or another multihoster meanwhile.
  */
@@ -32,12 +36,32 @@ interface Answer<T> {
   error?: { code?: string; message?: string };
 }
 
+interface Stream {
+  id?: string;
+  quality?: number | string;
+  ext?: string;
+  filesize?: number;
+}
+
 interface Unlocked {
   link?: string;
+  id?: string;
   filename?: string;
   filesize?: number;
   max_chunks?: number;
+  streams?: Stream[];
 }
+
+interface Prepared {
+  link?: string;
+  delayed?: string | number;
+  status?: number;
+  max_chunks?: number;
+}
+
+/** How often and how long to ask for a stream AllDebrid prepares (`link/delayed`). */
+const DELAY_STEP = 5;
+const DELAY_TRIES = 36;
 
 interface Host {
   domains?: string[];
@@ -109,6 +133,38 @@ export function supportedHosts(hosts: Record<string, Host>): string[] {
   return out;
 }
 
+/** The stream with the highest quality; numbered qualities before others (pyLoad: "Highest"). */
+export function bestStream(streams: Stream[]): Stream | undefined {
+  const usable = streams.filter((s) => s?.id !== undefined);
+  const numbered = usable.filter((s) => typeof s.quality === 'number').sort((a, b) => (b.quality as number) - (a.quality as number));
+  return numbered[0] ?? usable[0];
+}
+
+/** A video site's link: the best stream, waited for while AllDebrid prepares it. */
+async function streamLink(ctx: Ctx, unlocked: Unlocked): Promise<Resolved> {
+  const stream = unlocked.streams ? bestStream(unlocked.streams) : undefined;
+  if (!unlocked.id || !stream) fail(undefined, 'no stream to download');
+  let prepared = await api<Prepared>(ctx, 'POST', 'link/streaming', { id: String(unlocked.id), stream: String(stream.id) });
+  for (let i = 0; !prepared.link && prepared.delayed !== undefined; i++) {
+    if (prepared.status === 3) fail(undefined, 'the video could not be prepared');
+    if (i >= DELAY_TRIES) {
+      throw new TemporaryError({ de: 'AllDebrid: Video wird noch vorbereitet', en: 'AllDebrid: the video is still being prepared' }, 5 * 60);
+    }
+    await ctx.wait(DELAY_STEP);
+    const delayed = await api<Prepared>(ctx, 'POST', 'link/delayed', { id: String(prepared.delayed) });
+    prepared = { ...delayed, delayed: prepared.delayed };
+  }
+  if (!prepared.link) fail(undefined, 'no stream link');
+  const ext = stream.ext ? `.${stream.ext.replace(/^\./, '')}` : '';
+  const base = unlocked.filename || '';
+  return {
+    url: prepared.link,
+    name: base ? (ext && !base.toLowerCase().endsWith(ext.toLowerCase()) ? base + ext : base) : undefined,
+    size: stream.filesize && stream.filesize > 0 ? stream.filesize : undefined,
+    maxConnections: prepared.max_chunks && prepared.max_chunks > 0 ? prepared.max_chunks : CONNECTIONS,
+  };
+}
+
 export default definePlugin({
   id: 'alldebrid',
   name: 'AllDebrid',
@@ -121,8 +177,8 @@ export default definePlugin({
     userLabel: { de: 'Name (frei wählbar)', en: 'Name (any)' },
     secretLabel: { de: 'API-Key', en: 'API key' },
     help: {
-      de: 'Ein API-Key von alldebrid.com/apikeys. Links der Hoster, die AllDebrid unterstützt, laden dann über AllDebrid, wenn du kein eigenes Premium-Konto für den Hoster hast.',
-      en: 'An API key from alldebrid.com/apikeys. Links of the hosters AllDebrid supports then load through AllDebrid unless you have a premium account of the hoster itself.',
+      de: 'Ein API-Key von alldebrid.com/apikeys. Links der Hoster, die AllDebrid unterstützt, laden dann über AllDebrid, wenn du kein eigenes Premium-Konto für den Hoster hast. Videos von Seiten wie YouTube kommen in der besten Qualität.',
+      en: 'An API key from alldebrid.com/apikeys. Links of the hosters AllDebrid supports then load through AllDebrid unless you have a premium account of the hoster itself. Videos from sites like YouTube come in the best quality.',
     },
   },
 
@@ -131,12 +187,7 @@ export default definePlugin({
     const password = await ctx.password.saved();
     if (password) form.password = password;
     const r = await api<Unlocked>(ctx, 'POST', 'link/unlock', form);
-    if (!r.link) {
-      throw new TemporaryError(
-        { de: 'AllDebrid: nur als Stream verfügbar, das kann Haul nicht laden', en: 'AllDebrid: available as a stream only, which Haul cannot load' },
-        12 * HOUR,
-      );
-    }
+    if (!r.link) return streamLink(ctx, r);
     return {
       url: r.link,
       name: r.filename || undefined,
@@ -149,12 +200,12 @@ export default definePlugin({
     const { user } = await api<{ user?: { isPremium?: boolean; premiumUntil?: number } }>(ctx, 'GET', 'user');
     const premium = user?.isPremium === true;
     const until = user?.premiumUntil;
-    const { hosts } = await api<{ hosts?: Record<string, Host> }>(ctx, 'GET', 'hosts');
+    const { hosts, streams } = await api<{ hosts?: Record<string, Host>; streams?: Record<string, Host> }>(ctx, 'GET', 'hosts');
     return {
       valid: true,
       premium,
       validUntil: premium && until && until > 0 ? until * 1000 : undefined,
-      hosts: supportedHosts(hosts ?? {}),
+      hosts: [...supportedHosts(hosts ?? {}), ...supportedHosts(streams ?? {})],
     };
   },
 });
