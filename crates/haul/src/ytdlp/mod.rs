@@ -90,9 +90,10 @@ impl Ytdlp {
         self.state().path.map(PathBuf::from)
     }
 
-    /// Whether yt-dlp takes `url`, and what is there; `None` while yt-dlp is missing.
+    /// Whether yt-dlp takes `url`, and what is there; `None` while yt-dlp is missing or
+    /// cannot run.
     pub async fn probe(&self, url: &str) -> Option<Detected> {
-        Some(probe::probe(&self.program().await?, url).await)
+        probe::probe(&self.program().await?, url).await
     }
 
     /// Finds or installs yt-dlp, updates Haul's own copy and reads the version. Runs on every

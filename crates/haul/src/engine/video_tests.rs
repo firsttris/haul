@@ -10,7 +10,8 @@ use super::*;
 use crate::ytdlp::args::{Quality, SponsorBlock};
 
 /// Answers `-J` by the link: `video`, `slow` and `busy` are videos, `private` is gone,
-/// `playlist` a playlist, anything else no video site; on `broken` it cannot start at all. Downloads write `My Clip [abc].mp4`;
+/// `playlist` a playlist, anything else no video site; on `broken` it cannot start at all.
+/// Downloads write `My Clip [abc].mp4`;
 /// `slow` waits for `<dir>/go` first, `busy` fails with HTTP 429. Logs its arguments.
 const FAKE: &str = r#"#!/bin/sh
 echo "$@" >> "$HAUL_TEST_DIR/calls"
@@ -291,7 +292,7 @@ async fn a_video_started_at_once_lands_in_the_renamed_package_folder() {
 async fn a_yt_dlp_that_cannot_run_does_not_turn_files_into_videos() {
     let base = range_server(Arc::new(vec![7u8; 64]), Arc::default()).await;
     let s = setup().await;
-    let (_, id) = add(&s.e, &format!("{base}/broken.bin"), true).await;
+    let (_, id) = add(&s.e, &format!("{base}/file.bin?broken"), true).await;
     let mut d = db::get_download(&s.e.db, id).await.unwrap().unwrap();
     for _ in 0..400 {
         if d.status == status::FINISHED || d.error.is_some() {
@@ -302,6 +303,6 @@ async fn a_yt_dlp_that_cannot_run_does_not_turn_files_into_videos() {
     }
     assert_ne!(d.kind.as_deref(), Some(db::KIND_VIDEO), "{d:?}");
     assert_eq!(d.status, status::FINISHED, "{d:?}");
-    assert!(s.root.join("done/broken/broken.bin").is_file());
+    assert!(s.root.join("done/file/file.bin").is_file());
     s.e.shutdown().await;
 }
