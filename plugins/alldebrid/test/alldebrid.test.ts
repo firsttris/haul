@@ -169,4 +169,17 @@ describe('AllDebrid review', () => {
     );
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: 'https://xyz.debrid.it/dl/abc/Film.mkv', name: 'Film.mkv', size: 7340032 });
   });
+
+  it('asks for the password of a protected link instead of pausing the hoster', async () => {
+    const ctx = fakeCtx(
+      {
+        [`POST ${API}/link/unlock?${AUTH}`]: (req: HttpRequest) =>
+          req.form?.password === 'geheim' ? ok({ link: 'https://xyz.debrid.it/dl/abc/Film.mkv', filename: 'Film.mkv' }) : err('LINK_PASS_PROTECTED'),
+      },
+      ACCOUNT,
+    );
+    ctx.passwordAnswers = ['falsch', 'geheim'];
+    expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: 'https://xyz.debrid.it/dl/abc/Film.mkv' });
+    expect(ctx.passwordAsks).toEqual([{ wrong: false }, { wrong: true }]);
+  });
 });
