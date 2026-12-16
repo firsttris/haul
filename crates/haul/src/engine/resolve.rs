@@ -54,7 +54,7 @@ pub(super) async fn resolve(
     let candidates = engine
         .multihoster_accounts(&d.url, hoster.as_deref())
         .await?;
-    for c in candidates {
+    for c in candidates.usable {
         match call(engine, &c.plugin, d, Some(&c.account), &password, cancel).await? {
             Ok(r) => {
                 tracing::info!(id = d.id, via = %c.plugin.id, "multihoster resolved the link");
@@ -68,7 +68,7 @@ pub(super) async fn resolve(
                     crate::i18n::plain(&e.message)
                 );
                 if let Some(secs) = e.wait_secs {
-                    engine.skip_multihoster(c.account.id, &c.domain, secs);
+                    engine.skip_multihoster(c.account.id, &c.domain, secs, &e.message);
                 }
                 multi_error.get_or_insert(e);
             }
@@ -79,10 +79,19 @@ pub(super) async fn resolve(
         return Err(e.into());
     }
     match &hoster {
-        Some(p) if p.account_required && own.is_none() => Err(match multi_error {
-            Some(e) => multihoster_failure(e),
-            None => Failure::Fail(crate::msg!("server_download_noAccount", plugin = p.name)),
-        }),
+        Some(p) if p.account_required && own.is_none() => {
+            Err(match (multi_error, candidates.paused) {
+                (Some(e), _) => multihoster_failure(e),
+                // Only multihosters that pause for this hoster: the link waits for them.
+                (None, Some((until, message))) => {
+                    let secs = (until - crate::util::now_ms()).max(1000) / 1000;
+                    Failure::Wait(message, secs as u64)
+                }
+                (None, None) => {
+                    Failure::Fail(crate::msg!("server_download_noAccount", plugin = p.name))
+                }
+            })
+        }
         Some(p) => match call(engine, p, d, own.as_ref(), &password, cancel).await? {
             Ok(r) => Ok(route(engine, p, own.as_ref(), r)),
             Err(e) => Err(e.into()),

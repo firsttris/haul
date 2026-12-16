@@ -84,8 +84,9 @@ pub struct Engine {
     /// Hosters whose limit holds for all their downloads (`HosterLimitError`, JD:
     /// ERROR_IP_BLOCKED): until when, and the hoster's message.
     hoster_waits: Mutex<HashMap<String, (i64, String)>>,
-    /// Multihoster accounts that cannot take a hoster's links for now: (account, domain) → until.
-    multihoster_skips: Mutex<HashMap<(i64, String), i64>>,
+    /// Multihoster accounts that cannot take a hoster's links for now: (account, domain) →
+    /// until, and the service's message.
+    multihoster_skips: Mutex<HashMap<(i64, String), (i64, String)>>,
     /// Serializes changes to the archive password list (JD: `PWLOCK`).
     archive_passwords: tokio::sync::Mutex<()>,
     /// One checksum check at a time, the others wait (JD GeneralSettings

@@ -13,6 +13,14 @@ use crate::util::now_ms;
 
 const REFRESH_MS: i64 = 12 * 3600 * 1000;
 
+/// The multihoster accounts for a link: those that can take it now, and the earliest end of a
+/// pause (`skip_multihoster`) with its message, when others cover the link but wait.
+#[derive(Default)]
+pub struct Candidates {
+    pub usable: Vec<Candidate>,
+    pub paused: Option<(i64, String)>,
+}
+
 /// A multihoster account that can take a link, with the domain of its list that matched.
 pub struct Candidate {
     pub plugin: Arc<Plugin>,
@@ -72,10 +80,10 @@ impl Engine {
         self: &Arc<Self>,
         url: &str,
         hoster: Option<&Plugin>,
-    ) -> Result<Vec<Candidate>> {
+    ) -> Result<Candidates> {
         let domains = link_domains(url, hoster);
         if domains.is_empty() {
-            return Ok(Vec::new());
+            return Ok(Candidates::default());
         }
         let rows: Vec<db::Account> = sqlx::query_as(
             "SELECT * FROM accounts WHERE enabled = 1 AND status != 'invalid' AND hosts IS NOT NULL
@@ -84,7 +92,7 @@ impl Engine {
         .fetch_all(&self.db)
         .await?;
         let now = now_ms();
-        let mut out = Vec::new();
+        let mut out = Candidates::default();
         for a in rows {
             let Some(plugin) = self.plugins.get(&a.plugin_id).filter(|p| p.multihoster) else {
                 continue;
@@ -93,17 +101,21 @@ impl Engine {
                 continue;
             };
             self.refresh_if_stale(&a, now);
-            let skipped = self
+            let skip = self
                 .multihoster_skips
                 .lock()
                 .unwrap()
                 .get(&(a.id, domain.clone()))
-                .is_some_and(|until| *until > now);
-            if skipped {
+                .filter(|(until, _)| *until > now)
+                .cloned();
+            if let Some((until, message)) = skip {
+                if out.paused.as_ref().is_none_or(|(u, _)| until < *u) {
+                    out.paused = Some((until, message));
+                }
                 continue;
             }
             match self.account_creds(&a) {
-                Ok(account) => out.push(Candidate {
+                Ok(account) => out.usable.push(Candidate {
                     plugin,
                     account,
                     domain,
@@ -131,12 +143,12 @@ impl Engine {
 
     /// The account cannot take links of this hoster for a while (a daily limit for the hoster,
     /// the hoster down at the service): they go elsewhere until then.
-    pub fn skip_multihoster(&self, account: i64, domain: &str, secs: u64) {
+    pub fn skip_multihoster(&self, account: i64, domain: &str, secs: u64, message: &str) {
         let until = now_ms() + secs.min(86_400) as i64 * 1000;
         let mut skips = self.multihoster_skips.lock().unwrap();
         let now = now_ms();
-        skips.retain(|_, u| *u > now);
-        skips.insert((account, domain.to_string()), until);
+        skips.retain(|_, (u, _)| *u > now);
+        skips.insert((account, domain.to_string()), (until, message.to_string()));
     }
 }
 
