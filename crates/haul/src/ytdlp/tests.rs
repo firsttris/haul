@@ -180,3 +180,57 @@ fn checksum_listing() {
     assert_eq!(checksum_of(sums, "yt-dlp").as_deref(), Some("ab12"));
     assert_eq!(checksum_of(sums, "yt-dlp_macos"), None);
 }
+
+#[tokio::test]
+async fn a_cancelled_refresh_does_not_stay_busy() {
+    // `POST /api/ytdlp/update` runs `refresh` in the request: a closed tab drops it mid-update.
+    // Holds the lock so no other test empties `PATH` while the fake runs `sleep`.
+    let _path = PATH_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let bundled = fake(dir.path(), "2026.12.01", "sleep 5");
+    let y = ytdlp(dir.path(), None, Some(bundled), None);
+    let cut = tokio::time::timeout(std::time::Duration::from_millis(500), y.refresh()).await;
+    assert!(
+        cut.is_err(),
+        "the update should still run when cut off: {cut:?}"
+    );
+    assert!(
+        !y.state().busy,
+        "state stays busy after a cancelled refresh"
+    );
+}
+
+/// A release server that answers with headers and then sends nothing more.
+async fn stalled_release() -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                let head = "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n";
+                sock.write_all(head.as_bytes()).await.unwrap();
+                std::future::pending::<()>().await;
+                drop(sock);
+            });
+        }
+    });
+    format!("http://{addr}")
+}
+
+#[tokio::test]
+async fn a_stalled_download_does_not_hang_the_refresh() {
+    let _path = PATH_LOCK.lock().await;
+    let saved = std::env::var_os("PATH");
+    let dir = tempfile::tempdir().unwrap();
+    std::env::set_var("PATH", dir.path().join("empty"));
+    let base = stalled_release().await;
+    let y = ytdlp(dir.path(), None, None, Some(base));
+    let done = tokio::time::timeout(std::time::Duration::from_secs(10), y.refresh()).await;
+    std::env::set_var("PATH", saved.unwrap_or_default());
+    let s = done.expect("refresh still waits for the stalled download");
+    assert!(s.error.is_some() && !s.busy);
+}
