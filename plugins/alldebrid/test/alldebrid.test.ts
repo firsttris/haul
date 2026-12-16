@@ -157,3 +157,17 @@ describe('AllDebrid videos', () => {
     await expect(unlock(ok({ link: '', id: 'x', streams: [] }))).rejects.toMatchObject({ haulKind: 'temporary' });
   });
 });
+
+describe('AllDebrid review', () => {
+  it('waits for a delayed link of link/unlock', async () => {
+    const ctx = fakeCtx(
+      {
+        [`POST ${API}/link/unlock?${AUTH}`]: ok({ link: '', filename: 'Film.mkv', filesize: 7340032, delayed: 42 }),
+        [`POST ${API}/link/delayed?${AUTH}`]: ok({ status: 2, link: 'https://xyz.debrid.it/dl/abc/Film.mkv' }),
+      },
+      ACCOUNT,
+    );
+    expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: 'https://xyz.debrid.it/dl/abc/Film.mkv', name: 'Film.mkv', size: 7340032 });
+  });
+
+});
