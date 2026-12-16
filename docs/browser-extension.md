@@ -68,6 +68,9 @@ so a local JDownloader or [`haul-cnl`](click-n-load.md#haul-cnl-for-developers) 
   extension. The extension's badge shows ✓ or ! for a few seconds after each send.
 - **!** on the badge, or an error in the popup: open the settings and click **Test connection**. It
   tells whether the address is wrong, Haul is unreachable or the token was replaced.
+- **Firefox says Haul is not reachable, Chrome connects**: versions up to 0.1.8 let Firefox turn
+  the requests to a Haul address with `http://` into `https://`, which a server without HTTPS
+  does not answer. Update the extension; until then Haul behind a reverse proxy with HTTPS works.
 - **Firefox and Click'n'Load**: check `about:addons` → Haul → *Permissions* that
   *Access your data for all websites* is on.
 - Haul logs each forwarded request as `Click'n'Load request … origin=chrome-extension://…`
