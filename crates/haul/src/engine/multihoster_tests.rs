@@ -267,3 +267,56 @@ async fn a_paused_multihoster_lets_links_of_account_hosters_wait() {
         .is_some_and(|t| t > crate::util::now_ms() + 60_000));
     e.shutdown().await;
 }
+
+/// Makes the account's list of hosters `hosts` (SQL value) and its last check a day old.
+async fn age_account(e: &Engine, id: i64, hosts: Option<&str>) {
+    sqlx::query("UPDATE accounts SET hosts = ?, checked_at = ? WHERE id = ?")
+        .bind(hosts)
+        .bind(crate::util::now_ms() - 24 * 3600 * 1000)
+        .bind(id)
+        .execute(&e.db)
+        .await
+        .unwrap();
+}
+
+/// Waits until the account has been checked again in the background and returns its hosters.
+async fn refreshed_hosts(e: &Engine, id: i64) -> Vec<String> {
+    for _ in 0..100 {
+        let a = db::get_account(&e.db, id).await.unwrap().unwrap();
+        if a.checked_at
+            .is_some_and(|t| t > crate::util::now_ms() - 3600 * 1000)
+        {
+            return a.host_list();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the stale account was not checked again");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stale_list_is_refreshed_for_a_hoster_it_lacks() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = setup(dir.path(), "http://127.0.0.1:9", "", "").await;
+    let acc = add_account(&e, "mh", "me").await;
+    // The service has added `other.test` since the last check, a day ago.
+    age_account(&e, acc, Some(r#"["h.test"]"#)).await;
+    e.multihoster_accounts("https://other.test/x/1", None)
+        .await
+        .unwrap();
+    assert_eq!(refreshed_hosts(&e, acc).await, ["h.test", "other.test"]);
+    e.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_without_a_list_is_checked_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = setup(dir.path(), "http://127.0.0.1:9", "", "").await;
+    let acc = add_account(&e, "mh", "me").await;
+    // The first check failed (service down): no list, and no retry from the user.
+    age_account(&e, acc, None).await;
+    e.multihoster_accounts("https://h.test/f/1", None)
+        .await
+        .unwrap();
+    assert_eq!(refreshed_hosts(&e, acc).await, ["h.test", "other.test"]);
+    e.shutdown().await;
+}
