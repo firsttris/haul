@@ -320,3 +320,31 @@ async fn an_account_without_a_list_is_checked_again() {
     assert_eq!(refreshed_hosts(&e, acc).await, ["h.test", "other.test"]);
     e.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn downloads_starting_together_check_a_stale_account_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = setup(dir.path(), "http://127.0.0.1:9", "", "").await;
+    let acc = add_account(&e, "mh", "me").await;
+    age_account(&e, acc, Some(r#"["h.test"]"#)).await;
+    let mut events = e.events.subscribe();
+    // Several downloads of the hoster start at once (fill_slots).
+    let link = "https://h.test/f/1";
+    let (a, b, c) = tokio::join!(
+        e.multihoster_accounts(link, None),
+        e.multihoster_accounts(link, None),
+        e.multihoster_accounts(link, None),
+    );
+    assert!(a.is_ok() && b.is_ok() && c.is_ok());
+    refreshed_hosts(&e, acc).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let mut checks = 0;
+    while let Ok(ev) = events.try_recv() {
+        // A check announces itself twice: `checking`, then the result.
+        if format!("{ev:?}").contains("Accounts") {
+            checks += 1;
+        }
+    }
+    assert_eq!(checks / 2, 1, "{checks} account events");
+    e.shutdown().await;
+}
