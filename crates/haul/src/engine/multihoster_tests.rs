@@ -348,3 +348,25 @@ async fn downloads_starting_together_check_a_stale_account_once() {
     assert_eq!(checks / 2, 1, "{checks} account events");
     e.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_multihoster_lets_links_without_a_plugin_wait() {
+    let base = file_server(Arc::default()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let multi = r#"const e = new Error("maxLinkHost"); e.haulKind = "temporary"; e.haulWait = 3600; throw e;"#;
+    let e = setup(dir.path(), &base, "", multi).await;
+    add_account(&e, "mh", "me").await;
+
+    // A link no plugin knows (a video site only the multihoster serves) meets its limit.
+    let first = download(&e, "https://other.test/x/1", status::QUEUED).await;
+    until_error(&e, first.id).await;
+    // The next link of that site waits for the multihoster as well, instead of being
+    // downloaded as it is (the site's HTML page instead of the file).
+    let next = download(&e, "https://other.test/x/2", status::QUEUED).await;
+    let next = until_error(&e, next.id).await;
+    assert_eq!(next.error.as_deref(), Some("maxLinkHost"));
+    assert!(next
+        .retry_at
+        .is_some_and(|t| t > crate::util::now_ms() + 60_000));
+    e.shutdown().await;
+}
