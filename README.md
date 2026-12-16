@@ -179,7 +179,7 @@ The repository comes with skills for Claude Code and other agents that read skil
 |---|---|
 | [`hoster-plugin`](.claude/skills/hoster-plugin/SKILL.md) | Writes a new plugin or repairs a broken one: picks the closest existing plugin, reads JDownloader's and pyLoad's plugin for the hoster, writes plugin and tests, proves it with `haul probe` on the real hoster, updates the docs |
 | [`browser-profile`](.claude/skills/browser-profile/SKILL.md) | Starts a **developer browser profile** (Brave, Chrome, Chromium, Edge, Vivaldi; native, Flatpak or macOS) with debugging port 9225 for the Playwright MCP from [`.mcp.json`](.mcp.json). You log in to the hoster there yourself, once |
-| [`design-pruefen`](.claude/skills/design-pruefen/SKILL.md) | Reviews the UI's design: a whole area, or a pull request that changes the look |
+| [`design-review`](.claude/skills/design-review/SKILL.md) | Reviews the UI's design: a whole area, or a pull request that changes the look |
 
 This is how it goes:
 
@@ -296,7 +296,7 @@ How it works inside is in [Architecture](https://firsttris.github.io/haul/archit
 | `plugins` | One folder per hoster, with tests |
 | `ui` | Web UI in React, in English, German and Simplified Chinese (`messages/`), embedded in the binary |
 | `extension` | Browser extension for Chrome and Firefox |
-| `.claude/skills` | `hoster-plugin`, `browser-profile` and `design-pruefen` |
+| `.claude/skills` | `hoster-plugin`, `browser-profile` and `design-review` |
 
 Rules for agents in [`CLAUDE.md`](CLAUDE.md).
 
