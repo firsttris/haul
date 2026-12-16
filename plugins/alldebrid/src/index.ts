@@ -18,12 +18,13 @@
  *   while AllDebrid prepares the file: `POST link/delayed` with it is asked every 5 s until it
  *   has a `link` (pyLoad waits without end; Haul gives up after 3 minutes and tries again later).
  *   `link/unlock` answers with such a `delayed` id as well for hosters whose link takes time.
+ * - `LINK_PASS_PROTECTED`: the user is asked for the password (three tries, `withPassword`).
  * - `LINK_DOWN` is offline (pyLoad); for the other codes the API's own message is shown, and
  *   limits wait, so Haul leaves the hoster to its plugin or another multihoster meanwhile.
  */
 
 import type { AccountInfo, Ctx, Resolved } from '@haul/plugin-sdk';
-import { AccountError, definePlugin, OfflineError, TemporaryError } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, OfflineError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
 
 export const API = 'https://api.alldebrid.com/v4.1';
 const AGENT = 'Haul';
@@ -96,8 +97,12 @@ export function fail(code: string | undefined, message?: string): never {
   const msg = { de: `AllDebrid: ${text}`, en: `AllDebrid: ${text}` };
   if (how.account) throw new AccountError(msg);
   if (how.offline) throw new OfflineError(msg);
+  if (code === 'LINK_PASS_PROTECTED') throw new PasswordError(msg, how.wait);
   throw new TemporaryError(msg, how.wait ?? 10 * 60);
 }
+
+/** A protected link without the right password: `resolve` asks the user for it. */
+class PasswordError extends TemporaryError {}
 
 function query(params: Record<string, string>): string {
   return Object.keys(params)
@@ -173,6 +178,18 @@ async function streamLink(ctx: Ctx, unlocked: Unlocked): Promise<Resolved> {
   };
 }
 
+/** `link/unlock` with the download's password; `WRONG_PASSWORD` while the link wants another one. */
+async function unlock(ctx: Ctx, link: string, password: string | null): Promise<Unlocked | typeof WRONG_PASSWORD> {
+  const form: Record<string, string> = { link };
+  if (password) form.password = password;
+  try {
+    return await api<Unlocked>(ctx, 'POST', 'link/unlock', form);
+  } catch (e) {
+    if (e instanceof PasswordError) return WRONG_PASSWORD;
+    throw e;
+  }
+}
+
 export default definePlugin({
   id: 'alldebrid',
   name: 'AllDebrid',
@@ -191,10 +208,9 @@ export default definePlugin({
   },
 
   async resolve(link: string, ctx: Ctx): Promise<Resolved> {
-    const form: Record<string, string> = { link };
-    const password = await ctx.password.saved();
-    if (password) form.password = password;
-    const r = await api<Unlocked>(ctx, 'POST', 'link/unlock', form);
+    const saved = await ctx.password.saved();
+    let r = await unlock(ctx, link, saved);
+    if (r === WRONG_PASSWORD) r = await withPassword(ctx, 'AllDebrid', (password) => unlock(ctx, link, password));
     // A hoster's link AllDebrid still generates: `delayed` as with streams.
     if (!r.link && r.delayed !== undefined) r.link = (await delayedLink(ctx, { delayed: r.delayed })).link;
     if (!r.link) return streamLink(ctx, r);
