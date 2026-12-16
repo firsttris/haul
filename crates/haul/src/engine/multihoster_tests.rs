@@ -226,3 +226,44 @@ async fn a_multihoster_steps_in_when_the_own_account_fails() {
     assert_eq!(*seen.lock().unwrap(), ["mh https://h.test/f/1"]);
     e.shutdown().await;
 }
+
+/// Polls the download until it records an error and returns it.
+async fn until_error(e: &Engine, id: i64) -> db::Download {
+    for _ in 0..200 {
+        let d = db::get_download(&e.db, id).await.unwrap().unwrap();
+        if d.error.is_some() {
+            return d;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("no error recorded for download {id}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paused_multihoster_lets_links_of_account_hosters_wait() {
+    let base = file_server(Arc::default()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let multi = r#"const e = new Error("maxLinkHost"); e.haulKind = "temporary"; e.haulWait = 3600; throw e;"#;
+    let e = setup(dir.path(), &base, "", multi).await;
+    let plugin_dir = dir.path().join("plugins");
+    let code = std::fs::read_to_string(plugin_dir.join("h.js"))
+        .unwrap()
+        .replace("version: 1,", "version: 1, accountRequired: true,");
+    std::fs::write(plugin_dir.join("h.js"), code).unwrap();
+    e.plugins.reload().await;
+    add_account(&e, "mh", "me").await;
+
+    // The first link meets the multihoster's limit and waits for it.
+    let first = download(&e, "https://h.test/f/1", status::QUEUED).await;
+    let first = until_error(&e, first.id).await;
+    assert_eq!(first.status, status::QUEUED);
+    // The next link of the hoster finds the multihoster paused for it: it waits as well,
+    // instead of failing for good with "no account".
+    let next = download(&e, "https://h.test/f/2", status::QUEUED).await;
+    let next = until_error(&e, next.id).await;
+    assert_eq!(next.status, status::QUEUED, "{:?}", next.error);
+    assert!(next
+        .retry_at
+        .is_some_and(|t| t > crate::util::now_ms() + 60_000));
+    e.shutdown().await;
+}
