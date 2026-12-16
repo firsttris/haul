@@ -348,7 +348,7 @@ async fn execute(
 
     // 0. A video site's link goes to yt-dlp instead.
     if super::video::is_video(engine, &d, cancel).await? {
-        return super::video::run(engine, &d, pkg, cancel, progress).await;
+        return super::video::run(engine, &d, cancel, progress).await;
     }
 
     // 1. Resolve the link to a direct URL: through the hoster's plugin or a multihoster.

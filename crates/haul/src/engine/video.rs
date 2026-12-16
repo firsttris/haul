@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::worker::{cancellable, finish_file, Failure};
 use super::{Engine, Progress};
-use crate::db::{self, Download, Package, KIND_FILE, KIND_VIDEO};
+use crate::db::{self, Download, KIND_FILE, KIND_VIDEO};
 use crate::events::Topic;
 use crate::util;
 use crate::ytdlp::args::{self, Line, Tally};
@@ -130,10 +130,13 @@ pub(super) fn work_dir(engine: &Engine, id: i64) -> PathBuf {
 pub(super) async fn run(
     engine: &Arc<Engine>,
     d: &Download,
-    pkg: Package,
     cancel: &CancellationToken,
     progress: &Arc<Progress>,
 ) -> Result<(), Failure> {
+    // Read again: `is_video` may just have named the package (and its folder) after the video.
+    let pkg = db::get_package(&engine.db, d.package_id)
+        .await?
+        .ok_or(Failure::Cancelled)?;
     let program = engine
         .ytdlp
         .program()
