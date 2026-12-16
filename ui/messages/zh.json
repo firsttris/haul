@@ -331,6 +331,21 @@
   "accounts_noAccountNeeded": "无需账号即可使用",
   "accounts_accountPossible": "支持使用账号",
   "accounts_supports": "支持：{domains}",
+  "accounts_multihoster": "多网盘服务：通过你的账号下载其他网盘的链接",
+  "accounts_multihosterHosts": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=other": "支持 {n} 个网盘"
+      }
+    }
+  ],
   "accounts_noPlugins": "未加载任何插件。",
   "accounts_replacesNewer": "已过时：此自定义文件（v{own}）覆盖了 Haul 内置的 v{builtin} 插件。删除该文件并点击“重新加载”即可使用内置版本。",
   "accounts_replaces": "替换 Haul 内置的 v{builtin} 插件。",

@@ -64,6 +64,8 @@ export interface Account {
   validUntil: number | null;
   error: string | null;
   checkedAt: number | null;
+  /** Multihosters: the hosters the account downloads from. */
+  hosts: string[];
 }
 
 export interface Plugin {
@@ -74,6 +76,8 @@ export interface Plugin {
   /** The hoster's domains, if the plugin names them. */
   domains?: string[];
   accountRequired: boolean;
+  /** A multihoster (debrid service): its accounts download links of other hosters. */
+  multihoster: boolean;
   /** Plugin texts: plain or one per language. */
   /** `secretMultiline`: the secret is several lines, e.g. exported browser cookies. */
   account: { userLabel?: PluginText; secretLabel?: PluginText; help?: PluginText; secretMultiline?: boolean } | null;

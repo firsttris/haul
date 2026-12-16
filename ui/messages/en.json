@@ -331,6 +331,22 @@
   "accounts_noAccountNeeded": "Works without an account",
   "accounts_accountPossible": "account possible",
   "accounts_supports": "Supports: {domains}",
+  "accounts_multihoster": "Multihoster: downloads links of other hosters through your account",
+  "accounts_multihosterHosts": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "Downloads from 1 hoster",
+        "nPlural=other": "Downloads from {n} hosters"
+      }
+    }
+  ],
   "accounts_noPlugins": "No plugins loaded.",
   "accounts_replacesNewer": "Outdated: this custom file (v{own}) hides the plugin v{builtin} included in Haul. Delete the file and click “Reload” to use the included one.",
   "accounts_replaces": "Replaces the plugin v{builtin} included in Haul.",

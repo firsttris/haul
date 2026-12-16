@@ -5,6 +5,10 @@ pub mod crypt;
 pub mod extract;
 pub mod hash;
 mod limiter;
+mod multihoster;
+#[cfg(test)]
+mod multihoster_tests;
+mod resolve;
 mod worker;
 
 use std::collections::HashMap;
@@ -80,6 +84,9 @@ pub struct Engine {
     /// Hosters whose limit holds for all their downloads (`HosterLimitError`, JD:
     /// ERROR_IP_BLOCKED): until when, and the hoster's message.
     hoster_waits: Mutex<HashMap<String, (i64, String)>>,
+    /// Multihoster accounts that cannot take a hoster's links for now: (account, domain) →
+    /// until, and the service's message.
+    multihoster_skips: Mutex<HashMap<(i64, String), (i64, String)>>,
     /// Serializes changes to the archive password list (JD: `PWLOCK`).
     archive_passwords: tokio::sync::Mutex<()>,
     /// One checksum check at a time, the others wait (JD GeneralSettings
@@ -143,6 +150,7 @@ impl Engine {
             extracting: Mutex::new(HashMap::new()),
             folder_errors: Mutex::new(HashMap::new()),
             hoster_waits: Mutex::new(HashMap::new()),
+            multihoster_skips: Mutex::new(HashMap::new()),
             archive_passwords: tokio::sync::Mutex::new(()),
             hash_checks: tokio::sync::Semaphore::new(1),
         }))
@@ -586,6 +594,15 @@ impl Engine {
         let creds = self.account_creds(&acc)?;
         let result = self.plugins.check_account(&plugin, &creds).await;
         self.save_session(&plugin.id, acc.id).await;
+        // A multihoster's list of hosters, kept as it was when the check says nothing about it.
+        let hosts = match &result {
+            Ok(i) if i.valid && plugin.multihoster => i
+                .hosts
+                .as_deref()
+                .map(|h| serde_json::to_string(&multihoster::normalize_hosts(h)))
+                .transpose()?,
+            _ => None,
+        };
         let (status, premium, traffic, until, error) = match result {
             Ok(i) if i.valid => ("valid", i.premium, i.traffic_left, i.valid_until, i.message),
             Ok(i) => (
@@ -604,7 +621,8 @@ impl Engine {
             Err(e) => ("error", None, None, None, Some(e.message)),
         };
         sqlx::query(
-            "UPDATE accounts SET status = ?, premium = ?, traffic_left = ?, valid_until = ?, error = ?, checked_at = ? WHERE id = ?",
+            "UPDATE accounts SET status = ?, premium = ?, traffic_left = ?, valid_until = ?, error = ?, checked_at = ?,
+             hosts = COALESCE(?, hosts) WHERE id = ?",
         )
         .bind(status)
         .bind(premium)
@@ -612,6 +630,7 @@ impl Engine {
         .bind(until)
         .bind(error)
         .bind(now_ms())
+        .bind(hosts)
         .bind(id)
         .execute(db)
         .await?;
@@ -1285,7 +1304,7 @@ mod engine_tests {
 
     /// Serves `data` at `/file.bin` with Range support, slowly enough to pause mid-way.
     /// `requests` counts the requests to `/file.bin`.
-    async fn range_server(data: Arc<Vec<u8>>, requests: Arc<AtomicU64>) -> String {
+    pub(super) async fn range_server(data: Arc<Vec<u8>>, requests: Arc<AtomicU64>) -> String {
         let app = axum::Router::new()
             .route(
                 "/file.bin",
@@ -1372,7 +1391,7 @@ mod engine_tests {
         engine_with(dir, PluginManager::new(vec![], None)).await
     }
 
-    async fn engine_with(dir: &std::path::Path, plugins: PluginManager) -> Arc<Engine> {
+    pub(super) async fn engine_with(dir: &std::path::Path, plugins: PluginManager) -> Arc<Engine> {
         let cfg = Config {
             listen: "127.0.0.1:0".parse().unwrap(),
             cnl_listen: None,
@@ -1410,7 +1429,7 @@ mod engine_tests {
         e.shutdown().await;
     }
 
-    async fn wait_for(e: &Engine, id: i64, want: &str) -> Download {
+    pub(super) async fn wait_for(e: &Engine, id: i64, want: &str) -> Download {
         for _ in 0..600 {
             let d = db::get_download(&e.db, id).await.unwrap().unwrap();
             if d.status == want {

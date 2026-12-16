@@ -331,6 +331,22 @@
   "accounts_noAccountNeeded": "Geht ohne Account",
   "accounts_accountPossible": "Account möglich",
   "accounts_supports": "Unterstützt: {domains}",
+  "accounts_multihoster": "Multihoster: lädt Links anderer Hoster über dein Konto",
+  "accounts_multihosterHosts": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "Lädt von 1 Hoster",
+        "nPlural=other": "Lädt von {n} Hostern"
+      }
+    }
+  ],
   "accounts_noPlugins": "Keine Plugins geladen.",
   "accounts_replacesNewer": "Veraltet: Diese eigene Datei (v{own}) verdeckt das in Haul enthaltene Plugin v{builtin}. Datei löschen und „Neu laden“, um das enthaltene zu nutzen.",
   "accounts_replaces": "Ersetzt das in Haul enthaltene Plugin v{builtin}.",

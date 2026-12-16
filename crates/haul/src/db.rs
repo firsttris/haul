@@ -114,6 +114,19 @@ pub struct Account {
     /// Encrypted cookies of the hoster session.
     #[serde(skip_serializing)]
     pub session: Option<String>,
+    /// Multihosters: the domains the account downloads from, a JSON list (`checkAccount`).
+    #[serde(skip_serializing)]
+    pub hosts: Option<String>,
+}
+
+impl Account {
+    /// The domains of a multihoster account; empty for other accounts.
+    pub fn host_list(&self) -> Vec<String> {
+        self.hosts
+            .as_deref()
+            .and_then(|h| serde_json::from_str(h).ok())
+            .unwrap_or_default()
+    }
 }
 
 pub async fn get_download(db: &Db, id: i64) -> Result<Option<Download>> {
