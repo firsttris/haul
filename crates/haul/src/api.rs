@@ -106,6 +106,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/settings", get(get_settings).put(put_settings))
         .route("/settings/api-token", post(auth::rotate_token))
         .route("/settings/cloudflare-test", post(test_cloudflare_solver))
+        .route("/ytdlp", get(ytdlp_state))
+        .route("/ytdlp/update", post(ytdlp_update))
         .route(
             "/settings/archive-passwords",
             get(get_archive_passwords).put(put_archive_passwords),
@@ -987,6 +989,16 @@ async fn test_cloudflare_solver(
             serde_json::json!({ "ok": false, "message": e.to_string() }),
         )),
     }
+}
+
+/// yt-dlp for video sites: its version, and whether it is up to date.
+async fn ytdlp_state(State(app): State<Arc<App>>) -> Json<crate::ytdlp::State> {
+    Json(app.engine.ytdlp.state())
+}
+
+/// **Update now**: updates Haul's copy of yt-dlp (or looks for it again) and returns the result.
+async fn ytdlp_update(State(app): State<Arc<App>>) -> Json<crate::ytdlp::State> {
+    Json(app.engine.ytdlp.refresh().await)
 }
 
 /// The archive password list, apart from the settings form (see `db::ARCHIVE_PASSWORDS`).

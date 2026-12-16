@@ -53,6 +53,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Plugin host | `crates/haul/src/plugins/` | TypeScript bundled with esbuild, run in rquickjs |
 | Captchas and questions | `crates/haul/src/captcha.rs` | challenges the UI answers, the userscript for token captchas |
 | Extraction | `crates/haul/src/engine/extract.rs` | `unrar` for RAR, `7z` for everything else and as fallback |
+| yt-dlp | `crates/haul/src/ytdlp/` | finds, installs and updates yt-dlp for [video sites](videos.md) |
 | Checksums and decryption | `engine/hash.rs`, `engine/crypt.rs` | MD5, SHA-1, SHA-256, MEGA MAC; AES-CTR for MEGA |
 | Done view | `crates/haul/src/files.rs` | browse, move, delete inside the done folder only |
 | Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |

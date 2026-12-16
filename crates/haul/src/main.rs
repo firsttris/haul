@@ -17,6 +17,7 @@ mod plugins;
 mod probe;
 mod ui;
 mod util;
+mod ytdlp;
 
 use std::sync::Arc;
 

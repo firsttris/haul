@@ -434,7 +434,7 @@ impl Tool {
 }
 
 /// Resolves a program name through `PATH` (or takes an explicit path as-is).
-fn find_program(name: &str) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
     if name.contains('/') {
         let p = PathBuf::from(name);
         return p.is_file().then_some(p);

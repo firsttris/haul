@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, post, type Settings } from '../api';
 import { IconLogout } from '../components/icons';
 import { PageHeader, useSettings } from '../components/Layout';
+import { VideoSettings } from '../components/VideoSettings';
 import { bytes } from '../format';
 import { LANGS, type Lang, setLang, useLang } from '../i18n';
 import * as m from '../paraglide/messages';
@@ -467,6 +468,7 @@ export function SettingsPage() {
         </section>
 
         <ArchivePasswords />
+        <VideoSettings />
         <Language />
         <Captchas />
         <CloudflareSolver

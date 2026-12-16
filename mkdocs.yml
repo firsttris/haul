@@ -27,6 +27,7 @@ nav:
       - Captchas: captchas.md
       - Cloudflare check: cloudflare.md
       - Extraction: extraction.md
+      - Videos: videos.md
       - Browser extension: browser-extension.md
       - "Click'n'Load": click-n-load.md
   - For developers:

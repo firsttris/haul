@@ -143,6 +143,23 @@ export interface SettingsView extends Settings {
   cloudflareSolverEnv: string | null;
 }
 
+/** yt-dlp for video sites (`GET /api/ytdlp`). */
+export interface YtdlpState {
+  /** The program in use; null: yt-dlp is missing. */
+  path: string | null;
+  version: string | null;
+  /** Whether Haul updates this program (its own copy). */
+  managed: boolean;
+  /** When the last update check succeeded (ms). */
+  checkedAt: number | null;
+  error: string | null;
+  busy: boolean;
+  /** ffmpeg's path; null: missing. */
+  ffmpeg: string | null;
+  /** Deno's path, the JavaScript runtime yt-dlp needs for YouTube; null: missing. */
+  deno: string | null;
+}
+
 /** A captcha or download password waiting for the user (see captcha.rs). */
 export interface Captcha {
   id: string;
