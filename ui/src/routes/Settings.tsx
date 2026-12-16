@@ -468,7 +468,7 @@ export function SettingsPage() {
         </section>
 
         <ArchivePasswords />
-        <VideoSettings />
+        <VideoSettings s={s} onChange={(patch) => setS({ ...s, ...patch })} onSave={() => save.mutate(s)} saving={save.isPending} />
         <Language />
         <Captchas />
         <CloudflareSolver

@@ -78,7 +78,14 @@ pub struct Download {
     pub hash_ok: Option<bool>,
     /// Folder inside the package folder (`CD1/Extras`) from the crawled folder, if any.
     pub subdir: Option<String>,
+    /// `video` (yt-dlp) or `file`; none until a link without a hoster plugin was looked at.
+    pub kind: Option<String>,
 }
+
+/// `Download::kind` of a link that yt-dlp downloads.
+pub const KIND_VIDEO: &str = "video";
+/// `Download::kind` of a link that is downloaded the usual way.
+pub const KIND_FILE: &str = "file";
 
 fn hash_type<S: serde::Serializer>(hash: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
     match hash.as_deref().and_then(|h| h.split_once(':')) {
@@ -202,6 +209,10 @@ pub struct Settings {
     /// Address of a Cloudflare solver (FlareSolverr or Byparr, e.g. `http://byparr:8191`);
     /// empty: `HAUL_CF_SOLVER`, else none.
     pub cloudflare_solver: String,
+    /// Videos (yt-dlp): which quality.
+    pub video_quality: crate::ytdlp::args::Quality,
+    /// Videos (yt-dlp): SponsorBlock segments marked as chapters or cut out.
+    pub video_sponsorblock: crate::ytdlp::args::SponsorBlock,
 }
 
 /// Settings key of the archive password list (JD ExtractionConfig `getPasswordList`): tried on
@@ -222,6 +233,8 @@ impl Default for Settings {
             ask_archive_password: true,
             verify_checksums: true,
             cloudflare_solver: String::new(),
+            video_quality: crate::ytdlp::args::Quality::default(),
+            video_sponsorblock: crate::ytdlp::args::SponsorBlock::default(),
         }
     }
 }
