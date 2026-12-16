@@ -9,6 +9,9 @@ mod multihoster;
 #[cfg(test)]
 mod multihoster_tests;
 mod resolve;
+mod video;
+#[cfg(test)]
+mod video_tests;
 mod worker;
 
 use std::collections::HashMap;
@@ -1002,6 +1005,12 @@ impl Engine {
 
     async fn check_download(&self, d: &Download) -> Result<()> {
         let plugin = self.plugins.find_for(&d.url);
+        if plugin.is_none()
+            && d.kind.as_deref() != Some(db::KIND_FILE)
+            && video::check(self, d).await?
+        {
+            return Ok(());
+        }
         let mut hash = None;
         let (online, name, size, err) = match &plugin {
             Some(p) if p.has_check => {
@@ -1191,6 +1200,7 @@ impl Engine {
                 .await?;
             self.stop_worker(id).await;
             let _ = tokio::fs::remove_file(self.tmp_path(id)).await;
+            video::remove_work(self, id).await;
             sqlx::query("DELETE FROM downloads WHERE id = ?")
                 .bind(id)
                 .execute(&self.db)

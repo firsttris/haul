@@ -612,5 +612,17 @@
   "videos_update": "Update now",
   "videos_updating": "Updating…",
   "videos_deno": "Deno",
-  "videos_denoMissing": "not found: YouTube needs it (see deno.com)"
+  "videos_denoMissing": "not found: YouTube needs it (see deno.com)",
+  "server_video_playlist": "Playlists and channels are not supported yet: add the videos one by one.",
+  "server_video_failed": "yt-dlp: {detail}",
+  "server_video_noFile": "yt-dlp ended without a file.",
+  "videos_quality": "Quality",
+  "videos_qualityBest": "Best available",
+  "videos_quality1080": "At most 1080p",
+  "videos_qualityAudio": "Sound only (m4a)",
+  "videos_sponsorblock": "SponsorBlock",
+  "videos_sponsorOff": "Off",
+  "videos_sponsorMark": "Mark as chapters",
+  "videos_sponsorRemove": "Cut out",
+  "videos_sponsorblockHelp": "Sponsor segments, self-promotion and reminders to subscribe that SponsorBlock users marked (YouTube). Needs ffmpeg."
 }

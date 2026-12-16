@@ -346,6 +346,11 @@ async fn execute(
     }
     engine.events.changed(Topic::Downloads);
 
+    // 0. A video site's link goes to yt-dlp instead.
+    if super::video::is_video(engine, &d, cancel).await? {
+        return super::video::run(engine, &d, pkg, cancel, progress).await;
+    }
+
     // 1. Resolve the link to a direct URL: through the hoster's plugin or a multihoster.
     let super::resolve::Route {
         resolved,
@@ -674,10 +679,24 @@ async fn execute(
     }
 
     // 6. Move into the package folder.
-    let dir = engine.download_dir(&pkg, &d);
+    finish_file(engine, &d, pkg, &path, name, written).await
+}
+
+/// Moves a finished download into its package folder (under a free name) and marks it
+/// finished; the package's extraction follows.
+pub(super) async fn finish_file(
+    engine: &Arc<Engine>,
+    d: &db::Download,
+    pkg: db::Package,
+    path: &Path,
+    name: String,
+    written: u64,
+) -> Result<(), Failure> {
+    let id = d.id;
+    let dir = engine.download_dir(&pkg, d);
     tokio::fs::create_dir_all(&dir).await?;
     let dest = unique_path(&dir, &name).await;
-    move_file(&path, &dest).await?;
+    move_file(path, &dest).await?;
     sqlx::query(
         "UPDATE downloads SET status = ?, size = ?, bytes_done = ?, finished_at = ?, error = NULL, name = ?
          WHERE id = ?",

@@ -10,7 +10,7 @@ import {
   useTable,
 } from '@tanstack/react-table';
 import { Fragment, useMemo, useState } from 'react';
-import { api, type Download, type Package, post } from '../api';
+import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
 import { HashBadge } from '../components/HashBadge';
 import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconPlus, IconTrash, IconX } from '../components/icons';
@@ -97,7 +97,7 @@ export function DownloadsPage() {
       col.display({
         id: 'hoster',
         header: m.downloads_colHoster(),
-        cell: ({ row }) => row.original.kind === 'dl' && <span className="pill">{row.original.d.pluginId ?? 'http'}</span>,
+        cell: ({ row }) => row.original.kind === 'dl' && <span className="pill">{fetcherOf(row.original.d)}</span>,
       }),
       col.display({
         id: 'size',

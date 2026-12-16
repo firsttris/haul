@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { api, type Package, post } from '../api';
+import { api, fetcherOf, type Package, post } from '../api';
 import { partialArchives } from '../components/archive';
 import { IconPlay, IconRefresh, IconTrash } from '../components/icons';
 import { PageHeader, usePackages } from '../components/Layout';
@@ -236,7 +236,7 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
                   {d.url}
                 </span>
               </div>
-              <span className="pill">{d.pluginId ?? 'http'}</span>
+              <span className="pill">{fetcherOf(d)}</span>
               <span className="cell-mono pick-size">{bytes(d.size)}</span>
               <div className="status pick-status" style={{ color: toneColor[s.tone].color }} title={localize(d.error) ?? s.label}>
                 <span className="dot" style={{ background: toneColor[s.tone].color }} />

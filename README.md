@@ -64,6 +64,7 @@ Briefly per area; the details are on the linked page of the [documentation](http
 | 🧩 [Captchas](https://firsttris.github.io/haul/captchas.html) · [Cloudflare](https://firsttris.github.io/haul/cloudflare.html) | Simple captchas solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and Turnstile in your own browser through a userscript; Cloudflare's browser check with Byparr or FlareSolverr |
 | 🔗 Link grabber | Online check, package name, target folder and password before you start; single files picked with checkboxes |
 | 🧭 [Browser extension](https://firsttris.github.io/haul/browser-extension.html) | Chrome and Firefox: Click'n'Load 1 and 2 without anything running on your desktop, and *Send to Haul* in the right-click menu |
+| 🎬 [Videos](https://firsttris.github.io/haul/videos.html) | YouTube, Vimeo and the other sites yt-dlp supports, in the quality you choose, with SponsorBlock; yt-dlp kept current by Haul |
 | 📦 [Extraction](https://firsttris.github.io/haul/extraction.html) | RAR, 7z and ZIP with progress, a password list that learns, incomplete multi-part sets left alone until they are complete |
 | 📁 Done view | The download folder as it is on disk, with extract, move and delete |
 

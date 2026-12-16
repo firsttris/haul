@@ -23,6 +23,13 @@ export interface Download {
   hashOk: boolean | null;
   /** Folder inside the package folder from the crawled folder (`CD1/Extras`), if any. */
   subdir: string | null;
+  /** `video`: yt-dlp fetches it; `file`: the usual way; null: not looked at yet. */
+  kind: 'video' | 'file' | null;
+}
+
+/** What fetches a download, for the hoster column: its plugin, yt-dlp, or plain HTTP. */
+export function fetcherOf(d: Pick<Download, 'pluginId' | 'kind'>): string {
+  return d.kind === 'video' ? 'yt-dlp' : (d.pluginId ?? 'http');
 }
 
 export interface Package {
@@ -130,6 +137,10 @@ export interface Settings {
   verifyChecksums: boolean;
   /** Address of a Cloudflare solver (Byparr or FlareSolverr); empty: `HAUL_CF_SOLVER`. */
   cloudflareSolver: string;
+  /** Videos (yt-dlp): best, at most 1080p, or only the sound. */
+  videoQuality: 'best' | 'max1080' | 'audio';
+  /** Videos (yt-dlp): SponsorBlock segments left, marked as chapters, or cut out. */
+  videoSponsorblock: 'off' | 'mark' | 'remove';
 }
 
 export interface SettingsView extends Settings {

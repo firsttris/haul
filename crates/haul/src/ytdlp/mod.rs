@@ -7,9 +7,13 @@
 //!    (`HAUL_YTDLP_BUNDLED`) or else downloaded from yt-dlp's releases; updated with `-U`.
 //! 3. `yt-dlp` on `PATH` (a package of the system), never updated.
 
+pub mod args;
 mod install;
+mod probe;
 #[cfg(test)]
 mod tests;
+
+pub use probe::{is_offline, Detected};
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -21,6 +25,10 @@ use tokio::process::Command;
 use crate::config::Config;
 use crate::engine::extract::find_program;
 use crate::util::now_ms;
+
+/// yt-dlp's extractors without its catch-all one, which would take any web page or file: a
+/// link goes to yt-dlp only when one of its sites knows it.
+const NO_GENERIC: &str = "default,-generic";
 
 /// How long `yt-dlp -U` may take, a download of the new version included.
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(180);
@@ -74,6 +82,17 @@ impl Ytdlp {
 
     pub fn state(&self) -> State {
         self.state.lock().unwrap().clone()
+    }
+
+    /// The program to run, once the install or update on start is done; none: missing.
+    pub async fn program(&self) -> Option<PathBuf> {
+        let _wait = self.busy.lock().await;
+        self.state().path.map(PathBuf::from)
+    }
+
+    /// Whether yt-dlp takes `url`, and what is there; `None` while yt-dlp is missing.
+    pub async fn probe(&self, url: &str) -> Option<Detected> {
+        Some(probe::probe(&self.program().await?, url).await)
     }
 
     /// Finds or installs yt-dlp, updates Haul's own copy and reads the version. Runs on every

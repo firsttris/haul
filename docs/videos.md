@@ -7,12 +7,50 @@ a video site serves picture and sound apart, often in many small pieces, under a
 change all the time. yt-dlp knows each of those sites and follows their changes, often weekly,
 so Haul lets it do that work.
 
+## Adding videos
+
+Add the video's address like any other link: in the link grabber, or with the
+[browser extension](browser-extension.md) (**Send page to Haul** on the video's page, or
+**Send link to Haul** on a link to it). A link that no hoster plugin takes is shown to yt-dlp
+once. When one of its sites knows the link, the download gets the video's title, its estimated
+size and **yt-dlp** in the hoster column; a package holding only that link is named after the
+video. Any other link, a plain file for example, is downloaded the usual way.
+
+yt-dlp downloads the video into `<tmp>/<id>.video/` and Haul then moves the file into the package
+folder, named `Title [id].mp4` (or `.mkv` when the streams do not fit into mp4, `.m4a` for sound
+only). **Pause** stops yt-dlp; **Resume** continues where it stopped.
+
+Not yet:
+
+- **Playlists and channels.** A link to a whole playlist fails with a note; add the videos one by
+  one. A link to a video inside a playlist (`watch?v=…&list=…`) loads just that video.
+- **Videos behind a login** (age-restricted, members only).
+
+## Settings
+
+**Settings → Videos**:
+
+| Setting | Options |
+|---|---|
+| Quality | **Best available** (default), **At most 1080p**, **Sound only (m4a)** |
+| SponsorBlock | **Off** (default), **Mark as chapters**, **Cut out**: the sponsor segments, self-promotion and reminders to subscribe that [SponsorBlock](https://sponsor.ajay.app) users marked on YouTube |
+
+Every video gets its title, description and chapters embedded. The bandwidth limit under
+**Downloads** applies to each video on its own, not to all of them together.
+
+## When a video fails
+
+The download shows yt-dlp's message. A video that is private, removed or unavailable is marked
+offline. "Too many requests" waits 15 minutes before the next try; other errors are retried like
+any download. Most other errors come from a site that changed: **Settings → Videos → Update now**
+fetches the yt-dlp that knows the change, usually within days.
+
 ## What it needs
 
 | Program | What for | In the Docker image |
 |---|---|---|
 | yt-dlp | finds and downloads the video | yes; Haul keeps its own copy in `/config/bin` |
-| ffmpeg | merges picture and sound, which come apart in high quality | yes |
+| ffmpeg | merges picture and sound, which come apart in high quality; SponsorBlock and sound only need it too | yes |
 | [Deno](https://deno.com) | the JavaScript yt-dlp needs for YouTube | yes |
 
 **Settings → Videos** shows the three, with yt-dlp's version.
