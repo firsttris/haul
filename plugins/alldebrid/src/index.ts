@@ -17,6 +17,7 @@
  *   ("Highest"). `POST link/streaming` with `id` and `stream` gives the `link`, or a `delayed` id
  *   while AllDebrid prepares the file: `POST link/delayed` with it is asked every 5 s until it
  *   has a `link` (pyLoad waits without end; Haul gives up after 3 minutes and tries again later).
+ *   `link/unlock` answers with such a `delayed` id as well for hosters whose link takes time.
  * - `LINK_DOWN` is offline (pyLoad); for the other codes the API's own message is shown, and
  *   limits wait, so Haul leaves the hoster to its plugin or another multihoster meanwhile.
  */
@@ -50,6 +51,7 @@ interface Unlocked {
   filesize?: number;
   max_chunks?: number;
   streams?: Stream[];
+  delayed?: string | number;
 }
 
 interface Prepared {
@@ -140,20 +142,26 @@ export function bestStream(streams: Stream[]): Stream | undefined {
   return numbered[0] ?? usable[0];
 }
 
-/** A video site's link: the best stream, waited for while AllDebrid prepares it. */
-async function streamLink(ctx: Ctx, unlocked: Unlocked): Promise<Resolved> {
-  const stream = unlocked.streams ? bestStream(unlocked.streams) : undefined;
-  if (!unlocked.id || !stream) fail(undefined, 'no stream to download');
-  let prepared = await api<Prepared>(ctx, 'POST', 'link/streaming', { id: String(unlocked.id), stream: String(stream.id) });
+/** A link AllDebrid prepares (`delayed`): asked for every 5 s, for up to 3 minutes. */
+async function delayedLink(ctx: Ctx, first: Prepared): Promise<Prepared> {
+  let prepared = first;
   for (let i = 0; !prepared.link && prepared.delayed !== undefined; i++) {
-    if (prepared.status === 3) fail(undefined, 'the video could not be prepared');
+    if (prepared.status === 3) fail(undefined, 'the link could not be prepared');
     if (i >= DELAY_TRIES) {
-      throw new TemporaryError({ de: 'AllDebrid: Video wird noch vorbereitet', en: 'AllDebrid: the video is still being prepared' }, 5 * 60);
+      throw new TemporaryError({ de: 'AllDebrid: Link wird noch vorbereitet', en: 'AllDebrid: the link is still being prepared' }, 5 * 60);
     }
     await ctx.wait(DELAY_STEP);
     const delayed = await api<Prepared>(ctx, 'POST', 'link/delayed', { id: String(prepared.delayed) });
     prepared = { ...delayed, delayed: prepared.delayed };
   }
+  return prepared;
+}
+
+/** A video site's link: the best stream, waited for while AllDebrid prepares it. */
+async function streamLink(ctx: Ctx, unlocked: Unlocked): Promise<Resolved> {
+  const stream = unlocked.streams ? bestStream(unlocked.streams) : undefined;
+  if (!unlocked.id || !stream) fail(undefined, 'no stream to download');
+  const prepared = await delayedLink(ctx, await api<Prepared>(ctx, 'POST', 'link/streaming', { id: String(unlocked.id), stream: String(stream.id) }));
   if (!prepared.link) fail(undefined, 'no stream link');
   const ext = stream.ext ? `.${stream.ext.replace(/^\./, '')}` : '';
   const base = unlocked.filename || '';
@@ -187,6 +195,8 @@ export default definePlugin({
     const password = await ctx.password.saved();
     if (password) form.password = password;
     const r = await api<Unlocked>(ctx, 'POST', 'link/unlock', form);
+    // A hoster's link AllDebrid still generates: `delayed` as with streams.
+    if (!r.link && r.delayed !== undefined) r.link = (await delayedLink(ctx, { delayed: r.delayed })).link;
     if (!r.link) return streamLink(ctx, r);
     return {
       url: r.link,

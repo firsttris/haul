@@ -169,5 +169,4 @@ describe('AllDebrid review', () => {
     );
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: 'https://xyz.debrid.it/dl/abc/Film.mkv', name: 'Film.mkv', size: 7340032 });
   });
-
 });
