@@ -19,6 +19,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Datanodes | ✅ Turnstile in the browser | account login | – |
 | Debrid-Link ([multihoster](#multihosters)) | – | API key: the hosters Debrid-Link supports | – |
 | ddownload | ✅ | premium login (or `xfss` cookie) | – |
+| DepositFiles | ✅ countdown, Turnstile in the browser | – | – |
 | FileQ | ✅ text captcha | premium login | – |
 | Filekeeper | ✅ reCaptcha in the browser | premium login | – |
 | Gofile | ✅ guest token | API token | ✅ |
@@ -36,6 +37,7 @@ The plugins also recognise the other domains of these hosters:
 |---|---|
 | 1fichier | 1fichier.com, alterupload.com, cjoint.net, desfichiers.com, desfichiers.net, dfichiers.com, dl4free.com, megadl.fr, mesfichiers.org, piecejointe.net, pjointe.com, tenvoi.com |
 | ddownload | ddownload.com, ddl.to |
+| DepositFiles | depositfiles.com, depositfiles.org, dfiles.com, dfiles.eu, dfiles.ru |
 | Google Drive | drive.google.com, docs.google.com |
 | MEGA | mega.nz, mega.co.nz |
 | Mediafire | mediafire.com, mfi.re |
@@ -125,6 +127,10 @@ service's error at the download.
   attempts.
 - **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it
   is reached, all Gofile downloads wait.
+- **DepositFiles**: free downloads only, one file at a time and one connection, after a short
+  countdown and a Turnstile you solve in the browser ([userscript](captchas.md)). The download link
+  is tied to your IP address. A reached limit for free downloads is waited out by all DepositFiles
+  downloads. Folder links are not supported yet.
 - **ddownload**: free downloads without an account, or web login with a premium account. ddownload
   has turned off downloads through its API, so API keys no longer work. It is tested against
   recorded pages, not yet against a real premium account.

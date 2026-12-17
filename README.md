@@ -82,6 +82,7 @@ Chinese text appear in English. The browser extension speaks all three.
 | **1fichier** | ✅ | API key | ✅ |
 | **Datanodes** | ✅ | ✅ | |
 | **ddownload** | ✅ | ✅ premium | |
+| **DepositFiles** (dfiles.com) | ✅ | | |
 | **FileQ** | ✅ | ✅ | |
 | **Filekeeper** | ✅ | ✅ | |
 | **Gofile** | ✅ | API token | ✅ |
