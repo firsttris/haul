@@ -89,6 +89,13 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/k2s": {
+      "name": "@haul/plugin-k2s",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/mediafire": {
       "name": "@haul/plugin-mediafire",
       "version": "0.1.0",
@@ -288,6 +295,8 @@
     "@haul/plugin-gdrive": ["@haul/plugin-gdrive@workspace:plugins/gdrive"],
 
     "@haul/plugin-gofile": ["@haul/plugin-gofile@workspace:plugins/gofile"],
+
+    "@haul/plugin-k2s": ["@haul/plugin-k2s@workspace:plugins/k2s"],
 
     "@haul/plugin-mediafire": ["@haul/plugin-mediafire@workspace:plugins/mediafire"],
 
