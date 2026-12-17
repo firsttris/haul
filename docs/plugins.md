@@ -138,7 +138,7 @@ The most used options of `XfsConfig`:
 | `maxConnections`, `downloadHosts` | connection limit; extra CDN hosts that serve the files |
 | `offlinePatterns`, `namePatterns`, `sizePatterns`, `sha256Pattern`, `directLinkPatterns` | where the site differs from the XFS defaults |
 | `premiumPattern`, `validUntilPatterns`, `trafficLeft` | read the account page |
-| `checkErrors`, `headers`, `freeHooks` | site-specific errors, extra headers, a different free flow |
+| `checkErrors`, `headers`, `freeHooks` | site-specific errors, extra headers, a different free flow: forms, countdown, direct link and `captcha` for a captcha of the site's own (see `plugins/filejoker`) |
 
 `@haul/plugin-sdk/xfs` also exports the pieces on their own: `parseWait`, `countdown`,
 `captchaImage`, `plainTextCaptcha`, `parseDate` and `isApiAccount`.

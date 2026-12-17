@@ -58,7 +58,10 @@ Add support for example-hoster.com. Here is a test link: https://example-hoster.
 The skill can also be called by name with `/hoster-plugin`. The agent then:
 
 1. picks the closest existing plugin (XFileSharing sites need only configuration, see
-   `plugins/ddownload`) and reads JDownloader's and pyLoad's plugin for the hoster;
+   `plugins/ddownload`) and reads JDownloader's and pyLoad's plugin for the hoster (JDownloader's
+   sources from a [public mirror](https://github.com/mycodedoesnotcompile2/jdownloader_mirror), and
+   where a plugin is missing there, its compiled `.class` file from your own JDownloader 2
+   installation, read with `javap`);
 2. fetches the hoster's pages and turns trimmed copies into test fixtures;
 3. writes `plugins/<name>/` with its tests, and runs `bun --bun vitest run plugins/<name>`,
    `bun run typecheck` and `bun run build:plugins`;

@@ -61,6 +61,13 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/filejoker": {
+      "name": "@haul/plugin-filejoker",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/filekeeper": {
       "name": "@haul/plugin-filekeeper",
       "version": "0.1.0",
@@ -280,6 +287,8 @@
     "@haul/plugin-ddownload": ["@haul/plugin-ddownload@workspace:plugins/ddownload"],
 
     "@haul/plugin-debrid-link": ["@haul/plugin-debrid-link@workspace:plugins/debrid-link"],
+
+    "@haul/plugin-filejoker": ["@haul/plugin-filejoker@workspace:plugins/filejoker"],
 
     "@haul/plugin-filekeeper": ["@haul/plugin-filekeeper@workspace:plugins/filekeeper"],
 
