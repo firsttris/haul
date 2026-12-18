@@ -43,14 +43,34 @@ const SNAP: &str = "/snap/bin/chromium";
 
 /// The window's profile in the data folder.
 const PROFILE: &str = "window";
+/// The page the window opens first, in its profile: it passes the address with the token on.
+/// Every local user can read a process's command line (`ps`), only this user the page (0600).
+const LAUNCHER: &str = "open.html";
 /// The profile of a Flatpak or Snap browser, in the one folder it may write to.
 const SANDBOX_PROFILE: &str = "haul-window";
 
-fn app_args(url: &str, profile: &Path) -> Vec<OsString> {
+/// `file://` address of the launcher page in `profile`.
+fn launcher_url(profile: &Path) -> String {
+    let page = profile.join(LAUNCHER);
+    let page = std::path::absolute(&page).unwrap_or(page);
+    url::Url::from_file_path(&page)
+        .map_or_else(|()| format!("file://{}", page.display()), |u| u.to_string())
+}
+
+/// The launcher page: goes on to `url` without keeping itself in the history.
+fn launcher_page(url: &str) -> String {
+    let target = serde_json::to_string(url).unwrap_or_default();
+    format!(
+        "<!doctype html><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\">\
+         <title>Haul</title><script>location.replace({target})</script>\n"
+    )
+}
+
+fn app_args(profile: &Path) -> Vec<OsString> {
     let mut dir = OsString::from("--user-data-dir=");
     dir.push(profile);
     vec![
-        format!("--app={url}").into(),
+        format!("--app={}", launcher_url(profile)).into(),
         dir,
         format!("--class={WINDOW_CLASS}").into(),
         "--no-first-run".into(),
@@ -74,18 +94,27 @@ pub struct System<'a> {
     pub browser: Option<PathBuf>,
 }
 
-/// The command for the window, or `None` when there is no Chromium browser.
-pub fn command(url: &str, data: &Path, sys: &System) -> Option<(OsString, Vec<OsString>)> {
+/// The launcher page to write before the window starts: its file and its content.
+pub type Launcher = (PathBuf, String);
+
+/// The command for the window and its launcher page, or `None` when there is no Chromium
+/// browser. `url` (with the token) is only in the page, not on the command line.
+pub fn command(
+    url: &str,
+    data: &Path,
+    sys: &System,
+) -> Option<(OsString, Vec<OsString>, Launcher)> {
+    let launcher = |profile: &Path| (profile.join(LAUNCHER), launcher_page(url));
     let profile = data.join(PROFILE);
     if let Some(b) = &sys.browser {
-        return Some((b.into(), app_args(url, &profile)));
+        return Some((b.into(), app_args(&profile), launcher(&profile)));
     }
     let installed = BROWSERS
         .iter()
         .map(Path::new)
         .find(|p| (sys.exists)(p) && !(sys.is_snap_wrapper)(p));
     if let Some(path) = installed {
-        return Some((path.into(), app_args(url, &profile)));
+        return Some((path.into(), app_args(&profile), launcher(&profile)));
     }
     let flatpaks = (sys.flatpaks)();
     if let Some(id) = FLATPAKS.iter().find(|id| flatpaks.iter().any(|f| f == *id)) {
@@ -96,13 +125,13 @@ pub fn command(url: &str, data: &Path, sys: &System) -> Option<(OsString, Vec<Os
             .join("data")
             .join(SANDBOX_PROFILE);
         let mut args: Vec<OsString> = vec!["run".into(), (*id).into()];
-        args.extend(app_args(url, &profile));
-        return Some(("flatpak".into(), args));
+        args.extend(app_args(&profile));
+        return Some(("flatpak".into(), args, launcher(&profile)));
     }
     if (sys.exists)(Path::new(SNAP)) {
         // A Snap may write only to its own folder in the home
         let profile = sys.home.join("snap/chromium/common").join(SANDBOX_PROFILE);
-        return Some((SNAP.into(), app_args(url, &profile)));
+        return Some((SNAP.into(), app_args(&profile), launcher(&profile)));
     }
     None
 }
@@ -153,6 +182,18 @@ fn launch(program: &OsString, args: &[OsString]) -> bool {
     }
 }
 
+/// Writes the launcher page into the window's profile, readable only by the user.
+fn write_launcher((file, page): &Launcher) -> anyhow::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    if let Some(profile) = file.parent() {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(profile)?;
+    }
+    super::paths::write_private(file, page)
+}
+
 /// Opens the UI: as a window when there is a Chromium browser, else in the default browser.
 pub fn open(url: &str, data: &Path) {
     let home = super::paths::home().unwrap_or_default();
@@ -165,8 +206,12 @@ pub fn open(url: &str, data: &Path) {
             .filter(|b| !b.is_empty())
             .map(PathBuf::from),
     };
-    if let Some((program, args)) = command(url, data, &sys) {
-        if launch(&program, &args) {
+    if let Some((program, args, launcher)) = command(url, data, &sys) {
+        let page = write_launcher(&launcher);
+        if let Err(e) = &page {
+            tracing::warn!("cannot write the window's start page: {e:#}");
+        }
+        if page.is_ok() && launch(&program, &args) {
             tracing::info!("window opened with {}", program.to_string_lossy());
             return;
         }
@@ -195,7 +240,7 @@ mod tests {
         }
     }
 
-    fn args(cmd: &(OsString, Vec<OsString>)) -> Vec<String> {
+    fn args(cmd: &(OsString, Vec<OsString>, Launcher)) -> Vec<String> {
         cmd.1
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
@@ -210,7 +255,17 @@ mod tests {
         let cmd = command(URL, Path::new("/d"), &sys(&exists, &Vec::new)).unwrap();
         assert_eq!(cmd.0, "/usr/bin/chromium");
         let a = args(&cmd);
-        assert!(a.contains(&format!("--app={URL}")), "{a:?}");
+        assert!(
+            a.contains(&"--app=file:///d/window/open.html".to_string()),
+            "{a:?}"
+        );
+        // The launcher page in the profile goes on to the address with the token
+        assert_eq!(cmd.2 .0, Path::new("/d/window/open.html"));
+        assert!(
+            cmd.2 .1.contains(&format!("location.replace(\"{URL}\")")),
+            "{}",
+            cmd.2 .1
+        );
         assert!(
             a.contains(&"--user-data-dir=/d/window".to_string()),
             "{a:?}"
@@ -267,6 +322,18 @@ mod tests {
                 "{a:?}"
             );
         }
+    }
+
+    #[test]
+    fn launcher_page_is_private_to_the_user() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("window").join(LAUNCHER);
+        write_launcher(&(file.clone(), launcher_page(URL))).unwrap();
+        assert!(std::fs::read_to_string(&file).unwrap().contains(URL));
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(mode(&dir.path().join("window")), 0o700);
     }
 
     #[test]
