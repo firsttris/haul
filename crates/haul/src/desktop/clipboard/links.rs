@@ -99,6 +99,18 @@ mod tests {
     }
 
     #[test]
+    fn a_link_right_inside_brackets_is_taken() {
+        let text = "Mirror (https://rapidgator.net/file/abc/a.rar), [https://gofile.io/d/AbC123]";
+        assert_eq!(
+            hoster_links(text, rapidgator),
+            [
+                "https://rapidgator.net/file/abc/a.rar",
+                "https://gofile.io/d/AbC123"
+            ]
+        );
+    }
+
+    #[test]
     fn the_same_link_twice_in_one_copy_is_taken_once() {
         let text = "https://rapidgator.net/file/abc/a.rar https://rapidgator.net/file/abc/a.rar";
         assert_eq!(hoster_links(text, rapidgator).len(), 1);
