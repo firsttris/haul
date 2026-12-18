@@ -5,11 +5,12 @@
 use x11rb::connection::Connection;
 use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
 use x11rb::protocol::xproto::{
-    Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, Timestamp, WindowClass,
+    Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, SelectionNotifyEvent, Timestamp,
+    WindowClass,
 };
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
-use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, NONE};
+use x11rb::{COPY_DEPTH_FROM_PARENT, COPY_FROM_PARENT, CURRENT_TIME, NONE};
 
 use super::links::MAX_TEXT;
 use super::read::{pick_type, SECRET_HINT, TEXT_TYPES};
@@ -19,7 +20,20 @@ use super::{wanted, Sink};
 enum Asked {
     Nothing,
     Targets(Timestamp),
-    Text,
+    Text(Atom, Timestamp),
+}
+
+impl Asked {
+    /// Whether `ev` answers this request, not an older one: the owner changed in between (a
+    /// clipboard manager takes each copy over at once), and its answers still arrive.
+    fn answered_by(&self, ev: &SelectionNotifyEvent, targets: Atom) -> bool {
+        let (target, time) = match *self {
+            Asked::Nothing => return false,
+            Asked::Targets(time) => (targets, time),
+            Asked::Text(target, time) => (target, time),
+        };
+        ev.target == target && (ev.time == time || ev.time == CURRENT_TIME)
+    }
 }
 
 struct Atoms {
@@ -123,6 +137,10 @@ fn step(
             *asked = Asked::Targets(ev.selection_timestamp);
         }
         Event::SelectionNotify(ev) if ev.selection == atoms.clipboard => {
+            // An answer to an older request, of an owner that is gone: the newer one follows
+            if !asked.answered_by(ev, atoms.targets) {
+                return Ok(());
+            }
             let was = std::mem::replace(asked, Asked::Nothing);
             if ev.property == NONE {
                 return Ok(());
@@ -151,10 +169,10 @@ fn step(
                     conn.convert_selection(window, atoms.clipboard, *target, atoms.property, time)
                         .map_err(|e| err(&e))?;
                     conn.flush().map_err(|e| err(&e))?;
-                    *asked = Asked::Text;
+                    *asked = Asked::Text(*target, time);
                 }
                 // INCR: sent in parts, only for copies far bigger than links
-                Asked::Text if reply.type_ != atoms.incr && reply.bytes_after == 0 => {
+                Asked::Text(..) if reply.type_ != atoms.incr && reply.bytes_after == 0 => {
                     if let Ok(text) = String::from_utf8(reply.value) {
                         let _ = tx.blocking_send(text);
                     }
@@ -172,13 +190,11 @@ mod tests {
     use std::process::{Child, Command, Stdio};
     use std::time::{Duration, Instant};
 
+    use super::*;
     use x11rb::protocol::xproto::{
-        EventMask, PropMode, SelectionNotifyEvent, SelectionRequestEvent, SELECTION_NOTIFY_EVENT,
+        EventMask, PropMode, SelectionRequestEvent, SELECTION_NOTIFY_EVENT,
     };
     use x11rb::wrapper::ConnectionExt as _;
-    use x11rb::CURRENT_TIME;
-
-    use super::*;
 
     /// An X server of the test's own, on a display no desktop uses.
     struct Xvfb(Child);
