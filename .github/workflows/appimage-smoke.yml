@@ -39,9 +39,11 @@ jobs:
           curl -fsS -c jar -H content-type:application/json -d "{\"token\":\"$(jq -r .token $I)\"}" "$B/auth/desktop"
           curl -fsS -b jar "$B/settings" | jq '.extractors, .doneDir'
           curl -fsS -b jar -H content-type:application/json -d "{\"links\":\"$LINK\",\"packageName\":\"Smoke\",\"start\":true}" "$B/links"
-          for i in $(seq 1 120); do [ -f ~/Downloads/Haul/Smoke/payload.bin ] && break; sleep 2; done
+          for i in $(seq 1 120); do ls ~/Downloads/Haul/*/payload.bin >/dev/null 2>&1 && break; sleep 2; done
           sleep 3
           curl -fsS -b jar "$B/packages?view=queue" | jq '.[] | del(.downloads[].url)' || true
           sed -E 's/\x1b\[[0-9;]*m//g' haul.log | grep -v "plugin loaded" | tail -n 40
-          ls -l ~/Downloads/Haul/Smoke/
-          (cd ~/Downloads/Haul/Smoke && sha256sum -c "$GITHUB_WORKSPACE/want.txt")
+          DIR=$(dirname ~/Downloads/Haul/*/payload.bin)
+          ls -l "$DIR"
+          (cd "$DIR" && sha256sum -c "$GITHUB_WORKSPACE/want.txt")
+          grep -E "extract" haul.log | sed -E 's/\x1b\[[0-9;]*m//g' || true
