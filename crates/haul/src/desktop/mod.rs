@@ -120,6 +120,11 @@ pub async fn main(args: &[String]) -> Result<()> {
     let data = data_dir()?;
     std::fs::create_dir_all(&data).with_context(|| format!("creating {}", data.display()))?;
     let Some(lock) = instance::lock(&data)? else {
+        if args.hidden {
+            // Autostart while Haul runs already: nothing to start, no window to show
+            tracing::info!("Haul is running already");
+            return Ok(());
+        }
         let running = instance::Running::wait_for(&data).await?;
         tracing::info!("Haul is running already on port {}", running.port);
         window::open(&running.url(), &data);
