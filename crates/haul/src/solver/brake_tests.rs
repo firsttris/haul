@@ -134,3 +134,42 @@ async fn cost_brake_after_two_answers() {
         json!({ "clientKey": "KEY", "taskId": 101 })
     );
 }
+
+/// The cost brake hands the third image to the person: the second answer was wrong as well,
+/// so it is reported too, not only the first.
+#[tokio::test]
+async fn every_wrong_image_answer_is_reported() {
+    let (base, seen) = service(Arc::new(|path, _, n| match path {
+        "/createTask" => json!({ "errorId": 0, "taskId": 100 + n }),
+        "/reportIncorrect" => json!({ "errorId": 0, "status": "success" }),
+        _ => json!({ "errorId": 0, "status": "ready", "solution": { "text": "wrong" } }),
+    }))
+    .await;
+    let c = captchas("2captcha", &base, &["image"]);
+    let link = "https://k2s.cc/file/abc";
+    for _ in 0..MAX_TRIES {
+        assert_eq!(
+            c.request(&asker(&c, link), image()).await,
+            Ok("wrong".into())
+        );
+    }
+    let wait = tokio::spawn({
+        let c = c.clone();
+        async move { c.request(&asker(&c, link), image()).await }
+    });
+    person_answers(&c, "right").await;
+    assert_eq!(wait.await.unwrap(), Ok("right".into()));
+    for _ in 0..100 {
+        if calls(&seen, "/reportIncorrect").len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        calls(&seen, "/reportIncorrect"),
+        [
+            json!({ "clientKey": "KEY", "taskId": 101 }),
+            json!({ "clientKey": "KEY", "taskId": 102 })
+        ]
+    );
+}
