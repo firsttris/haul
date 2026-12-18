@@ -258,6 +258,12 @@ export interface Resolved {
   /** Upper bound for parallel connections to this file. */
   maxConnections?: number;
   /**
+   * `false`: the server refuses Range requests (RapidGator's free links answer them with HTTP
+   * 400). The core then asks for the whole file with one connection and starts over instead of
+   * resuming.
+   */
+  ranges?: false;
+  /**
    * The hoster sends the file encrypted (mega.nz); the core decrypts it while writing.
    * Key and initial counter block as hex (16 bytes each).
    */

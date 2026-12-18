@@ -58,7 +58,7 @@ export default definePlugin({
 
 | Function | Returns |
 |---|---|
-| `resolve(link, ctx)` (required) | `url`, and optionally `headers`, `cookies`, `name`, `size`, `maxConnections`, `hash`, and `decrypt: { cipher: 'aes-128-ctr', key, iv }` for files the hoster stores encrypted |
+| `resolve(link, ctx)` (required) | `url`, and optionally `headers`, `cookies`, `name`, `size`, `maxConnections`, `ranges: false` (the server refuses Range requests: one connection, no resume), `hash`, and `decrypt: { cipher: 'aes-128-ctr', key, iv }` for files the hoster stores encrypted |
 | `check(link, ctx)` | `online`, and optionally `name`, `size`, `hash`; runs when links are added and on **Check** |
 | `crawl(link, ctx)` | `{ packageName?, files: [{ url, name?, size?, hash?, path? }] }` for a folder link (see `plugins/gofile`); runs in the background after a link is added. `path` is the file's subfolder below the crawled folder (`CD1/Extras`): it lands there inside the package folder, and its archives are extracted there |
 | `checkAccount(ctx)` | `valid`, and optionally `premium`, `trafficLeft` (bytes), `validUntil` (ms), `message`; shown under **Accounts & plugins**. Multihosters also return `hosts`, the domains the account downloads from |

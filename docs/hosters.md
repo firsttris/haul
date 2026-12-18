@@ -131,7 +131,8 @@ service's error at the download.
   server of its own (`megadl.…`) without the check, with several connections.
 - **RapidGator**: without an account one file at a time, with a countdown and a Turnstile you solve
   in the browser ([userscript](captchas.md)); daily and hourly limits and the delay between downloads
-  are waited out. A premium account downloads through RapidGator's API, without countdown or captcha,
+  are waited out. A free download cannot be resumed (RapidGator refuses it): when it breaks off, it
+  starts over. A premium account downloads through RapidGator's API, without countdown or captcha,
   and with the file's MD5.
 - **1fichier**: waits between downloads and for free slots are waited out without counting as failed
   attempts.

@@ -176,6 +176,7 @@ fn direct(url: &str) -> Resolved {
         name: None,
         size: None,
         max_connections: None,
+        ranges: None,
         decrypt: None,
         hash: None,
     }

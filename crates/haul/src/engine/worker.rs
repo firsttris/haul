@@ -100,20 +100,26 @@ struct Source {
     client: Client,
     url: String,
     headers: HeaderMap,
+    /// The plugin said the server refuses Range requests: none is sent.
+    no_ranges: bool,
 }
 
 impl Source {
     fn get(&self, from: u64, to_exclusive: Option<u64>) -> RequestBuilder {
+        let req = self
+            .client
+            .get(&self.url)
+            .headers(self.headers.clone())
+            // Keep bytes as-is: transparent decompression would break ranges and sizes.
+            .header(ACCEPT_ENCODING, "identity");
+        if self.no_ranges {
+            return req;
+        }
         let range = match to_exclusive {
             Some(end) => format!("bytes={from}-{}", end - 1),
             None => format!("bytes={from}-"),
         };
-        self.client
-            .get(&self.url)
-            .headers(self.headers.clone())
-            // Keep bytes as-is: transparent decompression would break ranges and sizes.
-            .header(ACCEPT_ENCODING, "identity")
-            .header(RANGE, range)
+        req.header(RANGE, range)
     }
 }
 
@@ -382,6 +388,7 @@ async fn execute(
         client,
         url: resolved.url.clone(),
         headers,
+        no_ranges: resolved.ranges == Some(false),
     });
     let decrypt = match &resolved.decrypt {
         Some(spec) => Some(Arc::new(

@@ -19,6 +19,9 @@
  *   then shows a Turnstile (formerly reCaptcha) the user solves in the browser; its form is posted
  *   back with the token in the widget's field and in `DownloadCaptchaForm[verifyCode]`. The answer
  *   carries the link as `return 'https://…rapidgator.net/…';`.
+ * - The free link takes no Range request (JD RapidGatorNet $Revision: 53890 $, isResumeable): the
+ *   server answers HTTP 400 with `X-Error: Unexpected range request`, so free downloads cannot
+ *   resume and start over.
  * - Free limits (pyLoad check_errors): daily (until midnight) and hourly download limits, one
  *   file at a time, a delay between downloads, files up to a size or for premium only.
  */
@@ -230,8 +233,10 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
       throw new PluginError('fatal', { de: 'RapidGator: kein Download-Link nach dem Captcha', en: 'RapidGator: no download link after the captcha' });
     }
   }
-  // pyLoad: one connection without premium
-  return { url: link, headers: { 'User-Agent': UA, Referer: captchaUrl }, name, size, maxConnections: 1 };
+  // One connection without premium (pyLoad, JD getMaxChunks). The free link refuses Range
+  // requests: HTTP 400 with `X-Error: Unexpected range request` (JD isResumeable), and the
+  // next try is then taken for a second download at once (issue #93).
+  return { url: link, headers: { 'User-Agent': UA, Referer: captchaUrl }, name, size, maxConnections: 1, ranges: false };
 }
 
 // ---- plugin ----------------------------------------------------------------------------------
@@ -239,7 +244,7 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
 export default definePlugin({
   id: 'rapidgator',
   name: 'RapidGator',
-  version: 1,
+  version: 2,
   domains: ['rapidgator.net', 'rg.to', 'rapidgator.asia'],
   matches: [FILE],
   accountRequired: false,
