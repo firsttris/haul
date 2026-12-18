@@ -244,13 +244,13 @@ never links: URLs in messages are cut down to their host. Case names are public 
 titles); the log and the pages do contain links.
 
 The [Hoster probe workflow](https://github.com/firsttris/haul/blob/main/.github/workflows/hoster-probe.yml)
-runs every night and on pull requests that change plugins. It hands the probe the `PROBE_*` secrets
-and no others; with `HAUL_PROBE_ZIP_PASSWORD` set it keeps the log and pages as an encrypted
-`probe-pages` artifact. The nightly run opens an issue (label `hoster-probe`) when a case breaks,
-comments when what is wrong changes, and closes it when the case works again. The issue says since
-when the case fails and when it last worked. A hoster that is only `unavailable` gets an issue after
-three nights in a row. Each run also downloads the test files, which keeps hosters from deleting
-them as unused.
+runs only when started by hand (**Actions → Hoster probe → Run workflow**): hosters delete the test
+files too often for a nightly run or a check on every pull request. It hands the probe the `PROBE_*`
+secrets and no others; with `HAUL_PROBE_ZIP_PASSWORD` set it keeps the log and pages as an encrypted
+`probe-pages` artifact. A run opens an issue (label `hoster-probe`) when a case breaks, comments when
+what is wrong changes, and closes it when the case works again. The issue says since when the case
+fails and when it last worked. A hoster that is only `unavailable` gets an issue after three runs in
+a row.
 
 ## Debugging a hoster
 

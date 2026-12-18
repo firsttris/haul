@@ -89,8 +89,8 @@ extract, move and delete.
 
 ## Your accounts, or free
 
-1fichier, Datanodes, ddownload, FileQ, Filekeeper, Gofile, Google Drive, MEGA, Mediafire, MegaUp, RapidGator
-and Send, plus every direct link. Premium accounts where you have them, free downloads where you do not,
+1fichier, Datanodes, ddownload, DepositFiles, FileJoker, FileQ, Filekeeper, Gofile, Google Drive, Keep2Share, MEGA,
+Mediafire, MegaUp, RapidGator and Send, plus every direct link. Premium accounts where you have them, free downloads where you do not,
 folder links resolved into their files.
 
 [Supported hosters](hosters.md#supported-hosters)
