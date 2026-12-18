@@ -183,6 +183,15 @@ describe('k2s resolve errors', () => {
     expect(err.haulWait).toBe(300);
   });
 
+  it('takes a server error of the API (HTTP 5xx with JSON) as temporary', async () => {
+    const ctx = fakeCtx({
+      [INFO]: info(),
+      [GET_URL]: json({ message: 'Internal server error', status: 'error', code: 500 }, 500),
+    });
+    const err = (await plugin.resolve(LINK, ctx).catch((e: unknown) => e)) as PluginError;
+    expect(err.haulKind).toBe('temporary');
+  });
+
   it('fails for files only premium users get, without trying the captcha', async () => {
     for (const file of [
       { ...FILE, access: 'premium' },
