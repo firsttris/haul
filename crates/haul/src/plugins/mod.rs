@@ -151,6 +151,11 @@ pub struct Resolved {
     pub name: Option<String>,
     pub size: Option<i64>,
     pub max_connections: Option<u32>,
+    /// `false`: the server refuses Range requests (RapidGator's free links answer them with
+    /// HTTP 400). The core asks for the whole file, with one connection, and starts over
+    /// instead of resuming.
+    #[serde(default)]
+    pub ranges: Option<bool>,
     /// The hoster sends the file encrypted (mega.nz): decrypted while writing.
     #[serde(default)]
     pub decrypt: Option<crate::engine::crypt::DecryptSpec>,

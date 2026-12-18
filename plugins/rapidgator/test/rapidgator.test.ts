@@ -87,7 +87,8 @@ describe('rapidgator free download', () => {
       }),
     );
     const r = await plugin.resolve(LINK, ctx);
-    expect(r).toMatchObject({ url: DIRECT, name: 'test-file.zip', size: 1572864, maxConnections: 1 });
+    // Free links refuse Range requests (HTTP 400, issue #93): the core must send none.
+    expect(r).toMatchObject({ url: DIRECT, name: 'test-file.zip', size: 1572864, maxConnections: 1, ranges: false });
     expect(r.headers?.Referer).toBe('https://rapidgator.net/download/captcha');
     expect(ctx.waits).toEqual([30]);
     expect(ctx.captchas).toEqual([{ kind: 'turnstile', siteKey: '0x4AAAAAAA', pageUrl: 'https://rapidgator.net/download/captcha' }]);
@@ -95,7 +96,7 @@ describe('rapidgator free download', () => {
 
   it('takes the link straight away when the captcha page already has it', async () => {
     const ctx = fakeCtx(freeRoutes({ 'GET https://rapidgator.net/download/captcha': { body: LINK_PAGE } }));
-    expect((await plugin.resolve(LINK, ctx)).url).toBe(DIRECT);
+    expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: DIRECT, ranges: false });
     expect(ctx.captchas).toEqual([]);
   });
 
