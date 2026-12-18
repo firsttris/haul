@@ -95,7 +95,7 @@ from `scripts/social-preview/social-preview.html`) come from `bun run screenshot
 fresh haul with its own data directory (`scripts/screenshots/serve.ts`) whose `HTTP_PROXY`
 points at a stand-in for the internet: the linked files are served there with their real sizes,
 each at its own speed, so progress, speed and ETA are real. No hoster accounts and no internet
-are needed. It needs `bun run build`, `cargo build --release -p haul` and 7-Zip; unrar keeps the
+are needed. It needs `bun run build`, `bun run build:extension`, `cargo build --release -p haul` and 7-Zip; unrar keeps the
 "unrar is missing" note out of the picture.
 Playwright's test runner runs on Bun (`bun --bun playwright test`), so Node is not needed;
 the root `package.json` is `"type": "module"`, since under Bun a CommonJS spec reaches Bun's
@@ -104,6 +104,13 @@ parser with its TypeScript types still in it and fails to load.
 ```bash
 bun run screenshots
 ```
+
+The same run makes the pictures of the browser extension's store listings
+(`extension/store/images`, `scripts/screenshots/store.spec.ts`): the built extension
+(`bun run build:extension`) runs in Chromium against that haul; its popup, its settings and the
+link grabber with the links it sent are placed into the templates in `scripts/store-images` at the
+sizes the stores ask for (screenshots 1280 × 800, promo tiles 440 × 280 and 1400 × 560, Edge's
+logo 300 × 300). They are uploaded to the stores by hand.
 
 After a change to the look, run **Actions → Update screenshots → Run workflow**: it takes them
 in the official Playwright image and commits the ones that changed.

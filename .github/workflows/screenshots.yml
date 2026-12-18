@@ -1,6 +1,7 @@
 name: Update screenshots
 
-# Takes docs/screenshot*.png and docs/social-preview.png from a real haul that downloads from a
+# Takes docs/screenshot*.png, docs/social-preview.png and the extension's store pictures
+# (extension/store/images) from a real haul that downloads from a
 # stand-in for the internet (scripts/screenshots/, docs/development.md) and commits the ones
 # that changed. Run it after a change to the look.
 on:
@@ -55,6 +56,7 @@ jobs:
       - name: Build
         run: |
           bun run build
+          bun run build:extension
           cargo build --release -p haul
       # Playwright's runner on Bun (bun --bun playwright test in package.json); Node above only
       # installs Bun
@@ -69,4 +71,11 @@ jobs:
             docs/screenshot-done.png
             docs/screenshot-accounts.png
             docs/social-preview.png
+            extension/store/images/screenshot-1-popup.png
+            extension/store/images/screenshot-2-menu.png
+            extension/store/images/screenshot-3-grabber.png
+            extension/store/images/screenshot-4-options.png
+            extension/store/images/promo-small.png
+            extension/store/images/promo-marquee.png
+            extension/store/images/store-logo.png
           message: Update screenshots

@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- A picture of the store listings, rendered by bun run screenshots (scripts/screenshots/store.spec.ts) → extension/store/images.
+     img[data-raw] get the screenshots that store.spec.ts takes of the extension and of haul. -->
+<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="store.css">
+<style>
+body { width: 1400px; height: 560px; }
+.left { position: absolute; left: 88px; top: 0; bottom: 0; width: 560px; display: flex; flex-direction: column; justify-content: center; }
+.logo { display: flex; align-items: center; gap: 18px; }
+.name { font-size: 54px; font-weight: 650; color: #f5f6f7; letter-spacing: -.02em; }
+h1 { margin-top: 34px; font-size: 50px; line-height: 1.1; font-weight: 650; letter-spacing: -.025em; color: #f5f6f7; }
+p { margin-top: 22px; font-size: 21px; line-height: 1.45; color: #aab0b8; max-width: 520px; }
+.chips { margin-top: 34px; gap: 10px; }
+.chip { font-size: 15px; padding: 8px 15px; }
+.app { position: absolute; left: 820px; top: 60px; width: 1000px; height: 560px; border-radius: 16px; overflow: hidden; border: 1px solid #2d3238; box-shadow: 0 40px 90px rgba(0,0,0,.6); }
+.pop { position: absolute; left: 640px; top: 150px; border-radius: 12px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.7), 0 0 0 1px #3a3f46; }
+.fade { position: absolute; inset: 0; background: linear-gradient(0deg, #0f1113 0%, transparent 22%); }
+</style></head><body>
+<div class="grid"></div>
+<div class="app"><img data-raw="grabber" width="1000"></div>
+<div class="fade"></div>
+<div class="pop"><img data-raw="popup" width="380"></div>
+<div class="left">
+  <div class="logo"><svg width="68" height="68" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f0a43a"/><g fill="none" stroke="#14171a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7v13"/><path d="M10 15l6 6 6-6"/><path d="M9 26h14"/></g></svg><span class="name">Haul</span></div>
+  <h1>Your downloads,<br><span class="accent">on your own server.</span></h1>
+  <p>Send links from any page to your self-hosted Haul: Click'n'Load, right-click and captchas.</p>
+  <div class="chips"><span class="chip"><b>●</b> No tracking</span><span class="chip">Open source</span><span class="chip">Self-hosted</span></div>
+</div>
+</body></html>
