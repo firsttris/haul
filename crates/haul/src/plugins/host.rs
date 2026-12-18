@@ -859,6 +859,25 @@ mod tests {
         );
     }
 
+    /// The User-Agent solved for a subdomain is the one used there, whatever the order of the
+    /// map; the parent site keeps its own.
+    #[test]
+    fn solver_agent_of_the_closest_site() {
+        for _ in 0..64 {
+            let agents = SolverAgents::default();
+            agents.remember("https://example.com/a", "PARENT");
+            agents.remember("https://dl.example.com/b", "SUB");
+            assert_eq!(
+                agents.for_url("https://dl.example.com/file").as_deref(),
+                Some("SUB")
+            );
+            assert_eq!(
+                agents.for_url("https://www.example.com/").as_deref(),
+                Some("PARENT")
+            );
+        }
+    }
+
     fn clients() -> HttpClients {
         HttpClients {
             follow: Client::new(),
