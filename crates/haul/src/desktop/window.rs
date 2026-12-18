@@ -245,6 +245,30 @@ mod tests {
         assert!(command(URL, Path::new("/d"), &sys(&|_| false, &flatpaks)).is_none());
     }
 
+    /// Every local user reads a process's command line (`ps`, `/proc/<pid>/cmdline`) as long as
+    /// the browser runs: the token that logs in to 127.0.0.1 must not be on it.
+    #[test]
+    fn window_command_line_does_not_carry_the_token() {
+        let url = "http://127.0.0.1:8080/#desktop=0123456789abcdef";
+        let exists = |p: &Path| p == Path::new("/usr/bin/chromium");
+        let flatpaks = || vec!["com.brave.Browser".into()];
+        for (exists, flatpaks) in [
+            (
+                &exists as &dyn Fn(&Path) -> bool,
+                &Vec::new as &dyn Fn() -> Vec<String>,
+            ),
+            (&|_: &Path| false, &flatpaks),
+            (&|p: &Path| p == Path::new(SNAP), &Vec::new),
+        ] {
+            let cmd = command(url, Path::new("/d"), &sys(exists, flatpaks)).unwrap();
+            let a = args(&cmd);
+            assert!(
+                !a.iter().any(|arg| arg.contains("0123456789abcdef")),
+                "{a:?}"
+            );
+        }
+    }
+
     #[test]
     fn haul_browser_wins() {
         let mut s = sys(&|_| true, &Vec::new);

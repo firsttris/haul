@@ -263,3 +263,44 @@ fn args() {
     assert!(a(&["--port"]).is_err());
     assert!(a(&["--nope"]).is_err());
 }
+
+/// Autostart (`--hidden`) while Haul runs already (it outlived the last logout, a second
+/// session): it starts nothing and opens no window either.
+#[tokio::test]
+async fn hidden_second_start_opens_no_window() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let _first = instance::lock(&data).unwrap().expect("first start");
+    Running {
+        port: 8081,
+        token: "abc".into(),
+    }
+    .write(&data)
+    .unwrap();
+    let marker = dir.path().join("window-opened");
+    let browser = dir.path().join("browser.sh");
+    std::fs::write(
+        &browser,
+        format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&browser, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let saved: Vec<_> = ["HAUL_CONFIG_DIR", "HAUL_BROWSER"]
+        .iter()
+        .map(|k| (*k, std::env::var_os(k)))
+        .collect();
+    std::env::set_var("HAUL_CONFIG_DIR", &data);
+    std::env::set_var("HAUL_BROWSER", &browser);
+    let result = super::main(&["--hidden".to_string()]).await;
+    for (k, v) in saved {
+        match v {
+            Some(v) => std::env::set_var(k, v),
+            None => std::env::remove_var(k),
+        }
+    }
+    result.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(!marker.exists(), "--hidden opened a window");
+}
