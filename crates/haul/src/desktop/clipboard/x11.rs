@@ -166,3 +166,140 @@ fn step(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::process::{Child, Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    use x11rb::protocol::xproto::{
+        EventMask, PropMode, SelectionNotifyEvent, SelectionRequestEvent, SELECTION_NOTIFY_EVENT,
+    };
+    use x11rb::wrapper::ConnectionExt as _;
+    use x11rb::CURRENT_TIME;
+
+    use super::*;
+
+    /// An X server of the test's own, on a display no desktop uses.
+    struct Xvfb(Child);
+
+    impl Drop for Xvfb {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn xvfb(display: &str) -> Option<(Xvfb, RustConnection)> {
+        let child = Command::new("Xvfb")
+            .args([display, "-screen", "0", "64x64x24", "-nolisten", "tcp"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let server = Xvfb(child);
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(5) {
+            if let Ok((conn, _)) = x11rb::connect(Some(display)) {
+                return Some((server, conn));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+
+    fn window(conn: &RustConnection) -> u32 {
+        let root = conn.setup().roots[0].root;
+        let w = conn.generate_id().unwrap();
+        conn.create_window(
+            COPY_DEPTH_FROM_PARENT,
+            w,
+            root,
+            0,
+            0,
+            1,
+            1,
+            0,
+            WindowClass::INPUT_ONLY,
+            COPY_FROM_PARENT,
+            &CreateWindowAux::new(),
+        )
+        .unwrap();
+        w
+    }
+
+    /// Answers a request as the owner of `text` does: its types, or the text.
+    fn answer(conn: &RustConnection, req: &SelectionRequestEvent, text: &str) {
+        let targets = intern(conn, "TARGETS").unwrap();
+        let utf8 = intern(conn, "UTF8_STRING").unwrap();
+        let (w, p) = (req.requestor, req.property);
+        let property = if req.target == targets {
+            conn.change_property32(PropMode::REPLACE, w, p, AtomEnum::ATOM, &[targets, utf8])
+                .unwrap();
+            p
+        } else if req.target == utf8 {
+            conn.change_property8(PropMode::REPLACE, w, p, utf8, text.as_bytes())
+                .unwrap();
+            p
+        } else {
+            NONE
+        };
+        let notify = SelectionNotifyEvent {
+            response_type: SELECTION_NOTIFY_EVENT,
+            sequence: 0,
+            time: req.time,
+            requestor: w,
+            selection: req.selection,
+            target: req.target,
+            property,
+        };
+        conn.send_event(false, w, EventMask::NO_EVENT, notify)
+            .unwrap();
+        conn.flush().unwrap();
+    }
+
+    /// A clipboard manager takes a copy over right after the program that made it (Klipper,
+    /// GPaste, CopyQ): two owners in a row, before Haul got an answer. The copy still arrives.
+    #[test]
+    fn a_copy_taken_over_at_once_still_arrives() {
+        let display = ":187";
+        let Some((_server, owner)) = xvfb(display) else {
+            eprintln!("skipped: no Xvfb");
+            return;
+        };
+        std::env::set_var("DISPLAY", display);
+        crate::desktop::clipboard::ENABLED.store(true, std::sync::atomic::Ordering::Relaxed);
+        let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = watch(&tx, &move || ready_tx.send(()).unwrap());
+        });
+        ready_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        // The program, then the clipboard manager
+        let clipboard = intern(&owner, "CLIPBOARD").unwrap();
+        for w in [window(&owner), window(&owner)] {
+            owner
+                .set_selection_owner(w, clipboard, CURRENT_TIME)
+                .unwrap();
+        }
+        owner.flush().unwrap();
+
+        let text = "https://rapidgator.net/file/abc/Film.rar";
+        let start = Instant::now();
+        let got = loop {
+            if let Ok(got) = rx.try_recv() {
+                break Some(got);
+            }
+            if start.elapsed() > Duration::from_secs(5) {
+                break None;
+            }
+            match owner.poll_for_event() {
+                Ok(Some(Event::SelectionRequest(req))) => answer(&owner, &req, text),
+                Ok(Some(_)) => {}
+                _ => std::thread::sleep(Duration::from_millis(10)),
+            }
+        };
+        assert_eq!(got.as_deref(), Some(text));
+    }
+}
