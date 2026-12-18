@@ -18,7 +18,12 @@ pub fn hoster_links(text: &str, has_plugin: impl Fn(&str) -> bool) -> Vec<String
         return Vec::new();
     }
     let mut seen = HashSet::new();
-    crate::engine::parse_links(text)
+    // A link right inside brackets: "Mirror (https://host/file)"
+    let words: Vec<&str> = text
+        .split(char::is_whitespace)
+        .map(|w| w.trim_start_matches(['(', '[']))
+        .collect();
+    crate::engine::parse_links(&words.join("\n"))
         .into_iter()
         // A link at the end of a sentence or in brackets: "… under https://host/file."
         .map(|l| {
