@@ -40,6 +40,13 @@
   --err-text: #f5b3a8;
   --code-bg: rgba(0, 0, 0, 0.3);
   --backdrop: rgba(5, 6, 8, 0.7);
+  /* The logo keeps Haul's amber in both themes; buttons fill with --accent-fill */
+  --brand: #f0a43a;
+  --on-brand: #14171a;
+  --accent-fill: #f0a43a;
+  --accent-fill-hover: #ffc36e;
+  --dialog: #14171a;
+  --dialog-shadow: none;
   --radius: 12px;
   --font: "Geist Variable", "Geist", system-ui, sans-serif;
   --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
@@ -63,7 +70,7 @@
     --line-soft: #e8eaed;
     --track: #e1e4e8;
     --chip: #e8eaee;
-    --active: #e2e5e9;
+    --active: #dde0e5;
     --text: #1c1f23;
     --text-strong: #0e1013;
     --text-2: #262a2f;
@@ -73,12 +80,11 @@
     --dim: #5c636d;
     --accent: #965200;
     --accent-hover: #7a4300;
-    --on-accent: #ffffff;
-    --ok: #1b7340;
+    --ok: #186b3b;
     --err: #b8321f;
     --wait-bar: #b9bfc7;
     --control-line: #868d97;
-    --bar-2: #8b94a3;
+    --bar-2: #737c8a;
     --selected: #fbeed8;
     --hover: #e2e5e9;
     --btn-hover: #f0f2f4;
@@ -89,8 +95,18 @@
     --err-line: #f3c4bc;
     --err-text: #a12c1b;
     --code-bg: rgba(0, 0, 0, 0.06);
-    --backdrop: rgba(20, 24, 30, 0.45);
+    --backdrop: rgba(20, 24, 30, 0.35);
+    --accent-fill: #e8952f;
+    --accent-fill-hover: #d9831c;
+    --on-accent: #1a1208;
+    /* White above the page, like a card lifted off it */
+    --dialog: #ffffff;
+    --dialog-shadow: 0 12px 32px rgba(20, 24, 30, 0.18);
     color-scheme: light;
+  }
+  /* Faded with opacity it falls under 4.5:1 on the light badge */
+  .hash-badge .hash-kind {
+    opacity: 1;
   }
 }
 
@@ -181,8 +197,8 @@ textarea {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: var(--accent);
-  color: var(--sidebar);
+  background: var(--brand);
+  color: var(--on-brand);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -414,14 +430,14 @@ textarea {
   cursor: default;
 }
 .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: var(--on-accent);
   font-weight: 600;
 }
 .btn.primary:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-fill-hover);
+  border-color: var(--accent-fill-hover);
 }
 .btn.small {
   height: 36px;
@@ -827,13 +843,15 @@ textarea {
 .dialog {
   border: 1px solid var(--line-3);
   border-radius: 14px;
-  background: var(--sidebar);
+  background: var(--dialog);
+  box-shadow: var(--dialog-shadow);
   color: var(--text);
   padding: 0;
   width: min(680px, calc(100vw - 32px));
 }
 .dialog::backdrop {
-  background: var(--backdrop);
+  /* Older browsers do not pass custom properties to ::backdrop */
+  background: var(--backdrop, rgba(5, 6, 8, 0.7));
 }
 .dialog form {
   padding: 24px;
@@ -1410,7 +1428,7 @@ pre.code {
   z-index: 10;
   padding: 10px 14px;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--on-accent);
   font-weight: 600;
 }
