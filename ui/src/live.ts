@@ -17,7 +17,12 @@ type Snapshot = {
   extract: Map<number, number>;
   /** Extraction progress in percent per folder (relative to the done folder). */
   extractPaths: Map<string, number>;
+  /** Desktop mode: links just taken from the clipboard, for a short note; `at` in ms. */
+  clipboard: { n: number; at: number } | null;
 };
+
+/** How long the clipboard note stays; copies within that time add up. */
+export const CLIPBOARD_NOTE_MS = 6000;
 
 let snapshot: Snapshot = {
   items: new Map(),
@@ -25,6 +30,7 @@ let snapshot: Snapshot = {
   connected: false,
   extract: new Map(),
   extractPaths: new Map(),
+  clipboard: null,
 };
 const listeners = new Set<() => void>();
 
@@ -106,6 +112,10 @@ export function useLiveEvents(enabled: boolean) {
           if (finished) invalidate('downloads');
         } else if (e.type === 'changed') {
           invalidate(e.topic);
+        } else if (e.type === 'clipboard') {
+          const now = Date.now();
+          const prev = snapshot.clipboard && now - snapshot.clipboard.at < CLIPBOARD_NOTE_MS ? snapshot.clipboard.n : 0;
+          publish({ clipboard: { n: prev + e.links, at: now } });
         }
       };
     };

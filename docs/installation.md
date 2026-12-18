@@ -170,6 +170,7 @@ browser. `HAUL_BROWSER=/path/to/chrome` picks the browser. There is nothing to s
 | Login | none: the window logs in by itself | created on the first visit |
 | `APP_SECRET` | made on the first start, in `~/.local/share/haul/secret` | required |
 | Extractors | 7-Zip and unrar inside the AppImage (unrar on x86_64 only, 7-Zip extracts RAR too) | in the image |
+| Copied links | taken from the clipboard into the link grabber | none: a server has no clipboard |
 
 - **Closing the window** leaves Haul running, and your downloads with it. Starting the AppImage again
   opens the window of the running Haul. To quit, use **Settings → Desktop → Quit Haul**.
@@ -181,9 +182,28 @@ browser. `HAUL_BROWSER=/path/to/chrome` picks the browser. There is nothing to s
   address (`#desktop=…`, never sent over the network) that only your user can read
   (`~/.local/share/haul/instance.json`); every route of the API still needs the session it opens.
   Another browser on this computer sees a note to open Haul from the app menu instead.
+- **Copied links**: copy a hoster link anywhere, in the browser, a chat or a text file, and it
+  lands in the link grabber, as with JDownloader. A short note at the bottom right says how many.
+  Several links in one copy are all taken. Only links a [hoster plugin](hosters.md) handles are
+  taken. Haul skips a link it already has (in the link grabber, the queue or among the finished
+  downloads) and the same copy twice in a row. It also skips what was copied before Haul started.
+  Any other text, a password for instance, is ignored, never stored and never logged. Copies that
+  a password manager marks as secret are not even read. Links to video sites are not taken this way:
+  telling them apart would mean sending every copied link to yt-dlp. Paste those in the link
+  grabber. **Settings → Desktop → Watch the clipboard for links** turns it off; on by default.
+  Where it works:
+
+  | Desktop | How |
+  |---|---|
+  | X11 (any desktop) | XFixes events: Haul is told about each copy, nothing polls |
+  | Wayland with *data-control*: KDE Plasma, Sway, Hyprland, COSMIC, Wayfire, … | `ext-data-control` or `wlr-data-control` events |
+  | GNOME on Wayland | through Xwayland, which GNOME hands every copy to |
+  | Wayland without data-control and without Xwayland | not possible; the setting says so |
+
 - **Click'n'Load** listens on `127.0.0.1:9666` as on a server; link sites and the
-  [browser extension](browser-extension.md) reach it directly. For *Send to Haul* in the extension,
-  create the API token under **Settings** and enter `http://127.0.0.1:8080` as Haul's address.
+  [browser extension](browser-extension.md) reach it directly. With that and the clipboard, the
+  extension is optional on the desktop. For *Send to Haul* in the extension, create the API token
+  under **Settings** and enter `http://127.0.0.1:8080` as Haul's address.
 - **Updates**: AppImageUpdate and launchers such as Gear Lever update it from the GitHub release
   (zsync); or download the new file and replace the old one.
 - The `HAUL_*` [environment variables](#environment-variables) still apply, e.g.
@@ -259,7 +279,8 @@ and extractors Haul found, and:
 
 - **Language**: German or English for this browser, including messages from the server and the
   hosters. It is also switchable at the bottom of the sidebar.
-- **Login**: change your password, or log out.
+- **Login**: change your password, or log out. In the [desktop mode](#desktop-appimage) the
+  section **Desktop** takes its place: start at login, watch the clipboard for links, and quit Haul.
 
 ## Health check
 

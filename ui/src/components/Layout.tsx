@@ -8,6 +8,7 @@ import { useLive } from '../live';
 import { msgGroup } from '../msg-groups';
 import * as m from '../paraglide/messages';
 import { CaptchaBanner } from './Captchas';
+import { ClipboardNote } from './ClipboardNote';
 import { IconDownload, IconFolder, IconKey, IconLink, IconSliders, Logo } from './icons';
 import { ThemeSwitch } from './ThemeSwitch';
 
@@ -131,6 +132,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <CaptchaBanner />
         {children}
       </main>
+      <ClipboardNote />
     </div>
   );
 }

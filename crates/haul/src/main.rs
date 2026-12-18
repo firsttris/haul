@@ -102,6 +102,9 @@ async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
         captchas,
     });
     auth::ensure_initial_user(&app).await?;
+    if cfg.desktop_token.is_some() {
+        desktop::clipboard::start(engine.clone()).await;
+    }
 
     let router = Router::new()
         .nest("/api", api::router(app.clone()))

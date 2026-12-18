@@ -640,5 +640,30 @@
   "videos_sponsorOff": "Off",
   "videos_sponsorMark": "Mark as chapters",
   "videos_sponsorRemove": "Cut out",
-  "videos_sponsorblockHelp": "Sponsor segments, self-promotion and reminders to subscribe that SponsorBlock users marked (YouTube). Needs ffmpeg."
+  "videos_sponsorblockHelp": "Sponsor segments, self-promotion and reminders to subscribe that SponsorBlock users marked (YouTube). Needs ffmpeg.",
+  "collector_clipboard": "clipboard",
+  "settings_clipboard": "Watch the clipboard for links",
+  "settings_clipboardHelp": "Hoster links you copy anywhere land in the link grabber, as with the browser extension. Other text is ignored and never stored.",
+  "settings_clipboardVia": "Watching through {via}.",
+  "settings_clipboardOff": "Not available here: {reason}",
+  "clipboard_added": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "{n} link from the clipboard",
+        "nPlural=other": "{n} links from the clipboard"
+      }
+    }
+  ],
+  "clipboard_show": "Show",
+  "server_clipboard_noDisplay": "no graphical desktop found",
+  "server_clipboard_noDataControl": "this Wayland desktop lets no app read the clipboard in the background, and Xwayland is not available either",
+  "server_clipboard_failed": "the clipboard cannot be read ({detail})",
+  "server_clipboard_closed": "the desktop session ended; restart Haul"
 }

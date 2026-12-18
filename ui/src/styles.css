@@ -1636,3 +1636,36 @@ pre.code {
     width: auto;
   }
 }
+
+/* "3 links from the clipboard": a short note at the bottom right (desktop mode) */
+.clip-note-region {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+}
+.clip-note {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 16px;
+  border: 1px solid var(--line-3);
+  border-radius: 10px;
+  background: var(--dialog);
+  box-shadow: var(--dialog-shadow);
+  color: var(--text);
+  font-size: 13px;
+}
+.clip-note-show {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.clip-note-show:hover {
+  text-decoration: underline;
+}
+.clip-note-show:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

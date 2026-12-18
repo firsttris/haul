@@ -154,7 +154,16 @@ export interface SettingsView extends Settings {
   cloudflareSolverEnv: string | null;
   /** Desktop mode: whether Haul starts at login; null on a server. */
   autostart: boolean | null;
+  /** Desktop mode: copied links into the link grabber; null on a server. */
+  clipboard: ClipboardState | null;
 }
+
+/** Watching the clipboard (desktop mode): on or off, and whether it works on this desktop. */
+export type ClipboardState = { enabled: boolean } & (
+  | { state: 'starting' }
+  | { state: 'watching'; via: 'wayland' | 'x11' }
+  | { state: 'unavailable'; reason: string }
+);
 
 /** yt-dlp for video sites (`GET /api/ytdlp`). */
 export interface YtdlpState {

@@ -480,7 +480,7 @@ export function SettingsPage() {
           saving={save.isPending}
         />
         <ApiToken isSet={data.apiTokenSet} />
-        {data.autostart === null ? <Password /> : <DesktopSettings autostart={data.autostart} />}
+        {data.autostart === null ? <Password /> : <DesktopSettings autostart={data.autostart} clipboard={data.clipboard} />}
       </div>
     </>
   );

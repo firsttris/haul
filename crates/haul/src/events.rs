@@ -16,6 +16,9 @@ pub enum Event {
         /// Packages being extracted and their percentage.
         extract: Vec<ExtractProgress>,
     },
+    /// Desktop mode: links taken from the clipboard into the Linksammler, for a short note.
+    #[serde(rename_all = "camelCase")]
+    Clipboard { links: usize },
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]

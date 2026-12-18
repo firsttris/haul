@@ -640,5 +640,30 @@
   "videos_sponsorOff": "Aus",
   "videos_sponsorMark": "Als Kapitel markieren",
   "videos_sponsorRemove": "Herausschneiden",
-  "videos_sponsorblockHelp": "Sponsoren-Abschnitte, Eigenwerbung und Abo-Aufrufe, die SponsorBlock-Nutzer markiert haben (YouTube). Braucht ffmpeg."
+  "videos_sponsorblockHelp": "Sponsoren-Abschnitte, Eigenwerbung und Abo-Aufrufe, die SponsorBlock-Nutzer markiert haben (YouTube). Braucht ffmpeg.",
+  "collector_clipboard": "Zwischenablage",
+  "settings_clipboard": "Zwischenablage nach Links überwachen",
+  "settings_clipboardHelp": "Hoster-Links, die du irgendwo kopierst, landen im Linksammler wie über die Browser-Erweiterung. Anderer Text wird ignoriert und nie gespeichert.",
+  "settings_clipboardVia": "Überwacht über {via}.",
+  "settings_clipboardOff": "Hier nicht möglich: {reason}",
+  "clipboard_added": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "{n} Link aus der Zwischenablage",
+        "nPlural=other": "{n} Links aus der Zwischenablage"
+      }
+    }
+  ],
+  "clipboard_show": "Anzeigen",
+  "server_clipboard_noDisplay": "kein grafischer Desktop gefunden",
+  "server_clipboard_noDataControl": "dieser Wayland-Desktop lässt keine App im Hintergrund die Zwischenablage lesen, und Xwayland ist auch nicht verfügbar",
+  "server_clipboard_failed": "die Zwischenablage lässt sich nicht lesen ({detail})",
+  "server_clipboard_closed": "die Desktop-Sitzung wurde beendet; starte Haul neu"
 }
