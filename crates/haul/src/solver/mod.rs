@@ -201,19 +201,35 @@ impl Solver {
         if t.last.is_some_and(|l| l.elapsed() > BRAKE_WINDOW) {
             *t = Tries::default();
         }
-        if t.count >= MAX_TRIES {
-            tracing::info!(%kind, "captcha solver: {MAX_TRIES} answers for this link already, asking the person");
-            return None;
-        }
-        t.count += 1;
-        t.last = Some(Instant::now());
         // The same link asks for an image again: the last answer was wrong.
         let wrong = if kind == "image" {
             t.image_task.take()
         } else {
             None
         };
+        if t.count >= MAX_TRIES {
+            tracing::info!(%kind, "captcha solver: {MAX_TRIES} answers for this link already, asking the person");
+            drop(inner);
+            self.report_incorrect(&config, wrong);
+            return None;
+        }
+        t.count += 1;
+        t.last = Some(Instant::now());
         Some((config, task, wrong))
+    }
+
+    /// Reports a wrong answer where the service takes such reports; in the background.
+    fn report_incorrect(&self, config: &Config, wrong: Option<serde_json::Value>) {
+        if let (Some(task_id), Some(path)) = (wrong, config.preset.report_incorrect) {
+            let (client, url, key) = (
+                self.client.clone(),
+                format!("{}{path}", config.base),
+                config.key.clone(),
+            );
+            tokio::spawn(
+                async move { client::report_incorrect(&client, &url, &key, &task_id).await },
+            );
+        }
     }
 
     /// The service's answer, or `None` when the person has to solve it. `tries`: see
@@ -225,16 +241,7 @@ impl Solver {
         kind: &str,
     ) -> Option<Solved> {
         let (config, task, wrong) = self.task_for(tries, req, kind)?;
-        if let (Some(task_id), Some(path)) = (wrong, config.preset.report_incorrect) {
-            let (client, url, key) = (
-                self.client.clone(),
-                format!("{}{path}", config.base),
-                config.key.clone(),
-            );
-            tokio::spawn(
-                async move { client::report_incorrect(&client, &url, &key, &task_id).await },
-            );
-        }
+        self.report_incorrect(&config, wrong);
         tracing::info!(%kind, provider = config.preset.id, "captcha goes to the solver");
         let result = client::solve(
             &self.client,
