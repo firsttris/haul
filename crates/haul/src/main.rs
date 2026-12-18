@@ -20,7 +20,9 @@ mod ui;
 mod util;
 mod ytdlp;
 
+use std::future::IntoFuture;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::Router;
@@ -131,9 +133,24 @@ async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
     }
 
     let scheduler = tokio::spawn(engine.clone().run());
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            let _ = stopped.await;
+        })
+        .into_future();
+    tokio::pin!(server);
+    tokio::select! {
+        result = &mut server => result?,
+        () = shutdown_signal() => {
+            let _ = stop.send(());
+            // The live events (`/api/events`) of an open window never end by themselves: a few
+            // seconds for the other requests, then the progress is saved all the same
+            if tokio::time::timeout(Duration::from_secs(3), server).await.is_err() {
+                tracing::info!("closing the connections still open");
+            }
+        }
+    }
     tracing::info!("shutting down, saving download progress");
     engine.shutdown().await;
     let _ = scheduler.await;
