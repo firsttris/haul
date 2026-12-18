@@ -311,13 +311,17 @@ textarea {
 .lang-switch button + button {
   border-left: 1px solid var(--line-2);
 }
-.lang-switch button.on {
-  background: var(--active);
+/* The chosen segment is raised and framed in --dim (≥ 5:1 on the sidebar), not only a shade
+   darker, so the state is seen at a glance (WCAG 1.4.11) */
+.lang-switch button.on,
+.theme-switch button.on {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--dim);
   color: var(--text-strong);
+  font-weight: 600;
 }
 .theme-switch {
   display: flex;
-  margin-top: -12px;
   border: 1px solid var(--line-2);
   border-radius: 8px;
   overflow: hidden;
@@ -340,10 +344,6 @@ textarea {
   border-left: 1px solid var(--line-2);
 }
 .theme-switch button:hover {
-  color: var(--text-strong);
-}
-.theme-switch button.on {
-  background: var(--active);
   color: var(--text-strong);
 }
 .lang-switch button:focus-visible,
@@ -975,9 +975,20 @@ pre.code {
 
 /* ---- small screens ---- */
 
+/* Close under the storage box in the sidebar column; in the narrow row layout the row gap holds */
+@media (min-width: 901px) {
+  .theme-switch {
+    margin-top: -12px;
+  }
+}
+
 @media (max-width: 900px) {
   .shell {
     flex-direction: column;
+  }
+  .theme-switch button {
+    height: 40px;
+    padding: 0 12px;
   }
   .sidebar {
     width: auto;

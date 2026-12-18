@@ -17,6 +17,7 @@ export function ThemeSwitch() {
         <button key={id} type="button" className={mode === id ? 'on' : undefined} aria-pressed={mode === id} title={hint?.()} onClick={() => setThemeMode(id)}>
           <Icon size={14} />
           {label()}
+          {hint && <span className="sr-only">({hint()})</span>}
         </button>
       ))}
     </div>

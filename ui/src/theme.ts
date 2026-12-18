@@ -9,9 +9,9 @@ export const THEME_MODES = ['auto', 'light', 'dark'] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
 export type Theme = 'light' | 'dark';
 
-const STORAGE_KEY = 'haul.theme';
+export const STORAGE_KEY = 'haul.theme';
 /** --bg of each theme, for the browser's own bars */
-const THEME_COLOR: Record<Theme, string> = { dark: '#0f1113', light: '#f5f6f8' };
+export const THEME_COLOR: Record<Theme, string> = { dark: '#0f1113', light: '#f5f6f8' };
 
 export function parseMode(saved: string | null | undefined): ThemeMode {
   return saved === 'light' || saved === 'dark' ? saved : 'auto';
@@ -22,15 +22,16 @@ export function resolveTheme(mode: ThemeMode, systemLight: boolean): Theme {
 }
 
 function readMode(): ThemeMode {
+  // Blocked site data throws on reading window.localStorage itself, so the whole access sits in try
   try {
-    return parseMode(localStorage.getItem(STORAGE_KEY));
+    return parseMode(globalThis.localStorage?.getItem(STORAGE_KEY));
   } catch {
-    return 'auto'; // storage blocked
+    return 'auto';
   }
 }
 
 const system = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: light)') : null;
-let mode: ThemeMode = typeof localStorage === 'undefined' ? 'auto' : readMode();
+let mode: ThemeMode = readMode();
 const listeners = new Set<() => void>();
 
 function apply() {
@@ -40,18 +41,27 @@ function apply() {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme]);
 }
 
+function change(next: ThemeMode) {
+  mode = next;
+  apply();
+  for (const l of listeners) l();
+}
+
 apply();
 system?.addEventListener('change', apply);
+// A choice made in another tab of Haul
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY) change(parseMode(e.newValue));
+  });
 
 export function setThemeMode(next: ThemeMode) {
-  mode = next;
   try {
-    localStorage.setItem(STORAGE_KEY, next);
+    globalThis.localStorage?.setItem(STORAGE_KEY, next);
   } catch {
     /* storage blocked: the choice holds until the page reloads */
   }
-  apply();
-  for (const l of listeners) l();
+  change(next);
 }
 
 /** The chosen mode; re-renders when it changes. */
