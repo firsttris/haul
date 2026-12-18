@@ -8,6 +8,7 @@ import './styles.css';
 import { ApiError, type AuthState, api, post } from './api';
 import { Layout } from './components/Layout';
 import { useLang } from './i18n';
+import './theme';
 import { useLiveEvents } from './live';
 import * as m from './paraglide/messages';
 import { Login } from './routes/Login';

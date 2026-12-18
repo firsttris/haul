@@ -9,6 +9,7 @@ import { msgGroup } from '../msg-groups';
 import * as m from '../paraglide/messages';
 import { CaptchaBanner } from './Captchas';
 import { IconDownload, IconFolder, IconKey, IconLink, IconSliders, Logo } from './icons';
+import { ThemeSwitch } from './ThemeSwitch';
 
 export function useStats() {
   return useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/stats'), refetchInterval: 30_000 });
@@ -117,6 +118,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </Link>
         </nav>
         <StorageBox />
+        <ThemeSwitch />
         <div className={`conn${live.connected ? '' : ' off'}`}>
           <span className="dot" style={{ background: live.connected ? 'var(--ok)' : 'var(--err)' }} />
           <span className="mono conn-text" role="status">
