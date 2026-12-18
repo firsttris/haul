@@ -1,0 +1,19 @@
+Haul ist ein selbst gehosteter Download-Manager für Filehoster. Diese Erweiterung verbindet deinen Browser mit deinem eigenen Haul-Server.
+
+FUNKTIONEN
+• Click'n'Load: Buttons auf Linkseiten, die Links an JDownloader schicken, schicken sie stattdessen an Haul. Auf deinem Rechner muss nichts laufen, Haul kann auf einem NAS oder Server stehen.
+• Rechtsklick → An Haul senden: auf einem Link, auf markiertem Text (alle Links darin) oder auf der ganzen Seite.
+• Popup: beliebigen Text mit Links einfügen und senden, die aktuelle Seite senden, Haul öffnen.
+• Captchas: reCaptcha, hCaptcha und Turnstile, nach denen Haul fragt, öffnen sich auf der Seite des Hosters; die Erweiterung zeigt nur das Captcha und schickt die Antwort an Haul.
+
+Die Links landen in Hauls Linksammler, mit der Seite, von der sie stammen, oder starten auf Wunsch sofort.
+
+VORAUSSETZUNGEN
+Ein laufender Haul-Server (Docker-Image, Linux-Binary oder AppImage) und ein API-Token aus dessen Einstellungen. Haul ist kostenlos und quelloffen: https://github.com/firsttris/haul
+
+DATENSCHUTZ
+Kein Tracking, keine Analyse, kein Server des Entwicklers. Die Erweiterung spricht nur mit dem Haul-Server, den du einträgst. Der Zugriff auf alle Websites ist nötig, weil Click'n'Load-Buttons und Captchas auf jeder Seite stehen können; beides lässt sich in den Einstellungen abschalten.
+
+HILFE
+Dokumentation: https://firsttris.github.io/haul/browser-extension.html
+Fehler und Wünsche: https://github.com/firsttris/haul/issues

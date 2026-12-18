@@ -238,6 +238,37 @@ desktop file (`desktop-file-validate`) and the metadata (`appstreamcli validate-
 catalog does); both are named after the AppStream id `io.github.firsttris.haul`, else validate-tree warns. To try
 the desktop mode from the checkout: `cargo run -p haul -- desktop`.
 
+### Browser extension stores
+
+After the GitHub release, a release that changed `extension/` since the release before uploads the
+extension with the shared
+[`browser-extension-stores.yml`](https://github.com/firsttris/workflows#browser-extension-stores):
+to the **Chrome Web Store** as a draft, which is submitted for review in the developer dashboard,
+to **Mozilla Add-ons** with a source archive of the tagged commit for the review, and to
+**Microsoft Edge Add-ons** with the Chrome build. Mozilla and Microsoft publish after their review.
+A release that left the extension alone uploads nothing, since the stores review every version.
+
+The repository variable `EXTENSION_STORES` names the stores a release uploads to, e.g.
+`chrome firefox edge`; without it none. A store joins it once its listing exists: the first
+version is submitted by hand in the store's dashboard, with the texts in
+[`extension/store/`](https://github.com/firsttris/haul/tree/main/extension/store) and the
+[privacy policy](extension-privacy.md), which gives the ids for the secrets below.
+
+| Store | Secrets | Where to get them |
+|---|---|---|
+| Chrome Web Store | `CHROME_EXTENSION_ID`, `CHROME_CLIENT_ID`, `CHROME_CLIENT_SECRET`, `CHROME_REFRESH_TOKEN` | [chrome-webstore-upload-keys](https://github.com/fregante/chrome-webstore-upload-keys); the extension id is in the dashboard after the first upload |
+| Mozilla Add-ons | `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` | [API keys](https://addons.mozilla.org/developers/addon/api/key/) |
+| Microsoft Edge Add-ons | `EDGE_PRODUCT_ID`, `EDGE_CLIENT_ID`, `EDGE_API_KEY` | [Publish API](https://partner.microsoft.com/dashboard/microsoftedge/publishapi) |
+
+To publish an existing version again, e.g. to a store that joined later or rejected an upload, run
+*Extension stores* on its tag and tick the stores:
+
+```bash
+gh workflow run extension-stores.yml --ref v0.2.0 -f chrome=false -f edge=false
+```
+
+### Without a tag
+
 Started by hand on `main` (Actions → *Release* → Run workflow), the workflow runs the same checks and
 publishes the image as `edge`, the binaries and AppImages stay as workflow artifacts; nothing is released.
 On another branch it builds only (checks, binaries, AppImages), without the image. The repository needs the secret `DOCKER_PAT`, a

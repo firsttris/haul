@@ -4,7 +4,8 @@ name: Release
 # code) and the browser extension first, then the shared Docker release from firsttris/workflows. It checks the tag against the version in
 # Cargo.toml, builds amd64 and arm64 each on its own native runner, pushes :x.y.z, :x.y and
 # :latest, updates the Docker Hub description and creates the GitHub release with the extension
-# ZIPs attached; the static Linux binaries for scripts/install.sh and the AppImages for the
+# ZIPs attached, and a release that changed the extension uploads it to the browser stores (see
+# the stores job); the static Linux binaries for scripts/install.sh and the AppImages for the
 # desktop (packaging/appimage/) are added to it after. Run by hand on main: the same checks, then
 # the image as :edge and the binaries and AppImages as artifacts, nothing is released. Run by
 # hand on another branch: only the checks, binaries and AppImages, no image.
@@ -185,6 +186,50 @@ jobs:
     permissions:
       contents: write
       packages: write
+
+  # The stores review every upload, so only a release that changed the extension goes to them
+  extension-changed:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Every tag, to find the release before this one
+          fetch-depth: 0
+      - id: diff
+        run: |
+          set -euo pipefail
+          # The release before this one, release candidates left out
+          previous=$(git tag --list | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V \
+            | awk -v cur="$GITHUB_REF_NAME" '$0 == cur {print prev; exit} {prev = $0}')
+          if [[ -z "$previous" ]] || ! git diff --quiet "$previous" HEAD -- extension; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "The extension is the same as in $previous: nothing goes to the stores." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Chrome Web Store (uploaded as a draft), Mozilla Add-ons and Microsoft Edge Add-ons, after the
+  # GitHub release. The repository variable EXTENSION_STORES names the stores that have a listing,
+  # e.g. "chrome firefox edge"; a store not named there gets nothing. To publish a version again:
+  # extension-stores.yml.
+  stores:
+    needs: [docker, extension-changed]
+    if: ${{ !cancelled() && needs.docker.result == 'success' && needs.extension-changed.outputs.changed == 'true' }}
+    uses: firsttris/workflows/.github/workflows/browser-extension-stores.yml@v1
+    with:
+      name: haul-extension
+      artifact: haul-extension-stores
+      firefox-addon-guid: haul@firsttris.github.io
+      chrome: ${{ contains(vars.EXTENSION_STORES, 'chrome') }}
+      firefox: ${{ contains(vars.EXTENSION_STORES, 'firefox') }}
+      edge: ${{ contains(vars.EXTENSION_STORES, 'edge') }}
+    secrets: inherit
 
   # The docker job creates the GitHub release; the binaries and AppImages join it
   release-binaries:
