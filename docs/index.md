@@ -183,9 +183,10 @@ stay awake.</p>
 
 <div class="showcase-cards showcase-cards--six" markdown>
 <div markdown>
-**🖥️ Headless from the start**
+**🖥️ Made for the server**
 
-One Rust binary with the web UI built in. No desktop, no VNC, no account in someone's cloud.
+One Rust binary with the web UI built in. No VNC, no account in someone's cloud. On your own PC, the
+same Haul runs as an [AppImage](installation.md#desktop-appimage) in its own window.
 </div>
 <div markdown>
 **🪶 Light**

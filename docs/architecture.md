@@ -59,14 +59,17 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |
 | Live updates | `crates/haul/src/events.rs` | Server-Sent Events on `/api/events` |
 | Click'n'Load | `crates/haul/src/cnl.rs`, `crates/haul-cnl` | listener on `:9666`, forwarder for the desktop |
+| Desktop mode | `crates/haul/src/desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage): XDG folders, 127.0.0.1, one instance, the window |
 | Web UI | `ui/` | Vite, React (rendered by TanStack Redact), TanStack Router, Query and Table, embedded with rust-embed |
 | Plugin SDK | `packages/plugin-sdk` | types, helpers, XFileSharing base, test context |
 | Browser extension | `extension/` | Chrome and Firefox, Click'n'Load and *Send to Haul* |
 
 At start the server reads its [environment variables](installation.md#environment-variables),
 creates the folders, opens the database, loads the plugins, creates the first user if there is none,
-and starts the API, the Click'n'Load listener and the scheduler. On `SIGTERM` or Ctrl+C it stops all
-workers and waits up to 10 seconds for each to save its progress.
+and starts the API, the Click'n'Load listener and the scheduler. On `SIGTERM` or Ctrl+C (in the
+desktop mode also **Quit Haul**) it gives open requests 3 seconds (the live events of an open page
+never end by themselves), then stops all workers and waits up to 10 seconds for each to save its
+progress.
 
 ## The life of a download
 
@@ -244,6 +247,11 @@ Everything lives in `/config/haul.db`:
   not reveal passwords or API keys, and a different `APP_SECRET` cannot read them.
 - **Logins** are checked against an Argon2 hash. A session cookie lasts 30 days, and only its hash is
   stored.
+- **Desktop mode** (`haul desktop`, the AppImage) has no user: it listens on 127.0.0.1 only and
+  makes a token per run, kept in `instance.json` (0600) next to the database and handed to the
+  window in the address fragment. `POST /api/auth/desktop` trades it for the same session cookie
+  a login gives; every other route keeps asking for that session. On a server the route answers
+  404, and in the desktop mode `/api/auth/setup` refuses.
 - **API tokens** for `haul-cnl` and scripts are shown once. Only their hash is stored. They are sent
   as `Authorization: Bearer <token>`.
 
@@ -271,5 +279,6 @@ language you pick later. Details for contributors are in [Development](developme
 
 The release builds the image for `linux/amd64` and `linux/arm64`, each on its own native runner,
 and static binaries (musl) with the UI and the plugins embedded for
-[`scripts/install.sh`](installation.md#without-docker). See
+[`scripts/install.sh`](installation.md#without-docker), which also go into the AppImages for the
+desktop (`packaging/appimage/`), with 7-Zip and unrar. See
 [Releases](development.md#releases).

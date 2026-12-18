@@ -79,6 +79,7 @@ async fn setup() -> Setup {
         ytdlp: Some(fake),
         ytdlp_bundled: None,
         ytdlp_release: None,
+        desktop_token: None,
     };
     std::fs::create_dir_all(&cfg.config_dir).unwrap();
     let db = db::connect(&cfg.db_path()).await.unwrap();

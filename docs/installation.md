@@ -3,12 +3,14 @@
 Haul ships as one container image: [`tristanteu/haul`](https://hub.docker.com/r/tristanteu/haul) for
 `linux/amd64` and `linux/arm64`. It contains the server, the web UI, the built-in hoster plugins and the
 extractors (`7z`, `unrar`). Without Docker, an install script sets up the same server as a systemd
-service.
+service. On your own Linux PC, without a server, Haul also runs as an [AppImage](#desktop-appimage) in
+its own window.
 
 - [Docker Compose](#docker-compose)
 - [Podman Quadlet](#podman-quadlet)
 - [docker run](#docker-run)
 - [Without Docker](#without-docker)
+- [Desktop (AppImage)](#desktop-appimage)
 - [First start](#first-start)
 - [Volumes](#volumes)
 - [Environment variables](#environment-variables)
@@ -145,6 +147,52 @@ sudo rm /usr/local/bin/haul /etc/systemd/system/haul.service
 sudo rm -r /etc/haul /var/lib/haul && sudo userdel haul
 ```
 
+## Desktop (AppImage)
+
+For your own Linux PC, the way you would use JDownloader: one file, a double-click, its own window.
+The server ways above stay the main way to run Haul; the AppImage is the same program in a desktop
+mode (`haul desktop`).
+
+1. Download `haul-x86_64.AppImage` (or `haul-aarch64.AppImage`) from the
+   [latest release](https://github.com/firsttris/haul/releases/latest).
+2. Make it executable (file properties, or `chmod +x haul-x86_64.AppImage`) and start it.
+
+Haul then opens in a window of its own: an installed Chrome, Chromium, Edge, Brave or Vivaldi (also
+as Flatpak or Snap) in app mode, without address bar and tabs; without one, a tab in your default
+browser. `HAUL_BROWSER=/path/to/chrome` picks the browser. There is nothing to set up:
+
+| | Desktop | Server |
+|---|---|---|
+| Data (database, plugins, the key for stored passwords) | `~/.local/share/haul` (`$XDG_DATA_HOME/haul`) | `/config` |
+| Finished downloads | `~/Downloads/Haul` (your download folder, `xdg-user-dir DOWNLOAD`) | `/downloads/done` |
+| Downloads in progress | `~/.local/share/haul/tmp` | `/downloads/tmp` |
+| Address | `http://127.0.0.1:8080`, only on this computer; if the port is taken, the next free one | `0.0.0.0:8080` |
+| Login | none: the window logs in by itself | created on the first visit |
+| `APP_SECRET` | made on the first start, in `~/.local/share/haul/secret` | required |
+| Extractors | 7-Zip and unrar inside the AppImage (unrar on x86_64 only, 7-Zip extracts RAR too) | in the image |
+
+- **Closing the window** leaves Haul running, and your downloads with it. Starting the AppImage again
+  opens the window of the running Haul. To quit, use **Settings → Desktop → Quit Haul**.
+- **Start at login**: **Settings → Desktop**, off by default. It adds `~/.config/autostart/haul.desktop`,
+  which starts Haul without a window.
+- **Port**: `haul-x86_64.AppImage --port 9000` starts from another port; `--hidden` starts without
+  a window.
+- **No login, but closed to others**: Haul listens on 127.0.0.1 only. The window gets a token in its
+  address (`#desktop=…`, never sent over the network) that only your user can read
+  (`~/.local/share/haul/instance.json`); every route of the API still needs the session it opens.
+  Another browser on this computer sees a note to open Haul from the app menu instead.
+- **Click'n'Load** listens on `127.0.0.1:9666` as on a server; link sites and the
+  [browser extension](browser-extension.md) reach it directly. For *Send to Haul* in the extension,
+  create the API token under **Settings** and enter `http://127.0.0.1:8080` as Haul's address.
+- **Updates**: AppImageUpdate and launchers such as Gear Lever update it from the GitHub release
+  (zsync); or download the new file and replace the old one.
+- The `HAUL_*` [environment variables](#environment-variables) still apply, e.g.
+  `HAUL_DONE_DIR=/mnt/data/downloads`. Videos need ffmpeg on your system, as on the
+  [install without Docker](#without-docker).
+
+To remove it: delete the AppImage, `~/.local/share/haul` and, if you turned on the start at login,
+`~/.config/autostart/haul.desktop`.
+
 ## First start
 
 Open `http://<server>:8080`. On the first visit Haul asks you to create the login. To create it without
@@ -176,16 +224,17 @@ Then:
 | `HAUL_CONFIG_DIR` | `/config` | Database and own plugins |
 | `HAUL_TMP_DIR` | `/downloads/tmp` | Downloads in progress |
 | `HAUL_DONE_DIR` | `/downloads/done` | Finished downloads |
-| `HAUL_LISTEN` | `0.0.0.0:8080` | Web UI and API |
+| `HAUL_LISTEN` | `0.0.0.0:8080` | Web UI and API; in the [desktop mode](#desktop-appimage) only its port counts, Haul stays on 127.0.0.1 |
 | `HAUL_CNL_LISTEN` | `0.0.0.0:9666` in the image, else `127.0.0.1:9666` | Click'n'Load; `off` turns it off. Publish it only on `127.0.0.1`. |
 | `HAUL_BUILTIN_PLUGINS` | `/app/plugins` in the image, else unset | Folder with the plugins that come with Haul; unset means the ones built into the binary |
 | `HAUL_USER_AGENT` | a desktop browser | User-Agent sent to hosters |
 | `HAUL_CF_SOLVER` | – | [Cloudflare solver](cloudflare.md) (Byparr or FlareSolverr), e.g. `http://byparr:8191`; the address under **Settings** takes precedence |
-| `HAUL_7Z`, `HAUL_UNRAR` | found on `PATH` | Extractors: `7zz`, `7z` or `7za`, and `unrar` |
+| `HAUL_7Z`, `HAUL_UNRAR` | next to Haul's program (the AppImage), else found on `PATH` | Extractors: `7zz`, `7z` or `7za`, and `unrar` |
 | `HAUL_YTDLP` | – | A fixed yt-dlp for [videos](videos.md), used as it is and never updated; unset: Haul's own copy in `<config>/bin` |
 | `HAUL_YTDLP_BUNDLED` | `/app/bin/yt-dlp` in the image, else unset | yt-dlp copied to `<config>/bin` on the first start |
 | `HAUL_YTDLP_RELEASE` | yt-dlp's latest GitHub release | Where yt-dlp is downloaded from when there is none; `off`: never |
 | `HAUL_FFMPEG` | found on `PATH` | ffmpeg for videos |
+| `HAUL_BROWSER` | an installed Chromium browser | [Desktop](#desktop-appimage): the browser that shows the window in app mode |
 | `RUST_LOG` | `info,sqlx=warn` | Log level. `haul=debug` also saves the hoster pages of failed downloads, see [Debugging a hoster](plugins.md#debugging-a-hoster). |
 
 ## Settings in the UI

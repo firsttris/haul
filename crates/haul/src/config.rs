@@ -32,22 +32,53 @@ pub struct Config {
     /// Where yt-dlp's release files are downloaded from when there is none
     /// (`HAUL_YTDLP_RELEASE`, `off`: never download).
     pub ytdlp_release: Option<String>,
+    /// Desktop mode (`haul desktop`, the AppImage): the token the window logs in with. Set, there
+    /// is no login to create; the server listens on 127.0.0.1 only.
+    pub desktop_token: Option<String>,
+}
+
+/// Defaults that the environment variables override: the server's (Docker, systemd) or the
+/// desktop's (`haul desktop`).
+pub struct Defaults {
+    pub config_dir: PathBuf,
+    pub tmp_dir: PathBuf,
+    pub done_dir: PathBuf,
+    pub listen: SocketAddr,
+    /// Used when `APP_SECRET` is not set; the server requires it.
+    pub app_secret: Option<String>,
+}
+
+impl Defaults {
+    pub fn server() -> Self {
+        Self {
+            config_dir: "/config".into(),
+            tmp_dir: "/downloads/tmp".into(),
+            done_dir: "/downloads/done".into(),
+            listen: ([0, 0, 0, 0], 8080).into(),
+            app_secret: None,
+        }
+    }
 }
 
 impl Config {
     pub fn from_env() -> Result<Self> {
+        Self::from_env_with(Defaults::server())
+    }
+
+    pub fn from_env_with(d: Defaults) -> Result<Self> {
         let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
-        let config_dir = PathBuf::from(var("HAUL_CONFIG_DIR").unwrap_or_else(|| "/config".into()));
-        let listen = var("HAUL_LISTEN")
-            .unwrap_or_else(|| "0.0.0.0:8080".into())
-            .parse()
-            .context("HAUL_LISTEN")?;
+        let dir = |k: &str, default: PathBuf| var(k).map_or(default, PathBuf::from);
+        let config_dir = dir("HAUL_CONFIG_DIR", d.config_dir);
+        let listen = match var("HAUL_LISTEN") {
+            Some(v) => v.parse().context("HAUL_LISTEN")?,
+            None => d.listen,
+        };
         let cnl_listen = match var("HAUL_CNL_LISTEN").as_deref() {
             Some("off") => None,
             Some(v) => Some(v.parse().context("HAUL_CNL_LISTEN")?),
             None => Some("127.0.0.1:9666".parse().unwrap()),
         };
-        let app_secret = var("APP_SECRET").context(
+        let app_secret = var("APP_SECRET").or(d.app_secret).context(
             "APP_SECRET is not set; it encrypts stored account passwords and must stay stable",
         )?;
         let initial_user = match (var("HAUL_USER"), var("HAUL_PASSWORD")) {
@@ -57,10 +88,8 @@ impl Config {
         Ok(Self {
             listen,
             cnl_listen,
-            tmp_dir: PathBuf::from(var("HAUL_TMP_DIR").unwrap_or_else(|| "/downloads/tmp".into())),
-            done_dir: PathBuf::from(
-                var("HAUL_DONE_DIR").unwrap_or_else(|| "/downloads/done".into()),
-            ),
+            tmp_dir: dir("HAUL_TMP_DIR", d.tmp_dir),
+            done_dir: dir("HAUL_DONE_DIR", d.done_dir),
             builtin_plugins: var("HAUL_BUILTIN_PLUGINS").map(PathBuf::from),
             config_dir,
             app_secret,
@@ -74,6 +103,7 @@ impl Config {
                 Some(v) => Some(v),
                 None => Some(YTDLP_RELEASE.into()),
             },
+            desktop_token: None,
         })
     }
 }

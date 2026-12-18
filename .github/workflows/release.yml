@@ -4,9 +4,10 @@ name: Release
 # code) and the browser extension first, then the shared Docker release from firsttris/workflows. It checks the tag against the version in
 # Cargo.toml, builds amd64 and arm64 each on its own native runner, pushes :x.y.z, :x.y and
 # :latest, updates the Docker Hub description and creates the GitHub release with the extension
-# ZIPs attached; the static Linux binaries for scripts/install.sh are added to it after. Run by
-# hand on main: the same checks, then the image as :edge and the binaries as artifacts, nothing is
-# released.
+# ZIPs attached; the static Linux binaries for scripts/install.sh and the AppImages for the
+# desktop (packaging/appimage/) are added to it after. Run by hand on main: the same checks, then
+# the image as :edge and the binaries and AppImages as artifacts, nothing is released. Run by
+# hand on another branch: only the checks, binaries and AppImages, no image.
 on:
   push:
     tags: ["v*"]
@@ -79,10 +80,101 @@ jobs:
           name: haul-linux-${{ matrix.arch }}
           path: out/*
 
+  # AppImages for the Linux desktop (packaging/appimage/, the basis of the entry in the AppImage
+  # catalog): the static binary from `binaries` in desktop mode, with 7-Zip and unrar
+  appimage:
+    needs: binaries
+    # The oldest Ubuntu LTS with standard support: the AppImage catalog tests on it
+    # (AppImage/appimage.github.io, test.yml). Change it only when this LTS ends (April 2027).
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: haul-linux-*
+          merge-multiple: true
+          path: bin
+      # appimagetool checks the AppStream metadata with appstreamcli; zsyncmake writes the .zsync for updates
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq appstream zsync desktop-file-utils
+      - name: AppImage
+        env:
+          APPIMAGETOOL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          # Checksums of the pinned versions: a replaced file stops the build instead of reaching the
+          # release. The runtime starts every AppImage; without --runtime-file appimagetool would fetch
+          # it from the changing release "continuous". Renovate does not know these pins: renew by hand.
+          APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+          RUNTIME: https://github.com/AppImage/type2-runtime/releases/download/20251108
+          RUNTIME_X86_64_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          RUNTIME_AARCH64_SHA256: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+          # 7-Zip as linked from https://www.7-zip.org/download.html (its author's releases on GitHub);
+          # the archive holds 7zzs, the static build
+          SEVENZIP: https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux
+          SEVENZIP_X86_64_SHA256: 2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e
+          SEVENZIP_AARCH64_SHA256: edcc408aacce77da5223728f2eceb5e9f6dc713b8a9df934ad21e2a7f7560627
+          # unrar from RARLAB, which offers it for Linux on x86_64 only; on aarch64 7-Zip extracts RAR
+          UNRAR: https://www.rarlab.com/rar/rarlinux-x64-730.tar.gz
+          UNRAR_SHA256: 34831e28e6171ec02c2c099d84062740160835db0b81c9a4935d472163bfa3da
+          # No FUSE on the runner: extract instead of mount
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          set -euo pipefail
+          ID=io.github.firsttris.haul
+          fetch() { curl -fsSL --retry 3 -o "$2" "$1" && echo "$3  $2" | sha256sum --check --strict; }
+          fetch "$APPIMAGETOOL" appimagetool "$APPIMAGETOOL_SHA256"
+          chmod +x appimagetool
+          fetch "$UNRAR" unrar.tar.gz "$UNRAR_SHA256"
+          mkdir -p out unrar && tar -xzf unrar.tar.gz -C unrar
+          for pair in x86_64:x64 aarch64:arm64; do
+            arch="${pair%%:*}" sz="${pair##*:}" dir="AppDir-$arch" upper="${arch^^}"
+            mkdir -p "pack-$arch" "7z-$arch"
+            tar -xzf "bin/haul-linux-$arch.tar.gz" -C "pack-$arch"
+            sum="SEVENZIP_${upper}_SHA256"
+            fetch "$SEVENZIP-$sz.tar.xz" "7z-$arch.tar.xz" "${!sum}"
+            tar -xJf "7z-$arch.tar.xz" -C "7z-$arch"
+            install -Dm755 "pack-$arch/haul" "$dir/usr/bin/haul"
+            install -Dm755 "7z-$arch/7zzs" "$dir/usr/bin/7zz"
+            install -Dm644 "7z-$arch/License.txt" "$dir/usr/share/licenses/7zip/License.txt"
+            if [ "$arch" = x86_64 ]; then
+              install -Dm755 unrar/rar/unrar "$dir/usr/bin/unrar"
+              install -Dm644 unrar/rar/license.txt "$dir/usr/share/licenses/unrar/license.txt"
+            fi
+            install -Dm644 LICENSE NOTICE -t "$dir/usr/share/licenses/haul"
+            # Desktop file and metadata named after the AppStream id: appstreamcli validate-tree (in
+            # appimagetool and the catalog's test) warns otherwise, and a warning fails it
+            install -Dm644 "packaging/appimage/$ID.desktop" -t "$dir/usr/share/applications"
+            install -Dm644 "packaging/appimage/$ID.appdata.xml" -t "$dir/usr/share/metainfo"
+            install -Dm644 packaging/appimage/haul.png "$dir/usr/share/icons/hicolor/512x512/apps/haul.png"
+            install -Dm644 docs/assets/icon.svg "$dir/usr/share/icons/hicolor/scalable/apps/haul.svg"
+            install -Dm755 packaging/appimage/AppRun "$dir/AppRun"
+            cp "packaging/appimage/$ID.desktop" packaging/appimage/haul.png "$dir/"
+            ln -s haul.png "$dir/.DirIcon"
+            desktop-file-validate "$dir/$ID.desktop"
+            appstreamcli validate-tree --no-net "$dir"
+            curl -fsSL --retry 3 -o "runtime-$arch" "$RUNTIME/runtime-$arch"
+            sum="RUNTIME_${upper}_SHA256"
+            echo "${!sum}  runtime-$arch" | sha256sum --check --strict
+            (cd out && ARCH="$arch" ../appimagetool --runtime-file "../runtime-$arch" \
+              -u "gh-releases-zsync|firsttris|haul|latest|haul-$arch.AppImage.zsync" \
+              "../$dir" "haul-$arch.AppImage")
+          done
+          # Does the AppImage start on this Ubuntu, and find its extractors?
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          test "$(out/haul-x86_64.AppImage --version)" = "haul $version"
+          ./AppDir-x86_64/usr/bin/7zz i > 7zz.txt && head -n 3 7zz.txt
+          ./AppDir-x86_64/usr/bin/unrar > unrar.txt || true
+          grep -q RAR unrar.txt && head -n 2 unrar.txt
+          (cd out && for f in haul-*.AppImage; do sha256sum "$f" > "$f.sha256"; done && ls -l)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: haul-appimage
+          path: out/*
+
   docker:
     needs: [tested, checks, extension, binaries]
-    # The checks either passed or were not needed; the extension and binaries are always built
-    if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' && needs.extension.result == 'success' && needs.binaries.result == 'success' }}
+    # The checks either passed or were not needed; the extension and binaries are always built.
+    # Only for a tag or on main: a branch run by hand publishes nothing, not even :edge
+    if: ${{ !cancelled() && needs.tested.result == 'success' && needs.checks.result != 'failure' && needs.extension.result == 'success' && needs.binaries.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') }}
     uses: firsttris/workflows/.github/workflows/docker-release.yml@v1
     with:
       image: tristanteu/haul
@@ -94,10 +186,10 @@ jobs:
       contents: write
       packages: write
 
-  # The docker job creates the GitHub release; the binaries join it
+  # The docker job creates the GitHub release; the binaries and AppImages join it
   release-binaries:
-    needs: docker
-    if: ${{ !cancelled() && needs.docker.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
+    needs: [docker, appimage]
+    if: ${{ !cancelled() && needs.docker.result == 'success' && needs.appimage.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -106,6 +198,10 @@ jobs:
         with:
           pattern: haul-linux-*
           merge-multiple: true
+          path: out
+      - uses: actions/download-artifact@v8
+        with:
+          name: haul-appimage
           path: out
       - env:
           GH_TOKEN: ${{ github.token }}

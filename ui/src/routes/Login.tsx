@@ -5,12 +5,31 @@ import { Logo } from '../components/icons';
 import { LanguageSwitch } from '../components/Layout';
 import * as m from '../paraglide/messages';
 
-export function Login({ setup }: { setup: boolean }) {
+/** Desktop mode without the window's session (another browser, an old window): no login to type. */
+function DesktopOnly() {
+  return (
+    <div className="login">
+      <div className="card">
+        <div className="brand" style={{ padding: 0 }}>
+          <Logo />
+          {/* i18n-ignore: the name of the app */}
+          <div className="brand-name">Haul</div>
+          <LanguageSwitch />
+        </div>
+        <p>{m.login_desktop()}</p>
+      </div>
+    </div>
+  );
+}
+
+export function Login({ setup, desktop }: { setup: boolean; desktop: boolean }) {
   const qc = useQueryClient();
   const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  if (desktop) return <DesktopOnly />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();

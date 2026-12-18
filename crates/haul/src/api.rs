@@ -113,6 +113,11 @@ pub fn router(app: Arc<App>) -> Router {
             get(get_archive_passwords).put(put_archive_passwords),
         )
         .route("/auth/password", post(auth::change_password))
+        .route(
+            "/desktop/autostart",
+            axum::routing::put(crate::desktop::autostart::put),
+        )
+        .route("/desktop/quit", post(crate::desktop::quit))
         .route("/captchas", get(list_captchas))
         .route("/captchas/{id}/cancel", post(cancel_captcha))
         .nest("/cnl", crate::cnl::router(app.engine.clone()))
@@ -130,6 +135,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/auth/setup", post(auth::setup))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
+        .route("/auth/desktop", post(auth::desktop_login))
         // The userscript answers from the hoster's page, without the UI's login: the
         // challenge's one-time secret is the proof.
         .route("/captcha/solve", post(solve_captcha))
@@ -944,6 +950,8 @@ struct SettingsView {
     extractors: Vec<String>,
     /// The solver address from `HAUL_CF_SOLVER`, used while the setting is empty.
     cloudflare_solver_env: Option<String>,
+    /// Desktop mode: whether Haul starts at login; `None` on a server.
+    autostart: Option<bool>,
 }
 
 async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsView>> {
@@ -962,6 +970,7 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
             .map(|t| t.describe())
             .collect(),
         cloudflare_solver_env: cfg.cf_solver.clone(),
+        autostart: crate::desktop::autostart::enabled(&app),
     }))
 }
 

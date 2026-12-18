@@ -50,6 +50,7 @@ fn ytdlp(
         ytdlp: fixed,
         ytdlp_bundled: bundled,
         ytdlp_release: release,
+        desktop_token: None,
     };
     Ytdlp::new(&cfg, reqwest::Client::new())
 }

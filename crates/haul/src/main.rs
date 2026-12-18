@@ -9,6 +9,7 @@ mod cnl;
 mod config;
 mod crypto;
 mod db;
+mod desktop;
 mod engine;
 mod events;
 mod files;
@@ -19,7 +20,9 @@ mod ui;
 mod util;
 mod ytdlp;
 
+use std::future::IntoFuture;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::Router;
@@ -35,7 +38,6 @@ use crate::engine::Engine;
 use crate::events::Events;
 use crate::plugins::PluginManager;
 
-#[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
 #[tokio::main]
 async fn main() -> Result<()> {
     // `haul probe …`: tries the plugins on real hosters (see probe.rs), then exits.
@@ -48,19 +50,36 @@ async fn main() -> Result<()> {
         let code = probe::main(&args[1..]).await?;
         std::process::exit(code);
     }
+    // `haul desktop`: on the user's own computer, with a window (see desktop/mod.rs).
+    if args.first().map(String::as_str) == Some("desktop") {
+        init_logging();
+        return desktop::main(&args[1..]).await;
+    }
     // For development: read `.env` from the working directory (or a parent). Variables that
     // are already set in the environment win, so Docker/systemd configuration is unaffected.
     let dotenv = dotenvy::dotenv();
+    init_logging();
+    if let Ok(path) = &dotenv {
+        tracing::info!("loaded {}", path.display());
+    }
+    let cfg = Config::from_env()?;
+    let listener = TcpListener::bind(cfg.listen)
+        .await
+        .with_context(|| format!("binding {}", cfg.listen))?;
+    serve(cfg, listener).await
+}
+
+fn init_logging() {
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn")),
         )
         .init();
+}
 
-    if let Ok(path) = &dotenv {
-        tracing::info!("loaded {}", path.display());
-    }
-    let cfg = Config::from_env()?;
+/// Everything Haul runs, until SIGINT/SIGTERM: the web UI and API on `listener`, Click'n'Load
+/// and the download engine.
+async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
     for dir in [
         &cfg.config_dir,
         &cfg.tmp_dir,
@@ -72,19 +91,7 @@ async fn main() -> Result<()> {
     let db = db::connect(&cfg.db_path())
         .await
         .context("opening database")?;
-
-    let mut plugin_dirs = Vec::new();
-    if let Some(builtin) = &cfg.builtin_plugins {
-        plugin_dirs.push((builtin.clone(), true));
-    }
-    plugin_dirs.push((cfg.user_plugins(), false));
-    let mut plugins = PluginManager::new(plugin_dirs, cfg.user_agent.clone());
-    // Without a plugin folder (the release binary), the plugins built into the binary.
-    if cfg.builtin_plugins.is_none() {
-        plugins = plugins.with_embedded();
-    }
-    let plugins = Arc::new(plugins);
-    plugins.reload().await;
+    let plugins = plugin_manager(&cfg).await;
     let events = Events::new();
     let captchas = Arc::new(captcha::Captchas::new(events.clone()));
     plugins.set_captchas(captchas.clone());
@@ -108,10 +115,7 @@ async fn main() -> Result<()> {
                 .quality(CompressionLevel::Precise(6))
                 .compress_when(DefaultPredicate::new().and(NotForContentType::const_new("font/"))),
         );
-    let listener = TcpListener::bind(cfg.listen)
-        .await
-        .with_context(|| format!("binding {}", cfg.listen))?;
-    tracing::info!("web UI on http://{}", cfg.listen);
+    tracing::info!("web UI on http://{}", listener.local_addr()?);
 
     if let Some(addr) = cfg.cnl_listen {
         match TcpListener::bind(addr).await {
@@ -129,13 +133,44 @@ async fn main() -> Result<()> {
     }
 
     let scheduler = tokio::spawn(engine.clone().run());
-    axum::serve(listener, router)
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            let _ = stopped.await;
+        })
+        .into_future();
+    tokio::pin!(server);
+    tokio::select! {
+        result = &mut server => result?,
+        () = shutdown_signal() => {
+            let _ = stop.send(());
+            // The live events (`/api/events`) of an open window never end by themselves: a few
+            // seconds for the other requests, then the progress is saved all the same
+            if tokio::time::timeout(Duration::from_secs(3), server).await.is_err() {
+                tracing::info!("closing the connections still open");
+            }
+        }
+    }
     tracing::info!("shutting down, saving download progress");
     engine.shutdown().await;
     let _ = scheduler.await;
     Ok(())
+}
+
+async fn plugin_manager(cfg: &Config) -> Arc<PluginManager> {
+    let mut plugin_dirs = Vec::new();
+    if let Some(builtin) = &cfg.builtin_plugins {
+        plugin_dirs.push((builtin.clone(), true));
+    }
+    plugin_dirs.push((cfg.user_plugins(), false));
+    let mut plugins = PluginManager::new(plugin_dirs, cfg.user_agent.clone());
+    // Without a plugin folder (the release binary), the plugins built into the binary.
+    if cfg.builtin_plugins.is_none() {
+        plugins = plugins.with_embedded();
+    }
+    let plugins = Arc::new(plugins);
+    plugins.reload().await;
+    plugins
 }
 
 async fn shutdown_signal() {
@@ -151,5 +186,6 @@ async fn shutdown_signal() {
     tokio::select! {
         _ = ctrl_c => {},
         _ = term => {},
+        () = desktop::quit_requested() => {},
     }
 }

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Starts Haul in desktop mode (own window, data in ~/.local/share/haul, downloads in ~/Downloads/Haul).
+# 7zz and unrar lie next to haul in usr/bin; Haul looks there first.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/bin/haul" desktop "$@"
