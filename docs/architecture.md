@@ -51,7 +51,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Queue and scheduler | `crates/haul/src/engine/mod.rs` | one task that fills free slots every 2 seconds or when woken |
 | Download workers | `crates/haul/src/engine/worker.rs` | reqwest with a cookie jar per account, range segments |
 | Plugin host | `crates/haul/src/plugins/` | TypeScript bundled with esbuild, run in rquickjs |
-| Captchas and questions | `crates/haul/src/captcha.rs` | challenges the UI answers, the userscript for token captchas |
+| Captchas and questions | `crates/haul/src/captcha.rs`, `solver/` | challenges the UI answers, the userscript for token captchas, an optional solving service first |
 | Extraction | `crates/haul/src/engine/extract.rs` | `unrar` for RAR, `7z` for everything else and as fallback |
 | yt-dlp | `crates/haul/src/ytdlp/` | finds, installs and updates yt-dlp for [video sites](videos.md) |
 | Checksums and decryption | `engine/hash.rs`, `engine/crypt.rs` | MD5, SHA-1, SHA-256, MEGA MAC; AES-CTR for MEGA |
@@ -173,6 +173,12 @@ calls `ctx.captcha.solve(...)`, and the call waits while the UI shows the captch
 *Solve* opens the hoster's page with the challenge in the URL fragment. The
 [userscript](captchas.md) replaces that page with the captcha widget and sends the token back,
 signed with the challenge's one-time secret.
+
+Before a captcha waits for you, `Captchas::request` offers it to a
+[solving service](captchas.md#a-solving-service) if one is set up for its kind (`crates/haul/src/solver/`:
+one `createTask` / `getTaskResult` client with a preset per service, a cost brake per plugin and link,
+and a pause when the service has no balance, refuses the key or does not answer). Whatever it cannot
+solve comes to you; the plugin call's time limit grows by the service's time as well as yours.
 
 Image captchas are loaded with the plugin's cookies and shown in the banner, where you type the
 answer. Download passwords (`ctx.password.get()`) and archive passwords that none of the known ones

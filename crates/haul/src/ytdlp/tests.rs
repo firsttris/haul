@@ -47,6 +47,7 @@ fn ytdlp(
         initial_user: None,
         user_agent: None,
         cf_solver: None,
+        captcha_solver: Default::default(),
         ytdlp: fixed,
         ytdlp_bundled: bundled,
         ytdlp_release: release,

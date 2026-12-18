@@ -62,7 +62,7 @@ Briefly per area; the details are on the linked page of the [documentation](http
 |---|---|
 | ⬇️ [Downloads](https://firsttris.github.io/haul/architecture.html) | Parallel queue, segmented downloads over range requests, resume after restarts, retries with backoff, a global bandwidth limit, live progress |
 | 🗂️ [Hosters](https://firsttris.github.io/haul/hosters.html) | Premium accounts, free downloads with countdowns and waits, folder links resolved into their files, hoster-wide limits respected, checksums verified (MD5, SHA-1, SHA-256, MEGA MAC) |
-| 🧩 [Captchas](https://firsttris.github.io/haul/captchas.html) · [Cloudflare](https://firsttris.github.io/haul/cloudflare.html) | Simple captchas solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and Turnstile in your own browser through a userscript; Cloudflare's browser check with Byparr or FlareSolverr |
+| 🧩 [Captchas](https://firsttris.github.io/haul/captchas.html) · [Cloudflare](https://firsttris.github.io/haul/cloudflare.html) | Simple captchas solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and Turnstile in your own browser through a userscript, or all of them by an optional solving service (2Captcha, CapSolver, Anti-Captcha, self-hosted OhMyCaptcha); Cloudflare's browser check with Byparr or FlareSolverr |
 | 🔗 Link grabber | Online check, package name, target folder and password before you start; single files picked with checkboxes; on the desktop, copied hoster links land there by themselves |
 | 🧭 [Browser extension](https://firsttris.github.io/haul/browser-extension.html) | Chrome and Firefox: Click'n'Load 1 and 2 without anything running on your desktop, and *Send to Haul* in the right-click menu |
 | 🎬 [Videos](https://firsttris.github.io/haul/videos.html) | YouTube, Vimeo and the other sites yt-dlp supports, in the quality you choose, with SponsorBlock; yt-dlp kept current by Haul |
@@ -245,6 +245,7 @@ it installs as a single binary with a systemd service ([Installation](https://fi
 
 Simple ones Haul solves itself; image captchas you type in the banner. reCaptcha, hCaptcha and Turnstile you solve in
 your own browser, and a userscript hands the answer to Haul ([Captchas](https://firsttris.github.io/haul/captchas.html)).
+Or set up a solving service (2Captcha, CapSolver, Anti-Captcha, a self-hosted OhMyCaptcha), which gets them first.
 Hosters behind Cloudflare's "Just a moment…" work with an optional solver
 ([Cloudflare check](https://firsttris.github.io/haul/cloudflare.html)).
 </details>

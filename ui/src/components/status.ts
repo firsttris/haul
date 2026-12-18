@@ -13,11 +13,23 @@ export const toneColor: Record<Tone, { color: string; bar: string }> = {
   err: { color: 'var(--err)', bar: 'var(--err)' },
 };
 
+/** What a link's plugin call waits for: a question to the user, or `solver`: a captcha at the
+ *  solving service, which nobody needs to answer. */
+export type Waiting = Captcha['kind'] | 'solver';
+
+/** The captchas by link, for `describe`. */
+export function waitingByLink(captchas: Captcha[]): Map<string, Waiting> {
+  return new Map(captchas.map((c) => [c.link ?? '', c.solver ? 'solver' : c.kind]));
+}
+
 /** `waiting`: links whose plugin call waits for the user, and for what (see useCaptchas).
  *  `live`: the download's counters from the SSE stream, with the phase after the last byte. */
-export function describe(d: Download, waiting?: Map<string, Captcha['kind']>, live?: LiveProgress, now = Date.now()): { label: string; tone: Tone } {
+export function describe(d: Download, waiting?: Map<string, Waiting>, live?: LiveProgress, now = Date.now()): { label: string; tone: Tone } {
   const asks = (d.status === 'resolving' || d.status === 'crawling') && waiting?.get(d.url);
-  if (asks) return { label: asks === 'password' ? m.status_password() : m.status_captcha(), tone: 'run' };
+  if (asks) {
+    const label = asks === 'password' ? m.status_password() : asks === 'solver' ? m.status_captchaSolver() : m.status_captcha();
+    return { label, tone: 'run' };
+  }
   const error = localize(d.error);
   switch (d.status) {
     case 'finished':

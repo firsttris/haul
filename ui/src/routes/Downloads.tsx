@@ -15,7 +15,7 @@ import { useCaptchas } from '../components/Captchas';
 import { HashBadge } from '../components/HashBadge';
 import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconPlus, IconTrash, IconX } from '../components/icons';
 import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
-import { describe, isActive, isWaiting, toneColor } from '../components/status';
+import { describe, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { bytes, duration, percent, speed } from '../format';
 import { localize, pickMsg } from '../i18n';
 import { type LiveProgress, useLive } from '../live';
@@ -50,7 +50,7 @@ const COLUMNS = 8;
 export function DownloadsPage() {
   const { data: packages = [], isPending } = usePackages('queue');
   const captchas = useCaptchas().data;
-  const captchaLinks = useMemo(() => new Map((captchas ?? []).map((c) => [c.link ?? '', c.kind])), [captchas]);
+  const captchaLinks = useMemo(() => waitingByLink(captchas ?? []), [captchas]);
   const stats = useStats().data;
   const settings = useSettings().data;
   const live = useLive();

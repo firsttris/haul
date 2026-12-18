@@ -124,6 +124,7 @@ pub fn router(app: Arc<App>) -> Router {
         )
         .route("/captchas", get(list_captchas))
         .route("/captchas/{id}/cancel", post(cancel_captcha))
+        .merge(crate::solver::api::routes())
         .nest("/cnl", crate::cnl::router(app.engine.clone()))
         .route_layer(middleware::from_fn_with_state(
             app.clone(),

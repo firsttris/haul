@@ -76,6 +76,7 @@ async fn setup() -> Setup {
         initial_user: None,
         user_agent: None,
         cf_solver: None,
+        captcha_solver: Default::default(),
         ytdlp: Some(fake),
         ytdlp_bundled: None,
         ytdlp_release: None,

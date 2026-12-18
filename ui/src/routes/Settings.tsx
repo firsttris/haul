@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, post, type Settings } from '../api';
+import { CaptchaSolverSettings } from '../components/CaptchaSolver';
 import { DesktopSettings } from '../components/DesktopSettings';
 import { IconLogout } from '../components/icons';
 import { PageHeader, useSettings } from '../components/Layout';
@@ -472,6 +473,7 @@ export function SettingsPage() {
         <VideoSettings s={s} onChange={(patch) => setS({ ...s, ...patch })} onSave={() => save.mutate(s)} saving={save.isPending} />
         <Language />
         <Captchas />
+        <CaptchaSolverSettings />
         <CloudflareSolver
           s={s}
           env={data.cloudflareSolverEnv}

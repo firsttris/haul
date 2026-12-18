@@ -10,6 +10,9 @@
 //! Download passwords are asked the same way (JD's `getUserInput("Password?")`): the plugin calls
 //! `ctx.password.get()`, the UI shows an input field and answers with the challenge's secret.
 //! So are archive passwords that none of the known ones fits (JD's ExtractPasswordDialog).
+//!
+//! Before a captcha waits for the person, a solving service gets it if one is set up
+//! (`solver.rs`); passwords never go there.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -90,6 +93,8 @@ pub struct CaptchaView {
     pub name: Option<String>,
     /// A password question after a wrong password.
     pub wrong: bool,
+    /// The solving service works on it: nobody is asked (yet).
+    pub solver: bool,
     pub created_at: i64,
     pub expires_at: i64,
 }
@@ -101,7 +106,18 @@ struct Pending {
 
 pub struct Captchas {
     pending: Mutex<HashMap<String, Pending>>,
+    /// Captchas at the solving service, shown to the UI but not answerable.
+    solving: Mutex<HashMap<String, CaptchaView>>,
     events: Events,
+    pub solver: std::sync::Arc<crate::solver::Solver>,
+}
+
+/// A solved captcha.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Answer {
+    pub token: String,
+    /// The browser identity the solving service used; the site may bind the token to it.
+    pub user_agent: Option<String>,
 }
 
 /// Who asks: the plugin and the link of the current call.
@@ -183,20 +199,38 @@ struct Withdraw<'a> {
 impl Drop for Withdraw<'_> {
     fn drop(&mut self) {
         self.captchas.pending.lock().unwrap().remove(&self.id);
+        self.captchas.solving.lock().unwrap().remove(&self.id);
         self.captchas.events.changed(Topic::Captchas);
     }
 }
 
 impl Captchas {
     pub fn new(events: Events) -> Self {
+        let solver = crate::solver::Solver::new(events.clone());
+        Self::with_solver(events, std::sync::Arc::new(solver))
+    }
+
+    pub fn with_solver(events: Events, solver: std::sync::Arc<crate::solver::Solver>) -> Self {
         Self {
             pending: Mutex::default(),
+            solving: Mutex::default(),
             events,
+            solver,
         }
     }
 
     /// Waits until the user solved the captcha, cancelled it or `TIMEOUT` passed.
+    #[cfg(test)]
     pub async fn request(&self, asker: &Asker, req: CaptchaRequest) -> Result<String, String> {
+        self.request_answer(asker, req).await.map(|a| a.token)
+    }
+
+    /// The solving service's answer if it has one, else the person's, who has `TIMEOUT`.
+    pub async fn request_answer(
+        &self,
+        asker: &Asker,
+        req: CaptchaRequest,
+    ) -> Result<Answer, String> {
         let kind = req.kind.to_lowercase();
         if !["recaptcha", "hcaptcha", "turnstile", "image", "grid"].contains(&kind.as_str()) {
             return Err(format!("unknown captcha kind {kind}"));
@@ -228,7 +262,8 @@ impl Captchas {
             return Err("captcha needs a site key".into());
         }
         let now = now_ms();
-        let view = CaptchaView {
+        let for_solver = (kind != "grid").then(|| req.clone());
+        let mut view = CaptchaView {
             id: crate::crypto::random_token()[..16].to_string(),
             secret: crate::crypto::random_token(),
             plugin_id: asker.plugin_id.clone(),
@@ -244,10 +279,50 @@ impl Captchas {
             link: asker.link.clone(),
             name: None,
             wrong: false,
+            solver: false,
             created_at: now,
             expires_at: now + TIMEOUT.as_millis() as i64,
         };
-        self.wait(&asker.plugin_id, view).await
+        if let Some(req) = for_solver {
+            if let Some(answer) = self.ask_solver(asker, &req, &view).await {
+                return Ok(answer);
+            }
+            let now = now_ms();
+            view.created_at = now;
+            view.expires_at = now + TIMEOUT.as_millis() as i64;
+        }
+        self.wait(&asker.plugin_id, view).await.map(|token| Answer {
+            token,
+            user_agent: None,
+        })
+    }
+
+    /// The solving service's answer; `None`: not set up for this kind, or it failed. The UI
+    /// shows the captcha as being solved meanwhile.
+    async fn ask_solver(
+        &self,
+        asker: &Asker,
+        req: &CaptchaRequest,
+        view: &CaptchaView,
+    ) -> Option<Answer> {
+        let tries = crate::solver::tries_key(&asker.plugin_id, asker.link.as_deref());
+        let shown = CaptchaView {
+            solver: true,
+            secret: String::new(),
+            image: None,
+            ..view.clone()
+        };
+        self.solving.lock().unwrap().insert(view.id.clone(), shown);
+        self.events.changed(Topic::Captchas);
+        let _guard = Withdraw {
+            captchas: self,
+            id: view.id.clone(),
+        };
+        let solved = self.solver.solve(&tries, req, &view.kind).await?;
+        Some(Answer {
+            token: solved.token,
+            user_agent: solved.user_agent,
+        })
     }
 
     /// The download password for the asker's link, like JD's `getUserInput("Password?")`.
@@ -275,6 +350,7 @@ impl Captchas {
             link: asker.link.clone(),
             name: asker.name.clone(),
             wrong,
+            solver: false,
             created_at: now,
             expires_at: now + TIMEOUT.as_millis() as i64,
         };
@@ -307,6 +383,7 @@ impl Captchas {
             link: None,
             name: Some(archive.to_string()),
             wrong,
+            solver: false,
             created_at: now,
             expires_at: now + TIMEOUT.as_millis() as i64,
         };
@@ -332,6 +409,8 @@ impl Captchas {
         }
     }
 
+    /// The questions waiting for the person, and the captchas at the solving service
+    /// (`solver: true`, without their secret).
     pub fn list(&self) -> Vec<CaptchaView> {
         let mut v: Vec<_> = self
             .pending
@@ -340,6 +419,7 @@ impl Captchas {
             .values()
             .map(|p| p.view.clone())
             .collect();
+        v.extend(self.solving.lock().unwrap().values().cloned());
         v.sort_by_key(|c| c.created_at);
         v
     }
