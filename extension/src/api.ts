@@ -61,3 +61,23 @@ export async function forwardCnl(s: Settings, action: 'add' | 'addcrypted2', bod
     body: form.toString(),
   });
 }
+
+/**
+ * Sends a captcha's answer to Haul, as the userscript does: `/api/captcha/solve` needs no token,
+ * the task's one-time secret is the proof. Always to the server set up in the extension. Resolves
+ * to whether Haul took it; throws `unreachable` when it does not answer.
+ */
+export async function answerCaptcha(s: Pick<Settings, 'server'>, id: string, secret: string, token: string): Promise<boolean> {
+  if (!s.server) throw new HaulError('notConfigured');
+  let res: Response;
+  try {
+    res = await fetch(`${s.server}/api/captcha/solve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, secret, token }),
+    });
+  } catch (e) {
+    throw new HaulError('unreachable', String(e));
+  }
+  return res.status === 204;
+}

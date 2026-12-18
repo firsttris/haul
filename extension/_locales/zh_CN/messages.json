@@ -97,5 +97,35 @@
   },
   "settings": {
     "message": "设置"
+  },
+  "captchaLabel": {
+    "message": "在文件托管网站页面上处理 Haul 的验证码"
+  },
+  "captchaHint": {
+    "message": "reCaptcha、hCaptcha 和 Turnstile：在 Haul 中点击“处理验证码”会打开托管网站页面，扩展只在该页面显示验证码，并把答案发送到上面的 Haul 地址。可替代用户脚本。"
+  },
+  "captchaTitle": {
+    "message": "Haul 验证码"
+  },
+  "captchaSolve": {
+    "message": "处理验证码"
+  },
+  "captchaSending": {
+    "message": "正在发送到 Haul …"
+  },
+  "captchaDone": {
+    "message": "已完成。Haul 将继续下载，可以关闭此标签页。"
+  },
+  "captchaRejected": {
+    "message": "Haul 未接受该答案（验证码已过期或已处理，或者它来自另一个 Haul 服务器？）。"
+  },
+  "captchaUnreachable": {
+    "message": "无法连接 Haul：$1"
+  },
+  "captchaOtherServer": {
+    "message": "答案将发送到扩展中设置的 Haul 服务器：$1"
+  },
+  "captchaNotSetUp": {
+    "message": "Haul 扩展尚未在此处理验证码：请在其设置中填写 Haul 的地址（并保持“处理 Haul 的验证码”开启），然后在 Haul 中再次点击“处理验证码”。"
   }
 }

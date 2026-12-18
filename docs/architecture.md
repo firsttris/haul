@@ -51,7 +51,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Queue and scheduler | `crates/haul/src/engine/mod.rs` | one task that fills free slots every 2 seconds or when woken |
 | Download workers | `crates/haul/src/engine/worker.rs` | reqwest with a cookie jar per account, range segments |
 | Plugin host | `crates/haul/src/plugins/` | TypeScript bundled with esbuild, run in rquickjs |
-| Captchas and questions | `crates/haul/src/captcha.rs` | challenges the UI answers, the userscript for token captchas |
+| Captchas and questions | `crates/haul/src/captcha.rs`, `solver/` | challenges the UI answers, the userscript for token captchas, an optional solving service first |
 | Extraction | `crates/haul/src/engine/extract.rs` | `unrar` for RAR, `7z` for everything else and as fallback |
 | yt-dlp | `crates/haul/src/ytdlp/` | finds, installs and updates yt-dlp for [video sites](videos.md) |
 | Checksums and decryption | `engine/hash.rs`, `engine/crypt.rs` | MD5, SHA-1, SHA-256, MEGA MAC; AES-CTR for MEGA |
@@ -62,7 +62,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Desktop mode | `crates/haul/src/desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage): XDG folders, 127.0.0.1, one instance, the window, copied links (`desktop/clipboard/`: X11 XFixes or Wayland data-control events, no polling) |
 | Web UI | `ui/` | Vite, React (rendered by TanStack Redact), TanStack Router, Query and Table, embedded with rust-embed |
 | Plugin SDK | `packages/plugin-sdk` | types, helpers, XFileSharing base, test context |
-| Browser extension | `extension/` | Chrome and Firefox, Click'n'Load and *Send to Haul* |
+| Browser extension | `extension/` | Chrome and Firefox, Click'n'Load, *Send to Haul* and captchas on the hoster's page |
 
 At start the server reads its [environment variables](installation.md#environment-variables),
 creates the folders, opens the database, loads the plugins, creates the first user if there is none,
@@ -171,8 +171,15 @@ that hoster out at that account until then. Its limits never become hoster-wide 
 reCaptcha, hCaptcha and Turnstile tokens only work on the hoster's own domain. A plugin that meets one
 calls `ctx.captcha.solve(...)`, and the call waits while the UI shows the captcha in a banner.
 *Solve* opens the hoster's page with the challenge in the URL fragment. The
-[userscript](captchas.md) replaces that page with the captcha widget and sends the token back,
-signed with the challenge's one-time secret.
+[browser extension](captchas.md#in-your-browser) (`extension/src/captcha-page.ts`) or, without it, the
+userscript replaces that page with the captcha widget and sends the token back, signed with the
+challenge's one-time secret.
+
+Before a captcha waits for you, `Captchas::request` offers it to a
+[solving service](captchas.md#a-solving-service) if one is set up for its kind (`crates/haul/src/solver/`:
+one `createTask` / `getTaskResult` client with a preset per service, a cost brake per plugin and link,
+and a pause when the service has no balance, refuses the key or does not answer). Whatever it cannot
+solve comes to you; the plugin call's time limit grows by the service's time as well as yours.
 
 Image captchas are loaded with the plugin's cookies and shown in the banner, where you type the
 answer. Download passwords (`ctx.password.get()`) and archive passwords that none of the known ones

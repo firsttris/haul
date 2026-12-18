@@ -28,6 +28,38 @@ pub struct HttpClients {
     pub no_follow: Client,
     /// The cookie store both clients use; plugins read and seed it via `ctx.cookies`.
     pub jar: Option<Arc<CookieStoreMutex>>,
+    /// The User-Agent a captcha solving service solved with, by site: the session's later
+    /// requests there go out with it, as the services ask.
+    pub agents: SolverAgents,
+}
+
+/// See [`HttpClients::agents`].
+#[derive(Clone, Default)]
+pub struct SolverAgents(Arc<std::sync::RwLock<HashMap<String, String>>>);
+
+impl SolverAgents {
+    /// Remembers `ua` for the site of `page_url` (without `www.`, so its subdomains count).
+    pub fn remember(&self, page_url: &str, ua: &str) {
+        let Some(host) = url::Url::parse(page_url)
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+        else {
+            return;
+        };
+        let site = host.strip_prefix("www.").unwrap_or(&host).to_string();
+        self.0.write().unwrap().insert(site, ua.to_string());
+    }
+
+    pub fn for_url(&self, url: &str) -> Option<String> {
+        let host = url::Url::parse(url).ok()?.host_str()?.to_ascii_lowercase();
+        let agents = self.0.read().unwrap();
+        // The closest site: `dl.example.com` before `example.com`.
+        agents
+            .iter()
+            .filter(|(site, _)| host == **site || host.ends_with(&format!(".{site}")))
+            .max_by_key(|(site, _)| site.len())
+            .map(|(_, ua)| ua.clone())
+    }
 }
 
 #[derive(Deserialize)]
@@ -250,7 +282,8 @@ async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
         ));
     // A site the Cloudflare solver cleared accepts its cf_clearance only with the solver's
     // browser identity, whatever User-Agent the plugin sends.
-    let cleared_ua = crate::cloudflare::user_agent_for(&req.url);
+    let cleared_ua =
+        crate::cloudflare::user_agent_for(&req.url).or_else(|| clients.agents.for_url(&req.url));
     for (k, v) in &req.headers {
         if cleared_ua.is_some() && k.eq_ignore_ascii_case("user-agent") {
             continue;
@@ -649,11 +682,18 @@ async fn invoke_inner(
                             }
                         }
                         {
+                            // The person's time, and before that the solving service's.
                             let mut d = deadline.lock().unwrap();
-                            *d += crate::captcha::TIMEOUT;
+                            *d += crate::captcha::TIMEOUT + crate::solver::LIMIT;
                         }
-                        match asker.captchas.request(&asker, req).await {
-                            Ok(token) => serde_json::json!({ "token": token }).to_string(),
+                        let page = req.page_url.clone();
+                        match asker.captchas.request_answer(&asker, req).await {
+                            Ok(answer) => {
+                                if let Some(ua) = &answer.user_agent {
+                                    clients.agents.remember(&page, ua);
+                                }
+                                serde_json::json!({ "token": answer.token }).to_string()
+                            }
                             Err(e) => serde_json::json!({ "error": e }).to_string(),
                         }
                     }
@@ -821,11 +861,31 @@ mod tests {
         );
     }
 
+    /// The User-Agent solved for a subdomain is the one used there, whatever the order of the
+    /// map; the parent site keeps its own.
+    #[test]
+    fn solver_agent_of_the_closest_site() {
+        for _ in 0..64 {
+            let agents = SolverAgents::default();
+            agents.remember("https://example.com/a", "PARENT");
+            agents.remember("https://dl.example.com/b", "SUB");
+            assert_eq!(
+                agents.for_url("https://dl.example.com/file").as_deref(),
+                Some("SUB")
+            );
+            assert_eq!(
+                agents.for_url("https://www.example.com/").as_deref(),
+                Some("PARENT")
+            );
+        }
+    }
+
     fn clients() -> HttpClients {
         HttpClients {
             follow: Client::new(),
             no_follow: Client::new(),
             jar: Some(Arc::default()),
+            agents: Default::default(),
         }
     }
 
@@ -957,6 +1017,7 @@ mod bundled {
                 follow: Client::new(),
                 no_follow: Client::new(),
                 jar: None,
+                agents: Default::default(),
             };
             invoke(
                 "1fichier",
@@ -1016,6 +1077,7 @@ mod bundled {
             follow: Client::new(),
             no_follow: Client::new(),
             jar: None,
+            agents: Default::default(),
         };
         let v = invoke(
             "mega",
@@ -1045,6 +1107,7 @@ mod bundled {
             follow: Client::new(),
             no_follow: Client::new(),
             jar: None,
+            agents: Default::default(),
         };
         let v = invoke(
             "c",
@@ -1078,6 +1141,7 @@ mod bundled {
             follow: Client::new(),
             no_follow: Client::new(),
             jar: None,
+            agents: Default::default(),
         };
         let html = r#"<form id="download-form" action="https://drive.usercontent.google.com/download" method="get"><input type="hidden" name="id" value="abc"><input type="hidden" name="confirm" value="t"></form>"#;
         let v = invoke(
@@ -1105,6 +1169,7 @@ mod bundled {
             follow: Client::new(),
             no_follow: Client::new(),
             jar: None,
+            agents: Default::default(),
         };
         let v = invoke(
             "gdrive",
@@ -1143,6 +1208,7 @@ mod bundled {
             follow: Client::new(),
             no_follow: Client::new(),
             jar: None,
+            agents: Default::default(),
         };
         let v = invoke(
             "h",
@@ -1204,6 +1270,7 @@ mod cookie_and_file_tests {
             follow: build(),
             no_follow: build(),
             jar: Some(jar.clone()),
+            agents: Default::default(),
         };
         let code = r#"
             var __plugin = { default: { id: "c", version: 1, matches: [],
@@ -1281,6 +1348,7 @@ mod cookie_and_file_tests {
             follow: build(),
             no_follow: build(),
             jar: Some(jar.clone()),
+            agents: Default::default(),
         };
         let code = r#"
             var __plugin = { default: { id: "c", version: 1, matches: [],
@@ -1350,6 +1418,7 @@ mod cookie_and_file_tests {
             follow: build(),
             no_follow: build(),
             jar: Some(jar.clone()),
+            agents: Default::default(),
         };
         let captchas = Arc::new(crate::captcha::Captchas::new(crate::events::Events::new()));
         let asker = crate::captcha::Asker {
@@ -1445,6 +1514,7 @@ mod cookie_and_file_tests {
             follow: build(),
             no_follow: build(),
             jar: Some(jar.clone()),
+            agents: Default::default(),
         };
         let captchas = Arc::new(crate::captcha::Captchas::new(crate::events::Events::new()));
         let asker = crate::captcha::Asker {
@@ -1541,6 +1611,7 @@ mod empty_post_tests {
             follow: Client::new(),
             no_follow: Client::new(),
             jar: None,
+            agents: Default::default(),
         };
         for body in [r#""body":"","#, ""] {
             let raw = format!(
@@ -1578,6 +1649,7 @@ mod empty_post_tests {
             follow: Client::new(),
             no_follow: Client::new(),
             jar: None,
+            agents: Default::default(),
         };
         let url = format!("http://{addr}/uc");
         let file = do_http(

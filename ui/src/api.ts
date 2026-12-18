@@ -182,6 +182,39 @@ export interface YtdlpState {
   deno: string | null;
 }
 
+export type SolverKind = 'turnstile' | 'recaptcha' | 'hcaptcha' | 'image';
+
+/** A captcha solving service Haul knows (solver/presets.rs). */
+export interface SolverPreset {
+  id: '2captcha' | 'capsolver' | 'anticaptcha' | 'ohmycaptcha' | 'custom';
+  /** Its API address; null: the user enters it. */
+  base: string | null;
+  /** Whether it tells a meaningful balance. */
+  balance: boolean;
+  kinds: SolverKind[];
+}
+
+/** The captcha solving service (`GET /api/settings/captcha-solver`); never the key itself. */
+export interface CaptchaSolver {
+  /** The chosen service; empty: the one from `HAUL_CAPTCHA_SOLVER`, or none. */
+  provider: string;
+  address: string;
+  kinds: SolverKind[];
+  keySet: boolean;
+  env: { provider: string; address: string | null; keySet: boolean } | null;
+  presets: SolverPreset[];
+  state: {
+    status: 'off' | 'ready' | 'paused';
+    provider: SolverPreset['id'] | null;
+    kinds: SolverKind[];
+    reason: string | null;
+    pausedUntil: number | null;
+    lastError: string | null;
+    solved: number;
+    failed: number;
+  };
+}
+
 /** A captcha or download password waiting for the user (see captcha.rs). */
 export interface Captcha {
   id: string;
@@ -202,6 +235,8 @@ export interface Captcha {
   /** Password questions: the download's (or archive's) name, and whether the last password was wrong. */
   name: string | null;
   wrong: boolean;
+  /** A solving service works on it: nobody needs to answer (no secret). */
+  solver: boolean;
   createdAt: number;
   expiresAt: number;
 }

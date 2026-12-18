@@ -129,6 +129,10 @@ impl Engine {
     ) -> Result<Arc<Self>> {
         let settings = Settings::load(&db).await?;
         crate::cloudflare::configure(&settings.cloudflare_solver, cfg.cf_solver.as_deref());
+        if let Some(c) = plugins.captchas() {
+            let secrets = SecretBox::new(&cfg.app_secret);
+            crate::solver::settings::apply(&c.solver, &db, &secrets, &cfg.captcha_solver).await;
+        }
         let limiter = Limiter::new(settings.speed_limit_kib);
         // Anything that was running when the process stopped goes back to the queue;
         // segment progress in the database makes it resume where it left off.
@@ -1422,6 +1426,7 @@ mod engine_tests {
             initial_user: None,
             user_agent: None,
             cf_solver: None,
+            captcha_solver: Default::default(),
             ytdlp: None,
             ytdlp_bundled: None,
             ytdlp_release: None,

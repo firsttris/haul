@@ -8,9 +8,11 @@ export interface Settings {
   cnl: boolean;
   /** Queue sent links right away instead of keeping them in the link grabber. */
   start: boolean;
+  /** Show Haul's captchas on the hoster's page (instead of the userscript). */
+  captcha: boolean;
 }
 
-export const DEFAULTS: Settings = { server: '', token: '', cnl: true, start: false };
+export const DEFAULTS: Settings = { server: '', token: '', cnl: true, start: false, captcha: true };
 
 export async function loadSettings(): Promise<Settings> {
   const stored = (await chrome.storage.local.get(Object.keys(DEFAULTS) as (keyof Settings)[])) as Partial<Settings>;

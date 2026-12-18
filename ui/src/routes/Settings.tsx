@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, post, type Settings } from '../api';
+import { CaptchaSolverSettings } from '../components/CaptchaSolver';
 import { DesktopSettings } from '../components/DesktopSettings';
 import { IconLogout } from '../components/icons';
 import { PageHeader, useSettings } from '../components/Layout';
@@ -180,22 +181,55 @@ function Password() {
   );
 }
 
+/** Set by Haul's browser extension on Haul's own pages (extension/src/captcha-page.ts). */
+const EXTENSION_MARK = 'data-haul-extension';
+
+/** Whether Haul's browser extension runs in this browser; it marks the page shortly after load. */
+function useExtension(): boolean {
+  const [found, setFound] = useState(() => document.documentElement.hasAttribute(EXTENSION_MARK));
+  useEffect(() => {
+    if (found) return;
+    const observer = new MutationObserver(() => setFound(document.documentElement.hasAttribute(EXTENSION_MARK)));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: [EXTENSION_MARK] });
+    return () => observer.disconnect();
+  }, [found]);
+  return found;
+}
+
 function Captchas() {
   const [permission, setPermission] = useState(() => ('Notification' in window ? Notification.permission : 'denied'));
+  const extension = useExtension();
   return (
     <section className="card" id="captchas" aria-labelledby="captcha-title">
       <h2 id="captcha-title">{m.captcha_title()}</h2>
       <div className="card-sub">{m.captcha_intro()}</div>
-      <ol className="steps">
-        <li>{m.captcha_step1()}</li>
-        <li>
-          {m.captcha_step2()}{' '}
-          <a href="/api/captcha/haul-captcha.user.js" target="_blank" rel="noreferrer">
-            {m.captcha_install()}
-          </a>
-        </li>
-        <li>{m.captcha_step3()}</li>
-      </ol>
+      {extension ? (
+        <div className="notice info" role="status">
+          {m.captcha_extensionFound()}
+        </div>
+      ) : (
+        <>
+          <ol className="steps">
+            <li>
+              {m.captcha_extensionStep()}{' '}
+              <a href="https://firsttris.github.io/haul/browser-extension.html" target="_blank" rel="noreferrer">
+                {m.captcha_extensionDocs()}
+              </a>
+            </li>
+          </ol>
+          <span className="subtitle">{m.captcha_alternative()}</span>
+          <ol className="steps">
+            <li>{m.captcha_step1()}</li>
+            <li>
+              {m.captcha_step2()}{' '}
+              <a href="/api/captcha/haul-captcha.user.js" target="_blank" rel="noreferrer">
+                {m.captcha_install()}
+              </a>
+            </li>
+          </ol>
+        </>
+      )}
+      <span className="subtitle">{m.captcha_step3()}</span>
       <div className="toolbar">
         <span className="subtitle" style={{ fontSize: 13 }}>
           {m.captcha_notifications()}:{' '}
@@ -472,6 +506,7 @@ export function SettingsPage() {
         <VideoSettings s={s} onChange={(patch) => setS({ ...s, ...patch })} onSave={() => save.mutate(s)} saving={save.isPending} />
         <Language />
         <Captchas />
+        <CaptchaSolverSettings />
         <CloudflareSolver
           s={s}
           env={data.cloudflareSolverEnv}

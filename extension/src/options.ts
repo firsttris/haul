@@ -8,6 +8,7 @@ const server = $<HTMLInputElement>('server');
 const token = $<HTMLInputElement>('token');
 const cnl = $<HTMLInputElement>('cnl');
 const start = $<HTMLInputElement>('start');
+const captcha = $<HTMLInputElement>('captcha');
 const status = $<HTMLDivElement>('status');
 
 function show(ok: boolean, text: string) {
@@ -19,7 +20,7 @@ function show(ok: boolean, text: string) {
 function current(): Settings {
   const address = normalizeServer(server.value);
   if (!address) throw new Error('no address');
-  return { server: address, token: token.value.trim(), cnl: cnl.checked, start: start.checked };
+  return { server: address, token: token.value.trim(), cnl: cnl.checked, start: start.checked, captcha: captcha.checked };
 }
 
 const PAGES = ['http://*/*', 'https://*/*'];
@@ -35,13 +36,13 @@ chrome.permissions.onAdded.addListener(refreshGranted);
 chrome.permissions.onRemoved.addListener(refreshGranted);
 
 /**
- * Asks for the Haul server and, for Click'n'Load, the pages when they are missing (Firefox leaves
- * them to the user). Called synchronously from the click: Firefox allows `permissions.request`
+ * Asks for the Haul server and, for Click'n'Load and captchas, the pages when they are missing
+ * (Firefox leaves them to the user). Called synchronously from the click: Firefox allows `permissions.request`
  * only while handling user input, not after an `await`. Already granted ones resolve without asking.
  */
 function requestPermissions(s: Settings): Promise<boolean> {
   const origins = [originPattern(s.server)];
-  if (s.cnl && !PAGES.every((p) => granted.includes(p))) origins.push(...PAGES);
+  if ((s.cnl || s.captcha) && !PAGES.every((p) => granted.includes(p))) origins.push(...PAGES);
   return chrome.permissions.request({ origins });
 }
 
@@ -96,4 +97,5 @@ void loadSettings().then((s) => {
   token.value = s.token;
   cnl.checked = s.cnl;
   start.checked = s.start;
+  captcha.checked = s.captcha;
 });

@@ -24,6 +24,9 @@ pub struct Config {
     pub user_agent: Option<String>,
     /// Cloudflare solver (FlareSolverr/Byparr), used when the setting is empty.
     pub cf_solver: Option<String>,
+    /// Captcha solving service (`HAUL_CAPTCHA_SOLVER`, `_URL`, `_KEY`), used while none is
+    /// chosen in the settings.
+    pub captcha_solver: crate::solver::settings::Env,
     /// yt-dlp: a fixed program (`HAUL_YTDLP`), used as it is and never updated.
     pub ytdlp: Option<PathBuf>,
     /// The yt-dlp shipped in the image (`HAUL_YTDLP_BUNDLED`), copied to `<config>/bin` on the
@@ -96,6 +99,11 @@ impl Config {
             initial_user,
             user_agent: var("HAUL_USER_AGENT"),
             cf_solver: var("HAUL_CF_SOLVER"),
+            captcha_solver: crate::solver::settings::Env {
+                provider: var("HAUL_CAPTCHA_SOLVER"),
+                url: var("HAUL_CAPTCHA_SOLVER_URL"),
+                key: var("HAUL_CAPTCHA_SOLVER_KEY"),
+            },
             ytdlp: var("HAUL_YTDLP").map(PathBuf::from),
             ytdlp_bundled: var("HAUL_YTDLP_BUNDLED").map(PathBuf::from),
             ytdlp_release: match var("HAUL_YTDLP_RELEASE") {

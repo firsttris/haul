@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Captcha, post } from '../api';
 import { useLang } from '../i18n';
 import * as m from '../paraglide/messages';
@@ -89,7 +89,9 @@ const NONE: Captcha[] = [];
 export function CaptchaBanner() {
   const lang = useLang();
   // A stable empty list: a new `[]` on every render would rerun the effects below each time.
-  const data = useCaptchas().data ?? NONE;
+  const all = useCaptchas().data ?? NONE;
+  // Captchas at the solving service wait for nobody; the download shows them.
+  const data = useMemo(() => (all.some((c) => c.solver) ? all.filter((c) => !c.solver) : all), [all]);
   const cancel = useMutation({ mutationFn: (id: string) => post(`/captchas/${id}/cancel`) });
   const [now, setNow] = useState(Date.now());
   const seen = useRef(new Set<string>());

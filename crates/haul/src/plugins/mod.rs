@@ -290,6 +290,7 @@ fn build_clients(user_agent: &str, jar: Option<Arc<CookieStoreMutex>>) -> HttpCl
         follow: build(true),
         no_follow: build(false),
         jar,
+        agents: Default::default(),
     }
 }
 
@@ -534,8 +535,18 @@ impl PluginManager {
             name: job.and_then(|j| j.name.map(str::to_string)),
             password: job.map(|j| j.password.clone()),
         });
+        let solved = asker.as_ref().map(|a| {
+            (
+                a.captchas.solver.clone(),
+                crate::solver::tries_key(&a.plugin_id, a.link.as_deref()),
+            )
+        });
         let value =
             host::invoke_with(&plugin.id, &plugin.code, method, args, env, clients, asker).await?;
+        // The call went through: whatever the solving service answered in it was right.
+        if let Some((solver, tries)) = solved {
+            solver.succeeded(&tries);
+        }
         serde_json::from_value(value).map_err(|e| {
             PluginError::fatal(format!(
                 "{} returned an unexpected value from {method}: {e}",

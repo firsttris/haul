@@ -97,5 +97,35 @@
   },
   "settings": {
     "message": "Einstellungen"
+  },
+  "captchaLabel": {
+    "message": "Haul-Captchas auf der Seite des Hosters lösen"
+  },
+  "captchaHint": {
+    "message": "reCaptcha, hCaptcha und Turnstile: „Lösen“ in Haul öffnet die Seite des Hosters, die Erweiterung zeigt dort nur das Captcha und schickt die Antwort an die Haul-Adresse oben. Ersetzt das Userscript."
+  },
+  "captchaTitle": {
+    "message": "Captcha für Haul"
+  },
+  "captchaSolve": {
+    "message": "Captcha lösen"
+  },
+  "captchaSending": {
+    "message": "Wird an Haul geschickt …"
+  },
+  "captchaDone": {
+    "message": "Gelöst. Haul lädt weiter, dieser Tab kann zu."
+  },
+  "captchaRejected": {
+    "message": "Haul hat die Antwort nicht angenommen (Captcha abgelaufen oder schon gelöst, oder kam es von einem anderen Haul-Server?)."
+  },
+  "captchaUnreachable": {
+    "message": "Haul ist nicht erreichbar: $1"
+  },
+  "captchaOtherServer": {
+    "message": "Die Antwort geht an den in der Erweiterung eingerichteten Haul-Server: $1"
+  },
+  "captchaNotSetUp": {
+    "message": "Hauls Erweiterung löst hier noch keine Captchas: Trage in ihren Einstellungen die Adresse von Haul ein (und lass „Haul-Captchas lösen“ an) und drücke dann in Haul noch einmal „Lösen“."
   }
 }

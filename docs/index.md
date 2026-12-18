@@ -118,8 +118,8 @@ The text captchas of XFileSharing sites are read by Haul itself, image captchas 
 <div markdown>
 **🖱️ reCaptcha, hCaptcha, Turnstile**
 
-Solved in your own browser through a userscript; the download continues on the server.
-[The userscript](captchas.md#the-userscript)
+Solved in your own browser through Haul's extension or a userscript, or by an optional solving service; the download continues on the server.
+[Extension or userscript](captchas.md#in-your-browser)
 </div>
 <div markdown>
 **☁️ Cloudflare**

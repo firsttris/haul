@@ -43,9 +43,9 @@ navigation and in the search.
     ---
 
     Simple captchas solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and Turnstile in
-    your own browser through a userscript.
+    your own browser through Haul's extension or a userscript, or by an optional solving service.
 
-    [The userscript](captchas.md#the-userscript) · [Cloudflare check](cloudflare.md)
+    [Extension or userscript](captchas.md#in-your-browser) · [Cloudflare check](cloudflare.md)
 
 - :material-archive-arrow-down-outline:{ .lg .middle } **[Extraction](extraction.md)**
 
