@@ -87,6 +87,7 @@ Chinese text appear in English. The browser extension speaks all three.
 | **Filekeeper** | ✅ | ✅ | |
 | **Gofile** | ✅ | API token | ✅ |
 | **Google Drive** (incl. Docs export) | ✅ | browser cookies | ✅ |
+| **Keep2Share** (k2s.cc) | ✅ | | |
 | **MEGA** | ✅ | ✅ | ✅ |
 | **Mediafire** | ✅ | ✅ | ✅ |
 | **MegaUp** | ✅ ([Cloudflare solver](https://firsttris.github.io/haul/cloudflare.html)) | | |
