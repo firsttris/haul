@@ -53,9 +53,11 @@ impl SolverAgents {
     pub fn for_url(&self, url: &str) -> Option<String> {
         let host = url::Url::parse(url).ok()?.host_str()?.to_ascii_lowercase();
         let agents = self.0.read().unwrap();
+        // The closest site: `dl.example.com` before `example.com`.
         agents
             .iter()
-            .find(|(site, _)| host == **site || host.ends_with(&format!(".{site}")))
+            .filter(|(site, _)| host == **site || host.ends_with(&format!(".{site}")))
+            .max_by_key(|(site, _)| site.len())
             .map(|(_, ua)| ua.clone())
     }
 }
