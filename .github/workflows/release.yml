@@ -225,7 +225,7 @@ jobs:
     with:
       name: haul-extension
       artifact: haul-extension-stores
-      firefox-addon-guid: haul@firsttris.github.io
+      firefox-addon-guid: haul-extension@firsttris.github.io
       chrome: ${{ contains(vars.EXTENSION_STORES, 'chrome') }}
       firefox: ${{ contains(vars.EXTENSION_STORES, 'firefox') }}
       edge: ${{ contains(vars.EXTENSION_STORES, 'edge') }}

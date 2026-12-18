@@ -31,7 +31,8 @@ export const manifest = (browser: string, version: string) => ({
   ...(browser === 'firefox' && {
     browser_specific_settings: {
       gecko: {
-        id: 'haul@firsttris.github.io',
+        // haul@firsttris.github.io is taken on addons.mozilla.org by an add-on of another account
+        id: 'haul-extension@firsttris.github.io',
         // world: MAIN for content scripts
         strict_min_version: '128.0',
         data_collection_permissions: { required: ['none'] },
