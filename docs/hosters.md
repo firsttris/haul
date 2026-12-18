@@ -19,6 +19,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Datanodes | ✅ Turnstile in the browser | account login | – |
 | Debrid-Link ([multihoster](#multihosters)) | – | API key: the hosters Debrid-Link supports | – |
 | ddownload | ✅ | premium login (or `xfss` cookie) | – |
+| DepositFiles | ✅ countdown, Turnstile in the browser | – | – |
 | FileJoker | ✅ picture captcha: you click the matching pictures in Haul, 2-minute countdown | login, not tested | – |
 | FileQ | ✅ text captcha | premium login | – |
 | Filekeeper | ✅ reCaptcha in the browser | premium login | – |
@@ -38,6 +39,7 @@ The plugins also recognise the other domains of these hosters:
 |---|---|
 | 1fichier | 1fichier.com, alterupload.com, cjoint.net, desfichiers.com, desfichiers.net, dfichiers.com, dl4free.com, megadl.fr, mesfichiers.org, piecejointe.net, pjointe.com, tenvoi.com |
 | ddownload | ddownload.com, ddl.to |
+| DepositFiles | depositfiles.com, depositfiles.org, dfiles.com, dfiles.eu, dfiles.ru |
 | Google Drive | drive.google.com, docs.google.com |
 | Keep2Share | k2s.cc, keep2share.cc, k2share.cc, keep2s.cc |
 | MEGA | mega.nz, mega.co.nz |
@@ -135,6 +137,10 @@ service's error at the download.
   attempts.
 - **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it
   is reached, all Gofile downloads wait.
+- **DepositFiles**: free downloads only, one file at a time and one connection, after a short
+  countdown and a Turnstile you solve in the browser ([userscript](captchas.md)). The download link
+  is tied to your IP address. A reached limit for free downloads is waited out by all DepositFiles
+  downloads. Folder links are not supported yet.
 - **FileJoker**: free downloads show a captcha of pictures. Haul asks in the banner at the top: click every picture
   that matches the example (colour does not matter) and press OK, then Haul waits out the countdown (two
   minutes) and downloads. One connection, one free download at a time. Premium accounts are not tested.

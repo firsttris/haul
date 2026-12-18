@@ -61,6 +61,13 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/depositfiles": {
+      "name": "@haul/plugin-depositfiles",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/filejoker": {
       "name": "@haul/plugin-filejoker",
       "version": "0.1.0",
@@ -294,6 +301,8 @@
     "@haul/plugin-ddownload": ["@haul/plugin-ddownload@workspace:plugins/ddownload"],
 
     "@haul/plugin-debrid-link": ["@haul/plugin-debrid-link@workspace:plugins/debrid-link"],
+
+    "@haul/plugin-depositfiles": ["@haul/plugin-depositfiles@workspace:plugins/depositfiles"],
 
     "@haul/plugin-filejoker": ["@haul/plugin-filejoker@workspace:plugins/filejoker"],
 
