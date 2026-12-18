@@ -1,8 +1,12 @@
 import type { HttpRequest } from '@haul/plugin-sdk';
 import { pickLang } from '@haul/plugin-sdk';
 import { fakeCtx } from '@haul/plugin-sdk/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import plugin from '../src/index';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const LINK = 'https://filejoker.net/abcdefghijkl';
 const CDN = 'https://s12.filejoker.net/d/0123456789abcdef/haul-probe.bin';
@@ -109,6 +113,9 @@ describe('filejoker', () => {
   });
 
   it('shows the pictures as a grid, answers by Ajax, waits and posts the form', async () => {
+    // The plugin subtracts the time the captcha took from the countdown: with the clock standing
+    // still the whole 120 s are left, however slow the runner is (CI saw 119.999)
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-18T12:00:00Z'));
     const { ctx, posts } = ctxFor();
     ctx.captchaToken = '3,1';
     const r = await plugin.resolve(LINK, ctx);
