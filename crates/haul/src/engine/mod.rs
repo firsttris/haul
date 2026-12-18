@@ -1730,6 +1730,75 @@ mod engine_tests {
         panic!("HTML responses were not reported ({reported} of 2)");
     }
 
+    /// RapidGator's free links refuse any Range request (HTTP 400, `X-Error: Unexpected range
+    /// request`, JD's RapidGatorNet): with `ranges: false` from the plugin the download goes
+    /// without one.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_link_without_ranges_is_loaded_without_a_range_header() {
+        let ranged = Arc::new(AtomicU64::new(0));
+        let app = axum::Router::new().route(
+            "/free.bin",
+            get({
+                let ranged = ranged.clone();
+                move |headers: HeaderMap| {
+                    let ranged = ranged.clone();
+                    async move {
+                        if headers.contains_key(header::RANGE) {
+                            ranged.fetch_add(1, Ordering::SeqCst);
+                            return Response::builder()
+                                .status(StatusCode::BAD_REQUEST)
+                                .header("X-Error", "Unexpected range request")
+                                .body(Body::empty())
+                                .unwrap();
+                        }
+                        Response::builder()
+                            .header(header::CONTENT_LENGTH, 4)
+                            .header(
+                                header::CONTENT_DISPOSITION,
+                                "attachment; filename=\"free.bin\"",
+                            )
+                            .body(Body::from("DATA"))
+                            .unwrap()
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let hoster = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let dir = tempfile::tempdir().unwrap();
+        let plugin_dir = dir.path().join("plugins");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        let code = format!(
+            r#"var __plugin = {{ default: {{ id: "nr", version: 1, matches: [/https?:\/\/nr\.test\//],
+                async resolve() {{ return {{ url: "{hoster}/free.bin", maxConnections: 1, ranges: false }}; }},
+            }}}};"#
+        );
+        std::fs::write(plugin_dir.join("nr.js"), code).unwrap();
+        let plugins = PluginManager::new(vec![(plugin_dir, true)], None);
+        plugins.reload().await;
+        let e = engine_with(dir.path(), plugins).await;
+        let pkg = e
+            .add_links(AddLinks {
+                links: "https://nr.test/f/1".into(),
+                package_name: Some("Free".into()),
+                start: true,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let id = e.package_ids(pkg).await.unwrap()[0];
+        let d = wait_for(&e, id, status::FINISHED).await;
+        assert_eq!(d.attempts, 0, "{:?}", d.error);
+        assert_eq!(ranged.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            std::fs::read(dir.path().join("done/Free/free.bin")).unwrap(),
+            b"DATA"
+        );
+        e.shutdown().await;
+    }
+
     /// Click'n'Load links come from any web page: direct links are not probed from the server
     /// until the user checks the package.
     #[tokio::test(flavor = "multi_thread")]
