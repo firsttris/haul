@@ -118,6 +118,10 @@ pub fn router(app: Arc<App>) -> Router {
             axum::routing::put(crate::desktop::autostart::put),
         )
         .route("/desktop/quit", post(crate::desktop::quit))
+        .route(
+            "/desktop/clipboard",
+            axum::routing::put(crate::desktop::clipboard::put),
+        )
         .route("/captchas", get(list_captchas))
         .route("/captchas/{id}/cancel", post(cancel_captcha))
         .nest("/cnl", crate::cnl::router(app.engine.clone()))
@@ -952,6 +956,8 @@ struct SettingsView {
     cloudflare_solver_env: Option<String>,
     /// Desktop mode: whether Haul starts at login; `None` on a server.
     autostart: Option<bool>,
+    /// Desktop mode: copied links into the Linksammler; `None` on a server.
+    clipboard: Option<crate::desktop::clipboard::ClipboardView>,
 }
 
 async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsView>> {
@@ -971,6 +977,7 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
             .collect(),
         cloudflare_solver_env: cfg.cf_solver.clone(),
         autostart: crate::desktop::autostart::enabled(&app),
+        clipboard: crate::desktop::clipboard::view(&app),
     }))
 }
 

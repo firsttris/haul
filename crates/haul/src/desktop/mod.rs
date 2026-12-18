@@ -10,8 +10,10 @@
 //!   window of the running one.
 //! - The window is a Chromium browser in app mode, else the default browser (window.rs).
 //!   Closing it leaves Haul running; `--hidden` starts without one (autostart, autostart.rs).
+//! - Copied hoster links land in the Linksammler (clipboard/).
 
 pub mod autostart;
+pub mod clipboard;
 mod instance;
 mod paths;
 mod window;

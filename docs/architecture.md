@@ -59,7 +59,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |
 | Live updates | `crates/haul/src/events.rs` | Server-Sent Events on `/api/events` |
 | Click'n'Load | `crates/haul/src/cnl.rs`, `crates/haul-cnl` | listener on `:9666`, forwarder for the desktop |
-| Desktop mode | `crates/haul/src/desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage): XDG folders, 127.0.0.1, one instance, the window |
+| Desktop mode | `crates/haul/src/desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage): XDG folders, 127.0.0.1, one instance, the window, copied links (`desktop/clipboard/`: X11 XFixes or Wayland data-control events, no polling) |
 | Web UI | `ui/` | Vite, React (rendered by TanStack Redact), TanStack Router, Query and Table, embedded with rust-embed |
 | Plugin SDK | `packages/plugin-sdk` | types, helpers, XFileSharing base, test context |
 | Browser extension | `extension/` | Chrome and Firefox, Click'n'Load and *Send to Haul* |

@@ -174,7 +174,13 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
         </div>
       </div>
       <div className="subtitle" style={{ fontSize: 13 }}>
-        {pkg.source === 'cnl' ? "Click'n'Load" : pkg.source === 'extension' ? m.collector_extension() : m.collector_manual()}
+        {pkg.source === 'cnl'
+          ? "Click'n'Load"
+          : pkg.source === 'extension'
+            ? m.collector_extension()
+            : pkg.source === 'clipboard'
+              ? m.collector_clipboard()
+              : m.collector_manual()}
         {pkg.sourcePage && (
           <>
             {' '}

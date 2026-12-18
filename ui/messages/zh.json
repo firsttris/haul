@@ -639,5 +639,30 @@
   "videos_sponsorOff": "关闭",
   "videos_sponsorMark": "标记为章节",
   "videos_sponsorRemove": "剪掉",
-  "videos_sponsorblockHelp": "SponsorBlock 用户标记的赞助片段、自我推广和订阅提醒（YouTube）。需要 ffmpeg。"
+  "videos_sponsorblockHelp": "SponsorBlock 用户标记的赞助片段、自我推广和订阅提醒（YouTube）。需要 ffmpeg。",
+  "collector_clipboard": "剪贴板",
+  "settings_clipboard": "监视剪贴板中的链接",
+  "settings_clipboardHelp": "你在任何地方复制的网盘链接都会进入链接收集器，与浏览器扩展相同。其他文本会被忽略，且从不保存。",
+  "settings_clipboardVia": "通过 {via} 监视。",
+  "settings_clipboardOff": "此处不可用：{reason}",
+  "clipboard_added": [
+    {
+      "declarations": [
+        "input n",
+        "local nPlural = n: plural"
+      ],
+      "selectors": [
+        "nPlural"
+      ],
+      "match": {
+        "nPlural=one": "剪贴板中的 {n} 个链接",
+        "nPlural=other": "剪贴板中的 {n} 个链接"
+      }
+    }
+  ],
+  "clipboard_show": "查看",
+  "server_clipboard_noDisplay": "未找到图形桌面",
+  "server_clipboard_noDataControl": "此 Wayland 桌面不允许应用在后台读取剪贴板，且 Xwayland 也不可用",
+  "server_clipboard_failed": "无法读取剪贴板（{detail}）",
+  "server_clipboard_closed": "桌面会话已结束；请重新启动 Haul"
 }

@@ -63,7 +63,7 @@ Briefly per area; the details are on the linked page of the [documentation](http
 | ⬇️ [Downloads](https://firsttris.github.io/haul/architecture.html) | Parallel queue, segmented downloads over range requests, resume after restarts, retries with backoff, a global bandwidth limit, live progress |
 | 🗂️ [Hosters](https://firsttris.github.io/haul/hosters.html) | Premium accounts, free downloads with countdowns and waits, folder links resolved into their files, hoster-wide limits respected, checksums verified (MD5, SHA-1, SHA-256, MEGA MAC) |
 | 🧩 [Captchas](https://firsttris.github.io/haul/captchas.html) · [Cloudflare](https://firsttris.github.io/haul/cloudflare.html) | Simple captchas solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and Turnstile in your own browser through a userscript; Cloudflare's browser check with Byparr or FlareSolverr |
-| 🔗 Link grabber | Online check, package name, target folder and password before you start; single files picked with checkboxes |
+| 🔗 Link grabber | Online check, package name, target folder and password before you start; single files picked with checkboxes; on the desktop, copied hoster links land there by themselves |
 | 🧭 [Browser extension](https://firsttris.github.io/haul/browser-extension.html) | Chrome and Firefox: Click'n'Load 1 and 2 without anything running on your desktop, and *Send to Haul* in the right-click menu |
 | 🎬 [Videos](https://firsttris.github.io/haul/videos.html) | YouTube, Vimeo and the other sites yt-dlp supports, in the quality you choose, with SponsorBlock; yt-dlp kept current by Haul |
 | 📦 [Extraction](https://firsttris.github.io/haul/extraction.html) | RAR, 7z and ZIP with progress, a password list that learns, incomplete multi-part sets left alone until they are complete |
@@ -165,7 +165,8 @@ Environment variables, updates and a reverse proxy: [Installation](https://first
 No server? Haul also runs on your Linux PC, like JDownloader: download `haul-x86_64.AppImage` (or
 `haul-aarch64.AppImage`) from the [latest release](https://github.com/firsttris/haul/releases/latest), make it
 executable and double-click it. It opens in its own window, keeps its data in `~/.local/share/haul` and puts the
-downloads in `~/Downloads/Haul`; there is no login to create, and 7-Zip and unrar come with it. Closing the window
+downloads in `~/Downloads/Haul`; there is no login to create, and 7-Zip and unrar come with it. Hoster links you
+copy land in the link grabber, as with JDownloader, so the browser extension is optional there. Closing the window
 leaves Haul running; quit it under *Settings → Desktop*. Details:
 [Desktop (AppImage)](https://firsttris.github.io/haul/installation.html#desktop-appimage).
 

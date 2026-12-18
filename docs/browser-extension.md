@@ -10,6 +10,11 @@ The Haul extension for Chrome and Firefox connects your browser to your Haul ser
 The links land in the **link grabber** with the page they came from, unless you turn on
 *Start sent links right away instead of keeping them in the link grabber* in the extension's settings.
 
+**With the [AppImage](installation.md#desktop-appimage) on your own PC** the extension is optional:
+link sites reach Haul's Click'n'Load on `127.0.0.1:9666` directly, and links you copy land in the
+link grabber by themselves. The extension still adds *Send to Haul* on the right-click menu, which
+collects every link of a selection or a whole page in one go and keeps the page they came from.
+
 ## Install
 
 The extension is not in the Chrome Web Store or on addons.mozilla.org yet. Every

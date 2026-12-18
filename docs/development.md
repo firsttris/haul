@@ -179,6 +179,7 @@ All endpoints are under `/api` and speak JSON. Authentication with the session c
 | `GET` / `PUT` | `/settings` | |
 | `GET` / `PUT` | `/settings/archive-passwords` | the archive password list |
 | `PUT` | `/desktop/autostart` | desktop mode: `{ enabled }`, start at login on or off; 404 on a server |
+| `PUT` | `/desktop/clipboard` | desktop mode: `{ enabled }`, take copied hoster links into the link grabber; 404 on a server |
 | `POST` | `/desktop/quit` | desktop mode: quit Haul; 404 on a server |
 | `POST` | `/settings/api-token` | a new API token, shown once; replaces the old one |
 | `POST` | `/auth/password` | change the login password |
