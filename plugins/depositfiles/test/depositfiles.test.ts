@@ -146,4 +146,11 @@ describe('depositfiles resolve', () => {
     const ctx = fakeCtx(routes({ [`GET ${PAGE_URL}`]: { status: 503, body: '' } }));
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary' });
   });
+
+  it('takes a Cloudflare check instead of the page as temporary', async () => {
+    const challenge = { status: 403, body: '<title>Just a moment...</title>', headers: { 'cf-mitigated': 'challenge' } };
+    const ctx = fakeCtx(routes({ [`GET ${PAGE_URL}`]: challenge, [`POST ${PAGE_URL}`]: challenge }));
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary' });
+    await expect(plugin.check!(LINK, fakeCtx({ [`GET ${PAGE_URL}`]: challenge }))).rejects.toMatchObject({ haulKind: 'temporary' });
+  });
 });
