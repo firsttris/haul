@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import './styles.css';
-import { ApiError, type AuthState, api } from './api';
+import { ApiError, type AuthState, api, post } from './api';
 import { Layout } from './components/Layout';
 import { useLang } from './i18n';
 import { useLiveEvents } from './live';
@@ -15,6 +15,17 @@ import { Login } from './routes/Login';
 const onAuthError = (err: unknown) => {
   if (err instanceof ApiError && err.status === 401) queryClient.invalidateQueries({ queryKey: ['auth'] });
 };
+
+/**
+ * Desktop mode: the window opens with `#desktop=<token>` and logs in with it. Taken out of the
+ * address before the router reads it, so it is neither shown nor kept in the history.
+ */
+function takeDesktopToken() {
+  const token = /^#desktop=([0-9a-f]+)$/.exec(location.hash)?.[1];
+  if (token) history.replaceState(history.state, '', location.pathname + location.search);
+  return token;
+}
+const desktopToken = takeDesktopToken();
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: onAuthError }),
@@ -40,7 +51,7 @@ function Root() {
         <div className="notice">{m.app_serverUnreachable({ error: auth.error.message })}</div>
       </div>
     );
-  if (!loggedIn) return <Login setup={!!auth.data?.setupRequired} />;
+  if (!loggedIn) return <Login setup={!!auth.data?.setupRequired} desktop={!!auth.data?.desktop} />;
   return (
     <Layout key={lang}>
       <Outlet />
@@ -77,10 +88,14 @@ declare module '@tanstack/react-router' {
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  </StrictMode>,
+// A wrong token (an old window) ends on the login page, which says where to open Haul.
+const desktopLogin = desktopToken ? post('/auth/desktop', { token: desktopToken }).catch(() => {}) : Promise.resolve();
+desktopLogin.then(() =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>,
+  ),
 );

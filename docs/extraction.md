@@ -1,7 +1,8 @@
 # Extraction
 
 When all downloads of a package are done, Haul extracts its archives into the package folder with
-`unrar` and `7z` (both are in the image), with progress in percent.
+`unrar` and `7z` (both are in the image and in the [AppImage](installation.md#desktop-appimage)), with
+progress in percent.
 
 - [What is extracted](#what-is-extracted)
 - [Incomplete archives](#incomplete-archives)
@@ -17,7 +18,8 @@ RAR (also RAR5 and multi-part `.partN.rar` or `.rar`/`.r00`), 7z, ZIP and split 
 folder do not get in each other's way.
 
 For RAR, Haul prefers `unrar`: the RAR module of some 7-Zip versions crashes on certain archives. It
-finds `7zz`, `7z`, `7za`, `unrar` and `unar` by itself; which ones it found is shown under
+finds `7zz`, `7z`, `7za`, `unrar` and `unar` by itself, first next to its own program (where the
+AppImage keeps them), then on `PATH`; which ones it found is shown under
 **Settings → Folders**.
 
 ## Incomplete archives

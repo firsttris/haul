@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, post, type Settings } from '../api';
+import { DesktopSettings } from '../components/DesktopSettings';
 import { IconLogout } from '../components/icons';
 import { PageHeader, useSettings } from '../components/Layout';
 import { VideoSettings } from '../components/VideoSettings';
@@ -479,7 +480,7 @@ export function SettingsPage() {
           saving={save.isPending}
         />
         <ApiToken isSet={data.apiTokenSet} />
-        <Password />
+        {data.autostart === null ? <Password /> : <DesktopSettings autostart={data.autostart} />}
       </div>
     </>
   );

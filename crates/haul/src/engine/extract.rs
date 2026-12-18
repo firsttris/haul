@@ -433,13 +433,20 @@ impl Tool {
     }
 }
 
-/// Resolves a program name through `PATH` (or takes an explicit path as-is).
+/// Resolves a program name: next to Haul's own program first (the AppImage brings `7zz` and
+/// `unrar` in its `usr/bin`), then through `PATH`. An explicit path is taken as-is.
 pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
     if name.contains('/') {
         let p = PathBuf::from(name);
         return p.is_file().then_some(p);
     }
-    std::env::split_paths(&std::env::var_os("PATH")?)
+    let own_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf));
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    own_dir
+        .into_iter()
+        .chain(std::env::split_paths(&path))
         .map(|dir| dir.join(name))
         .find(|p| p.is_file())
 }

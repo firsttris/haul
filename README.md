@@ -47,7 +47,8 @@ container built for a home server.
 **For whom?** Everyone who downloads from file hosters and has a server, a NAS or a Raspberry Pi running anyway,
 with or without premium accounts.
 
-- **Headless from the start**: one Rust binary with the web UI built in, no desktop, no VNC, no account in someone's cloud
+- **Made for the server**: one Rust binary with the web UI built in, no VNC, no account in someone's cloud; on
+  your own PC the same Haul runs as an [AppImage](#on-your-desktop-appimage) in its own window
 - **Light**: a Debian slim image with `7z` and `unrar`, SQLite, nothing else to run, on amd64 and arm64
 - **Plugins you can fix**: small TypeScript files, your own loaded from `/config/plugins` with one click
 - **…or let an agent fix them**: name a hoster, and the agent writes the plugin and its tests, tries it on the real
@@ -121,7 +122,7 @@ flowchart LR
 
 | | What it is | Where Haul differs |
 |---|---|---|
-| JDownloader | Java desktop app with the widest hoster support | Built headless: no desktop, no VNC, no cloud remote. Haul's plugins are based in part on JDownloader's and name the version they follow |
+| JDownloader | Java desktop app with the widest hoster support | Built for the server: no VNC, no cloud remote, and as an AppImage on the desktop as well. Haul's plugins are based in part on JDownloader's and name the version they follow |
 | pyLoad | Python download manager with a web UI, made for servers | Same idea, but one small binary, and plugins in TypeScript that an agent writes and repairs against the real hoster |
 | A debrid service | Downloads through someone else's premium accounts, for a fee | Haul is the download manager on your own server; it can use a debrid account ([Real-Debrid, AllDebrid, Debrid-Link](https://firsttris.github.io/haul/hosters.html#multihosters)) next to your own accounts and free downloads |
 
@@ -158,6 +159,15 @@ Then open **http://localhost:8080**, create your login and add your hoster accou
 | `/downloads/done` | finished downloads, one folder per package |
 
 Environment variables, updates and a reverse proxy: [Installation](https://firsttris.github.io/haul/installation.html).
+
+### On your desktop (AppImage)
+
+No server? Haul also runs on your Linux PC, like JDownloader: download `haul-x86_64.AppImage` (or
+`haul-aarch64.AppImage`) from the [latest release](https://github.com/firsttris/haul/releases/latest), make it
+executable and double-click it. It opens in its own window, keeps its data in `~/.local/share/haul` and puts the
+downloads in `~/Downloads/Haul`; there is no login to create, and 7-Zip and unrar come with it. Closing the window
+leaves Haul running; quit it under *Settings → Desktop*. Details:
+[Desktop (AppImage)](https://firsttris.github.io/haul/installation.html#desktop-appimage).
 
 > [!IMPORTANT]
 > `APP_SECRET` encrypts the stored account passwords. Keep it in a second place and do not change it later;

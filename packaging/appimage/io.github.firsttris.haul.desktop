@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Haul
+GenericName=Download Manager
+GenericName[de]=Download-Manager
+Comment=Download manager for file hosters: downloads, extracts and sorts
+Comment[de]=Download-Manager für Filehoster: lädt herunter, entpackt und sortiert
+Exec=haul
+Icon=haul
+Terminal=false
+Categories=Network;FileTransfer;
+Keywords=download manager;JDownloader;pyLoad;file hoster;Rapidgator;1fichier;MEGA;ddownload;Click'n'Load;premium;extract;RAR;
+Keywords[de]=Download-Manager;JDownloader;pyLoad;Filehoster;Rapidgator;1fichier;MEGA;ddownload;Click'n'Load;Premium;entpacken;RAR;
+StartupWMClass=Haul

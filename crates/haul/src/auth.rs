@@ -83,6 +83,8 @@ pub async fn require_auth(
 #[serde(rename_all = "camelCase")]
 pub struct AuthState {
     setup_required: bool,
+    /// Desktop mode: no login to create, the window logs in by itself.
+    desktop: bool,
     logged_in: bool,
     user: Option<String>,
 }
@@ -93,8 +95,10 @@ pub async fn state(State(app): State<Arc<App>>, jar: CookieJar) -> ApiResult<Jso
         Some(c) => session_valid(&app, c.value()).await,
         None => false,
     };
+    let desktop = app.engine.cfg.desktop_token.is_some();
     Ok(Json(AuthState {
-        setup_required: user.is_none(),
+        setup_required: user.is_none() && !desktop,
+        desktop,
         logged_in,
         user: logged_in.then_some(user).flatten(),
     }))
@@ -135,6 +139,12 @@ pub async fn setup(
     jar: CookieJar,
     Json(c): Json<Credentials>,
 ) -> ApiResult<(CookieJar, StatusCode)> {
+    if app.engine.cfg.desktop_token.is_some() {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            crate::msg!("server_auth_desktopNoUser"),
+        ));
+    }
     if db::get_setting(&app.engine.db, "auth.user")
         .await?
         .is_some()
@@ -172,6 +182,32 @@ pub async fn login(
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,
             crate::msg!("server_auth_wrongCredentials"),
+        ));
+    }
+    Ok((new_session(&app, jar).await?, StatusCode::NO_CONTENT))
+}
+
+#[derive(Deserialize)]
+pub struct DesktopToken {
+    token: String,
+}
+
+/// Desktop mode: the window logs in with the token of this run, which the desktop passes in the
+/// window's address and keeps in a file only this user can read. Outside it: not found.
+pub async fn desktop_login(
+    State(app): State<Arc<App>>,
+    jar: CookieJar,
+    Json(t): Json<DesktopToken>,
+) -> ApiResult<(CookieJar, StatusCode)> {
+    let Some(expected) = &app.engine.cfg.desktop_token else {
+        return Err(ApiError::not_found());
+    };
+    // Compared as hashes: no timing that tells how much of the token was right
+    if sha256_hex(t.token.trim()) != sha256_hex(expected) {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        return Err(ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            crate::msg!("server_auth_desktopToken"),
         ));
     }
     Ok((new_session(&app, jar).await?, StatusCode::NO_CONTENT))

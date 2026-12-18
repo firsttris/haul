@@ -149,6 +149,7 @@ plugins/*            hoster plugins, one folder each, with tests
 ui                   web UI
 extension            browser extension for Chrome and Firefox (bun run build:extension)
 docker               Dockerfile, Compose file and Podman Quadlet units
+packaging/appimage   desktop file, AppStream metadata, icon and AppRun of the AppImage
 docs                 this documentation (mkdocs.yml, requirements-docs.txt)
 scripts              dev-prepare.ts (bun run dev), build-plugins.ts, screenshots/ (bun run screenshots)
 .github/workflows    CI, extension, docs, screenshots, bump and release
@@ -177,6 +178,8 @@ All endpoints are under `/api` and speak JSON. Authentication with the session c
 | `GET` / `POST` | `/plugins`, `/plugins/reload` | |
 | `GET` / `PUT` | `/settings` | |
 | `GET` / `PUT` | `/settings/archive-passwords` | the archive password list |
+| `PUT` | `/desktop/autostart` | desktop mode: `{ enabled }`, start at login on or off; 404 on a server |
+| `POST` | `/desktop/quit` | desktop mode: quit Haul; 404 on a server |
 | `POST` | `/settings/api-token` | a new API token, shown once; replaces the old one |
 | `POST` | `/auth/password` | change the login password |
 | `GET` | `/captchas` | captchas and questions waiting for the user |
@@ -190,6 +193,7 @@ Without login:
 | `GET` | `/health` | `{"status":"ok"}`, used by the Docker health check |
 | `GET` | `/auth/state` | whether a user exists and the session is valid |
 | `POST` | `/auth/setup\|login\|logout` | create the first user, log in, log out |
+| `POST` | `/auth/desktop` | desktop mode: `{ token }` from the window's address opens a session; 404 on a server |
 | `POST` | `/captcha/solve` | the userscript sends a solved captcha; the challenge's one-time secret is the proof |
 | `GET` | `/captcha/haul-captcha.user.js` | the userscript |
 
@@ -221,8 +225,19 @@ The tag push starts the *Release* workflow (CI and extension here, the rest from
    `X.Y` and `latest`; the README becomes the Docker Hub description; each platform keeps its build
    cache in `ghcr.io/firsttris/haul-buildcache`, so a release reuses the layers of the one before,
 4. only then the GitHub release with generated notes and the extension ZIPs for Chrome and Firefox;
-   the binaries (`.tar.gz` with a `.sha256`) are added to it right after.
+   the binaries (`.tar.gz` with a `.sha256`) and the AppImages are added to it right after.
+
+The AppImages (`haul-x86_64.AppImage`, `haul-aarch64.AppImage`, each with `.zsync` for updates and a
+`.sha256`) are built on Ubuntu 22.04, where the [AppImage catalog](https://github.com/AppImage/appimage.github.io)
+tests them, from the static binaries and [`packaging/appimage/`](https://github.com/firsttris/haul/tree/main/packaging/appimage):
+`AppRun` starts `haul desktop`, and `usr/bin` holds the static `7zz` from 7-zip.org and, on x86_64,
+`unrar` from rarlab.com (RARLAB offers no Linux build for ARM). appimagetool, its runtime, 7-Zip and
+unrar have fixed versions with SHA-256 in `release.yml`; renew them by hand. The job checks the
+desktop file (`desktop-file-validate`) and the metadata (`appstreamcli validate-tree --no-net`, as the
+catalog does); both are named after the AppStream id `io.github.firsttris.haul`, else validate-tree warns. To try
+the desktop mode from the checkout: `cargo run -p haul -- desktop`.
 
 Started by hand on `main` (Actions → *Release* → Run workflow), the workflow runs the same checks and
-publishes the image as `edge`, the binaries stay as workflow artifacts; nothing is released. The repository needs the secret `DOCKER_PAT`, a
+publishes the image as `edge`, the binaries and AppImages stay as workflow artifacts; nothing is released.
+On another branch it builds only (checks, binaries, AppImages), without the image. The repository needs the secret `DOCKER_PAT`, a
 Docker Hub access token with write access.

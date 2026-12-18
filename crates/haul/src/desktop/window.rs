@@ -1,0 +1,255 @@
+//! The window: the web UI in a Chromium browser's app mode (`--app=URL`: no address bar, no
+//! tabs, its own entry in the taskbar), else as a tab in the default browser (`xdg-open`).
+//! Any installed Chromium browser does, also as Flatpak or Snap; those last, because under
+//! Wayland they announce their own app id and the taskbar shows their icon. The window has its
+//! own profile in the data folder: it keeps size, position and the login, apart from the
+//! user's browser. Closing it leaves Haul running.
+
+use std::ffi::OsString;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// Window class under X11 (`--class`), the same as `StartupWMClass` in the desktop file (packaging/appimage).
+pub const WINDOW_CLASS: &str = "Haul";
+
+/// Chromium browsers installed from packages, best first.
+const BROWSERS: &[&str] = &[
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/google-chrome",
+    "/opt/google/chrome/chrome",
+    "/usr/bin/microsoft-edge",
+    "/usr/bin/microsoft-edge-stable",
+    "/usr/bin/brave-browser",
+    "/usr/bin/brave",
+    "/usr/bin/vivaldi",
+    "/usr/bin/vivaldi-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+];
+
+/// Chromium browsers as Flatpak.
+const FLATPAKS: &[&str] = &[
+    "com.google.Chrome",
+    "com.microsoft.Edge",
+    "com.brave.Browser",
+    "com.vivaldi.Vivaldi",
+    "org.chromium.Chromium",
+    "io.github.ungoogled_software.ungoogled_chromium",
+];
+
+/// Chromium as Snap (Ubuntu's `chromium-browser` is a wrapper that starts it).
+const SNAP: &str = "/snap/bin/chromium";
+
+/// The window's profile in the data folder.
+const PROFILE: &str = "window";
+/// The profile of a Flatpak or Snap browser, in the one folder it may write to.
+const SANDBOX_PROFILE: &str = "haul-window";
+
+fn app_args(url: &str, profile: &Path) -> Vec<OsString> {
+    let mut dir = OsString::from("--user-data-dir=");
+    dir.push(profile);
+    vec![
+        format!("--app={url}").into(),
+        dir,
+        format!("--class={WINDOW_CLASS}").into(),
+        "--no-first-run".into(),
+        "--no-default-browser-check".into(),
+        "--window-size=1280,860".into(),
+        // Chrome for Testing would show its bar "only for automated tests"
+        "--disable-infobars".into(),
+    ]
+}
+
+/// What the system offers to start a browser window from.
+pub struct System<'a> {
+    pub exists: &'a dyn Fn(&Path) -> bool,
+    /// Ubuntu's `chromium-browser` is a shell script that runs the Snap.
+    pub is_snap_wrapper: &'a dyn Fn(&Path) -> bool,
+    pub flatpaks: &'a dyn Fn() -> Vec<String>,
+    pub home: PathBuf,
+    /// `HAUL_BROWSER`: this browser, whatever is installed.
+    pub browser: Option<PathBuf>,
+}
+
+/// The command for the window, or `None` when there is no Chromium browser.
+pub fn command(url: &str, data: &Path, sys: &System) -> Option<(OsString, Vec<OsString>)> {
+    let profile = data.join(PROFILE);
+    if let Some(b) = &sys.browser {
+        return Some((b.into(), app_args(url, &profile)));
+    }
+    let installed = BROWSERS
+        .iter()
+        .map(Path::new)
+        .find(|p| (sys.exists)(p) && !(sys.is_snap_wrapper)(p));
+    if let Some(path) = installed {
+        return Some((path.into(), app_args(url, &profile)));
+    }
+    let flatpaks = (sys.flatpaks)();
+    if let Some(id) = FLATPAKS.iter().find(|id| flatpaks.iter().any(|f| f == *id)) {
+        let profile = sys
+            .home
+            .join(".var/app")
+            .join(id)
+            .join("data")
+            .join(SANDBOX_PROFILE);
+        let mut args: Vec<OsString> = vec!["run".into(), (*id).into()];
+        args.extend(app_args(url, &profile));
+        return Some(("flatpak".into(), args));
+    }
+    if (sys.exists)(Path::new(SNAP)) {
+        // A Snap may write only to its own folder in the home
+        let profile = sys.home.join("snap/chromium/common").join(SANDBOX_PROFILE);
+        return Some((SNAP.into(), app_args(url, &profile)));
+    }
+    None
+}
+
+fn is_snap_wrapper(path: &Path) -> bool {
+    std::fs::read(path).is_ok_and(|bytes| {
+        bytes.starts_with(b"#!") && bytes.len() < 64 * 1024 && {
+            let text = String::from_utf8_lossy(&bytes);
+            text.contains("/snap/bin/") || text.contains("snap run")
+        }
+    })
+}
+
+fn installed_flatpaks() -> Vec<String> {
+    Command::new("flatpak")
+        .args(["list", "--app", "--columns=application"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .map(|l| l.trim().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Starts a program apart from Haul (own process group, no terminal) and reaps it when it ends.
+fn launch(program: &OsString, args: &[OsString]) -> bool {
+    let child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
+    match child {
+        Ok(mut child) => {
+            std::thread::spawn(move || child.wait());
+            true
+        }
+        Err(e) => {
+            tracing::warn!("cannot start {}: {e}", program.to_string_lossy());
+            false
+        }
+    }
+}
+
+/// Opens the UI: as a window when there is a Chromium browser, else in the default browser.
+pub fn open(url: &str, data: &Path) {
+    let home = super::paths::home().unwrap_or_default();
+    let sys = System {
+        exists: &|p| p.is_file(),
+        is_snap_wrapper: &is_snap_wrapper,
+        flatpaks: &installed_flatpaks,
+        home,
+        browser: std::env::var_os("HAUL_BROWSER")
+            .filter(|b| !b.is_empty())
+            .map(PathBuf::from),
+    };
+    if let Some((program, args)) = command(url, data, &sys) {
+        if launch(&program, &args) {
+            tracing::info!("window opened with {}", program.to_string_lossy());
+            return;
+        }
+    }
+    if !launch(&"xdg-open".into(), &[url.into()]) {
+        // The address without the token: the login comes from the window only
+        let address = url.split('#').next().unwrap_or(url);
+        tracing::warn!("no browser found, open {address} yourself");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sys<'a>(
+        exists: &'a dyn Fn(&Path) -> bool,
+        flatpaks: &'a dyn Fn() -> Vec<String>,
+    ) -> System<'a> {
+        System {
+            exists,
+            is_snap_wrapper: &|p| p == Path::new("/usr/bin/chromium-browser"),
+            flatpaks,
+            home: "/home/ana".into(),
+            browser: None,
+        }
+    }
+
+    fn args(cmd: &(OsString, Vec<OsString>)) -> Vec<String> {
+        cmd.1
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    const URL: &str = "http://127.0.0.1:8080/#desktop=t";
+
+    #[test]
+    fn installed_chrome_opens_in_app_mode_with_own_profile() {
+        let exists = |p: &Path| p == Path::new("/usr/bin/chromium");
+        let cmd = command(URL, Path::new("/d"), &sys(&exists, &Vec::new)).unwrap();
+        assert_eq!(cmd.0, "/usr/bin/chromium");
+        let a = args(&cmd);
+        assert!(a.contains(&format!("--app={URL}")), "{a:?}");
+        assert!(
+            a.contains(&"--user-data-dir=/d/window".to_string()),
+            "{a:?}"
+        );
+        assert!(a.contains(&"--class=Haul".to_string()), "{a:?}");
+    }
+
+    #[test]
+    fn flatpak_gets_its_profile_in_its_own_folder() {
+        let flatpaks = || vec!["org.mozilla.firefox".into(), "com.brave.Browser".into()];
+        let cmd = command(URL, Path::new("/d"), &sys(&|_| false, &flatpaks)).unwrap();
+        assert_eq!(cmd.0, "flatpak");
+        let a = args(&cmd);
+        assert_eq!(&a[..2], ["run", "com.brave.Browser"]);
+        assert!(a.contains(
+            &"--user-data-dir=/home/ana/.var/app/com.brave.Browser/data/haul-window".to_string()
+        ));
+    }
+
+    #[test]
+    fn snap_wrapper_is_skipped_for_the_snap() {
+        let exists = |p: &Path| p == Path::new("/usr/bin/chromium-browser") || p == Path::new(SNAP);
+        let cmd = command(URL, Path::new("/d"), &sys(&exists, &Vec::new)).unwrap();
+        assert_eq!(cmd.0, SNAP);
+        assert!(args(&cmd)
+            .contains(&"--user-data-dir=/home/ana/snap/chromium/common/haul-window".to_string()));
+    }
+
+    #[test]
+    fn without_chromium_there_is_no_window_command() {
+        let flatpaks = || vec!["org.mozilla.firefox".into()];
+        assert!(command(URL, Path::new("/d"), &sys(&|_| false, &flatpaks)).is_none());
+    }
+
+    #[test]
+    fn haul_browser_wins() {
+        let mut s = sys(&|_| true, &Vec::new);
+        s.browser = Some("/opt/pw/chrome".into());
+        assert_eq!(
+            command(URL, Path::new("/d"), &s).unwrap().0,
+            "/opt/pw/chrome"
+        );
+    }
+}

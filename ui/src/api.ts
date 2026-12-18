@@ -152,6 +152,8 @@ export interface SettingsView extends Settings {
   extractors: string[];
   /** The solver address from `HAUL_CF_SOLVER`, used while the setting is empty. */
   cloudflareSolverEnv: string | null;
+  /** Desktop mode: whether Haul starts at login; null on a server. */
+  autostart: boolean | null;
 }
 
 /** yt-dlp for video sites (`GET /api/ytdlp`). */
@@ -197,6 +199,8 @@ export interface Captcha {
 
 export interface AuthState {
   setupRequired: boolean;
+  /** Desktop mode (`haul desktop`, the AppImage): no login, the window logs in by itself. */
+  desktop: boolean;
   loggedIn: boolean;
   user: string | null;
 }
