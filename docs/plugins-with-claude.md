@@ -78,7 +78,7 @@ The ddownload plugin fails since today with "no download link". Here are the deb
 
 Start Haul with `RUST_LOG=haul=debug`, let the download fail, and give the agent the
 `<id>.plugin-<n>.html` files from the tmp folder (see [Debugging a hoster](plugins.md#debugging-a-hoster)),
-or the issue the nightly hoster probe opened. The agent turns the new page into a failing test
+or the issue the hoster probe opened. The agent turns the new page into a failing test
 first, then fixes the plugin and raises its `version`.
 
 ## What you give the agent
@@ -138,8 +138,8 @@ what it asks before you say yes.
 
 ## After the plugin works
 
-Open a pull request. The [Hoster probe workflow](plugins.md#testing-on-real-hosters) tries
-changed plugins on the real hosters with the repository's `PROBE_*` secrets; for a new hoster,
-the maintainer adds its secret (the agent tells you its name, e.g. `PROBE_EXAMPLE`). To use the
+Open a pull request. The maintainer can try it on the real hosters with the
+[Hoster probe workflow](plugins.md#testing-on-real-hosters) and the repository's `PROBE_*` secrets;
+for a new hoster, the maintainer adds its secret (the agent tells you its name, e.g. `PROBE_EXAMPLE`). To use the
 plugin before that, copy `plugins/dist/<name>.js` to `/config/plugins/` on your server and click
 **Reload** under **Accounts & plugins** (see [Building and installing](plugins.md#building-and-installing)).
