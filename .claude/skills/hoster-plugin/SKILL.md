@@ -26,6 +26,25 @@ itself is `packages/plugin-sdk/src/{index,xfs,testing}.ts`.
   do): they know the URL patterns, the error texts, connection limits and waits. Name them, with
   version or date, in the comment at the top of `src/index.ts`, and explain the hoster's flow
   there (see the header of `plugins/gofile/src/index.ts`).
+- JDownloader's sources: its own SVN needs a login. Read them in the GitHub mirror
+  <https://github.com/mycodedoesnotcompile2/jdownloader_mirror> (hosters in
+  `svn_trunk/src/jd/plugins/hoster/<Name>.java`, base classes such as `XFileSharingProBasic*.java`
+  in `svn_trunk/src/org/jdownloader/plugins/components/`). Clone it partially, into its own folder
+  in the scratchpad: `git clone --depth 1 --filter=blob:none --no-checkout <url> jd`, find files with
+  `git ls-tree -r --name-only HEAD | grep -i <name>`, read one with `git show HEAD:<path>`. Never
+  `git grep` there (it downloads every blob); `gh search code "<term>" --repo
+  mycodedoesnotcompile2/jdownloader_mirror` finds who uses a class. The mirror lacks plugins
+  (FileJoker's `FileJokerNet.java` is not in it, only its base class), so "no plugin in the mirror"
+  is not "JD does not support it".
+- If JDownloader 2 is installed on the user's computer (macOS: `~/Library/Application Support/JDownloader 2`),
+  its compiled plugins are there: `jd/plugins/hoster/<Name>.class` (find it with `find`, not `ls`).
+  Ask the user, then work on a copy in the scratchpad and leave the installation alone:
+  `javap -p -classpath <dir> jd.plugins.hoster.<Name>` lists the methods (`handleCaptcha`,
+  `findFormDownload1Free`, `checkErrors`, …) and `javap -p -c -constants …` gives the bytecode with
+  every string: regular expressions, form fields, error texts, waits (`ldc long 600000l` is ten
+  minutes), connection limits (`getMaxChunks`, `getMaxSimultaneousFreeAnonymousDownloads`). Read
+  the method bodies for the order of requests; the constants alone say what, not when. That is how
+  `plugins/filejoker` learned its captcha. Name the source and its `$Revision` in the header.
 - If you can reach the hoster, fetch real pages (file page, offline page, folder, login) and keep
   trimmed copies for the tests. Never commit real account data, cookies or private links.
 
@@ -77,6 +96,10 @@ Run `bun install` once afterwards so the workspace links `@haul/plugin-sdk`.
   `TemporaryError(msg, seconds?)`, `HosterLimitError(msg, seconds)` (whole hoster waits),
   `AccountError`, `PluginError('fatal', msg)`. Recognise data-centre blocks and Cloudflare pages
   instead of failing with a parse error.
+- Captchas: `ctx.captcha.solve` takes `recaptcha`, `hcaptcha`, `turnstile` (solved in the browser
+  with the userscript), `image` (the user types the text) and `grid` (the user clicks the matching
+  pictures, the answer is their positions). A captcha of the site's own in an XFS site goes into
+  `freeHooks.captcha` (see `plugins/filejoker`); do not solve or bypass captchas, not even to test.
 - Every message a user sees is bilingual: `{ de: '…', en: '…' }`, or `bilingual(de, en)` where
   it must be a string. Account form labels and help too. German and English both carefully
   written, not machine-literal.

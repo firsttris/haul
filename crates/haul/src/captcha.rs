@@ -23,6 +23,9 @@ use crate::events::{Events, Topic};
 /// How long a challenge waits for the user (JD's default dialog timeout is similar).
 pub const TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
+/// Most pictures a grid captcha shows.
+pub const MAX_GRID_IMAGES: usize = 36;
+
 /// The kind of an archive password question.
 pub const ARCHIVE_PASSWORD: &str = "archive-password";
 
@@ -30,7 +33,7 @@ pub const ARCHIVE_PASSWORD: &str = "archive-password";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptchaRequest {
-    /// `recaptcha`, `hcaptcha`, `turnstile` or `image`.
+    /// `recaptcha`, `hcaptcha`, `turnstile`, `image` or `grid`.
     pub kind: String,
     #[serde(default)]
     pub site_key: String,
@@ -40,9 +43,18 @@ pub struct CaptchaRequest {
     /// Headers for loading the picture (the plugin's User-Agent).
     #[serde(default)]
     pub headers: std::collections::HashMap<String, String>,
+    /// Grid captchas: the pictures to choose from, in order (`image_url` is the example).
+    #[serde(default)]
+    pub image_urls: Vec<String>,
+    /// Grid captchas: pictures per row.
+    #[serde(default)]
+    pub columns: Option<u32>,
     /// The loaded picture as a `data:` URL, set by the host.
     #[serde(skip)]
     pub image: Option<String>,
+    /// The loaded pictures of a grid as `data:` URLs, set by the host.
+    #[serde(skip)]
+    pub images: Vec<String>,
     /// The page with the captcha: its domain is what the token is bound to.
     pub page_url: String,
     /// reCaptcha Enterprise (another script).
@@ -64,8 +76,14 @@ pub struct CaptchaView {
     pub page_url: String,
     pub host: String,
     pub enterprise: bool,
-    /// Image captchas: the picture as a `data:` URL; the user types what it shows.
+    /// Image captchas: the picture as a `data:` URL; the user types what it shows. Grid
+    /// captchas: the example the user compares the pictures with.
     pub image: Option<String>,
+    /// Grid captchas: the pictures as `data:` URLs; the user clicks the matching ones and the
+    /// answer is their 1-based positions, `1,3,6`.
+    pub images: Vec<String>,
+    /// Grid captchas: pictures per row.
+    pub columns: Option<u32>,
     /// The link the plugin works on.
     pub link: Option<String>,
     /// The download's name, for a password question.
@@ -135,6 +153,15 @@ impl Password {
     }
 }
 
+/// A grid answer is the 1-based positions of the chosen pictures: `1,3,6`, each once.
+fn grid_answer_fits(answer: &str, pictures: usize) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    answer.split(',').all(|n| {
+        n.parse::<usize>()
+            .is_ok_and(|n| (1..=pictures).contains(&n) && seen.insert(n))
+    })
+}
+
 /// Compares without stopping at the first difference.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
@@ -171,7 +198,7 @@ impl Captchas {
     /// Waits until the user solved the captcha, cancelled it or `TIMEOUT` passed.
     pub async fn request(&self, asker: &Asker, req: CaptchaRequest) -> Result<String, String> {
         let kind = req.kind.to_lowercase();
-        if !["recaptcha", "hcaptcha", "turnstile", "image"].contains(&kind.as_str()) {
+        if !["recaptcha", "hcaptcha", "turnstile", "image", "grid"].contains(&kind.as_str()) {
             return Err(format!("unknown captcha kind {kind}"));
         }
         let url = url::Url::parse(&req.page_url).map_err(|e| format!("page url: {e}"))?;
@@ -185,6 +212,17 @@ impl Captchas {
                 .is_some_and(|i| i.starts_with("data:image/"))
             {
                 return Err("image captcha without a picture".into());
+            }
+        } else if kind == "grid" {
+            let example = req
+                .image
+                .as_deref()
+                .is_some_and(|i| i.starts_with("data:image/"));
+            let pictures = !req.images.is_empty()
+                && req.images.len() <= MAX_GRID_IMAGES
+                && req.images.iter().all(|i| i.starts_with("data:image/"));
+            if !example || !pictures {
+                return Err("grid captcha without its pictures".into());
             }
         } else if req.site_key.trim().is_empty() {
             return Err("captcha needs a site key".into());
@@ -201,6 +239,8 @@ impl Captchas {
             host: url.host_str().unwrap_or_default().to_string(),
             enterprise: req.enterprise,
             image: req.image,
+            images: req.images,
+            columns: req.columns.filter(|c| (1..=12).contains(c)),
             link: asker.link.clone(),
             name: None,
             wrong: false,
@@ -230,6 +270,8 @@ impl Captchas {
             host,
             enterprise: false,
             image: None,
+            images: Vec::new(),
+            columns: None,
             link: asker.link.clone(),
             name: asker.name.clone(),
             wrong,
@@ -260,6 +302,8 @@ impl Captchas {
             host: String::new(),
             enterprise: false,
             image: None,
+            images: Vec::new(),
+            columns: None,
             link: None,
             name: Some(archive.to_string()),
             wrong,
@@ -315,7 +359,9 @@ impl Captchas {
         } else {
             token.trim()
         };
-        if answer.is_empty() {
+        if answer.is_empty()
+            || (p.view.kind == "grid" && !grid_answer_fits(answer, p.view.images.len()))
+        {
             return false;
         }
         let answer = answer.to_string();
@@ -358,8 +404,11 @@ mod tests {
             page_url: "https://filekeeper.net/abc".into(),
             enterprise: false,
             image_url: None,
+            image_urls: Vec::new(),
+            columns: None,
             headers: Default::default(),
             image: None,
+            images: Vec::new(),
         }
     }
 
@@ -384,6 +433,45 @@ mod tests {
         assert!(c.solve(&view.id, &view.secret, "TOKEN"));
         assert_eq!(wait.await.unwrap(), Ok("TOKEN".into()));
         assert!(c.list().is_empty());
+    }
+
+    #[test]
+    fn grid_answers_are_positions_inside_the_grid() {
+        assert!(grid_answer_fits("1", 12));
+        assert!(grid_answer_fits("12,3,7", 12));
+        for bad in ["", "0", "13", "1,1", "1,", ",1", "a", "1 2", "-1"] {
+            assert!(!grid_answer_fits(bad, 12), "{bad:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn grid_needs_its_pictures() {
+        let c = Arc::new(Captchas::new(Events::new()));
+        let png = "data:image/png;base64,iVBORw==".to_string();
+        let grid = |image: Option<String>, images: Vec<String>| CaptchaRequest {
+            kind: "grid".into(),
+            image,
+            images,
+            ..req()
+        };
+        assert!(c
+            .request(&asker(&c), grid(None, vec![png.clone()]))
+            .await
+            .is_err());
+        assert!(c
+            .request(&asker(&c), grid(Some(png.clone()), vec![]))
+            .await
+            .is_err());
+        let many = vec![png.clone(); MAX_GRID_IMAGES + 1];
+        assert!(c
+            .request(&asker(&c), grid(Some(png.clone()), many))
+            .await
+            .is_err());
+        let not_an_image = vec!["https://evil.example/x.png".to_string()];
+        assert!(c
+            .request(&asker(&c), grid(Some(png), not_an_image))
+            .await
+            .is_err());
     }
 
     #[tokio::test]

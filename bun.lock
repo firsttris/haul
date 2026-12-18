@@ -61,6 +61,20 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/depositfiles": {
+      "name": "@haul/plugin-depositfiles",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/filejoker": {
+      "name": "@haul/plugin-filejoker",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/filekeeper": {
       "name": "@haul/plugin-filekeeper",
       "version": "0.1.0",
@@ -84,6 +98,13 @@
     },
     "plugins/gofile": {
       "name": "@haul/plugin-gofile",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/k2s": {
+      "name": "@haul/plugin-k2s",
       "version": "0.1.0",
       "dependencies": {
         "@haul/plugin-sdk": "workspace:*",
@@ -281,6 +302,10 @@
 
     "@haul/plugin-debrid-link": ["@haul/plugin-debrid-link@workspace:plugins/debrid-link"],
 
+    "@haul/plugin-depositfiles": ["@haul/plugin-depositfiles@workspace:plugins/depositfiles"],
+
+    "@haul/plugin-filejoker": ["@haul/plugin-filejoker@workspace:plugins/filejoker"],
+
     "@haul/plugin-filekeeper": ["@haul/plugin-filekeeper@workspace:plugins/filekeeper"],
 
     "@haul/plugin-fileq": ["@haul/plugin-fileq@workspace:plugins/fileq"],
@@ -288,6 +313,8 @@
     "@haul/plugin-gdrive": ["@haul/plugin-gdrive@workspace:plugins/gdrive"],
 
     "@haul/plugin-gofile": ["@haul/plugin-gofile@workspace:plugins/gofile"],
+
+    "@haul/plugin-k2s": ["@haul/plugin-k2s@workspace:plugins/k2s"],
 
     "@haul/plugin-mediafire": ["@haul/plugin-mediafire@workspace:plugins/mediafire"],
 

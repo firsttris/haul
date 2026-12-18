@@ -101,6 +101,12 @@ export interface FreeHooks {
   countdown?: (html: string) => number | undefined;
   /** JD getDllink, e.g. a JSON answer. */
   directLink?: (res: HttpResponse) => string | undefined;
+  /**
+   * A captcha of the site's own in the download2 page (JD: an overridden handleCaptcha). Solve it,
+   * put what the post needs into `fields`, and return true; false leaves the page to the usual
+   * captchas (plain text, image, reCaptcha, hCaptcha, Turnstile).
+   */
+  captcha?: (ctx: Ctx, page: HttpResponse, step: FreeStep, fields: Record<string, string>) => Promise<boolean>;
 }
 
 /** JD's isOffline (XFileSharingProBasic, mirror 2026-09-28) plus a few older variants. */
@@ -853,7 +859,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
       const fields: Record<string, string> = { ...download2.fields };
       if ('adblock_detected' in fields && !fields.adblock_detected) fields.adblock_detected = '0';
       if (needsPassword(visible(res.body), download2.html)) await fillPassword(ctx, pw, fields);
-      await solveCaptcha(ctx, download2, fields, res);
+      if (!(await hooks.captcha?.(ctx, res, download2, fields))) await solveCaptcha(ctx, download2, fields, res);
       const wait = countdownOf(res.body);
       const left = wait ? wait - (Date.now() - started) / 1000 : 0;
       if (left > 0) await waitOut(left);

@@ -177,13 +177,16 @@ export interface Captcha {
   secret: string;
   pluginId: string;
   pluginName: string;
-  kind: 'recaptcha' | 'hcaptcha' | 'turnstile' | 'image' | 'password' | 'archive-password';
+  kind: 'recaptcha' | 'hcaptcha' | 'turnstile' | 'image' | 'grid' | 'password' | 'archive-password';
   siteKey: string;
   pageUrl: string;
   host: string;
   enterprise: boolean;
-  /** Image captchas: the picture as a data: URL. */
+  /** Image captchas: the picture as a data: URL; grid captchas: the example. */
   image: string | null;
+  /** Grid captchas: the pictures to choose from as data: URLs, and how many fit in a row. */
+  images: string[];
+  columns: number | null;
   link: string | null;
   /** Password questions: the download's (or archive's) name, and whether the last password was wrong. */
   name: string | null;

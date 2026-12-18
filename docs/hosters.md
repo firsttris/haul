@@ -19,10 +19,13 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Datanodes | ✅ Turnstile in the browser | account login | – |
 | Debrid-Link ([multihoster](#multihosters)) | – | API key: the hosters Debrid-Link supports | – |
 | ddownload | ✅ | premium login (or `xfss` cookie) | – |
+| DepositFiles | ✅ countdown, Turnstile in the browser | – | – |
+| FileJoker | ✅ picture captcha: you click the matching pictures in Haul, 2-minute countdown | login, not tested | – |
 | FileQ | ✅ text captcha | premium login | – |
 | Filekeeper | ✅ reCaptcha in the browser | premium login | – |
 | Gofile | ✅ guest token | API token | ✅ |
 | Google Drive | ✅ public files | browser cookies: private files, fewer quota problems | ✅ |
+| Keep2Share | ✅ image captcha when asked, countdown | – | – |
 | MEGA | ✅ free transfer quota | Pro account (no 2FA yet) | ✅ |
 | Mediafire | ✅ | e-mail and password | ✅ |
 | MegaUp | ✅ countdown, [Cloudflare solver](cloudflare.md) | – | – |
@@ -36,7 +39,9 @@ The plugins also recognise the other domains of these hosters:
 |---|---|
 | 1fichier | 1fichier.com, alterupload.com, cjoint.net, desfichiers.com, desfichiers.net, dfichiers.com, dl4free.com, megadl.fr, mesfichiers.org, piecejointe.net, pjointe.com, tenvoi.com |
 | ddownload | ddownload.com, ddl.to |
+| DepositFiles | depositfiles.com, depositfiles.org, dfiles.com, dfiles.eu, dfiles.ru |
 | Google Drive | drive.google.com, docs.google.com |
+| Keep2Share | k2s.cc, keep2share.cc, k2share.cc, keep2s.cc |
 | MEGA | mega.nz, mega.co.nz |
 | Mediafire | mediafire.com, mfi.re |
 | RapidGator | rapidgator.net, rg.to, rapidgator.asia |
@@ -110,6 +115,13 @@ service's error at the download.
   folder, and shortcuts), confirmation of large files, quota and rate limits with waits. Google documents are exported: in the format the title
   names (`Report.pdf`), otherwise like Drive's own download as Word, Excel or PowerPoint, otherwise
   PDF/ODF/text, as a last resort as ZIP.
+- **Keep2Share**: free downloads only, one at a time and with one connection at the free speed
+  (about 50 KB/s). Haul asks the API for the link; depending on load and on what your IP downloaded
+  recently it answers at once, after a countdown, or after an image captcha you type in the banner
+  at the top. When the free limit is reached (it lasts about an hour) all Keep2Share downloads
+  wait. Files that are premium only or private fail with a message saying so. Folder links and
+  premium accounts are not supported yet. fileboom.me and tezfiles.com run on the same API but are
+  not included.
 - **MEGA**: the file arrives encrypted and is decrypted while it is saved (AES-CTR per segment, also
   when a download resumes). If the key is missing from the link, Haul asks for it like for a password.
   When the free transfer quota is used up, all MEGA downloads wait the time MEGA names.
@@ -125,6 +137,13 @@ service's error at the download.
   attempts.
 - **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it
   is reached, all Gofile downloads wait.
+- **DepositFiles**: free downloads only, one file at a time and one connection, after a short
+  countdown and a Turnstile you solve in the browser ([userscript](captchas.md)). The download link
+  is tied to your IP address. A reached limit for free downloads is waited out by all DepositFiles
+  downloads. Folder links are not supported yet.
+- **FileJoker**: free downloads show a captcha of pictures. Haul asks in the banner at the top: click every picture
+  that matches the example (colour does not matter) and press OK, then Haul waits out the countdown (two
+  minutes) and downloads. One connection, one free download at a time. Premium accounts are not tested.
 - **ddownload**: free downloads without an account, or web login with a premium account. ddownload
   has turned off downloads through its API, so API keys no longer work. It is tested against
   recorded pages, not yet against a real premium account.

@@ -82,10 +82,13 @@ Chinese text appear in English. The browser extension speaks all three.
 | **1fichier** | ✅ | API key | ✅ |
 | **Datanodes** | ✅ | ✅ | |
 | **ddownload** | ✅ | ✅ premium | |
+| **DepositFiles** (dfiles.com) | ✅ | | |
+| **FileJoker** | ✅ (picture captcha, click in Haul) | | |
 | **FileQ** | ✅ | ✅ | |
 | **Filekeeper** | ✅ | ✅ | |
 | **Gofile** | ✅ | API token | ✅ |
 | **Google Drive** (incl. Docs export) | ✅ | browser cookies | ✅ |
+| **Keep2Share** (k2s.cc) | ✅ | | |
 | **MEGA** | ✅ | ✅ | ✅ |
 | **Mediafire** | ✅ | ✅ | ✅ |
 | **MegaUp** | ✅ ([Cloudflare solver](https://firsttris.github.io/haul/cloudflare.html)) | | |
