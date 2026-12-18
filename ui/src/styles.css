@@ -562,6 +562,9 @@ textarea {
   /* One column as wide as the widest row: package rows and file rows keep the same width when
      the table is wider than the window, so their action buttons stay in line. */
   display: grid;
+  /* Holds the absolutely positioned labels for screen readers (.sr-only) in the header: without
+     it they escape the scroll box and widen the whole page. */
+  position: relative;
 }
 /* The download list's rows: at least as wide as the file row's columns, 7 gaps and its padding
    (50px + 20px), so no column spills over the row's edge and all rows end at the same place. */

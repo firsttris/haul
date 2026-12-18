@@ -55,7 +55,9 @@ fn app_args(url: &str, profile: &Path) -> Vec<OsString> {
         format!("--class={WINDOW_CLASS}").into(),
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
-        "--window-size=1280,860".into(),
+        // Wide enough for the download table beside the sidebar (about 1330 px), so it does
+        // not scroll sideways; Chrome keeps it within a smaller screen
+        "--window-size=1440,900".into(),
         // Chrome for Testing would show its bar "only for automated tests"
         "--disable-infobars".into(),
     ]
