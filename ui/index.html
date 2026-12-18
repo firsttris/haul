@@ -4,8 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#0f1113" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1113" />
+    <script>
+      // Light or dark before the first paint, by the rules of src/theme.ts (which keeps it up to date)
+      (function () {
+        var mode = 'auto';
+        try {
+          mode = localStorage.getItem('haul.theme') || 'auto';
+        } catch (e) {}
+        var light = mode === 'light' || (mode !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
+        document.documentElement.dataset.theme = light ? 'light' : 'dark';
+        if (light) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f5f6f8');
+      })();
+    </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Haul</title>
   </head>

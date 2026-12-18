@@ -53,61 +53,60 @@
   color-scheme: dark;
 }
 
-/* Light like the system: the same tokens with values for a light page. Text and the accent are
-   darker here, so they keep 4.5:1 on --bg and --surface, frames of fields 3:1 (WCAG 1.4.3, 1.4.11) */
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f5f6f8;
-    --sidebar: #eceef1;
-    --surface: #ffffff;
-    --surface-2: #fafbfc;
-    --table: #ffffff;
-    --table-head: #f2f3f5;
-    --pkg-row: #f7f8fa;
-    --line: #dde0e4;
-    --line-2: #d6dae0;
-    --line-3: #c6ccd3;
-    --line-soft: #e8eaed;
-    --track: #e1e4e8;
-    --chip: #e8eaee;
-    --active: #dde0e5;
-    --text: #1c1f23;
-    --text-strong: #0e1013;
-    --text-2: #262a2f;
-    --text-3: #3b4148;
-    --muted: #4f5660;
-    --muted-2: #59606a;
-    --dim: #5c636d;
-    --accent: #965200;
-    --accent-hover: #7a4300;
-    --ok: #186b3b;
-    --err: #b8321f;
-    --wait-bar: #b9bfc7;
-    --control-line: #868d97;
-    --bar-2: #737c8a;
-    --selected: #fbeed8;
-    --hover: #e2e5e9;
-    --btn-hover: #f0f2f4;
-    --line-hover: #a9b0b9;
-    --info-bg: #f0f2f5;
-    --err-bg: #fdecea;
-    --err-row: #fdf1ef;
-    --err-line: #f3c4bc;
-    --err-text: #a12c1b;
-    --code-bg: rgba(0, 0, 0, 0.06);
-    --backdrop: rgba(20, 24, 30, 0.35);
-    --accent-fill: #e8952f;
-    --accent-fill-hover: #d9831c;
-    --on-accent: #1a1208;
-    /* White above the page, like a card lifted off it */
-    --dialog: #ffffff;
-    --dialog-shadow: 0 12px 32px rgba(20, 24, 30, 0.18);
-    color-scheme: light;
-  }
-  /* Faded with opacity it falls under 4.5:1 on the light badge */
-  .hash-badge .hash-kind {
-    opacity: 1;
-  }
+/* Light (data-theme from theme.ts: the system's choice or the switch in the sidebar): the same
+   tokens with values for a light page. Text and the accent are darker here, so they keep 4.5:1 on
+   --bg and --surface, frames of fields 3:1 (WCAG 1.4.3, 1.4.11) */
+:root[data-theme="light"] {
+  --bg: #f5f6f8;
+  --sidebar: #eceef1;
+  --surface: #ffffff;
+  --surface-2: #fafbfc;
+  --table: #ffffff;
+  --table-head: #f2f3f5;
+  --pkg-row: #f7f8fa;
+  --line: #dde0e4;
+  --line-2: #d6dae0;
+  --line-3: #c6ccd3;
+  --line-soft: #e8eaed;
+  --track: #e1e4e8;
+  --chip: #e8eaee;
+  --active: #dde0e5;
+  --text: #1c1f23;
+  --text-strong: #0e1013;
+  --text-2: #262a2f;
+  --text-3: #3b4148;
+  --muted: #4f5660;
+  --muted-2: #59606a;
+  --dim: #5c636d;
+  --accent: #965200;
+  --accent-hover: #7a4300;
+  --ok: #186b3b;
+  --err: #b8321f;
+  --wait-bar: #b9bfc7;
+  --control-line: #868d97;
+  --bar-2: #737c8a;
+  --selected: #fbeed8;
+  --hover: #e2e5e9;
+  --btn-hover: #f0f2f4;
+  --line-hover: #a9b0b9;
+  --info-bg: #f0f2f5;
+  --err-bg: #fdecea;
+  --err-row: #fdf1ef;
+  --err-line: #f3c4bc;
+  --err-text: #a12c1b;
+  --code-bg: rgba(0, 0, 0, 0.06);
+  --backdrop: rgba(20, 24, 30, 0.35);
+  --accent-fill: #e8952f;
+  --accent-fill-hover: #d9831c;
+  --on-accent: #1a1208;
+  /* White above the page, like a card lifted off it */
+  --dialog: #ffffff;
+  --dialog-shadow: 0 12px 32px rgba(20, 24, 30, 0.18);
+  color-scheme: light;
+}
+/* Faded with opacity it falls under 4.5:1 on the light badge */
+[data-theme="light"] .hash-badge .hash-kind {
+  opacity: 1;
 }
 
 * {
@@ -316,7 +315,39 @@ textarea {
   background: var(--active);
   color: var(--text-strong);
 }
-.lang-switch button:focus-visible {
+.theme-switch {
+  display: flex;
+  margin-top: -12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.theme-switch button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px var(--font);
+  cursor: pointer;
+}
+.theme-switch button + button {
+  border-left: 1px solid var(--line-2);
+}
+.theme-switch button:hover {
+  color: var(--text-strong);
+}
+.theme-switch button.on {
+  background: var(--active);
+  color: var(--text-strong);
+}
+.lang-switch button:focus-visible,
+.theme-switch button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
