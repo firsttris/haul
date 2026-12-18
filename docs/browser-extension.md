@@ -6,6 +6,9 @@ The Haul extension for Chrome and Firefox connects your browser to your Haul ser
   (`127.0.0.1:9666`) send them to Haul instead. Nothing has to run on your computer.
 - **Right-click → Send to Haul** on a link, on selected text (every link in it) or on the page.
 - **Popup**: paste any text with links and send them, send the current page, open Haul.
+- **Captchas**: reCaptcha, hCaptcha and Turnstile that Haul asks you for open on the hoster's page,
+  where the extension shows only the captcha and sends the answer to Haul, in place of the
+  [userscript](captchas.md#in-your-browser).
 
 The links land in the **link grabber** with the page they came from, unless you turn on
 *Start sent links right away instead of keeping them in the link grabber* in the extension's settings.
@@ -49,8 +52,8 @@ addons.mozilla.org:
    - **API token** from step 1
 3. Click **Save** and allow what the browser asks for:
    - access to your Haul server, to send the links;
-   - in Firefox, if not given on install, access to all websites, for Click'n'Load (Chrome grants
-     it on install). With Click'n'Load turned off, the extension does not ask for it.
+   - in Firefox, if not given on install, access to all websites, for Click'n'Load and captchas
+     (Chrome grants it on install). With both turned off, the extension does not ask for it.
 
 *Connected: 0 active, 0 queued* means everything is set. **Settings → Test Click'n'Load in this
 browser** in Haul now says that the extension handles Click'n'Load.
@@ -67,6 +70,16 @@ Haul decrypts CNL2 as always, in its own QuickJS instance without host functions
 With Click'n'Load turned off in the extension's settings, pages reach `127.0.0.1:9666` as before,
 so a local JDownloader or [`haul-cnl`](click-n-load.md#haul-cnl-for-developers) still works.
 
+## How captchas work here
+
+Haul's **Solve** opens the hoster's page with the task after `#haul-captcha=…`. The extension's
+content script finds it at the start of the page, stops the page, shows the captcha widget in its place
+and watches the widget's answer field. The answer goes through the extension's background to
+`/api/captcha/solve` at the Haul address set up here, with the task's one-time secret; the page has no
+say in where it goes. On Haul's own pages the extension leaves a mark, so **Settings → Captchas** can
+tell it is installed. With *Solve Haul's captchas on the hoster's page* turned off, or without an
+address, it leaves captchas to the userscript.
+
 ## Troubleshooting
 
 - **Nothing happens on a Click'n'Load button**: reload the page after installing or setting up the
@@ -76,6 +89,9 @@ so a local JDownloader or [`haul-cnl`](click-n-load.md#haul-cnl-for-developers) 
 - **Firefox says Haul is not reachable, Chrome connects**: versions up to 0.1.8 let Firefox turn
   the requests to a Haul address with `http://` into `https://`, which a server without HTTPS
   does not answer. Update the extension; until then Haul behind a reverse proxy with HTTPS works.
+- **Solve opens the full hoster page**: reload Haul's tab after installing the extension, and
+  check that *Solve Haul's captchas on the hoster's page* is on. In Firefox the permission for all
+  websites is needed, as for Click'n'Load.
 - **Firefox and Click'n'Load**: check `about:addons` → Haul → *Permissions* that
   *Access your data for all websites* is on.
 - Haul logs each forwarded request as `Click'n'Load request … origin=chrome-extension://…`

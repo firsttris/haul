@@ -82,8 +82,8 @@
   "captcha_item": "{host} ({plugin}) · noch {minutes} min",
   "captcha_solve": "Lösen",
   "captcha_cancel": "Abbrechen",
-  "captcha_hint": "Öffnet die Seite des Hosters in einem neuen Tab; das Userscript zeigt dort das Captcha.",
-  "captcha_setup": "Userscript einrichten",
+  "captcha_hint": "Öffnet die Seite des Hosters in einem neuen Tab; Hauls Browser-Erweiterung oder das Userscript zeigt dort das Captcha.",
+  "captcha_setup": "Captchas im Browser einrichten",
   "captcha_notify": "Captcha für {host} wartet",
   "captcha_passwordsWaiting": [
     {
@@ -145,7 +145,7 @@
   "captcha_gridExample": "Beispiel",
   "captcha_gridPicture": "Bild {n}",
   "captcha_title": "Captchas",
-  "captcha_intro": "reCaptcha, hCaptcha und Turnstile gelten nur auf der Seite des Hosters. Haul öffnet sie deshalb in deinem Browser, wo ein kleines Userscript das Captcha anzeigt und die Lösung an Haul zurückschickt.",
+  "captcha_intro": "reCaptcha, hCaptcha und Turnstile gelten nur auf der Seite des Hosters. Haul öffnet sie deshalb in deinem Browser, wo Hauls Browser-Erweiterung – oder ohne sie ein kleines Userscript – das Captcha anzeigt und die Lösung an Haul zurückschickt.",
   "captcha_step1": "Tampermonkey oder Violentmonkey im Browser installieren (Brave: Chrome Web Store). In Chrome, Edge und Brave danach unter chrome://extensions → Details „Nutzerscripts zulassen“ einschalten, sonst läuft das Userscript nicht.",
   "captcha_step2": "Das Userscript installieren:",
   "captcha_install": "haul-captcha.user.js installieren",
@@ -698,5 +698,9 @@
   "solver_balance": "Guthaben: {balance}",
   "solver_balanceFailed": "Guthaben nicht abrufbar: {message}",
   "solver_resume": "Erneut versuchen",
-  "solver_checkBalance": "Guthaben abfragen"
+  "solver_checkBalance": "Guthaben abfragen",
+  "captcha_extensionFound": "Hauls Browser-Erweiterung ist in diesem Browser installiert und zeigt diese Captchas. Sonst ist nichts einzurichten.",
+  "captcha_extensionStep": "Erste Wahl: Hauls Browser-Erweiterung installieren (Chrome, Edge, Brave, Firefox), in ihren Einstellungen die Adresse dieses Haul eintragen und „Haul-Captchas auf der Seite des Hosters lösen“ eingeschaltet lassen. Sie braucht keinen Userscript-Manager und kein „Nutzerscripts zulassen“.",
+  "captcha_extensionDocs": "So installierst du die Erweiterung",
+  "captcha_alternative": "Ohne die Erweiterung macht ein Userscript dasselbe:"
 }

@@ -62,7 +62,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Desktop mode | `crates/haul/src/desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage): XDG folders, 127.0.0.1, one instance, the window, copied links (`desktop/clipboard/`: X11 XFixes or Wayland data-control events, no polling) |
 | Web UI | `ui/` | Vite, React (rendered by TanStack Redact), TanStack Router, Query and Table, embedded with rust-embed |
 | Plugin SDK | `packages/plugin-sdk` | types, helpers, XFileSharing base, test context |
-| Browser extension | `extension/` | Chrome and Firefox, Click'n'Load and *Send to Haul* |
+| Browser extension | `extension/` | Chrome and Firefox, Click'n'Load, *Send to Haul* and captchas on the hoster's page |
 
 At start the server reads its [environment variables](installation.md#environment-variables),
 creates the folders, opens the database, loads the plugins, creates the first user if there is none,
@@ -171,8 +171,9 @@ that hoster out at that account until then. Its limits never become hoster-wide 
 reCaptcha, hCaptcha and Turnstile tokens only work on the hoster's own domain. A plugin that meets one
 calls `ctx.captcha.solve(...)`, and the call waits while the UI shows the captcha in a banner.
 *Solve* opens the hoster's page with the challenge in the URL fragment. The
-[userscript](captchas.md) replaces that page with the captcha widget and sends the token back,
-signed with the challenge's one-time secret.
+[browser extension](captchas.md#in-your-browser) (`extension/src/captcha-page.ts`) or, without it, the
+userscript replaces that page with the captcha widget and sends the token back, signed with the
+challenge's one-time secret.
 
 Before a captcha waits for you, `Captchas::request` offers it to a
 [solving service](captchas.md#a-solving-service) if one is set up for its kind (`crates/haul/src/solver/`:

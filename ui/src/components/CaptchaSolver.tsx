@@ -64,8 +64,8 @@ function SolverState({ data }: { data: CaptchaSolver }) {
 
 function KindChoice({ preset, kinds, onChange }: { preset: SolverPreset; kinds: SolverKind[]; onChange: (k: SolverKind[]) => void }) {
   return (
-    <fieldset className="checks">
-      <legend className="help">{m.solver_kinds()}</legend>
+    <fieldset className="checks" style={{ border: 0, padding: 0, margin: 0 }}>
+      <legend className="subtitle">{m.solver_kinds()}</legend>
       {preset.kinds.map((k) => (
         <label className="checkbox" key={k}>
           <input type="checkbox" checked={kinds.includes(k)} onChange={(e) => onChange(e.target.checked ? [...kinds, k] : kinds.filter((x) => x !== k))} />
@@ -149,7 +149,7 @@ export function CaptchaSolverSettings() {
               type="password"
               autoComplete="off"
               value={form.key}
-              placeholder={data.keySet ? m.solver_keySaved() : ''}
+              placeholder={data.keySet && form.provider === data.provider ? m.solver_keySaved() : ''}
               onChange={(e) => setForm({ ...form, key: e.target.value })}
             />
             <span className="help">{m.solver_keyHelp()}</span>
@@ -157,7 +157,7 @@ export function CaptchaSolverSettings() {
         )}
       </div>
       {preset && <KindChoice preset={preset} kinds={form.kinds} onChange={(kinds) => setForm({ ...form, kinds })} />}
-      {preset && <div className="help">{m.solver_costHelp()}</div>}
+      {preset && <span className="subtitle">{m.solver_costHelp()}</span>}
       {save.error && (
         <div className="notice" role="alert">
           {save.error.message}

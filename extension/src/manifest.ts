@@ -25,6 +25,8 @@ export const manifest = (browser: string, version: string) => ({
     // in the page itself (fetch, XHR, forms), the relay passes it to the background.
     { matches: pages, js: ['cnl-page.js'], run_at: 'document_start', all_frames: true, world: 'MAIN' },
     { matches: pages, js: ['cnl-relay.js'], run_at: 'document_start', all_frames: true },
+    // Haul's captchas on the hoster's page (the task is in the URL fragment); top frame only.
+    { matches: pages, js: ['captcha-page.js'], run_at: 'document_start' },
   ],
   ...(browser === 'firefox' && {
     browser_specific_settings: {

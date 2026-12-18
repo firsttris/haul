@@ -1,8 +1,9 @@
 /**
  * Background of the extension (service worker in Chrome, event page in Firefox): the context
- * menu "Send to Haul", Click'n'Load requests from the pages, and the result on the toolbar icon.
+ * menu "Send to Haul", Click'n'Load requests from the pages, captcha answers, and the result on
+ * the toolbar icon.
  */
-import { forwardCnl, HaulError, sendLinks } from './api';
+import { answerCaptcha, forwardCnl, HaulError, sendLinks } from './api';
 import { t } from './i18n';
 import { linksInText } from './links';
 import { loadSettings } from './settings';
@@ -90,4 +91,25 @@ chrome.runtime.onMessage.addListener((msg: { type?: string; action?: 'add' | 'ad
     return true; // answers asynchronously
   }
   return undefined;
+});
+
+type CaptchaMessage = { type?: string; id?: unknown; secret?: unknown; token?: unknown };
+
+/** A captcha answer from captcha-page.ts: to the Haul server set up here, whatever page asked. */
+chrome.runtime.onMessage.addListener((msg: CaptchaMessage, sender, reply) => {
+  if (msg?.type !== 'captcha' || !sender.tab) return undefined;
+  const { id, secret, token } = msg;
+  if (typeof id !== 'string' || typeof secret !== 'string' || typeof token !== 'string') return undefined;
+  void (async () => {
+    const settings = await loadSettings();
+    try {
+      if (!settings.captcha) return reply({ ok: false });
+      reply({ ok: await answerCaptcha(settings, id, secret, token) });
+    } catch (e) {
+      console.error(e);
+      // "Haul is not reachable: <address>"; anything else in the browser's words.
+      reply({ ok: false, error: e instanceof HaulError && e.key === 'unreachable' ? settings.server : errorText(e) });
+    }
+  })();
+  return true; // answers asynchronously
 });

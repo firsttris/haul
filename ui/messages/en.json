@@ -82,8 +82,8 @@
   "captcha_item": "{host} ({plugin}) · {minutes} min left",
   "captcha_solve": "Solve",
   "captcha_cancel": "Cancel",
-  "captcha_hint": "Opens the hoster’s page in a new tab; the userscript shows the captcha there.",
-  "captcha_setup": "Set up the userscript",
+  "captcha_hint": "Opens the hoster’s page in a new tab; Haul’s browser extension or the userscript shows the captcha there.",
+  "captcha_setup": "Set up captchas in the browser",
   "captcha_notify": "Captcha for {host} is waiting",
   "captcha_passwordsWaiting": [
     {
@@ -145,7 +145,7 @@
   "captcha_gridExample": "Example",
   "captcha_gridPicture": "Picture {n}",
   "captcha_title": "Captchas",
-  "captcha_intro": "reCaptcha, hCaptcha and Turnstile are only valid on the hoster’s own page. So Haul opens them in your browser, where a small userscript shows the captcha and sends the answer back to Haul.",
+  "captcha_intro": "reCaptcha, hCaptcha and Turnstile are only valid on the hoster’s own page. So Haul opens them in your browser, where Haul’s browser extension – or, without it, a small userscript – shows the captcha and sends the answer back to Haul.",
   "captcha_step1": "Install Tampermonkey or Violentmonkey in the browser (Brave: Chrome Web Store). In Chrome, Edge and Brave, then turn on “Allow user scripts” under chrome://extensions → Details, or the userscript does not run.",
   "captcha_step2": "Install the userscript:",
   "captcha_install": "Install haul-captcha.user.js",
@@ -698,5 +698,9 @@
   "solver_balance": "Balance: {balance}",
   "solver_balanceFailed": "Balance not available: {message}",
   "solver_resume": "Try again",
-  "solver_checkBalance": "Check balance"
+  "solver_checkBalance": "Check balance",
+  "captcha_extensionFound": "Haul’s browser extension is installed in this browser and shows these captchas. Nothing else to set up.",
+  "captcha_extensionStep": "First choice: install Haul’s browser extension (Chrome, Edge, Brave, Firefox), enter this Haul’s address in its settings and keep “Solve Haul’s captchas on the hoster’s page” on. It needs no userscript manager and no “Allow user scripts”.",
+  "captcha_extensionDocs": "How to install the extension",
+  "captcha_alternative": "Without the extension, a userscript does the same:"
 }

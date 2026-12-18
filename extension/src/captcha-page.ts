@@ -1,0 +1,115 @@
+/**
+ * Content script in the extension's own world: solves Haul's reCaptcha, hCaptcha and Turnstile on
+ * the hoster's page, like the userscript `haul-captcha.user.js` but without a userscript manager.
+ *
+ * Haul opens the hoster page with the task after `#haul-captcha=…` (the fragment never reaches the
+ * hoster). This script replaces the page with the widget, which is valid there because it runs on
+ * the hoster's domain, and hands the answer with the task's one-time secret to the background, which
+ * sends it to the Haul server set up in the extension, never to an address the page names.
+ *
+ * Both this script and the userscript start at document_start. The one that shows the captcha marks
+ * the page's root element (`CLAIM`); the userscript waits a moment and stands back when it finds the
+ * mark. When the extension is not set up after all, it lets go (`RELEASE`) and the userscript takes
+ * over. On Haul's own pages it leaves a mark (`PRESENT`), so Settings → Captchas knows it is there.
+ */
+import { CLAIM, isHaulPage, PRESENT, parseTask, RELEASE, sameServer, type Task, widget } from './captcha-task';
+import { t } from './i18n';
+import { loadSettings } from './settings';
+
+const task = window.top === window ? parseTask(location.hash) : null;
+const root = document.documentElement;
+
+if (task && root && !root.hasAttribute(CLAIM)) {
+  root.setAttribute(CLAIM, 'extension');
+  // Before the hoster's scripts run: they could redirect. The page is replaced in any case.
+  stop();
+  void loadSettings().then((s) => {
+    if (s.captcha && s.server) return show(task, s.server);
+    // Not set up here: the userscript, if there is one, takes over; else say what is missing.
+    root.setAttribute(CLAIM, 'released');
+    document.dispatchEvent(new CustomEvent(RELEASE));
+    setTimeout(() => {
+      if (root.getAttribute(CLAIM) === 'released') page(t('captchaNotSetUp'));
+    }, 1000);
+  });
+} else if (!task) {
+  void loadSettings().then((s) => {
+    if (s.captcha && isHaulPage(location.href, s.server)) document.documentElement?.setAttribute(PRESENT, chrome.runtime.getManifest().version);
+  });
+}
+
+function stop() {
+  try {
+    window.stop();
+  } catch {
+    /* already loaded */
+  }
+}
+
+/** Replaces the page with Haul's: a heading, the hoster's name, and `note` below. */
+function page(note: string) {
+  const html = document.documentElement;
+  html.replaceChildren();
+  const head = html.appendChild(document.createElement('head'));
+  const body = html.appendChild(document.createElement('body'));
+  const meta = head.appendChild(document.createElement('meta'));
+  meta.setAttribute('charset', 'utf-8');
+  document.title = t('captchaTitle');
+  body.setAttribute(
+    'style',
+    'margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f1113;color:#e7e9ec;font:15px system-ui,sans-serif',
+  );
+  const box = body.appendChild(document.createElement('div'));
+  box.setAttribute('style', 'max-width:420px;padding:24px;text-align:center');
+  const h1 = box.appendChild(document.createElement('h1'));
+  h1.setAttribute('style', 'font-size:20px;margin:0 0 6px');
+  h1.textContent = t('captchaSolve');
+  const host = box.appendChild(document.createElement('p'));
+  host.setAttribute('style', 'color:#9aa1ab;margin:0 0 18px');
+  host.textContent = location.hostname;
+  const slot = box.appendChild(document.createElement('div'));
+  slot.setAttribute('style', 'display:inline-block');
+  const status = box.appendChild(document.createElement('p'));
+  status.setAttribute('style', 'margin:18px 0 0;color:#f0a43a');
+  status.textContent = note;
+  return { head, slot, status };
+}
+
+/** Shows the widget and sends its answer on. */
+function show(task: Task, server: string) {
+  const de = (task.lang || navigator.language).toLowerCase().startsWith('de');
+  const w = widget(task, de);
+  const { head, slot, status } = page('');
+  const el = slot.appendChild(document.createElement('div'));
+  el.className = w.cls;
+  el.setAttribute('data-sitekey', task.sitekey);
+  if (task.server && !sameServer(task.server, server)) status.textContent = t('captchaOtherServer', server);
+  // The widget's script runs in the page's world; the page's own scripts were stopped above.
+  const script = head.appendChild(document.createElement('script'));
+  script.src = w.src;
+  script.async = true;
+
+  const setStatus = (ok: boolean, text: string) => {
+    status.style.color = ok ? '#6fcf97' : '#f07a6a';
+    status.textContent = text;
+  };
+  // The widget writes its answer into a form field: watched here, since a callback from the
+  // extension's world cannot be handed to the widget in the page's world (Chrome and Firefox).
+  const timer = setInterval(() => {
+    const answer = [...document.getElementsByName(w.field)].map((f) => (f as HTMLTextAreaElement).value).find(Boolean);
+    if (!answer) return;
+    clearInterval(timer);
+    status.textContent = t('captchaSending');
+    void chrome.runtime
+      .sendMessage({ type: 'captcha', id: task.id, secret: task.secret, token: answer })
+      .then((r: { ok?: boolean; error?: string } | undefined) => {
+        if (r?.ok) {
+          setStatus(true, t('captchaDone'));
+          setTimeout(() => window.close(), 1500);
+        } else {
+          setStatus(false, r?.error ? t('captchaUnreachable', r.error) : t('captchaRejected'));
+        }
+      })
+      .catch((e: unknown) => setStatus(false, t('captchaUnreachable', String(e))));
+  }, 400);
+}

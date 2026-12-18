@@ -97,5 +97,35 @@
   },
   "settings": {
     "message": "Settings"
+  },
+  "captchaLabel": {
+    "message": "Solve Haul's captchas on the hoster's page"
+  },
+  "captchaHint": {
+    "message": "reCaptcha, hCaptcha and Turnstile: “Solve” in Haul opens the hoster's page, the extension shows only the captcha there and sends the answer to the Haul address above. Replaces the userscript."
+  },
+  "captchaTitle": {
+    "message": "Captcha for Haul"
+  },
+  "captchaSolve": {
+    "message": "Solve the captcha"
+  },
+  "captchaSending": {
+    "message": "Sending to Haul …"
+  },
+  "captchaDone": {
+    "message": "Solved. Haul continues, you can close this tab."
+  },
+  "captchaRejected": {
+    "message": "Haul did not accept the answer (captcha expired or already solved, or it came from another Haul server?)."
+  },
+  "captchaUnreachable": {
+    "message": "Haul is not reachable: $1"
+  },
+  "captchaOtherServer": {
+    "message": "The answer goes to the Haul server set up in the extension: $1"
+  },
+  "captchaNotSetUp": {
+    "message": "Haul's extension does not solve captchas here yet: enter Haul's address in its settings (and keep “Solve Haul's captchas” on), then press “Solve” in Haul again."
   }
 }

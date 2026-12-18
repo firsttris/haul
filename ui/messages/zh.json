@@ -82,8 +82,8 @@
   "captcha_item": "{host}（{plugin}）· 剩余 {minutes} 分钟",
   "captcha_solve": "处理验证码",
   "captcha_cancel": "取消",
-  "captcha_hint": "将在新标签页中打开文件托管服务页面，用户脚本会在该页面显示验证码。",
-  "captcha_setup": "设置用户脚本",
+  "captcha_hint": "将在新标签页中打开文件托管服务页面，Haul 浏览器扩展或用户脚本会在该页面显示验证码。",
+  "captcha_setup": "设置浏览器中的验证码处理",
   "captcha_notify": "{host} 有待处理的验证码",
   "captcha_passwordsWaiting": [
     {
@@ -145,7 +145,7 @@
   "captcha_gridExample": "示例",
   "captcha_gridPicture": "图片 {n}",
   "captcha_title": "验证码",
-  "captcha_intro": "reCaptcha、hCaptcha 和 Turnstile 只能在文件托管服务自己的网页上完成。因此 Haul 会在浏览器中打开对应页面，由一个小型用户脚本显示验证码，并将答案发送回 Haul。",
+  "captcha_intro": "reCaptcha、hCaptcha 和 Turnstile 只能在文件托管服务自己的网页上完成。因此 Haul 会在浏览器中打开对应页面，由 Haul 浏览器扩展（或在没有扩展时由一个小型用户脚本）显示验证码，并将答案发送回 Haul。",
   "captcha_step1": "在浏览器中安装 Tampermonkey 或 Violentmonkey（Brave 用户可从 Chrome 网上应用店安装）。在 Chrome、Edge 和 Brave 中，还需要前往 chrome://extensions → 详情，开启“允许用户脚本”，否则脚本无法运行。",
   "captcha_step2": "安装用户脚本：",
   "captcha_install": "安装 haul-captcha.user.js",
@@ -697,5 +697,9 @@
   "solver_balance": "余额：{balance}",
   "solver_balanceFailed": "无法获取余额：{message}",
   "solver_resume": "重试",
-  "solver_checkBalance": "查询余额"
+  "solver_checkBalance": "查询余额",
+  "captcha_extensionFound": "此浏览器已安装 Haul 浏览器扩展，它会显示这些验证码，无需其他设置。",
+  "captcha_extensionStep": "首选：安装 Haul 浏览器扩展（Chrome、Edge、Brave、Firefox），在其设置中填写此 Haul 的地址，并保持“在文件托管网站页面上处理 Haul 的验证码”开启。无需用户脚本管理器，也无需开启“允许用户脚本”。",
+  "captcha_extensionDocs": "如何安装扩展",
+  "captcha_alternative": "没有扩展时，可用用户脚本实现相同功能："
 }

@@ -7,8 +7,8 @@ Haul handles four kinds of captchas.
 | Simple text captchas of XFileSharing sites | Haul reads them itself |
 | Image captchas (XFileSharing `/captchas/…`, Keep2Share) | A [solving service](#a-solving-service), if you set one up; else you type the text in Haul's banner, no browser extension needed |
 | Picture captchas (FileJoker) | You click the matching pictures in Haul's banner, no browser extension needed |
-| reCaptcha, Cloudflare Turnstile | A [solving service](#a-solving-service), if you set one up; else you, in your browser, with the userscript |
-| hCaptcha | OhMyCaptcha or another [service](#a-solving-service) that has it; else you, with the userscript |
+| reCaptcha, Cloudflare Turnstile | A [solving service](#a-solving-service), if you set one up; else you, [in your browser](#in-your-browser) with Haul's extension or the userscript |
+| hCaptcha | OhMyCaptcha or another [service](#a-solving-service) that has it; else you, [in your browser](#in-your-browser) |
 
 Whenever a service cannot help, the captcha comes to you as before: nothing about the manual way
 changes when you add a service.
@@ -128,10 +128,31 @@ real key yet; the client is tested against the documented answers of each servic
 keeps rejecting the service's answers, untick that kind: the cost brake limits the loss to two
 answers per link.
 
-## The userscript
+## In your browser
 
 reCaptcha, hCaptcha and Turnstile only work on the hoster's own page. Haul lets you solve them in your
-browser on that page and takes the answer:
+browser on that page and takes the answer. Two ways, the same result:
+
+### The browser extension (first choice)
+
+[Haul's browser extension](browser-extension.md) for Chrome, Edge, Brave and Firefox does it without a
+userscript manager and without *Allow user scripts*, which is where the userscript's setup most often
+goes wrong:
+
+1. [Install the extension](browser-extension.md#install) and [set it up](browser-extension.md#set-up)
+   with Haul's address. *Solve Haul's captchas on the hoster's page* is on by default.
+2. **Settings → Captchas** in Haul then says that the extension is installed in this browser.
+3. When a captcha is waiting, a banner appears at the top of Haul, and in the tab title. Turn on the
+   browser notification in the same settings to be told when Haul is in the background.
+4. **Solve** opens the hoster page. The extension shows only the captcha there and sends the answer to
+   Haul. The download continues by itself; you can close the tab.
+
+The answer always goes to the Haul address set up in the extension, never to an address the page or the
+link names. If you open Haul under another name (`http://192.168.1.5:8080` instead of
+`http://haul.local:8080`), the captcha page says where the answer goes; it still arrives as long as both
+names reach the same Haul.
+
+### The userscript (without the extension)
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
 
@@ -142,19 +163,20 @@ browser on that page and takes the answer:
    is installed but never runs: **Solve** opens the full hoster page, and Haul gets no answer.
    Firefox needs nothing of this.
 2. In Haul, open **Settings → Captchas** and install the userscript `haul-captcha.user.js` from there.
-3. When a captcha is waiting, a banner appears at the top of Haul, and in the tab title. Turn on the
-   browser notification in the same settings to be told when Haul is in the background.
-4. **Solve** opens the hoster page. The userscript shows only the captcha there and sends the answer to
-   Haul. The download continues by itself; you can close the tab.
+3. and 4. as with the extension.
+
+With both installed, the extension shows the captcha and the userscript stands back (it waits up to
+0.3 seconds for the extension's mark on the page). If the extension is not set up, the userscript takes
+over. Version 2 of the userscript knows this; update an older one from **Settings → Captchas**.
 
 A captcha waits 10 minutes for you. Without an answer, Haul tries again 30 minutes later. **Cancel**
 in the banner fails the download at once; resuming it asks again.
 
 ## Security
 
-The userscript only acts when Haul opens a page with a task in the `#…` part of the URL. That part is
-never sent to the hoster. The task carries a one-time secret, so the answer only reaches the download
-that asked for it.
+The extension and the userscript only act when Haul opens a page with a task in the `#…` part of the
+URL. That part is never sent to the hoster. The task carries a one-time secret, so the answer only
+reaches the download that asked for it.
 
 The same mechanism solves captchas on login pages, for example ddownload's Turnstile, so you do not need
 to enter the `xfss` cookie there.
