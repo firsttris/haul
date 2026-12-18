@@ -1,0 +1,44 @@
+name: Extension stores
+
+# Publishes the browser extension of an existing tag vX.Y.Z to the stores ticked below: the first
+# upload to a store, a version the release skipped or one a store rejected. Run it on the tag
+# (Actions → Extension stores → Run workflow → Use workflow from: Tags). A release does the same
+# by itself when it changed the extension (release.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      chrome:
+        description: Upload to Chrome Web Store
+        type: boolean
+        default: true
+      firefox:
+        description: Publish to Mozilla Add-ons
+        type: boolean
+        default: true
+      edge:
+        description: Publish to Microsoft Edge Add-ons
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-stores
+  cancel-in-progress: false
+
+jobs:
+  extension:
+    uses: ./.github/workflows/extension.yml
+
+  stores:
+    needs: extension
+    uses: firsttris/workflows/.github/workflows/browser-extension-stores.yml@v1
+    with:
+      name: haul-extension
+      artifact: haul-extension-stores
+      firefox-addon-guid: haul@firsttris.github.io
+      chrome: ${{ inputs.chrome }}
+      firefox: ${{ inputs.firefox }}
+      edge: ${{ inputs.edge }}
+    secrets: inherit

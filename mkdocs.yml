@@ -29,6 +29,7 @@ nav:
       - Extraction: extraction.md
       - Videos: videos.md
       - Browser extension: browser-extension.md
+      - Privacy of the extension: extension-privacy.md
       - "Click'n'Load": click-n-load.md
   - For developers:
       - Architecture: architecture.md

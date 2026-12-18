@@ -43,7 +43,18 @@ jobs:
           mkdir -p out
           (cd extension/dist/chrome && zip -qr ../../../out/haul-extension-chrome.zip .)
           (cd extension/dist/firefox && zip -qr ../../../out/haul-extension-firefox.zip .)
+          # The same ZIPs under the names the shared store workflow looks for
+          version=$(jq -er .version extension/dist/chrome/manifest.json)
+          mkdir -p stores
+          cp out/haul-extension-chrome.zip "stores/haul-extension-chrome-$version.zip"
+          cp out/haul-extension-firefox.zip "stores/haul-extension-firefox-$version.zip"
       - uses: actions/upload-artifact@v7
         with:
           name: haul-extension
           path: out/*.zip
+      # For the stores (release.yml, extension-stores.yml); the release attaches the ones above
+      - uses: actions/upload-artifact@v7
+        with:
+          name: haul-extension-stores
+          path: stores/*.zip
+          if-no-files-found: error
