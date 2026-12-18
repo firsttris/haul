@@ -30,10 +30,68 @@
   --control-line: #6b727c;
   --bar-2: #7a8494;
   --selected: #2a2418;
+  --hover: #1b1e22;
+  --btn-hover: #1d2025;
+  --line-hover: #3a4048;
+  --info-bg: #1b1f24;
+  --err-bg: #2a1b18;
+  --err-row: #1c1414;
+  --err-line: #4a2a24;
+  --err-text: #f5b3a8;
+  --code-bg: rgba(0, 0, 0, 0.3);
+  --backdrop: rgba(5, 6, 8, 0.7);
   --radius: 12px;
   --font: "Geist Variable", "Geist", system-ui, sans-serif;
   --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
   color-scheme: dark;
+}
+
+/* Light like the system: the same tokens with values for a light page. Text and the accent are
+   darker here, so they keep 4.5:1 on --bg and --surface, frames of fields 3:1 (WCAG 1.4.3, 1.4.11) */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f6f8;
+    --sidebar: #eceef1;
+    --surface: #ffffff;
+    --surface-2: #fafbfc;
+    --table: #ffffff;
+    --table-head: #f2f3f5;
+    --pkg-row: #f7f8fa;
+    --line: #dde0e4;
+    --line-2: #d6dae0;
+    --line-3: #c6ccd3;
+    --line-soft: #e8eaed;
+    --track: #e1e4e8;
+    --chip: #e8eaee;
+    --active: #e2e5e9;
+    --text: #1c1f23;
+    --text-strong: #0e1013;
+    --text-2: #262a2f;
+    --text-3: #3b4148;
+    --muted: #4f5660;
+    --muted-2: #59606a;
+    --dim: #5c636d;
+    --accent: #965200;
+    --accent-hover: #7a4300;
+    --on-accent: #ffffff;
+    --ok: #1b7340;
+    --err: #b8321f;
+    --wait-bar: #b9bfc7;
+    --control-line: #868d97;
+    --bar-2: #8b94a3;
+    --selected: #fbeed8;
+    --hover: #e2e5e9;
+    --btn-hover: #f0f2f4;
+    --line-hover: #a9b0b9;
+    --info-bg: #f0f2f5;
+    --err-bg: #fdecea;
+    --err-row: #fdf1ef;
+    --err-line: #f3c4bc;
+    --err-text: #a12c1b;
+    --code-bg: rgba(0, 0, 0, 0.06);
+    --backdrop: rgba(20, 24, 30, 0.45);
+    color-scheme: light;
+  }
 }
 
 * {
@@ -147,7 +205,7 @@ textarea {
 }
 .nav a:hover {
   color: var(--text-strong);
-  background: #1b1e22;
+  background: var(--hover);
 }
 .nav a.active {
   background: var(--active);
@@ -193,7 +251,7 @@ textarea {
   font-family: var(--mono);
 }
 .storage-row .line span:first-child {
-  color: #d5d9de;
+  color: var(--text-2);
 }
 .storage-row .line span:last-child {
   color: var(--dim);
@@ -265,7 +323,7 @@ textarea {
   align-items: center;
   gap: 16px;
   padding: 28px 40px 24px;
-  border-bottom: 1px solid #1f2328;
+  border-bottom: 1px solid var(--line);
   flex-wrap: wrap;
 }
 .page-header .titles {
@@ -320,7 +378,7 @@ textarea {
   align-items: center;
   min-height: 40px;
   padding: 8px 40px;
-  border-top: 1px solid #1f2328;
+  border-top: 1px solid var(--line);
   font-size: 12px;
   color: var(--dim);
   font-family: var(--mono);
@@ -348,8 +406,8 @@ textarea {
   white-space: nowrap;
 }
 .btn:hover {
-  border-color: #3a4048;
-  background: #1d2025;
+  border-color: var(--line-hover);
+  background: var(--btn-hover);
 }
 .btn:disabled {
   opacity: 0.5;
@@ -409,11 +467,11 @@ textarea {
   cursor: pointer;
 }
 .chip:hover {
-  border-color: #3a3f46;
+  border-color: var(--line-hover);
   color: var(--text-strong);
 }
 .chip.on {
-  border-color: #3a3f46;
+  border-color: var(--line-hover);
   background: var(--active);
   color: var(--text-strong);
   font-weight: 500;
@@ -676,7 +734,7 @@ textarea {
   width: 44px;
   text-align: right;
   font-size: 12px;
-  color: #b9bec6;
+  color: var(--text-3);
   font-family: var(--mono);
 }
 .status {
@@ -753,13 +811,13 @@ textarea {
 .notice {
   padding: 12px 16px;
   border-radius: 10px;
-  background: #2a1b18;
-  border: 1px solid #4a2a24;
-  color: #f5b3a8;
+  background: var(--err-bg);
+  border: 1px solid var(--err-line);
+  color: var(--err-text);
   font-size: 13px;
 }
 .notice.info {
-  background: #1b1f24;
+  background: var(--info-bg);
   border-color: var(--line-3);
   color: var(--muted);
 }
@@ -775,7 +833,7 @@ textarea {
   width: min(680px, calc(100vw - 32px));
 }
 .dialog::backdrop {
-  background: rgba(5, 6, 8, 0.7);
+  background: var(--backdrop);
 }
 .dialog form {
   padding: 24px;
@@ -977,8 +1035,8 @@ pre.code {
   gap: 16px;
   padding: 10px 20px 10px 58px;
   border-top: 1px solid var(--line-soft);
-  background: #1c1414;
-  color: #f5b3a8;
+  background: var(--err-row);
+  color: var(--err-text);
   font-size: 13px;
   min-width: var(--dl-row-min);
 }
@@ -988,7 +1046,7 @@ pre.code {
 .notice code {
   padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--code-bg);
 }
 
 .extract-bar {
@@ -1226,7 +1284,7 @@ pre.code {
   padding: 14px 16px;
   border: 1px solid var(--accent);
   border-radius: var(--radius);
-  background: rgba(240, 164, 58, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   display: flex;
   flex-direction: column;
   gap: 10px;
