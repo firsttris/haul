@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- A picture of the store listings, rendered by bun run screenshots (scripts/screenshots/store.spec.ts) → extension/store/images.
+     img[data-raw] get the screenshots that store.spec.ts takes of the extension and of haul. -->
+<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="store.css">
+<style>
+body { width: 1280px; height: 800px; }
+/* Chrome's own menu cannot be captured; drawn after it, with the extension's entry for a link */
+.menu { position: absolute; left: 236px; top: 456px; width: 330px; background: #292a2d; border-radius: 8px; padding: 6px 0;
+  box-shadow: 0 18px 50px rgba(0,0,0,.45), 0 0 0 1px #3c4043; font-family: system-ui, 'Segoe UI', sans-serif; font-size: 15px; color: #e8eaed; }
+.menu div { padding: 7px 18px; display: flex; align-items: center; gap: 10px; }
+.menu hr { border: 0; border-top: 1px solid #3c4043; margin: 6px 0; }
+.menu .hi { background: #3c4043; }
+.menu .pad { width: 18px; }
+</style></head><body>
+<div class="cap"><div class="k">Right-click</div><h1>Right-click → Send to Haul</h1><p>On a link, on selected text with every link in it, or on the whole page.</p></div>
+<div class="win">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div><div class="url">example.org/open-movies</div><div class="ext"><svg width="18" height="18" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f0a43a"/><g fill="none" stroke="#14171a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7v13"/><path d="M10 15l6 6 6-6"/><path d="M9 26h14"/></g></svg></div></div>
+  <div class="page"><h2>Open Movies</h2><div class="sub">Free films from the Blender Studio, ready to download.</div><ul>
+    <li><a>Sprite Fright (4K)</a><span>3.4 GB</span></li>
+    <li class="sel"><a>Agent 327 (4K)</a><span>1.6 GB</span></li>
+    <li><a>Coffee Run (4K)</a><span>900 MB</span></li>
+  </ul></div>
+</div>
+<div class="menu">
+  <div><span class="pad"></span>Open link in new tab</div>
+  <div><span class="pad"></span>Open link in new window</div>
+  <hr>
+  <div><span class="pad"></span>Save link as…</div>
+  <div><span class="pad"></span>Copy link address</div>
+  <hr>
+  <div class="hi"><svg width="18" height="18" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#f0a43a"/><g fill="none" stroke="#14171a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7v13"/><path d="M10 15l6 6 6-6"/><path d="M9 26h14"/></g></svg> Send link to Haul</div>
+</div>
+</body></html>

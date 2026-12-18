@@ -1,0 +1,186 @@
+/* Shared look of the store pictures (scripts/screenshots/store.spec.ts → extension/store/images) */
+@font-face {
+  font-family: Geist;
+  src: url(../../ui/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2) format("woff2");
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: GeistMono;
+  src: url(../../ui/node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2) format("woff2");
+  font-weight: 100 900;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+body {
+  position: relative;
+  overflow: hidden;
+  font-family: Geist, sans-serif;
+  color: #e7e9ec;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(240, 164, 58, 0.15), transparent 50%),
+    radial-gradient(ellipse at 100% 100%, rgba(240, 164, 58, 0.07), transparent 45%), #0f1113;
+}
+.grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(90deg, #000 0%, transparent 70%);
+}
+.accent {
+  color: #f0a43a;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+}
+.chip {
+  font-family: GeistMono, monospace;
+  color: #c3c8cf;
+  background: #1f2328;
+  border: 1px solid #2d3238;
+  border-radius: 999px;
+}
+.chip b {
+  color: #f0a43a;
+  font-weight: 500;
+}
+img {
+  display: block;
+}
+
+/* Screenshots, 1280 × 800: a caption, then the picture */
+.cap {
+  position: absolute;
+  left: 72px;
+  top: 54px;
+  right: 72px;
+}
+.cap .k {
+  font-family: GeistMono, monospace;
+  font-size: 15px;
+  color: #f0a43a;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cap h1 {
+  margin-top: 10px;
+  font-size: 40px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: #f5f6f7;
+}
+.cap p {
+  margin-top: 8px;
+  font-size: 19px;
+  color: #aab0b8;
+}
+.shot {
+  position: absolute;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #2d3238;
+  box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55);
+}
+
+/* A browser window with a page of links */
+.win {
+  position: absolute;
+  left: 72px;
+  top: 214px;
+  width: 1136px;
+  height: 640px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #2d3238;
+  background: #fafafa;
+  box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55);
+}
+.bar {
+  height: 46px;
+  background: #202124;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+}
+.dots {
+  display: flex;
+  gap: 7px;
+}
+.dots i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #5f6368;
+  display: block;
+}
+.url {
+  flex: 1;
+  height: 30px;
+  border-radius: 15px;
+  background: #2f3033;
+  color: #bdc1c6;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+}
+.ext {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+}
+.ext.on {
+  background: #3c4043;
+}
+.page {
+  color: #202124;
+  padding: 34px 44px;
+}
+.page h2 {
+  font-size: 26px;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+.page .sub {
+  color: #5f6368;
+  font-size: 15px;
+  margin-bottom: 22px;
+}
+.page ul {
+  list-style: none;
+}
+.page li {
+  padding: 12px 0;
+  border-bottom: 1px solid #e3e3e3;
+  font-size: 16px;
+  display: flex;
+  justify-content: space-between;
+}
+.page li a {
+  color: #1a5fd0;
+  text-decoration: underline;
+}
+.page li.sel a {
+  background: #cfe0fc;
+}
+.page li span {
+  color: #5f6368;
+  font-family: GeistMono, monospace;
+  font-size: 14px;
+}
+.popup {
+  position: absolute;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 30px 70px rgba(0, 0, 0, 0.55),
+    0 0 0 1px #3a3f46;
+}

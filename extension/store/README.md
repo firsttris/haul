@@ -9,6 +9,9 @@ submitted. The uploads themselves are automated, see
 - Privacy policy: <https://firsttris.github.io/haul/extension-privacy.html>
 - Homepage: <https://firsttris.github.io/haul/browser-extension.html>, support: the issues on GitHub.
 - Category: Productivity (Chrome: Workflow & Planning or Tools).
+- `images/`: four screenshots (1280 × 800), the small and the large promo tile (440 × 280,
+  1400 × 560) and Edge's store logo (300 × 300), made by `bun run screenshots`, see
+  [Screenshots](../../docs/development.md#screenshots).
 
 ## Single purpose (Chrome)
 

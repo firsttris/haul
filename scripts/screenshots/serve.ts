@@ -32,6 +32,10 @@ const FILES = {
   'http://download.blender.org/archive/Blender-Open-Movies.part1.rar': { size: 700 * MiB, rate: 12.5 * MiB },
   'http://download.blender.org/archive/Blender-Open-Movies.part2.rar': { size: 700 * MiB, rate: 12.5 * MiB },
   'http://download.blender.org/archive/Blender-Open-Movies.part3.rar': { size: 650 * MiB, rate: 12.5 * MiB },
+  // Sent by the extension in the store pictures (store.spec.ts)
+  'http://download.blender.org/demo/movies/Sprite.Fright.2021.4K.mkv': { size: 3.4 * GiB, rate: 10 * MiB },
+  'http://download.blender.org/demo/movies/Agent.327.2017.4K.mkv': { size: 1.6 * GiB, rate: 10 * MiB },
+  'http://download.blender.org/demo/movies/Coffee.Run.2020.4K.mkv': { size: 900 * MiB, rate: 10 * MiB },
 };
 
 /** The photo archive: a real 7z, so haul can extract it */
