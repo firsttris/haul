@@ -108,6 +108,8 @@
             pageUrl: String(req.pageUrl),
             enterprise: !!req.enterprise,
             imageUrl: req.imageUrl ? String(req.imageUrl) : undefined,
+            imageUrls: req.imageUrls ? req.imageUrls.map(String) : undefined,
+            columns: req.columns ? Number(req.columns) : undefined,
             headers: toHeaderMap(req.headers),
           })));
           if (r.token) return r.token;

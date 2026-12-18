@@ -191,12 +191,9 @@ const MAX_CAPTCHA_IMAGE: usize = 1024 * 1024;
 async fn fetch_image(
     clients: &HttpClients,
     req: &crate::captcha::CaptchaRequest,
+    url: &str,
 ) -> Result<String> {
     use base64::Engine;
-    let url = req
-        .image_url
-        .as_deref()
-        .ok_or_else(|| anyhow!("no imageUrl"))?;
     let mut rb = clients
         .follow
         .get(url)
@@ -631,11 +628,24 @@ async fn invoke_inner(
                             Ok(r) => r,
                             Err(e) => return serde_json::json!({ "error": format!("bad captcha request: {e}") }).to_string(),
                         };
-                        if req.kind.eq_ignore_ascii_case("image") {
-                            // The picture belongs to the plugin's session: load it with its cookies.
-                            match fetch_image(&clients, &req).await {
-                                Ok(data) => req.image = Some(data),
-                                Err(e) => return serde_json::json!({ "error": format!("captcha image: {e:#}") }).to_string(),
+                        let grid = req.kind.eq_ignore_ascii_case("grid");
+                        if grid || req.kind.eq_ignore_ascii_case("image") {
+                            // The pictures belong to the plugin's session: load them with its cookies.
+                            let loaded = async {
+                                let url = req.image_url.as_deref().ok_or_else(|| anyhow!("no imageUrl"))?;
+                                req.image = Some(fetch_image(&clients, &req, url).await?);
+                                if grid {
+                                    if req.image_urls.len() > crate::captcha::MAX_GRID_IMAGES {
+                                        return Err(anyhow!("too many pictures ({})", req.image_urls.len()));
+                                    }
+                                    let pictures = req.image_urls.iter().map(|u| fetch_image(&clients, &req, u));
+                                    req.images = futures::future::try_join_all(pictures).await?;
+                                }
+                                Ok::<(), anyhow::Error>(())
+                            }
+                            .await;
+                            if let Err(e) = loaded {
+                                return serde_json::json!({ "error": format!("captcha image: {e:#}") }).to_string();
                             }
                         }
                         {
@@ -1390,6 +1400,108 @@ mod cookie_and_file_tests {
         .unwrap();
         solver.await.unwrap();
         assert_eq!(v["url"], "x7k2");
+    }
+
+    /// A grid captcha loads the example and every picture with the plugin's cookies; the
+    /// answer is the chosen positions, and one outside the grid is refused.
+    #[tokio::test]
+    async fn grid_captcha_loads_every_picture() {
+        let png = vec![0x89, b'P', b'N', b'G', 1, 2, 3];
+        let picture = |name: &'static str| {
+            let png = png.clone();
+            get(move |h: HeaderMap| async move {
+                let ok = h
+                    .get(header::COOKIE)
+                    .is_some_and(|v| v.to_str().unwrap().contains("sess=S1"));
+                let _ = name;
+                if ok {
+                    (axum::http::StatusCode::OK, png)
+                } else {
+                    (axum::http::StatusCode::FORBIDDEN, Vec::new())
+                }
+            })
+        };
+        let app = axum::Router::new()
+            .route(
+                "/page",
+                get(|| async { ([(header::SET_COOKIE, "sess=S1; Path=/")], "page") }),
+            )
+            .route("/x/example.png", picture("example"))
+            .route("/x/a.png", picture("a"))
+            .route("/x/b.png", picture("b"))
+            .route("/x/c.png", picture("c"));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let jar: Arc<CookieStoreMutex> = Arc::default();
+        let build = || {
+            Client::builder()
+                .cookie_provider(jar.clone())
+                .build()
+                .unwrap()
+        };
+        let clients = HttpClients {
+            follow: build(),
+            no_follow: build(),
+            jar: Some(jar.clone()),
+        };
+        let captchas = Arc::new(crate::captcha::Captchas::new(crate::events::Events::new()));
+        let asker = crate::captcha::Asker {
+            captchas: captchas.clone(),
+            plugin_id: "g".into(),
+            plugin_name: "G".into(),
+            link: Some(format!("{base}/file")),
+            name: None,
+            password: None,
+        };
+        let code = r#"
+            var __plugin = { default: { id: "g", version: 1, matches: [],
+                async resolve(base, ctx) {
+                    await ctx.http.get(base + "/page");
+                    const code = await ctx.captcha.solve({ kind: "grid", imageUrl: base + "/x/example.png",
+                        imageUrls: [base + "/x/a.png", base + "/x/b.png", base + "/x/c.png"],
+                        columns: 2, pageUrl: base + "/page" });
+                    return { url: code };
+                },
+            }};
+        "#;
+        let solver = tokio::spawn({
+            let captchas = captchas.clone();
+            async move {
+                loop {
+                    if let Some(v) = captchas.list().pop() {
+                        assert_eq!(v.kind, "grid");
+                        assert_eq!(v.images.len(), 3);
+                        assert_eq!(v.columns, Some(2));
+                        assert_eq!(
+                            v.image.as_deref(),
+                            Some("data:image/png;base64,iVBORwECAw==")
+                        );
+                        // Outside the grid, twice, not a number: refused, the question stays.
+                        for bad in ["4", "0", "1,1", "a", "1,,2"] {
+                            assert!(!captchas.solve(&v.id, &v.secret, bad), "{bad}");
+                        }
+                        assert!(captchas.solve(&v.id, &v.secret, " 1,3 "));
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
+        });
+        let v = invoke_with(
+            "g",
+            code,
+            "resolve",
+            serde_json::json!([base]),
+            serde_json::json!({}),
+            clients,
+            Some(asker),
+        )
+        .await
+        .unwrap();
+        solver.await.unwrap();
+        assert_eq!(v["url"], "1,3");
     }
 }
 

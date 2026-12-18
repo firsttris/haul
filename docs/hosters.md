@@ -19,6 +19,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Datanodes | ✅ Turnstile in the browser | account login | – |
 | Debrid-Link ([multihoster](#multihosters)) | – | API key: the hosters Debrid-Link supports | – |
 | ddownload | ✅ | premium login (or `xfss` cookie) | – |
+| FileJoker | ✅ picture captcha: you click the matching pictures in Haul, 2-minute countdown | login, not tested | – |
 | FileQ | ✅ text captcha | premium login | – |
 | Filekeeper | ✅ reCaptcha in the browser | premium login | – |
 | Gofile | ✅ guest token | API token | ✅ |
@@ -125,6 +126,9 @@ service's error at the download.
   attempts.
 - **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it
   is reached, all Gofile downloads wait.
+- **FileJoker**: free downloads show a captcha of pictures. Haul asks in the banner at the top: click every picture
+  that matches the example (colour does not matter) and press OK, then Haul waits out the countdown (two
+  minutes) and downloads. One connection, one free download at a time. Premium accounts are not tested.
 - **ddownload**: free downloads without an account, or web login with a premium account. ddownload
   has turned off downloads through its API, so API keys no longer work. It is tested against
   recorded pages, not yet against a real premium account.

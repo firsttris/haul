@@ -153,6 +153,20 @@ export type CaptchaRequest =
       pageUrl: string;
       /** For loading the picture, e.g. the plugin's User-Agent. */
       headers?: Record<string, string>;
+    }
+  | {
+      /**
+       * Pictures to choose from (FileJoker's xcaptcha): the core loads `imageUrl` (the example)
+       * and every `imageUrls` entry with the plugin's cookies, the user clicks the matching ones.
+       * The answer is their 1-based positions in `imageUrls`, `"1,3,6"`.
+       */
+      kind: 'grid';
+      imageUrl: string;
+      imageUrls: string[];
+      /** Pictures per row. */
+      columns?: number;
+      pageUrl: string;
+      headers?: Record<string, string>;
     };
 
 /** The token-captcha widget on a page, if any: kind and site key (JD's detection order). */

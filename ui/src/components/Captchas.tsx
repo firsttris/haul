@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, type Captcha, post } from '../api';
 import { useLang } from '../i18n';
 import * as m from '../paraglide/messages';
+import { GridRow } from './CaptchaGrid';
 
 export function useCaptchas() {
   return useQuery({ queryKey: ['captchas'], queryFn: () => api<Captcha[]>('/captchas'), refetchInterval: 30_000 });
@@ -122,8 +123,9 @@ export function CaptchaBanner() {
   const passwords = data.filter((c) => c.kind === 'password');
   const archives = data.filter((c) => c.kind === 'archive-password');
   const images = data.filter((c) => c.kind === 'image');
+  const grids = data.filter((c) => c.kind === 'grid');
   // reCaptcha, hCaptcha, Turnstile: solved on the hoster's page with the userscript.
-  const captchas = data.filter((c) => !['password', 'archive-password', 'image'].includes(c.kind));
+  const captchas = data.filter((c) => !['password', 'archive-password', 'image', 'grid'].includes(c.kind));
   return (
     <section className="captcha-banner" aria-label={m.captcha_waiting({ n: data.length })}>
       <span className="sr-only" role="status">
@@ -154,6 +156,15 @@ export function CaptchaBanner() {
       )}
       {images.map((c) => (
         <AnswerRow key={c.id} c={c} now={now} />
+      ))}
+      {grids.length > 0 && (
+        <div className="captcha-head">
+          <strong>{m.captcha_waiting({ n: grids.length })}</strong>
+          <span className="subtitle">{m.captcha_gridHint()}</span>
+        </div>
+      )}
+      {grids.map((c) => (
+        <GridRow key={c.id} c={c} minutes={Math.max(0, Math.ceil((c.expiresAt - now) / 60_000))} />
       ))}
       {captchas.length > 0 && (
         <div className="captcha-head">

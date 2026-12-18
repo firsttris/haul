@@ -1,11 +1,12 @@
 # Captchas
 
-Haul handles three kinds of captchas.
+Haul handles four kinds of captchas.
 
 | Kind | Who solves it |
 |---|---|
 | Simple text captchas of XFileSharing sites | Haul reads them itself |
 | Image captchas (XFileSharing `/captchas/…`) | You type the text in Haul's banner, no browser extension needed |
+| Picture captchas (FileJoker) | You click the matching pictures in Haul's banner, no browser extension needed |
 | reCaptcha, hCaptcha, Cloudflare Turnstile | You, in your browser, with the userscript |
 
 Cloudflare's automatic browser check ("Just a moment…") is not a captcha you solve: a
@@ -47,7 +48,10 @@ to enter the `xfss` cookie there.
 ```ts
 const token = await ctx.captcha.solve({ kind: 'turnstile', siteKey, pageUrl });
 const text = await ctx.captcha.solve({ kind: 'image', imageUrl, pageUrl });
+const positions = await ctx.captcha.solve({ kind: 'grid', imageUrl: example, imageUrls: pictures, columns: 4, pageUrl });
 ```
 
-`kind` is `recaptcha`, `hcaptcha`, `turnstile` or `image`. The XFileSharing base finds and solves
+`kind` is `recaptcha`, `hcaptcha`, `turnstile`, `image` or `grid`. A `grid` shows an example and
+up to 36 pictures, which the core loads with the plugin's cookies; the answer is the 1-based positions the
+user clicked, `"1,3,6"`. The XFileSharing base finds and solves
 captchas in its forms by itself. See [Plugins](plugins.md).

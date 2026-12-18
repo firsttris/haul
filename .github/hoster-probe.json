@@ -1,3 +1,4 @@
 {
-  "*": { "name": "haul-probe.bin", "size": 1048576, "md5": "c961184b73ec453916de23e06ca44a6e" }
+  "*": { "name": "haul-probe.bin", "size": 1048576, "md5": "c961184b73ec453916de23e06ca44a6e" },
+  "filejoker": { "md5": "25ff8ca32f7f5c15ab3066620883f6ee" }
 }
