@@ -5,7 +5,7 @@ Haul handles four kinds of captchas.
 | Kind | Who solves it |
 |---|---|
 | Simple text captchas of XFileSharing sites | Haul reads them itself |
-| Image captchas (XFileSharing `/captchas/…`) | You type the text in Haul's banner, no browser extension needed |
+| Image captchas (XFileSharing `/captchas/…`, Keep2Share) | You type the text in Haul's banner, no browser extension needed |
 | Picture captchas (FileJoker) | You click the matching pictures in Haul's banner, no browser extension needed |
 | reCaptcha, hCaptcha, Cloudflare Turnstile | You, in your browser, with the userscript |
 
