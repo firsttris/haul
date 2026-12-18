@@ -84,6 +84,11 @@ async function api(ctx: Ctx, method: string, json: Record<string, unknown>): Pro
   const res: HttpResponse = await ctx.http.post(`${API}/${method}`, null, { json });
   // JD: HTTP 429 is "too many requests" after any call, wait 3 minutes.
   if (res.status === 429) throw new TemporaryError({ de: 'Keep2Share: zu viele Anfragen', en: 'Keep2Share: too many requests' }, 3 * 60);
+  // A server error is a retry later, whatever its body says.
+  if (res.status >= 500) {
+    checkCloudflare(res, 'Keep2Share');
+    throw new TemporaryError({ de: `Keep2Share: Serverfehler (HTTP ${res.status})`, en: `Keep2Share: server error (HTTP ${res.status})` }, 5 * 60);
+  }
   try {
     return res.json<Reply>();
   } catch {
