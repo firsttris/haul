@@ -7,6 +7,7 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 
 use super::engine_tests::{engine_with, range_server, wait_for};
+use super::multihoster_tests as mh;
 use super::{AddLinks, Engine};
 use crate::db::{self, status};
 use crate::plugins::PluginManager;
@@ -189,5 +190,62 @@ async fn click_n_load_takes_the_proxy_the_extension_sends() {
         .await
         .unwrap();
     assert_eq!(routes, vec![Some(id), None, None]);
+    e.shutdown().await;
+}
+
+/// A proxy that cannot be reached says nothing about the multihoster: it must not pause the
+/// multihoster for that hoster, which would hold the downloads of every other route too.
+#[tokio::test(flavor = "multi_thread")]
+async fn dead_proxy_does_not_pause_the_multihoster_for_others() {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let base = mh::file_server(seen.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    // Through the proxy the multihoster's API call fails; the direct one needs no request.
+    let e = mh::setup(
+        dir.path(),
+        &base,
+        "",
+        r#"if (link.includes("/via-proxy/")) { await ctx.http.get("http://mh.test/api"); }"#,
+    )
+    .await;
+    let acc = mh::add_account(&e, "mh", "me").await;
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let proxy: i64 = sqlx::query_scalar(
+        "INSERT INTO proxies(name, url, created_at) VALUES('dead', ?, 0) RETURNING id",
+    )
+    .bind(&dead)
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+
+    let pkg = e
+        .add_links(AddLinks {
+            links: "https://dl.other.test/via-proxy/1".into(),
+            start: true,
+            proxy: Some(proxy),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let stuck = e.package_ids(pkg).await.unwrap()[0];
+    let d = loop {
+        let d = db::get_download(&e.db, stuck).await.unwrap().unwrap();
+        if d.error.is_some() {
+            break d;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert!(
+        crate::i18n::plain(d.error.as_deref().unwrap()).contains("server_proxy_unreachable"),
+        "{:?}",
+        d.error
+    );
+    let skips = e.multihoster_skips.lock().unwrap().clone();
+    assert!(
+        !skips.contains_key(&(acc, "other.test".to_string())),
+        "the dead proxy paused the multihoster for everyone: {skips:?}"
+    );
     e.shutdown().await;
 }
