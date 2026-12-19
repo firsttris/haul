@@ -616,6 +616,11 @@ async fn update_account(
             .bind(id)
             .execute(db)
             .await?;
+        // The sessions through proxy profiles too: else they come back on the next download.
+        sqlx::query("DELETE FROM account_sessions WHERE account_id = ?")
+            .bind(id)
+            .execute(db)
+            .await?;
         spawn_account_check(&app, id);
     }
     app.engine.events.changed(Topic::Accounts);
