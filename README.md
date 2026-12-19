@@ -39,9 +39,8 @@ binary, and hoster plugins that an AI agent writes and repairs.
 
 **A download manager built for the server, with hoster plugins you can fix yourself.**
 
-JDownloader has the best hoster support there is, but it is a Java desktop app; on a server it runs behind VNC or a
-cloud remote. pyLoad is made for servers, but many of its hoster plugins have fallen behind. Haul is one small
-container built for a home server.
+JDownloader has the best hoster support there is, but it is built for the desktop; on a server it needs VNC or a
+cloud remote. Haul runs in Docker on your server or NAS, and as an AppImage on your Linux desktop.
 
 **For whom?** Everyone who downloads from file hosters and has a server, a NAS or a Raspberry Pi running anyway,
 with or without premium accounts.
