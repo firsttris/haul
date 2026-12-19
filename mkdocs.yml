@@ -28,6 +28,7 @@ nav:
       - Cloudflare check: cloudflare.md
       - Proxies: proxies.md
       - Extraction: extraction.md
+      - Scripts: scripts.md
       - Videos: videos.md
       - Browser extension: browser-extension.md
       - Privacy of the extension: extension-privacy.md

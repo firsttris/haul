@@ -63,10 +63,10 @@ RUN case "${TARGETARCH:-amd64}" in \
 # ---- 4. Runtime ----------------------------------------------------------------------
 FROM debian:bookworm-slim
 # unrar lives in non-free; p7zip handles zip/7z and split archives; ffmpeg merges the video and
-# audio that yt-dlp downloads.
+# audio that yt-dlp downloads; curl is for scripts that call a webhook (docs/scripts.md).
 RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates p7zip-full unrar tini ffmpeg \
+    && apt-get install -y --no-install-recommends ca-certificates curl p7zip-full unrar tini ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=server /haul /usr/local/bin/haul
 COPY --from=web /src/plugins/dist /app/plugins

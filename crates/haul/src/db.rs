@@ -218,6 +218,8 @@ pub struct Settings {
     /// The proxy profile new packages go through unless the add dialog says otherwise; none is
     /// direct.
     pub default_proxy: Option<i64>,
+    /// Seconds a post-processing script may run before it is killed with everything it started.
+    pub script_timeout_secs: u32,
 }
 
 /// Settings key of the archive password list (JD ExtractionConfig `getPasswordList`): tried on
@@ -241,6 +243,7 @@ impl Default for Settings {
             video_quality: crate::ytdlp::args::Quality::default(),
             video_sponsorblock: crate::ytdlp::args::SponsorBlock::default(),
             default_proxy: None,
+            script_timeout_secs: 300,
         }
     }
 }
@@ -290,7 +293,12 @@ impl Settings {
         self.connections_per_file = self.connections_per_file.clamp(1, 16);
         self.max_retries = self.max_retries.min(50);
         self.cloudflare_solver = self.cloudflare_solver.trim().to_string();
+        self.script_timeout_secs = self.script_timeout_secs.clamp(1, 86_400);
         self
+    }
+
+    pub fn script_timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(self.script_timeout_secs.into())
     }
 }
 

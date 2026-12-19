@@ -229,7 +229,7 @@ Then:
 
 | Path | Content |
 |---|---|
-| `/config` | SQLite database `haul.db` and your own plugins in `plugins/` |
+| `/config` | SQLite database `haul.db`, your own plugins in `plugins/` and your [scripts](scripts.md) in `scripts/` |
 | `/downloads/tmp` | Downloads in progress (`<id>.part`). Fast disk or cache drive recommended. |
 | `/downloads/done` | Finished files, one folder per package. Archives are extracted here. |
 
@@ -277,7 +277,7 @@ Everything else is under **Settings** in the web UI and stored in the database.
 | Verify the checksum after the download | on | |
 
 The same page holds the [archive password list](extraction.md), the [captcha userscript](captchas.md),
-the [Cloudflare solver](cloudflare.md), the [proxies](proxies.md) for packages, the API token for [Click'n'Load](click-n-load.md), the folders
+the [Cloudflare solver](cloudflare.md), the [proxies](proxies.md) for packages, the [scripts](scripts.md) that run after a download, the API token for [Click'n'Load](click-n-load.md), the folders
 and extractors Haul found, and:
 
 - **Language**: German or English for this browser, including messages from the server and the

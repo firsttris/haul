@@ -19,9 +19,10 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
-use crate::db::{self, status, Segment};
+use crate::db::{self, status, Download, Segment};
 use crate::events::Topic;
 use crate::plugins::{ErrorKind, PluginError};
+use crate::scripts::Event;
 use crate::util::{self, now_ms};
 
 const MIN_SEGMENT: u64 = 4 * 1024 * 1024;
@@ -278,7 +279,7 @@ async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
         "download: {}",
         crate::i18n::plain(&msg)
     );
-    sqlx::query(
+    let changed = sqlx::query(
         "UPDATE downloads SET status = ?, online = ?, retry_at = ?, attempts = ?, error = ?
          WHERE id = ? AND status IN (?, ?)",
     )
@@ -286,12 +287,19 @@ async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
     .bind(online)
     .bind(retry_at)
     .bind(attempts)
-    .bind(msg)
+    .bind(&msg)
     .bind(id)
     .bind(running[0])
     .bind(running[1])
     .execute(&engine.db)
     .await?;
+    // A retry or a wait is no event; the end of the attempts is.
+    if new_status == status::FAILED && changed.rows_affected() > 0 {
+        if let Some(pkg) = db::get_package(&engine.db, d.package_id).await? {
+            let path = engine.download_dir(&pkg, &d).join(&d.name);
+            engine.download_script_event(Event::DownloadFailed, &pkg, &d, &path, Some(&msg));
+        }
+    }
     Ok(())
 }
 
@@ -360,6 +368,7 @@ async fn execute(
     if marked.rows_affected() == 0 {
         return Err(Failure::Cancelled);
     }
+    engine.started_script_events(&pkg, &d);
     engine.events.changed(Topic::Downloads);
 
     // The package's route: every request of this download goes through it.
@@ -739,8 +748,19 @@ pub(super) async fn finish_file(
         .execute(&engine.db)
         .await?;
     tracing::info!(id, file = %dest.display(), "download finished");
+    let finished = Download {
+        size: Some(written as i64),
+        ..d.clone()
+    };
+    engine.download_script_event(Event::DownloadFinished, &pkg, &finished, &dest, None);
+    // Counted from here, so the queue does not look done before the package's extraction runs.
+    engine.script_state.begin_completing();
     let e = engine.clone();
-    tokio::spawn(async move { e.on_download_finished(pkg.id).await });
+    tokio::spawn(async move {
+        e.clone().on_download_finished(pkg.id).await;
+        e.script_state.end_completing();
+        e.queue_finished_script_event().await;
+    });
     Ok(())
 }
 

@@ -12,6 +12,7 @@ executes the hoster plugins in an embedded JavaScript engine.
 - [Segmented downloads](#segmented-downloads)
 - [Errors, retries and waits](#errors-retries-and-waits)
 - [After the download](#after-the-download)
+- [Scripts](#scripts)
 - [Live updates](#live-updates)
 - [Data and security](#data-and-security)
 - [Click'n'Load](#clicknload)
@@ -55,6 +56,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Extraction | `crates/haul/src/engine/extract.rs` | `unrar` for RAR, `7z` for everything else and as fallback |
 | yt-dlp | `crates/haul/src/ytdlp/` | finds, installs and updates yt-dlp for [video sites](videos.md) |
 | Checksums and decryption | `engine/hash.rs`, `engine/crypt.rs` | MD5, SHA-1, SHA-256, MEGA MAC; AES-CTR for MEGA |
+| Scripts | `crates/haul/src/scripts/` | executable files in `/config/scripts`, started in the background on download and package events, runs kept in SQLite |
 | Done view | `crates/haul/src/files.rs` | browse, move, delete inside the done folder only |
 | Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |
 | Live updates | `crates/haul/src/events.rs` | Server-Sent Events on `/api/events` |
@@ -249,14 +251,53 @@ The error text stays with the download, so the UI shows why it waits or failed.
   passwords, the archive's name and the archive password list, and only then asks you. A password
   that works moves to the top of the list. Multi-part sets wait until all parts are there. See
   [Extraction](extraction.md).
+- **Scripts**: executable files of `/config/scripts` that listen to the end of a file or a package,
+  see [Scripts](#scripts).
 - **Done view**: shows the done folder as it is on disk. Every path from the browser is resolved
   relative to the done folder and refused if it would leave it, also through symlinks.
+
+## Scripts
+
+[Scripts](scripts.md) are executable files in `/config/scripts` (`scripts_dir()` in `config.rs`).
+The files are the only source of a command: the database (`scripts`, `script_runs`) holds only whether a
+file is on and for which events, and the API (`crates/haul/src/scripts/api.rs`) picks a script by comparing
+its name with the files in the folder, never by joining it to a path. Nothing in the UI creates or edits one.
+
+The events come from where the state is saved, not from `events.rs` (those are for the UI):
+
+| Event | Where |
+|---|---|
+| `download.started` (with `package.started`, `queue.started`) | `execute` in `engine/worker.rs`, once the download is claimed from the queue (`started_script_events`) |
+| `download.finished` | `finish_file` in `engine/worker.rs`, after the file is moved and the row saved |
+| `download.failed` | `record_failure` in `engine/worker.rs`, when the outcome is `failed` (not a retry or a wait) |
+| `extract.started`, `extract.failed` | `extract_package` in `engine/extract.rs`, after the claim, and after the error is stored on the package |
+| `package.finished` | `complete_package` in `engine/extract.rs`: after `extract_package` returned (`Extraction::Nothing` or `Done`, not `Busy`), or at once with automatic extraction off |
+| `queue.finished` | `queue_finished_script_event`, called where a worker ends, a package's completion ends and an extraction ends: no worker, no package being completed, no extraction and no download queued, loading or paused |
+
+The memory for these is `scripts::hooks::State` (not the database): whether the queue is busy, how many
+finished downloads are still being completed (counted before their task starts, so the end of the last
+worker does not look like the end of the queue while the extraction is still to come), and the packages
+that told `package.started`.
+
+`package.finished` is claimed in `packages.finished_notified`, the finish time of the package's newest
+file: two downloads that end together tell it once, and a file that finishes later tells it again.
+
+`Scripts::dispatch` returns at once: it puts the event into a queue (an unbounded channel) that one task
+(`sequence`) empties in order. For an event it reads the enabled scripts that listen to it and waits until
+all of them are done before it takes the next event, so scripts see `queue.started` before
+`package.started` and so on, however slow one of them is (up to the time limit). `Scripts::run` starts the
+scripts of one event when one of two slots is free (a semaphore, shared with the *Test* button): no shell, the done folder as
+working directory, a cleared environment (only `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR` and
+the `HAUL_*` variables), the JSON on stdin, its own process group. At the time limit
+(`scriptTimeoutSecs`, 5 minutes) the group gets `SIGKILL`. The last 200 lines of both streams, the exit code
+and the duration are stored in `script_runs` (the last ten per script). A failing script is logged and
+shown, and never changes a download.
 
 ## Live updates
 
 The UI keeps one Server-Sent Events connection to `/api/events` with two kinds of events:
 
-- `changed` with a topic (`downloads`, `accounts`, `plugins`, `settings`, `files`, `captchas`): the UI
+- `changed` with a topic (`downloads`, `accounts`, `plugins`, `settings`, `files`, `captchas`, `scripts`): the UI
   refetches that list with TanStack Query.
 - `progress`, about once a second: bytes and speed of every running download, the total speed, and
   the extraction progress of each package.
@@ -272,6 +313,7 @@ Everything lives in `/config/haul.db`:
 | `segments` | byte ranges of a download and how far each got |
 | `accounts` | hoster accounts, secrets encrypted, premium state, traffic, saved session |
 | `settings` | key-value settings and the archive password list |
+| `scripts`, `script_runs` | which scripts are on and for which events; their last runs |
 | `sessions` | hashes of login sessions |
 
 - **Account secrets** are encrypted with a key derived from `APP_SECRET`. The database alone does
