@@ -26,6 +26,7 @@ nav:
       - Hosters: hosters.md
       - Captchas: captchas.md
       - Cloudflare check: cloudflare.md
+      - Proxies: proxies.md
       - Extraction: extraction.md
       - Videos: videos.md
       - Browser extension: browser-extension.md

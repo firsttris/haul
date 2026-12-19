@@ -73,7 +73,7 @@ fn package_name(form: &HashMap<String, String>, source: Option<&str>) -> Option<
         })
 }
 
-async fn submit(
+pub(crate) async fn submit(
     engine: &Arc<Engine>,
     links: Vec<String>,
     form: &HashMap<String, String>,
@@ -98,6 +98,8 @@ async fn submit(
             .map(str::to_string),
         passwords: form.get("passwords").cloned(),
         download_password: None,
+        // Only set by the browser extension; other senders leave it out: the default applies.
+        proxy: form.get("proxy").and_then(|p| p.trim().parse().ok()),
     };
     match engine.add_links(req).await {
         Ok(id) => {

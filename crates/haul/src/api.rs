@@ -125,6 +125,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/captchas", get(list_captchas))
         .route("/captchas/{id}/cancel", post(cancel_captcha))
         .merge(crate::solver::api::routes())
+        .merge(crate::proxy::routes())
         .nest("/cnl", crate::cnl::router(app.engine.clone()))
         .route_layer(middleware::from_fn_with_state(
             app.clone(),
@@ -220,6 +221,8 @@ struct PackageUpdate {
     name: Option<String>,
     target_dir: Option<String>,
     passwords: Option<String>,
+    /// The proxy profile of the package; `0` is direct.
+    proxy: Option<i64>,
 }
 
 async fn update_package(
@@ -241,6 +244,20 @@ async fn update_package(
     if let Some(dir) = u.target_dir {
         sqlx::query("UPDATE packages SET target_dir = ? WHERE id = ?")
             .bind(util::sanitize_rel_dir(&dir))
+            .bind(id)
+            .execute(db)
+            .await?;
+    }
+    if let Some(proxy) = u.proxy {
+        // `0` is direct. A profile that does not exist is refused, never read as direct.
+        let proxy_id = app
+            .engine
+            .proxy_profile(Some(proxy).filter(|p| *p != 0))
+            .await
+            .map_err(|e| ApiError::bad_request(format!("{e:#}")))?
+            .map(|p| p.id);
+        sqlx::query("UPDATE packages SET proxy_id = ? WHERE id = ?")
+            .bind(proxy_id)
             .bind(id)
             .execute(db)
             .await?;
@@ -986,6 +1003,11 @@ async fn put_settings(
     State(app): State<Arc<App>>,
     Json(s): Json<Settings>,
 ) -> ApiResult<Json<Settings>> {
+    // A default that does not exist would fail every package added without a choice.
+    app.engine
+        .proxy_profile(s.default_proxy)
+        .await
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
     Ok(Json(app.engine.update_settings(s).await?))
 }
 
@@ -999,7 +1021,7 @@ async fn test_cloudflare_solver(
     State(app): State<Arc<App>>,
     Json(body): Json<SolverTest>,
 ) -> ApiResult<Json<serde_json::Value>> {
-    let client = app.engine.plugins.direct_clients().follow;
+    let client = app.engine.plugins.direct_clients(None).follow;
     match crate::cloudflare::test(&client, &body.address).await {
         Ok(message) => Ok(Json(serde_json::json!({ "ok": true, "message": message }))),
         Err(e) => Ok(Json(

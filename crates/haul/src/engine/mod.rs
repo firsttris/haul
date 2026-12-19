@@ -8,6 +8,8 @@ mod limiter;
 mod multihoster;
 #[cfg(test)]
 mod multihoster_tests;
+#[cfg(test)]
+mod proxy_tests;
 mod resolve;
 mod video;
 #[cfg(test)]
@@ -30,6 +32,7 @@ use crate::crypto::SecretBox;
 use crate::db::{self, status, Db, Download, Settings};
 use crate::events::{Event, Events, ExtractProgress, ProgressItem, Topic};
 use crate::plugins::{AccountCreds, ErrorKind, PluginError, PluginManager};
+use crate::proxy::ProxyProfile;
 use crate::util::{self, now_ms};
 
 pub use limiter::Limiter;
@@ -118,6 +121,9 @@ pub struct AddLinks {
     /// download and the archive, so it serves as both (download password and the first archive
     /// password) wherever those are not given on their own.
     pub password: Option<String>,
+    /// The proxy profile the package's downloads go through: `0` is direct, none takes the
+    /// default profile of the settings.
+    pub proxy: Option<i64>,
 }
 
 impl Engine {
@@ -147,7 +153,7 @@ impl Engine {
             .await?;
         let ytdlp = Arc::new(crate::ytdlp::Ytdlp::new(
             &cfg,
-            plugins.direct_clients().follow,
+            plugins.direct_clients(None).follow,
         ));
         Ok(Arc::new(Self {
             ytdlp,
@@ -511,7 +517,11 @@ impl Engine {
             .collect()
     }
 
-    pub async fn pick_account(&self, plugin_id: &str) -> Result<Option<AccountCreds>> {
+    pub async fn pick_account(
+        &self,
+        plugin_id: &str,
+        proxy: Option<&ProxyProfile>,
+    ) -> Result<Option<AccountCreds>> {
         let acc: Option<db::Account> = sqlx::query_as(
             "SELECT * FROM accounts WHERE plugin_id = ? AND enabled = 1 AND status != 'invalid'
              ORDER BY traffic_left IS NULL, traffic_left DESC, id LIMIT 1",
@@ -520,20 +530,29 @@ impl Engine {
         .fetch_optional(&self.db)
         .await?;
         match acc {
-            Some(a) => Ok(Some(self.account_creds(&a)?)),
+            Some(a) => Ok(Some(self.account_creds(&a, proxy).await?)),
             None => Ok(None),
         }
     }
 
     /// Decrypts an account for a plugin call and brings back its saved session, so a login
     /// survives restarts (like JD's saved account cookies).
-    pub fn account_creds(&self, a: &db::Account) -> Result<AccountCreds> {
-        if !self.plugins.has_session(&a.plugin_id, a.id) {
-            if let Some(stored) = &a.session {
-                let restored = self
-                    .secrets
-                    .decrypt(stored)
-                    .and_then(|json| self.plugins.restore_session(&a.plugin_id, a.id, &json));
+    /// The session is the one of `proxy`: logins through another exit IP are kept apart.
+    pub async fn account_creds(
+        &self,
+        a: &db::Account,
+        proxy: Option<&ProxyProfile>,
+    ) -> Result<AccountCreds> {
+        if !self.plugins.has_session(&a.plugin_id, a.id, proxy) {
+            let stored = match proxy {
+                None => a.session.clone(),
+                Some(p) => crate::proxy::stored_session(&self.db, a.id, p.id).await?,
+            };
+            if let Some(stored) = &stored {
+                let restored = self.secrets.decrypt(stored).and_then(|json| {
+                    self.plugins
+                        .restore_session(&a.plugin_id, a.id, proxy, &json)
+                });
                 if let Err(e) = restored {
                     tracing::warn!(account = a.id, "saved session not usable: {e:#}");
                 }
@@ -554,17 +573,20 @@ impl Engine {
         Ok(())
     }
 
-    pub async fn save_session(&self, plugin_id: &str, account: i64) {
-        let Some(json) = self.plugins.session_json(plugin_id, account) else {
+    pub async fn save_session(&self, plugin_id: &str, account: i64, proxy: Option<&ProxyProfile>) {
+        let Some(json) = self.plugins.session_json(plugin_id, account, proxy) else {
             return;
         };
         let saved = match self.secrets.encrypt(&json) {
-            Ok(enc) => sqlx::query("UPDATE accounts SET session = ? WHERE id = ?")
-                .bind(enc)
-                .bind(account)
-                .execute(&self.db)
-                .await
-                .map(|_| ()),
+            Ok(enc) => match proxy {
+                None => sqlx::query("UPDATE accounts SET session = ? WHERE id = ?")
+                    .bind(enc)
+                    .bind(account)
+                    .execute(&self.db)
+                    .await
+                    .map(|_| ()),
+                Some(p) => crate::proxy::store_session(&self.db, account, p.id, &enc).await,
+            },
             Err(e) => {
                 tracing::warn!(account, "cannot encrypt session: {e:#}");
                 return;
@@ -607,9 +629,9 @@ impl Engine {
             .execute(db)
             .await?;
         self.events.changed(Topic::Accounts);
-        let creds = self.account_creds(&acc)?;
+        let creds = self.account_creds(&acc, None).await?;
         let result = self.plugins.check_account(&plugin, &creds).await;
-        self.save_session(&plugin.id, acc.id).await;
+        self.save_session(&plugin.id, acc.id, None).await;
         // A multihoster's list of hosters, kept as it was when the check says nothing about it.
         let hosts = match &result {
             Ok(i) if i.valid && plugin.multihoster => i
@@ -699,11 +721,12 @@ impl Engine {
         // network (to anything, `http://192.168.1.1/…` included), so those wait until the user
         // checks or starts the package; hoster links only go to their plugin's hoster.
         let probe_direct = req.source.as_deref() != Some("cnl");
+        let proxy_id = self.choose_proxy(req.proxy).await?;
         let now = now_ms();
         let mut tx = self.db.begin().await?;
         let pkg_id: i64 = sqlx::query_scalar(
-            "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, created_at)
-             VALUES(?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, proxy_id, created_at)
+             VALUES(?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(&name)
         .bind(&target_dir)
@@ -711,6 +734,7 @@ impl Engine {
         .bind(&req.source_page)
         .bind(req.passwords.as_deref().filter(|p| !p.trim().is_empty()))
         .bind(!req.start)
+        .bind(proxy_id)
         .bind(now)
         .fetch_one(&mut *tx)
         .await?;
@@ -781,6 +805,7 @@ impl Engine {
             .filter(|d| d.status == status::CRAWLING)
             .collect();
         let mut folder_name = None;
+        let proxy = self.package_proxy(pkg_id).await;
         for d in links {
             let password = crate::captcha::Password::new(d.password.clone());
             let job = crate::plugins::Job {
@@ -788,18 +813,27 @@ impl Engine {
                 password: &password,
             };
             let result = match self.plugins.find_for(&d.url).filter(|p| p.has_crawl) {
+                // The profile of the package is gone: no request goes out without it.
+                Some(_) if proxy.is_err() => Err(PluginError::fatal(
+                    proxy
+                        .as_ref()
+                        .err()
+                        .map(|e| format!("{e:#}"))
+                        .unwrap_or_default(),
+                )),
                 Some(plugin) => {
+                    let proxy = proxy.as_ref().ok().and_then(Option::as_ref);
                     let acc = if plugin.crawl_with_account {
-                        self.pick_account(&plugin.id).await.ok().flatten()
+                        self.pick_account(&plugin.id, proxy).await.ok().flatten()
                     } else {
                         None
                     };
                     let r = self
                         .plugins
-                        .crawl(&plugin, &d.url, acc.as_ref(), &job)
+                        .crawl(&plugin, &d.url, acc.as_ref(), proxy, &job)
                         .await;
                     if let Some(a) = &acc {
-                        self.save_session(&plugin.id, a.id).await;
+                        self.save_session(&plugin.id, a.id, proxy).await;
                         if let Err(e) = &r {
                             self.recheck_rejected_account(a.id, e).await;
                         }
@@ -987,6 +1021,7 @@ impl Engine {
         only_unknown: bool,
         probe_direct: bool,
     ) -> Result<()> {
+        let proxy = self.package_proxy(package_id).await?;
         let downloads = db::package_downloads(&self.db, package_id)
             .await?
             .into_iter()
@@ -996,8 +1031,9 @@ impl Engine {
         futures::stream::iter(downloads)
             .for_each_concurrent(4, |d| {
                 let this = self.clone();
+                let proxy = proxy.clone();
                 async move {
-                    if let Err(e) = this.check_download(&d).await {
+                    if let Err(e) = this.check_download(&d, proxy.as_ref()).await {
                         tracing::debug!(id = d.id, "check failed: {e:#}");
                     }
                 }
@@ -1007,9 +1043,11 @@ impl Engine {
         Ok(())
     }
 
-    async fn check_download(&self, d: &Download) -> Result<()> {
+    async fn check_download(&self, d: &Download, proxy: Option<&ProxyProfile>) -> Result<()> {
         let plugin = self.plugins.find_for(&d.url);
+        // yt-dlp does not go through proxy profiles (yet): a link is not shown to it then.
         if plugin.is_none()
+            && proxy.is_none()
             && d.kind.as_deref() != Some(db::KIND_FILE)
             && video::check(self, d).await?
         {
@@ -1021,7 +1059,7 @@ impl Engine {
                 // Like JD's and pyLoad's link check: anonymous, without the premium session.
                 // Logged in, hosters like ddownload redirect the file page straight to the file
                 // ("direct downloads"), so name and size never show up.
-                match self.plugins.check(p, &d.url, None).await {
+                match self.plugins.check(p, &d.url, None, proxy).await {
                     Ok(r) => {
                         hash = r.hash.filter(|h| h.usable()).map(|h| h.to_db());
                         (
@@ -1042,7 +1080,8 @@ impl Engine {
                 }
             }
             Some(_) => ("unknown", None, None, None),
-            None => match worker::probe_direct(&self.plugins.direct_clients().follow, &d.url).await
+            None => match worker::probe_direct(&self.plugins.direct_clients(proxy).follow, &d.url)
+                .await
             {
                 Ok(p) => ("online", p.name, p.size, None),
                 Err(e) => {
@@ -2459,7 +2498,7 @@ mod engine_tests {
             if d.retry_at.is_some() && status_of("bad").await == "invalid" {
                 assert_eq!(d.error.as_deref(), Some("rejected bad"));
                 assert_eq!(status_of("limited").await, "unchecked");
-                let next = e.pick_account("acc").await.unwrap().unwrap();
+                let next = e.pick_account("acc", None).await.unwrap().unwrap();
                 assert_eq!(next.user, "limited");
                 // The other account's rejection is only a limit: the check keeps it.
                 e.recheck_rejected_account(

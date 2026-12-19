@@ -91,13 +91,23 @@ fn http_failure(code: StatusCode) -> Failure {
     }
 }
 
-fn net_failure(e: reqwest::Error) -> Failure {
-    Failure::Retry(crate::msg!("server_download_networkError", error = e))
+/// `proxy`: the name of the profile the request went through. A proxy that cannot be reached
+/// is no failure of the download: it waits and tries again, on the same profile.
+fn net_failure(e: reqwest::Error, proxy: Option<&str>) -> Failure {
+    match proxy {
+        Some(proxy) if crate::proxy::is_down(&e) => Failure::Wait(
+            crate::msg!("server_proxy_unreachable", proxy = proxy),
+            crate::plugins::PROXY_RETRY_SECS,
+        ),
+        _ => Failure::Retry(crate::msg!("server_download_networkError", error = e)),
+    }
 }
 
 /// Where the bytes come from, after the plugin resolved the link.
 struct Source {
     client: Client,
+    /// Name of the proxy profile the client goes through.
+    proxy: Option<String>,
     url: String,
     headers: HeaderMap,
     /// The plugin said the server refuses Range requests: none is sent.
@@ -352,8 +362,15 @@ async fn execute(
     }
     engine.events.changed(Topic::Downloads);
 
+    // The package's route: every request of this download goes through it.
+    let proxy = engine
+        .package_proxy(d.package_id)
+        .await
+        .map_err(|e| Failure::Fail(format!("{e:#}")))?;
+    let proxy = proxy.as_ref();
+
     // 0. A video site's link goes to yt-dlp instead.
-    if super::video::is_video(engine, &d, cancel).await? {
+    if super::video::is_video(engine, &d, proxy, cancel).await? {
         return super::video::run(engine, &d, cancel, progress).await;
     }
 
@@ -362,7 +379,7 @@ async fn execute(
         resolved,
         client,
         max_conns,
-    } = super::resolve::resolve(engine, &d, cancel).await?;
+    } = super::resolve::resolve(engine, &d, proxy, cancel).await?;
     let mut headers = HeaderMap::new();
     for (k, v) in &resolved.headers {
         if let (Ok(k), Ok(v)) = (
@@ -386,6 +403,7 @@ async fn execute(
     }
     let source = Arc::new(Source {
         client,
+        proxy: proxy.map(|p| p.name.clone()),
         url: resolved.url.clone(),
         headers,
         no_ranges: resolved.ranges == Some(false),
@@ -400,7 +418,7 @@ async fn execute(
     // 2. Probe: size, range support, file name.
     let resp = cancellable(cancel, source.get(0, None).send())
         .await?
-        .map_err(net_failure)?;
+        .map_err(|e| net_failure(e, source.proxy.as_deref()))?;
     if !resp.status().is_success() {
         return Err(http_failure(resp.status()));
     }
@@ -825,7 +843,7 @@ async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Fai
             None => {
                 let r = cancellable(&ctx.cancel, ctx.source.get(pos, seg.end).send())
                     .await?
-                    .map_err(net_failure);
+                    .map_err(|e| net_failure(e, ctx.source.proxy.as_deref()));
                 match r {
                     Ok(r) if r.status() == StatusCode::PARTIAL_CONTENT => Ok(r),
                     // Too many connections (429/503) while another segment loads: the server
@@ -909,7 +927,7 @@ async fn pump(ctx: &SegCtx, resp: Response, file: &mut tokio::fs::File) -> Resul
         let chunk = match next {
             Err(_) => return Err(Failure::Retry(crate::msg!("server_download_readTimeout"))),
             Ok(None) => return Ok(()),
-            Ok(Some(Err(e))) => return Err(net_failure(e)),
+            Ok(Some(Err(e))) => return Err(net_failure(e, ctx.source.proxy.as_deref())),
             Ok(Some(Ok(c))) => c,
         };
         let mut data = &chunk[..];

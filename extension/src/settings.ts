@@ -10,9 +10,11 @@ export interface Settings {
   start: boolean;
   /** Show Haul's captchas on the hoster's page (instead of the userscript). */
   captcha: boolean;
+  /** Proxy profile for sent links: its id, `0` for direct, `null` for Haul's default. */
+  proxy: number | null;
 }
 
-export const DEFAULTS: Settings = { server: '', token: '', cnl: true, start: false, captcha: true };
+export const DEFAULTS: Settings = { server: '', token: '', cnl: true, start: false, captcha: true, proxy: null };
 
 export async function loadSettings(): Promise<Settings> {
   const stored = (await chrome.storage.local.get(Object.keys(DEFAULTS) as (keyof Settings)[])) as Partial<Settings>;

@@ -577,7 +577,7 @@ impl Probe<'_> {
             let t = Instant::now();
             let r = self
                 .plugins
-                .crawl(plugin, &case.url, account.as_ref(), &job)
+                .crawl(plugin, &case.url, account.as_ref(), None, &job)
                 .await;
             let crawl = self.call("crawl", plugin, &case.url, t, r).await?;
             let folder = !(crawl.files.len() == 1 && crawl.files[0].url == case.url);
@@ -610,7 +610,10 @@ impl Probe<'_> {
 
         if plugin.has_check {
             let t = Instant::now();
-            let r = self.plugins.check(plugin, &link, account.as_ref()).await;
+            let r = self
+                .plugins
+                .check(plugin, &link, account.as_ref(), None)
+                .await;
             let check = self.call("check", plugin, &link, t, r).await?;
             if check.online == Some(false) {
                 return Err(Fail(
@@ -628,7 +631,7 @@ impl Probe<'_> {
         let t = Instant::now();
         let r = self
             .plugins
-            .resolve(plugin, &link, account.as_ref(), &job)
+            .resolve(plugin, &link, account.as_ref(), None, &job)
             .await;
         let resolved = self.call("resolve", plugin, &link, t, r).await?;
         reported.add(
@@ -642,7 +645,7 @@ impl Probe<'_> {
         let t = Instant::now();
         let client = self
             .plugins
-            .clients_for(&plugin.id, account.as_ref().map(|a| a.id))
+            .clients_for(&plugin.id, account.as_ref().map(|a| a.id), None)
             .follow;
         let r = self.download(&client, &resolved, &mut reported).await;
         let detail = r.as_ref().err().map(|f| f.1.clone());

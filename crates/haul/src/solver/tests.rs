@@ -258,6 +258,7 @@ async fn plugin_requests_take_the_solvers_user_agent() {
         no_follow: reqwest::Client::new(),
         jar: None,
         agents: Default::default(),
+        proxy: None,
     };
     let code = r#"
         var __plugin = { default: { id: "d", version: 1, matches: [],

@@ -9,6 +9,7 @@ use anyhow::Result;
 use super::Engine;
 use crate::db;
 use crate::plugins::{AccountCreds, Plugin};
+use crate::proxy::ProxyProfile;
 use crate::util::now_ms;
 
 const REFRESH_MS: i64 = 12 * 3600 * 1000;
@@ -80,6 +81,7 @@ impl Engine {
         self: &Arc<Self>,
         url: &str,
         hoster: Option<&Plugin>,
+        proxy: Option<&ProxyProfile>,
     ) -> Result<Candidates> {
         let domains = link_domains(url, hoster);
         if domains.is_empty() {
@@ -117,7 +119,7 @@ impl Engine {
                 }
                 continue;
             }
-            match self.account_creds(&a) {
+            match self.account_creds(&a, proxy).await {
                 Ok(account) => out.usable.push(Candidate {
                     plugin,
                     account,

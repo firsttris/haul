@@ -127,5 +127,14 @@
   },
   "captchaNotSetUp": {
     "message": "Haul 扩展尚未在此处理验证码：请在其设置中填写 Haul 的地址（并保持“处理 Haul 的验证码”开启），然后在 Haul 中再次点击“处理验证码”。"
+  },
+  "proxyLabel": {
+    "message": "已发送链接使用的代理"
+  },
+  "proxyDefault": {
+    "message": "Haul 的默认设置"
+  },
+  "proxyDirect": {
+    "message": "直连（不使用代理）"
   }
 }

@@ -43,7 +43,18 @@ export interface Package {
   extractError: string | null;
   createdAt: number;
   hasPasswords: boolean;
+  /** The proxy profile the package's downloads go through; null: direct. */
+  proxyId: number | null;
   downloads: Download[];
+}
+
+/** A named outbound proxy (`GET /api/proxies`); the password is never sent back. */
+export interface ProxyProfile {
+  id: number;
+  name: string;
+  url: string;
+  username: string | null;
+  hasPassword: boolean;
 }
 
 export interface Stats {
@@ -141,6 +152,8 @@ export interface Settings {
   videoQuality: 'best' | 'max1080' | 'audio';
   /** Videos (yt-dlp): SponsorBlock segments left, marked as chapters, or cut out. */
   videoSponsorblock: 'off' | 'mark' | 'remove';
+  /** The proxy profile new packages use unless the add dialog says otherwise; null: direct. */
+  defaultProxy: number | null;
 }
 
 export interface SettingsView extends Settings {

@@ -9,6 +9,8 @@ use std::time::Duration;
 use anyhow::{anyhow, Result};
 use regex::Regex;
 use reqwest::Client;
+
+use crate::proxy::ProxyProfile;
 use reqwest_cookie_store::CookieStoreMutex;
 use serde::{Deserialize, Serialize};
 
@@ -250,6 +252,8 @@ pub struct PluginManager {
     /// Cookie jars per plugin and account, so logins survive between calls.
     clients: Mutex<HashMap<String, Session>>,
     direct: HttpClients,
+    /// Clients for links without a plugin, per proxy profile (id → fingerprint, clients).
+    direct_proxied: Mutex<HashMap<i64, (String, HttpClients)>>,
     user_agent: String,
     /// Captchas for the user to solve; unset in tests that do not need them.
     captchas: std::sync::OnceLock<Arc<crate::captcha::Captchas>>,
@@ -258,20 +262,33 @@ pub struct PluginManager {
 /// HTTP clients of one plugin + account and the cookie store they share.
 struct Session {
     clients: HttpClients,
+    /// [`ProxyProfile::fingerprint`] the clients were built for.
+    proxy_fp: String,
     cookies: Arc<CookieStoreMutex>,
     /// Plugin calls of one account run one after another, like JD's `synchronized (account)`:
     /// parallel logins or page loads of the same session confuse some hosters.
     busy: Arc<tokio::sync::Mutex<()>>,
 }
 
-fn session_key(plugin: &str, account: Option<i64>) -> String {
+/// One session per plugin, account and proxy profile: cookies of a login are often tied to the
+/// IP, so the same account through two proxies must not share them.
+/// How long a download waits before it tries a proxy that could not be reached again.
+pub const PROXY_RETRY_SECS: u64 = 30;
+
+fn session_key(plugin: &str, account: Option<i64>, proxy: Option<&ProxyProfile>) -> String {
     format!(
-        "{plugin}:{}",
-        account.map(|a| a.to_string()).unwrap_or_default()
+        "{plugin}:{}:{}",
+        account.map(|a| a.to_string()).unwrap_or_default(),
+        proxy.map(|p| p.id.to_string()).unwrap_or_default()
     )
 }
 
-fn build_clients(user_agent: &str, jar: Option<Arc<CookieStoreMutex>>) -> HttpClients {
+/// `proxy`: every request goes through it and never around it, so a dead proxy is an error.
+fn build_clients(
+    user_agent: &str,
+    jar: Option<Arc<CookieStoreMutex>>,
+    proxy: Option<&ProxyProfile>,
+) -> HttpClients {
     let build = |follow: bool| {
         let mut b = Client::builder()
             .user_agent(user_agent)
@@ -281,6 +298,9 @@ fn build_clients(user_agent: &str, jar: Option<Arc<CookieStoreMutex>>) -> HttpCl
             } else {
                 reqwest::redirect::Policy::none()
             });
+        if let Some(proxy) = proxy {
+            b = b.proxy(proxy.to_reqwest());
+        }
         if let Some(jar) = &jar {
             b = b.cookie_provider(jar.clone());
         }
@@ -291,6 +311,10 @@ fn build_clients(user_agent: &str, jar: Option<Arc<CookieStoreMutex>>) -> HttpCl
         no_follow: build(false),
         jar,
         agents: Default::default(),
+        proxy: proxy.map(|p| host::ProxyRoute {
+            name: Arc::from(p.name.as_str()),
+            down: Default::default(),
+        }),
     }
 }
 
@@ -320,7 +344,8 @@ impl PluginManager {
             plugins: RwLock::new(Vec::new()),
             errors: RwLock::new(Vec::new()),
             clients: Mutex::new(HashMap::new()),
-            direct: build_clients(&user_agent, Some(Arc::default())),
+            direct: build_clients(&user_agent, Some(Arc::default()), None),
+            direct_proxied: Mutex::new(HashMap::new()),
             user_agent,
             captchas: std::sync::OnceLock::new(),
         }
@@ -438,64 +463,104 @@ impl PluginManager {
             .cloned()
     }
 
-    /// Clients for plain HTTP downloads without a plugin.
-    pub fn direct_clients(&self) -> HttpClients {
-        self.direct.clone()
+    /// Clients for plain HTTP downloads without a plugin, through `proxy` if given.
+    pub fn direct_clients(&self, proxy: Option<&ProxyProfile>) -> HttpClients {
+        let Some(proxy) = proxy else {
+            return self.direct.clone();
+        };
+        let mut cache = self.direct_proxied.lock().unwrap();
+        let fp = proxy.fingerprint();
+        match cache.get(&proxy.id) {
+            Some((cached, clients)) if *cached == fp => clients.clone(),
+            _ => {
+                let clients = build_clients(&self.user_agent, Some(Arc::default()), Some(proxy));
+                cache.insert(proxy.id, (fp, clients.clone()));
+                clients
+            }
+        }
     }
 
-    /// Clients with the cookie jar of `plugin` + `account`.
-    pub fn clients_for(&self, plugin: &str, account: Option<i64>) -> HttpClients {
-        self.session_parts(plugin, account).0
+    /// Clients with the cookie jar of `plugin` + `account` (+ `proxy`).
+    pub fn clients_for(
+        &self,
+        plugin: &str,
+        account: Option<i64>,
+        proxy: Option<&ProxyProfile>,
+    ) -> HttpClients {
+        self.session_parts(plugin, account, proxy).0
     }
 
     fn session_parts(
         &self,
         plugin: &str,
         account: Option<i64>,
+        proxy: Option<&ProxyProfile>,
     ) -> (HttpClients, Arc<tokio::sync::Mutex<()>>) {
         let mut sessions = self.clients.lock().unwrap();
         let s = sessions
-            .entry(session_key(plugin, account))
-            .or_insert_with(|| self.new_session(cookie_store::CookieStore::default()));
+            .entry(session_key(plugin, account, proxy))
+            .or_insert_with(|| self.new_session(cookie_store::CookieStore::default(), proxy));
+        // A profile whose address or login changed: new clients, same cookies.
+        let fp = proxy.map(ProxyProfile::fingerprint).unwrap_or_default();
+        if s.proxy_fp != fp {
+            s.clients = build_clients(&self.user_agent, Some(s.cookies.clone()), proxy);
+            s.proxy_fp = fp;
+        }
         (s.clients.clone(), s.busy.clone())
     }
 
-    fn new_session(&self, store: cookie_store::CookieStore) -> Session {
+    fn new_session(
+        &self,
+        store: cookie_store::CookieStore,
+        proxy: Option<&ProxyProfile>,
+    ) -> Session {
         let cookies = Arc::new(CookieStoreMutex::new(store));
         Session {
-            clients: build_clients(&self.user_agent, Some(cookies.clone())),
+            clients: build_clients(&self.user_agent, Some(cookies.clone()), proxy),
+            proxy_fp: proxy.map(ProxyProfile::fingerprint).unwrap_or_default(),
             cookies,
             busy: Arc::default(),
         }
     }
 
-    /// Whether this account's session is already in memory.
-    pub fn has_session(&self, plugin: &str, account: i64) -> bool {
+    /// Whether this account's session (through `proxy`) is already in memory.
+    pub fn has_session(&self, plugin: &str, account: i64, proxy: Option<&ProxyProfile>) -> bool {
         self.clients
             .lock()
             .unwrap()
-            .contains_key(&session_key(plugin, Some(account)))
+            .contains_key(&session_key(plugin, Some(account), proxy))
     }
 
     /// Restores an account's cookies saved by [`Self::session_json`], e.g. after a restart.
-    pub fn restore_session(&self, plugin: &str, account: i64, json: &str) -> Result<()> {
+    pub fn restore_session(
+        &self,
+        plugin: &str,
+        account: i64,
+        proxy: Option<&ProxyProfile>,
+        json: &str,
+    ) -> Result<()> {
         let store =
             cookie_store::serde::json::load_all(json.as_bytes()).map_err(|e| anyhow!("{e}"))?;
-        let session = self.new_session(store);
+        let session = self.new_session(store, proxy);
         self.clients
             .lock()
             .unwrap()
-            .insert(session_key(plugin, Some(account)), session);
+            .insert(session_key(plugin, Some(account), proxy), session);
         Ok(())
     }
 
     /// All cookies of an account's session (including session cookies), to persist them.
-    pub fn session_json(&self, plugin: &str, account: i64) -> Option<String> {
+    pub fn session_json(
+        &self,
+        plugin: &str,
+        account: i64,
+        proxy: Option<&ProxyProfile>,
+    ) -> Option<String> {
         let cookies = self
             .clients
             .lock()
             .unwrap()
-            .get(&session_key(plugin, Some(account)))?
+            .get(&session_key(plugin, Some(account), proxy))?
             .cookies
             .clone();
         let store = cookies.lock().ok()?;
@@ -504,12 +569,14 @@ impl PluginManager {
         String::from_utf8(out).ok()
     }
 
-    /// Drops the cookie jar of an account, e.g. after its credentials changed.
+    /// Drops the cookie jars of an account (through every proxy), e.g. after its credentials
+    /// changed.
     pub fn forget_account(&self, plugin: &str, account: i64) {
+        let prefix = format!("{plugin}:{account}:");
         self.clients
             .lock()
             .unwrap()
-            .remove(&session_key(plugin, Some(account)));
+            .retain(|key, _| !key.starts_with(&prefix));
     }
 
     async fn call<T: serde::de::DeserializeOwned>(
@@ -518,10 +585,16 @@ impl PluginManager {
         method: &str,
         args: serde_json::Value,
         account: Option<&AccountCreds>,
+        proxy: Option<&ProxyProfile>,
         job: Option<&Job<'_>>,
     ) -> std::result::Result<T, PluginError> {
         let env = serde_json::json!({ "pluginId": plugin.id, "account": account });
-        let (clients, busy) = self.session_parts(&plugin.id, account.map(|a| a.id));
+        let (mut clients, busy) = self.session_parts(&plugin.id, account.map(|a| a.id), proxy);
+        // Own flag per call: parallel calls of one session do not blame each other.
+        let proxy_down = clients.proxy.as_mut().map(|p| {
+            p.down = Default::default();
+            (p.name.clone(), p.down.clone())
+        });
         let _serial = if account.is_some() || plugin.serial {
             Some(busy.lock_owned().await)
         } else {
@@ -541,8 +614,20 @@ impl PluginManager {
                 crate::solver::tries_key(&a.plugin_id, a.link.as_deref()),
             )
         });
-        let value =
-            host::invoke_with(&plugin.id, &plugin.code, method, args, env, clients, asker).await?;
+        let value = host::invoke_with(&plugin.id, &plugin.code, method, args, env, clients, asker)
+            .await
+            .map_err(|e| match &proxy_down {
+                // The proxy is down, not the hoster: wait and try again, no failure.
+                Some((name, down)) if down.load(std::sync::atomic::Ordering::Relaxed) => {
+                    PluginError {
+                        kind: ErrorKind::Temporary,
+                        message: crate::msg!("server_proxy_unreachable", proxy = name),
+                        wait_secs: Some(PROXY_RETRY_SECS),
+                        hoster_wide: false,
+                    }
+                }
+                _ => e,
+            })?;
         // The call went through: whatever the solving service answered in it was right.
         if let Some((solver, tries)) = solved {
             solver.succeeded(&tries);
@@ -560,9 +645,17 @@ impl PluginManager {
         plugin: &Plugin,
         link: &str,
         account: Option<&AccountCreds>,
+        proxy: Option<&ProxyProfile>,
     ) -> std::result::Result<CheckResult, PluginError> {
-        self.call(plugin, "check", serde_json::json!([link]), account, None)
-            .await
+        self.call(
+            plugin,
+            "check",
+            serde_json::json!([link]),
+            account,
+            proxy,
+            None,
+        )
+        .await
     }
 
     /// Expands a folder link into its files; runs without an account.
@@ -572,6 +665,7 @@ impl PluginManager {
         plugin: &Plugin,
         link: &str,
         account: Option<&AccountCreds>,
+        proxy: Option<&ProxyProfile>,
         job: &Job<'_>,
     ) -> std::result::Result<CrawlResult, PluginError> {
         let account = account.filter(|_| plugin.crawl_with_account);
@@ -580,6 +674,7 @@ impl PluginManager {
             "crawl",
             serde_json::json!([link]),
             account,
+            proxy,
             Some(job),
         )
         .await
@@ -590,6 +685,7 @@ impl PluginManager {
         plugin: &Plugin,
         link: &str,
         account: Option<&AccountCreds>,
+        proxy: Option<&ProxyProfile>,
         job: &Job<'_>,
     ) -> std::result::Result<Resolved, PluginError> {
         self.call(
@@ -597,6 +693,7 @@ impl PluginManager {
             "resolve",
             serde_json::json!([link]),
             account,
+            proxy,
             Some(job),
         )
         .await
@@ -612,6 +709,7 @@ impl PluginManager {
             "checkAccount",
             serde_json::json!([]),
             Some(account),
+            None,
             None,
         )
         .await
@@ -714,15 +812,17 @@ mod session_tests {
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
         let first = PluginManager::new(vec![], None);
-        let c = first.clients_for("ddownload", Some(7));
+        let c = first.clients_for("ddownload", Some(7), None);
         c.follow.get(format!("{base}/login")).send().await.unwrap();
-        let saved = first.session_json("ddownload", 7).unwrap();
+        let saved = first.session_json("ddownload", 7, None).unwrap();
         assert!(saved.contains("SESSION123"));
 
         let restarted = PluginManager::new(vec![], Some("Test/1".into()));
-        assert!(!restarted.has_session("ddownload", 7));
-        restarted.restore_session("ddownload", 7, &saved).unwrap();
-        let c = restarted.clients_for("ddownload", Some(7));
+        assert!(!restarted.has_session("ddownload", 7, None));
+        restarted
+            .restore_session("ddownload", 7, None, &saved)
+            .unwrap();
+        let c = restarted.clients_for("ddownload", Some(7), None);
         let cookie = c
             .follow
             .get(format!("{base}/whoami"))
@@ -734,7 +834,7 @@ mod session_tests {
             .unwrap();
         assert_eq!(cookie, "xfss=SESSION123");
         // Other accounts do not see it.
-        let other = restarted.clients_for("ddownload", Some(8));
+        let other = restarted.clients_for("ddownload", Some(8), None);
         let cookie = other
             .follow
             .get(format!("{base}/whoami"))
@@ -931,13 +1031,13 @@ mod cookie_login_tests {
             password: &password,
         };
         let crawled = pm
-            .crawl(&plugin, "https://ck.test/a", Some(&acc), &job)
+            .crawl(&plugin, "https://ck.test/a", Some(&acc), None, &job)
             .await
             .unwrap();
         assert_eq!(crawled.files[0].name.as_deref(), Some("COOKIES"));
 
         let r = pm
-            .resolve(&plugin, "https://ck.test/a", Some(&acc), &job)
+            .resolve(&plugin, "https://ck.test/a", Some(&acc), None, &job)
             .await
             .unwrap();
         let seen: serde_json::Value = serde_json::from_str(r.name.as_deref().unwrap()).unwrap();

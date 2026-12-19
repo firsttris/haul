@@ -300,7 +300,7 @@ async fn a_stale_list_is_refreshed_for_a_hoster_it_lacks() {
     let acc = add_account(&e, "mh", "me").await;
     // The service has added `other.test` since the last check, a day ago.
     age_account(&e, acc, Some(r#"["h.test"]"#)).await;
-    e.multihoster_accounts("https://other.test/x/1", None)
+    e.multihoster_accounts("https://other.test/x/1", None, None)
         .await
         .unwrap();
     assert_eq!(refreshed_hosts(&e, acc).await, ["h.test", "other.test"]);
@@ -314,7 +314,7 @@ async fn an_account_without_a_list_is_checked_again() {
     let acc = add_account(&e, "mh", "me").await;
     // The first check failed (service down): no list, and no retry from the user.
     age_account(&e, acc, None).await;
-    e.multihoster_accounts("https://h.test/f/1", None)
+    e.multihoster_accounts("https://h.test/f/1", None, None)
         .await
         .unwrap();
     assert_eq!(refreshed_hosts(&e, acc).await, ["h.test", "other.test"]);
@@ -331,9 +331,9 @@ async fn downloads_starting_together_check_a_stale_account_once() {
     // Several downloads of the hoster start at once (fill_slots).
     let link = "https://h.test/f/1";
     let (a, b, c) = tokio::join!(
-        e.multihoster_accounts(link, None),
-        e.multihoster_accounts(link, None),
-        e.multihoster_accounts(link, None),
+        e.multihoster_accounts(link, None, None),
+        e.multihoster_accounts(link, None, None),
+        e.multihoster_accounts(link, None, None),
     );
     assert!(a.is_ok() && b.is_ok() && c.is_ok());
     refreshed_hosts(&e, acc).await;

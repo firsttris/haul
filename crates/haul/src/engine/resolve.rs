@@ -15,6 +15,7 @@ use super::Engine;
 use crate::captcha::Password;
 use crate::db::Download;
 use crate::plugins::{AccountCreds, ErrorKind, Job, Plugin, PluginError, Resolved};
+use crate::proxy::ProxyProfile;
 
 /// The direct URL, the client that fetches it (with the plugin's cookies) and its connection limit.
 pub(super) struct Route {
@@ -26,13 +27,14 @@ pub(super) struct Route {
 pub(super) async fn resolve(
     engine: &Arc<Engine>,
     d: &Download,
+    proxy: Option<&ProxyProfile>,
     cancel: &CancellationToken,
 ) -> Result<Route, Failure> {
     let password = Password::new(d.password.clone());
     let hoster = engine.plugins.find_for(&d.url);
     let own = match &hoster {
         Some(p) => engine
-            .pick_account(&p.id)
+            .pick_account(&p.id, proxy)
             .await
             .map_err(|e| Failure::Fail(format!("{e:#}")))?,
         None => None,
@@ -42,8 +44,8 @@ pub(super) async fn resolve(
 
     let mut own_error = None;
     if let (Some(p), Some(acc)) = (&hoster, own_premium) {
-        match call(engine, p, d, Some(acc), &password, cancel).await? {
-            Ok(r) => return Ok(route(engine, p, Some(acc), r)),
+        match call(engine, p, d, Some(acc), proxy, &password, cancel).await? {
+            Ok(r) => return Ok(route(engine, p, Some(acc), proxy, r)),
             // The hoster itself says the file is gone: no multihoster will find it.
             Err(e) if e.kind == ErrorKind::Offline => return Err(e.into()),
             Err(e) => own_error = Some(e),
@@ -52,13 +54,23 @@ pub(super) async fn resolve(
 
     let mut multi_error = None;
     let candidates = engine
-        .multihoster_accounts(&d.url, hoster.as_deref())
+        .multihoster_accounts(&d.url, hoster.as_deref(), proxy)
         .await?;
     for c in candidates.usable {
-        match call(engine, &c.plugin, d, Some(&c.account), &password, cancel).await? {
+        match call(
+            engine,
+            &c.plugin,
+            d,
+            Some(&c.account),
+            proxy,
+            &password,
+            cancel,
+        )
+        .await?
+        {
             Ok(r) => {
                 tracing::info!(id = d.id, via = %c.plugin.id, "multihoster resolved the link");
-                return Ok(route(engine, &c.plugin, Some(&c.account), r));
+                return Ok(route(engine, &c.plugin, Some(&c.account), proxy, r));
             }
             Err(e) => {
                 tracing::info!(
@@ -82,8 +94,8 @@ pub(super) async fn resolve(
         Some(p) if p.account_required && own.is_none() => {
             Err(no_account(p, multi_error, candidates.paused))
         }
-        Some(p) => match call(engine, p, d, own.as_ref(), &password, cancel).await? {
-            Ok(r) => Ok(route(engine, p, own.as_ref(), r)),
+        Some(p) => match call(engine, p, d, own.as_ref(), proxy, &password, cancel).await? {
+            Ok(r) => Ok(route(engine, p, own.as_ref(), proxy, r)),
             Err(e) => Err(e.into()),
         },
         None => match (multi_error, candidates.paused) {
@@ -93,7 +105,7 @@ pub(super) async fn resolve(
             (None, Some((until, message))) => Err(wait_for_pause(until, message)),
             (None, None) => Ok(Route {
                 resolved: direct(&d.url),
-                client: engine.plugins.direct_clients().follow,
+                client: engine.plugins.direct_clients(proxy).follow,
                 max_conns: None,
             }),
         },
@@ -107,6 +119,7 @@ async fn call(
     plugin: &Plugin,
     d: &Download,
     acc: Option<&AccountCreds>,
+    proxy: Option<&ProxyProfile>,
     password: &Password,
     cancel: &CancellationToken,
 ) -> Result<Result<Resolved, PluginError>, Failure> {
@@ -114,9 +127,13 @@ async fn call(
         name: Some(&d.name),
         password,
     };
-    let r = cancellable(cancel, engine.plugins.resolve(plugin, &d.url, acc, &job)).await?;
+    let r = cancellable(
+        cancel,
+        engine.plugins.resolve(plugin, &d.url, acc, proxy, &job),
+    )
+    .await?;
     if let Some(a) = acc {
-        engine.save_session(&plugin.id, a.id).await;
+        engine.save_session(&plugin.id, a.id, proxy).await;
         if let Err(e) = &r {
             engine.recheck_rejected_account(a.id, e).await;
         }
@@ -133,8 +150,16 @@ async fn call(
     Ok(r)
 }
 
-fn route(engine: &Engine, plugin: &Plugin, acc: Option<&AccountCreds>, r: Resolved) -> Route {
-    let clients = engine.plugins.clients_for(&plugin.id, acc.map(|a| a.id));
+fn route(
+    engine: &Engine,
+    plugin: &Plugin,
+    acc: Option<&AccountCreds>,
+    proxy: Option<&ProxyProfile>,
+    r: Resolved,
+) -> Route {
+    let clients = engine
+        .plugins
+        .clients_for(&plugin.id, acc.map(|a| a.id), proxy);
     Route {
         max_conns: r.max_connections,
         resolved: r,

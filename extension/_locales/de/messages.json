@@ -127,5 +127,14 @@
   },
   "captchaNotSetUp": {
     "message": "Hauls Erweiterung löst hier noch keine Captchas: Trage in ihren Einstellungen die Adresse von Haul ein (und lass „Haul-Captchas lösen“ an) und drücke dann in Haul noch einmal „Lösen“."
+  },
+  "proxyLabel": {
+    "message": "Proxy für gesendete Links"
+  },
+  "proxyDefault": {
+    "message": "Standard von Haul"
+  },
+  "proxyDirect": {
+    "message": "Direkt (ohne Proxy)"
   }
 }

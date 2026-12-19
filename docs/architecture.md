@@ -200,6 +200,30 @@ download continues with fewer connections. All downloads share one *Bandwidth li
 MEGA stores files encrypted with AES-128-CTR. CTR can decrypt at any offset, so every segment
 decrypts its own bytes, also after a resume.
 
+## Proxies
+
+A package can leave through a **proxy profile**: a name and the address of an HTTP proxy
+(`proxies` table, Settings → Proxies; the password is encrypted like account secrets). The id is
+stored with the package (`packages.proxy_id`, empty = direct), so retries, resumes and restarts keep
+the route. `POST /api/links` takes `proxy` (`0` = direct, left out = the default profile of the
+settings), `PATCH /api/packages/{id}` changes it.
+
+One place builds the HTTP clients, `build_clients` in `plugins/mod.rs`, and it gets the profile:
+
+- The clients of a plugin session, and the ones for links without a plugin, are built with
+  `reqwest::Proxy::all(...)`. A client with a fixed proxy never connects directly, so a dead proxy
+  fails the request instead of leaking the IP. This covers the link check, `ctx.http`, redirects
+  and the transfer in `engine/worker.rs`.
+- The profile is part of the session key (`plugin:account:profile`), and the cookies of an account
+  are saved per profile (`account_sessions`; the direct session stays in `accounts.session`):
+  hosters often tie a login to the IP.
+- An unreachable proxy is a **Wait** of 30 s (`proxy <name> unreachable`), not a failure, and it
+  does not use up an attempt. Deleting a profile does not turn its packages into direct ones: their
+  downloads fail with "the proxy of this package was removed".
+- Components that do not go through the profile refuse to run with one: videos (yt-dlp) and the
+  Cloudflare solver. Account checks and the multihoster host lists are account-level and stay
+  direct.
+
 ## Errors, retries and waits
 
 A failed attempt ends in one of these outcomes:
@@ -207,7 +231,7 @@ A failed attempt ends in one of these outcomes:
 | Outcome | Example | What happens |
 |---|---|---|
 | Retry | network error, server busy | back to the queue with backoff from 10 s doubling up to 10 min, until the setting *Retries* is used up |
-| Wait | free download limit, countdown | queued until the time the hoster named, without using up an attempt |
+| Wait | free download limit, countdown, proxy unreachable | queued until the time the hoster named, without using up an attempt |
 | Hoster wait | IP blocked by the hoster | like Wait, for every download from that hoster |
 | Offline | file deleted | failed, marked offline |
 | Fail | wrong password, account needed | failed, needs you |

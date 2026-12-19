@@ -5,6 +5,7 @@ import { CaptchaSolverSettings } from '../components/CaptchaSolver';
 import { DesktopSettings } from '../components/DesktopSettings';
 import { IconLogout } from '../components/icons';
 import { PageHeader, useSettings } from '../components/Layout';
+import { ProxySettings } from '../components/ProxySettings';
 import { VideoSettings } from '../components/VideoSettings';
 import { bytes } from '../format';
 import { LANGS, type Lang, setLang, useLang } from '../i18n';
@@ -504,6 +505,7 @@ export function SettingsPage() {
 
         <ArchivePasswords />
         <VideoSettings s={s} onChange={(patch) => setS({ ...s, ...patch })} onSave={() => save.mutate(s)} saving={save.isPending} />
+        <ProxySettings s={s} onChange={(patch) => setS({ ...s, ...patch })} onSave={() => save.mutate(s)} saving={save.isPending} />
         <Language />
         <Captchas />
         <CaptchaSolverSettings />
