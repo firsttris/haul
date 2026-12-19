@@ -6,9 +6,9 @@
 
 <img src="docs/screenshot.png" alt="Haul web UI: download queue with five packages, five downloads running under a 60 MB/s limit" width="900">
 
-Haul is a self-hosted download manager for file hosters: a headless JDownloader and pyLoad alternative for Docker,
-your home server or NAS. It downloads, extracts and sorts, and your browser shows it live. Open source, one small
-binary, and hoster plugins that an AI agent writes and repairs.
+An alternative to JDownloader and pyLoad: in Docker on your home server or NAS, or as an AppImage on your Linux
+desktop. It downloads, extracts and sorts, and shows it live. Open source, one small binary, and hoster plugins that
+an AI agent writes and repairs.
 
 ![Status: Beta](https://img.shields.io/badge/Status-Beta-orange)
 [![CI](https://github.com/firsttris/haul/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/haul/actions/workflows/ci.yml)
@@ -39,14 +39,11 @@ binary, and hoster plugins that an AI agent writes and repairs.
 
 **A download manager built for the server, with hoster plugins you can fix yourself.**
 
-JDownloader has the best hoster support there is, but it is built for the desktop; on a server it needs VNC or a
-cloud remote. Haul runs in Docker on your server or NAS, and as an AppImage on your Linux desktop.
-
 **For whom?** Everyone who downloads from file hosters and has a server, a NAS or a Raspberry Pi running anyway,
-with or without premium accounts.
+or just a Linux PC, with or without premium accounts.
 
 - **Made for the server**: one Rust binary with the web UI built in, no VNC, no account in someone's cloud; on
-  your own PC the same Haul runs as an [AppImage](#on-your-desktop-appimage) in its own window
+  your Linux PC the same Haul runs as an [AppImage](#on-your-desktop-appimage) in its own window
 - **Light**: a Debian slim image with `7z` and `unrar`, SQLite, nothing else to run, on amd64 and arm64
 - **Plugins you can fix**: small TypeScript files, your own loaded from `/config/plugins` with one click
 - **…or let an agent fix them**: name a hoster, and the agent writes the plugin and its tests, tries it on the real
@@ -115,7 +112,7 @@ flowchart LR
 Haul runs as one container (`tristanteu/haul`, amd64 and arm64) with SQLite inside; `7z` and `unrar` come with the
 image. You need Docker or Podman on a Linux server, a NAS like Synology or Unraid, or a Raspberry Pi.
 
-Pick the way that suits your server:
+Pick the way that suits your server, or take the [AppImage](#on-your-desktop-appimage) on your Linux desktop:
 
 - **By an agent:** give Claude Code or another coding agent this repository and SSH access to your server and say:
   "Set up Haul on my server, following the [installation guide](https://firsttris.github.io/haul/installation.html)."
