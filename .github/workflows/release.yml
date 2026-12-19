@@ -179,7 +179,7 @@ jobs:
     uses: firsttris/workflows/.github/workflows/docker-release.yml@v1
     with:
       image: tristanteu/haul
-      description: Self-hosted download manager for file hosters, with web UI, plugins and auto-extract
+      description: Self-hosted download manager for direct links, videos, cloud storage and file hosters
       version-file: Cargo.toml
       release-artifact: haul-extension
     secrets: inherit

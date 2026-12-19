@@ -4,8 +4,8 @@
 # Locally: pip install -r requirements-docs.txt && zensical serve
 site_name: Haul
 site_description: >-
-  Haul, the self-hosted download manager for file hosters: one Rust binary with an
-  embedded web UI, hoster plugins in TypeScript, Click'n'Load, auto-extract.
+  Haul, the self-hosted download manager for direct links, videos, cloud storage and
+  file hosters: one Rust binary with an embedded web UI, hoster plugins in TypeScript, Click'n'Load, auto-extract.
 site_url: https://firsttris.github.io/haul/
 repo_url: https://github.com/firsttris/haul
 repo_name: firsttris/haul
