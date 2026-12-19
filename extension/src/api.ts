@@ -37,13 +37,23 @@ export async function stats(s: Settings): Promise<Stats> {
   return (await res.json()) as Stats;
 }
 
+export interface ProxyProfile {
+  id: number;
+  name: string;
+}
+
+/** The proxy profiles set up in Haul, for the choice in the popup and on the options page. */
+export async function proxies(s: Settings): Promise<ProxyProfile[]> {
+  return (await (await call(s, '/api/proxies')).json()) as ProxyProfile[];
+}
+
 /** Adds links to Haul, into the link grabber unless `start` is set. */
-export async function sendLinks(s: Settings, links: string[], sourcePage?: string): Promise<number> {
+export async function sendLinks(s: Settings, links: string[], sourcePage?: string, proxy: number | null = s.proxy): Promise<number> {
   if (links.length === 0) throw new HaulError('noLinks');
   const res = await call(s, '/api/links', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ links: links.join('\n'), start: s.start, source: 'extension', sourcePage }),
+    body: JSON.stringify({ links: links.join('\n'), start: s.start, source: 'extension', sourcePage, proxy: proxy ?? undefined }),
   });
   return ((await res.json()) as { packageId: number }).packageId;
 }
@@ -55,6 +65,7 @@ export async function sendLinks(s: Settings, links: string[], sourcePage?: strin
 export async function forwardCnl(s: Settings, action: 'add' | 'addcrypted2', body: string, page: string): Promise<void> {
   const form = new URLSearchParams(body);
   if (!form.get('source')) form.set('source', page);
+  if (s.proxy !== null) form.set('proxy', String(s.proxy));
   await call(s, `/api/cnl/flash/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

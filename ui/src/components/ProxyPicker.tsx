@@ -7,7 +7,8 @@ export function useProxies() {
   return useQuery({ queryKey: ['proxies'], queryFn: () => api<ProxyProfile[]>('/proxies') });
 }
 
-/** Which proxy profile a package goes out through. Not shown while no profile exists.
+/** Which proxy profile a package goes out through. Shown as soon as one profile exists, because
+ * even then the choice is proxy or direct.
  * `value` null: the default profile of the settings applies. `onChange(0)` is direct. */
 export function ProxyPicker({ id, value, onChange }: { id: string; value: number | null; onChange: (proxy: number) => void }) {
   const { data: proxies } = useProxies();

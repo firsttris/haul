@@ -163,3 +163,31 @@ async fn default_profile_applies_when_nothing_is_chosen() {
     assert_eq!(routes, vec![Some(id), None]);
     e.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn click_n_load_takes_the_proxy_the_extension_sends() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = Arc::new(engine_with(dir.path(), PluginManager::new(vec![], None)).await);
+    let id = add_profile(&e, "vpn-it", "http://127.0.0.1:9").await;
+    let post = |proxy: Option<String>| {
+        let e = e.clone();
+        async move {
+            let mut form = std::collections::HashMap::new();
+            if let Some(p) = proxy {
+                form.insert("proxy".to_string(), p);
+            }
+            let links = vec!["http://example.invalid/a.bin".to_string()];
+            let res = crate::cnl::submit(&e, links, &form, &axum::http::HeaderMap::new()).await;
+            assert_eq!(res.status(), axum::http::StatusCode::OK);
+        }
+    };
+    post(Some(id.to_string())).await;
+    post(Some("0".into())).await;
+    post(None).await;
+    let routes: Vec<Option<i64>> = sqlx::query_scalar("SELECT proxy_id FROM packages ORDER BY id")
+        .fetch_all(&e.db)
+        .await
+        .unwrap();
+    assert_eq!(routes, vec![Some(id), None, None]);
+    e.shutdown().await;
+}

@@ -1,11 +1,13 @@
-import { HaulError, sendLinks, stats } from './api';
+import { HaulError, proxies, sendLinks, stats } from './api';
 import { localize, t } from './i18n';
 import { linksInText } from './links';
+import { chosenProxy, fillProxySelect } from './proxy-select';
 import { loadSettings } from './settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const links = $<HTMLTextAreaElement>('links');
 const status = $<HTMLDivElement>('status');
+const proxy = $<HTMLSelectElement>('proxy');
 
 function show(ok: boolean, text: string) {
   status.textContent = text;
@@ -14,7 +16,9 @@ function show(ok: boolean, text: string) {
 
 async function send(list: string[], page?: string) {
   try {
-    await sendLinks(await loadSettings(), list, page);
+    const settings = await loadSettings();
+    // The popup's choice counts for this send; it starts at what the options say.
+    await sendLinks(settings, list, page, chosenProxy(proxy));
     show(true, list.length === 1 ? t('sentOne') : t('sentMany', String(list.length)));
     links.value = '';
   } catch (e) {
@@ -50,6 +54,7 @@ void loadSettings().then(async (s) => {
   try {
     const st = await stats(s);
     $('stats').textContent = t('statsLine', String(st.active), String(st.queued));
+    fillProxySelect(proxy, await proxies(s), s.proxy, true);
   } catch (e) {
     show(false, e instanceof HaulError ? t(e.key) : String(e));
   }

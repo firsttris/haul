@@ -52,6 +52,8 @@ addons.mozilla.org:
    *Options*) and enter:
    - **Haul address**, as you open it in the browser, e.g. `http://server.local:8080`
    - **API token** from step 1
+   - **Proxy for sent links** (shows up when Haul has proxy profiles, see [Proxies](proxies.md)):
+     *Haul's default*, *Direct* or one profile. The popup can change it for a single send.
 3. Click **Save** and allow what the browser asks for:
    - access to your Haul server, to send the links;
    - in Firefox, if not given on install, access to all websites, for Click'n'Load and captchas

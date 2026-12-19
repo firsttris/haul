@@ -1,5 +1,6 @@
-import { HaulError, stats } from './api';
+import { HaulError, proxies, stats } from './api';
 import { localize, t } from './i18n';
+import { chosenProxy, fillProxySelect } from './proxy-select';
 import { loadSettings, normalizeServer, originPattern, type Settings, saveSettings } from './settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -9,6 +10,7 @@ const token = $<HTMLInputElement>('token');
 const cnl = $<HTMLInputElement>('cnl');
 const start = $<HTMLInputElement>('start');
 const captcha = $<HTMLInputElement>('captcha');
+const proxy = $<HTMLSelectElement>('proxy');
 const status = $<HTMLDivElement>('status');
 
 function show(ok: boolean, text: string) {
@@ -20,7 +22,7 @@ function show(ok: boolean, text: string) {
 function current(): Settings {
   const address = normalizeServer(server.value);
   if (!address) throw new Error('no address');
-  return { server: address, token: token.value.trim(), cnl: cnl.checked, start: start.checked, captcha: captcha.checked };
+  return { server: address, token: token.value.trim(), cnl: cnl.checked, start: start.checked, captcha: captcha.checked, proxy: chosenProxy(proxy) };
 }
 
 const PAGES = ['http://*/*', 'https://*/*'];
@@ -46,10 +48,20 @@ function requestPermissions(s: Settings): Promise<boolean> {
   return chrome.permissions.request({ origins });
 }
 
+/** The profiles of the server in the proxy choice; it stays hidden when they cannot be read. */
+async function loadProxies(s: Settings) {
+  try {
+    fillProxySelect(proxy, await proxies(s), s.proxy, true);
+  } catch {
+    /* the status line says what is wrong */
+  }
+}
+
 async function check(s: Settings) {
   try {
     const st = await stats(s);
     show(true, t('connected', String(st.active), String(st.queued)));
+    await loadProxies(s);
   } catch (e) {
     show(false, e instanceof HaulError ? t(e.key) : String(e));
   }
@@ -98,4 +110,5 @@ void loadSettings().then((s) => {
   cnl.checked = s.cnl;
   start.checked = s.start;
   captcha.checked = s.captcha;
+  if (s.server && s.token) void loadProxies(s);
 });

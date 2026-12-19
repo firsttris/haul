@@ -46,8 +46,34 @@ limits are per IP.
 
 The proxy belongs to a **package**: pick it when you add links (link grabber), change it on a
 package in the link grabber later. **Direct** is always a choice. The choice is stored with the
-package, so retries, resumes and restarts keep the route. The browser extension and Click'n'Load
-use the default.
+package, so retries, resumes and restarts keep the route.
+
+Where a package comes from decides how the proxy is chosen:
+
+- **Link grabber**: the *Proxy* field of the form.
+- **[Browser extension](browser-extension.md)**: *Proxy for sent links* in its settings
+  (*Haul's default*, *Direct* or a profile), and a choice per send in the popup. The context menu
+  and Click'n'Load buttons use the setting from the options page.
+- **Click'n'Load from other senders** (a site posting to port 9666, `haul-cnl`): no choice is
+  possible, the default applies. These requests carry no proxy.
+- **API**: the `proxy` field, see below.
+
+### API
+
+`POST /api/links` with an API token (Settings → Click'n'Load from the desktop) or a session:
+
+```bash
+curl -X POST http://server.local:8080/api/links \
+  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
+  -d '{"links": "https://example.org/file.iso", "proxy": 2}'
+```
+
+`proxy` is the id of a profile. `0` is direct, a field that is left out takes the **default** of
+the settings, an id that does not exist is refused with an error. The ids come from
+`GET /api/proxies` (`[{"id": 2, "name": "vpn-fr", "url": "…", "username": null, "hasPassword": false}]`;
+the password is never returned). `PATCH /api/packages/{id}` with `{"proxy": 1}` changes the proxy
+of a package later, `{"proxy": 0}` makes it direct. The Click'n'Load form of the extension
+(`/api/cnl/flash/add`) takes the same id as the `proxy` field.
 
 The package shows `via vpn-fr` in the queue.
 

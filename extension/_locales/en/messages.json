@@ -127,5 +127,14 @@
   },
   "captchaNotSetUp": {
     "message": "Haul's extension does not solve captchas here yet: enter Haul's address in its settings (and keep “Solve Haul's captchas” on), then press “Solve” in Haul again."
+  },
+  "proxyLabel": {
+    "message": "Proxy for sent links"
+  },
+  "proxyDefault": {
+    "message": "Haul's default"
+  },
+  "proxyDirect": {
+    "message": "Direct (no proxy)"
   }
 }
