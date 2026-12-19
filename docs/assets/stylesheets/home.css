@@ -31,7 +31,7 @@
   color: var(--md-accent-fg-color);
 }
 
-/* "Hauled." and "Your server." in the orange of the icon */
+/* "Your server." in the orange of the icon */
 .md-typeset .showcase-accent {
   color: var(--md-accent-fg-color);
 }

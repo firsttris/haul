@@ -1,7 +1,7 @@
 ---
 title: Self-hosted download manager for file hosters
 description: >-
-  Haul downloads from file hosters on your own server: paste the links, close the laptop. Premium
+  Haul downloads from file hosters on your own server, NAS or Raspberry Pi. Premium
   accounts and free downloads, Click'n'Load, auto-extract, hoster plugins an agent writes. A tour in pictures.
 image: social-preview.png
 hide:
@@ -14,12 +14,10 @@ hide:
 
 <div class="showcase-hero" markdown>
 
-<p class="showcase-kicker">Self-hosted download manager</p>
+# Haul
 
-# Your downloads? <span class="showcase-accent">Hauled.</span>
-
-<p class="showcase-claim">Paste the links, close the laptop. Your server downloads from the file hosters, extracts
-and sorts, and your browser shows it live. A headless alternative to JDownloader and pyLoad.</p>
+<p class="showcase-claim">The self-hosted download manager for file hosters. Your server downloads, extracts and
+sorts, and your browser shows it live. A headless alternative to JDownloader and pyLoad.</p>
 
 [Install](installation.md){ .md-button .md-button--primary } [All features](overview.md){ .md-button }
 

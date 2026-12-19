@@ -1,8 +1,8 @@
 <div align="center">
 
-<h1>Your downloads? Hauled.</h1>
+<h1>Haul</h1>
 
-**Paste the links, close the laptop. Your server does the rest.**
+**The self-hosted download manager for file hosters.**
 
 <img src="docs/screenshot.png" alt="Haul web UI: download queue with five packages, five downloads running under a 60 MB/s limit" width="900">
 
