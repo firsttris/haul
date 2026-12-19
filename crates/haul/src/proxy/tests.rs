@@ -225,3 +225,99 @@ async fn refused_tunnel_is_not_a_dead_proxy() {
         .unwrap_err();
     assert!(is_down(&err), "{err:?}");
 }
+
+/// New credentials of an account: the sessions it saved through proxy profiles belong to the
+/// old login, just like the direct one, and must not come back on the next download.
+#[tokio::test]
+async fn new_credentials_drop_the_sessions_of_every_profile() {
+    use axum::body::Body;
+    use axum::http::{header, Method, Request};
+    use tower::ServiceExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let defaults = crate::config::Defaults {
+        config_dir: dir.path().join("config"),
+        tmp_dir: dir.path().join("tmp"),
+        done_dir: dir.path().join("done"),
+        listen: "127.0.0.1:0".parse().unwrap(),
+        app_secret: Some("test".into()),
+    };
+    let mut cfg = crate::config::Config::from_env_with(defaults).unwrap();
+    cfg.config_dir = dir.path().join("config");
+    cfg.cnl_listen = None;
+    cfg.initial_user = None;
+    cfg.desktop_token = Some("t".into());
+    std::fs::create_dir_all(&cfg.config_dir).unwrap();
+    let db = crate::db::connect(&cfg.db_path()).await.unwrap();
+    let events = crate::events::Events::new();
+    let captchas = Arc::new(crate::captcha::Captchas::new(events.clone()));
+    let plugins = Arc::new(PluginManager::new(vec![], None));
+    let engine = Engine::new(db, cfg, plugins, events).await.unwrap();
+    let app = Arc::new(App {
+        engine: engine.clone(),
+        captchas,
+    });
+    let r = axum::Router::new().nest("/api", crate::api::router(app));
+    let send = |method: Method, uri: &str, body: &str, cookie: Option<&str>| {
+        let mut req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(c) = cookie {
+            req = req.header(header::COOKIE, c);
+        }
+        r.clone()
+            .oneshot(req.body(Body::from(body.to_string())).unwrap())
+    };
+    let login = send(Method::POST, "/api/auth/desktop", r#"{"token":"t"}"#, None)
+        .await
+        .unwrap();
+    let cookie = login.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+
+    let db = &engine.db;
+    let account: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts(plugin_id, user, secret, session, created_at)
+         VALUES('h', 'me', ?, 'old-direct', 0) RETURNING id",
+    )
+    .bind(engine.secrets.encrypt("old").unwrap())
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let proxy: i64 = sqlx::query_scalar(
+        "INSERT INTO proxies(name, url, created_at) VALUES('fr', 'http://fr:8888', 0) RETURNING id",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    store_session(db, account, proxy, "old-via-fr")
+        .await
+        .unwrap();
+
+    let resp = send(
+        Method::PATCH,
+        &format!("/api/accounts/{account}"),
+        r#"{"secret":"new"}"#,
+        Some(&cookie),
+    )
+    .await
+    .unwrap();
+    assert!(resp.status().is_success(), "{}", resp.status());
+    let direct: Option<String> = sqlx::query_scalar("SELECT session FROM accounts WHERE id = ?")
+        .bind(account)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(direct, None);
+    assert_eq!(
+        stored_session(db, account, proxy).await.unwrap(),
+        None,
+        "the old login's session through the profile is still stored"
+    );
+    engine.shutdown().await;
+}
