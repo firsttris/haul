@@ -1183,6 +1183,10 @@ pre.code {
   cursor: pointer;
   padding: 8px 0;
 }
+/* The name column takes what is left, so a long link gets cut off instead of pushing status and bin onto a line of their own */
+.list-row.pick > .grow {
+  flex-basis: 0;
+}
 /* Left out, but still readable and its buttons still plain: only the name and the link fade */
 .list-row.unchecked > .grow,
 .list-row.unchecked > .pill,
