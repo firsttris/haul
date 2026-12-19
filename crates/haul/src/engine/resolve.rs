@@ -72,6 +72,11 @@ pub(super) async fn resolve(
                 tracing::info!(id = d.id, via = %c.plugin.id, "multihoster resolved the link");
                 return Ok(route(engine, &c.plugin, Some(&c.account), proxy, r));
             }
+            // The proxy is down, not the multihoster: no pause for it (that would hold every
+            // route), and the next candidate goes through the same dead proxy.
+            Err(e) if proxy.is_some_and(|p| crate::proxy::is_unreachable(&e, p)) => {
+                return Err(e.into());
+            }
             Err(e) => {
                 tracing::info!(
                     id = d.id,
