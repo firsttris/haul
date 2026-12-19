@@ -217,7 +217,7 @@ Rules:
 
 ## 6. Docs for a new or changed hoster
 
-- `README.md`: the *Supported hosters* table.
+- `README.md`: the hoster's name in the *Supported hosters* list (names only; the details are in the docs).
 - `docs/hosters.md`: *Supported hosters*, the domains table, and *Hoster notes* if the hoster has
   quirks users must know (cookies, waits, captchas).
 - `.github/hoster-probe.json`: an entry only if the case expects something other than `*`
