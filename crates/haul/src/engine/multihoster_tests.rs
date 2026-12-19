@@ -15,7 +15,12 @@ use crate::plugins::PluginManager;
 /// A hoster plugin `h` for `h.test` links and a multihoster `mh` that lists `h.test` and
 /// `other.test`. Each `resolve` says through `?via=` who resolved the link, and fails when its
 /// body below says so.
-async fn setup(dir: &std::path::Path, base: &str, hoster: &str, multi: &str) -> Arc<Engine> {
+pub(super) async fn setup(
+    dir: &std::path::Path,
+    base: &str,
+    hoster: &str,
+    multi: &str,
+) -> Arc<Engine> {
     let plugin_dir = dir.join("plugins");
     std::fs::create_dir_all(&plugin_dir).unwrap();
     std::fs::write(
@@ -46,7 +51,7 @@ async fn setup(dir: &std::path::Path, base: &str, hoster: &str, multi: &str) -> 
     engine_with(dir, plugins).await
 }
 
-async fn add_account(e: &Engine, plugin: &str, user: &str) -> i64 {
+pub(super) async fn add_account(e: &Engine, plugin: &str, user: &str) -> i64 {
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO accounts(plugin_id, user, secret, created_at) VALUES(?, ?, ?, 0) RETURNING id",
     )
@@ -61,7 +66,7 @@ async fn add_account(e: &Engine, plugin: &str, user: &str) -> i64 {
 }
 
 /// Serves a small file at `/file.bin` and notes the `via` of each request: who resolved the link.
-async fn file_server(seen: Arc<Mutex<Vec<String>>>) -> String {
+pub(super) async fn file_server(seen: Arc<Mutex<Vec<String>>>) -> String {
     let app = axum::Router::new().route(
         "/file.bin",
         get(move |Query(q): Query<HashMap<String, String>>| {

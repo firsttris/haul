@@ -2508,6 +2508,7 @@ mod engine_tests {
                         message: "limit".into(),
                         wait_secs: None,
                         hoster_wide: false,
+                        proxy_down: false,
                     },
                 )
                 .await;

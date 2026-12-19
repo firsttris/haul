@@ -506,6 +506,12 @@ impl PluginManager {
             s.clients = build_clients(&self.user_agent, Some(s.cookies.clone()), proxy);
             s.proxy_fp = fp;
         }
+        // A renamed profile keeps its clients; its errors name it as it is called now.
+        if let (Some(p), Some(route)) = (proxy, s.clients.proxy.as_mut()) {
+            if *route.name != *p.name {
+                route.name = Arc::from(p.name.as_str());
+            }
+        }
         (s.clients.clone(), s.busy.clone())
     }
 
@@ -624,6 +630,7 @@ impl PluginManager {
                         message: crate::msg!("server_proxy_unreachable", proxy = name),
                         wait_secs: Some(PROXY_RETRY_SECS),
                         hoster_wide: false,
+                        proxy_down: true,
                     }
                 }
                 _ => e,
