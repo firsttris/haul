@@ -174,8 +174,7 @@ The finished plugin runs in Haul's QuickJS sandbox; your own load from `/config/
 
 ## Why Haul?
 
-<p class="showcase-claim">Your downloads belong on the machine that stores them, not on the laptop that has to
-stay awake.</p>
+<p class="showcase-claim">A download manager built for the server, with hoster plugins you can fix yourself.</p>
 
 </div>
 
