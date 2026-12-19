@@ -14,7 +14,6 @@ binary, and hoster plugins that an AI agent writes and repairs.
 [![CI](https://github.com/firsttris/haul/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/haul/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/firsttris/haul?logo=github&label=release)](https://github.com/firsttris/haul/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
-[![Hosters](https://img.shields.io/badge/Hosters-12-16a34a)](#supported-hosters)
 [![Docs](https://img.shields.io/badge/Docs-firsttris.github.io%2Fhaul-4f46e5?logo=materialformkdocs&logoColor=white)](https://firsttris.github.io/haul/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/haul?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/haul)
 
@@ -78,26 +77,12 @@ Chinese text appear in English. The browser extension speaks all three.
 
 ## Supported hosters
 
-| Hoster | Free | Account | Folders |
-|---|:---:|:---:|:---:|
-| **1fichier** | ✅ | API key | ✅ |
-| **Datanodes** | ✅ | ✅ | |
-| **ddownload** | ✅ | ✅ premium | |
-| **DepositFiles** (dfiles.com) | ✅ | | |
-| **FileJoker** | ✅ (picture captcha, click in Haul) | | |
-| **FileQ** | ✅ | ✅ | |
-| **Filekeeper** | ✅ | ✅ | |
-| **Gofile** | ✅ | API token | ✅ |
-| **Google Drive** (incl. Docs export) | ✅ | browser cookies | ✅ |
-| **Keep2Share** (k2s.cc) | ✅ | | |
-| **MEGA** | ✅ | ✅ | ✅ |
-| **Mediafire** | ✅ | ✅ | ✅ |
-| **MegaUp** | ✅ ([Cloudflare solver](https://firsttris.github.io/haul/cloudflare.html)) | | |
-| **RapidGator** (rg.to) | ✅ | ✅ premium | |
-| **Send** (send.now, send.cm, tusfiles, userscloud) | ✅ | ✅ premium, API key | ✅ |
-| **Real-Debrid**, **AllDebrid**, **Debrid-Link** (multihosters) | | API key: the hosters they support | |
+1fichier · Datanodes · ddownload · DepositFiles · FileJoker · FileQ · Filekeeper · Gofile · Google Drive ·
+Keep2Share · MEGA · Mediafire · MegaUp · RapidGator · Send (send.now, send.cm, tusfiles, userscloud), and the
+multihosters Real-Debrid, AllDebrid and Debrid-Link with your API key.
 
-Plus every direct HTTP(S) link. Details per hoster: [Hosters](https://firsttris.github.io/haul/hosters.html).
+Plus every direct HTTP(S) link. What works without an account, with one and for folders, and each hoster's domains:
+[Hosters](https://firsttris.github.io/haul/hosters.html).
 Missing one? [Let an agent write the plugin](#writing-plugins) or [ask for it](https://github.com/firsttris/haul/issues/new).
 
 ## How it works
@@ -260,8 +245,20 @@ takes Click'n'Load from link sites and adds *Send to Haul* to the right-click me
 <details>
 <summary><b>Is it legal?</b></summary>
 
-Haul is a download manager, like the one in your browser. Use it only for files you are allowed to download, and
-within the terms of the hosters you use. It is not affiliated with any file hoster, JDownloader or pyLoad.
+Haul is a download manager, like the one in your browser: it fetches files that anyone can open in a browser, waits
+the countdowns and keeps to the limits the hosters set. What you download with it, and how, is up to you:
+
+- **Only download what you are allowed to.** Copyright law applies to Haul as it applies to your browser; in many
+  countries, Germany among them, downloading a copy that was obviously uploaded or made unlawfully is itself unlawful.
+- **The hosters' terms are yours to keep.** Accounts, debrid services, captcha solving services and Cloudflare
+  solvers are optional, and some hosters forbid them, or automated downloads at all, in their terms. Breaking them
+  can cost you your account there.
+- **Videos:** Haul uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), which Haul downloads from yt-dlp's releases.
+  Video sites such as YouTube allow downloads only in some cases, and courts have judged tools like it
+  differently; check what applies where you live.
+
+Haul is not affiliated with any file hoster, video site, captcha service, JDownloader or pyLoad. It comes without
+any warranty ([AGPL-3.0](LICENSE), sections 15 and 16). This is not legal advice.
 </details>
 
 <details>
