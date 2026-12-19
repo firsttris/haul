@@ -1,8 +1,8 @@
 ---
-title: Self-hosted download manager for file hosters
+title: Self-hosted download manager for direct links, videos, cloud storage and file hosters
 description: >-
-  Haul downloads from file hosters on your own server, NAS or Raspberry Pi. Premium
-  accounts and free downloads, Click'n'Load, auto-extract, hoster plugins an agent writes. A tour in pictures.
+  Haul downloads direct links, videos, cloud storage and file hosters on your own server, NAS
+  or Raspberry Pi. Premium accounts and free downloads, Click'n'Load, auto-extract, hoster plugins an agent writes. A tour in pictures.
 image: social-preview.png
 hide:
   - navigation
@@ -16,8 +16,8 @@ hide:
 
 # Haul
 
-<p class="showcase-claim">The self-hosted download manager for file hosters. Your server downloads, extracts and
-sorts, and your browser shows it live. A headless alternative to JDownloader and pyLoad.</p>
+<p class="showcase-claim">The self-hosted download manager for direct links, videos, cloud storage and file
+hosters. Your server downloads, extracts and sorts, and your browser shows it live. A headless alternative to JDownloader and pyLoad.</p>
 
 [Install](installation.md){ .md-button .md-button--primary } [All features](overview.md){ .md-button }
 
@@ -244,7 +244,7 @@ Give Claude Code or another coding agent the repository and SSH access to your s
 
 ## Your downloads. <span class="showcase-accent">Your server.</span>
 
-<p class="showcase-claim">For everyone who downloads from file hosters and has a server running anyway.</p>
+<p class="showcase-claim">For everyone who downloads large files regularly and has a server running anyway.</p>
 
 [Install](installation.md){ .md-button .md-button--primary } [Write a plugin](plugins-with-claude.md){ .md-button } [Source code on GitHub](https://github.com/firsttris/haul){ .md-button }
 

@@ -2,7 +2,7 @@
 
 <h1>Haul</h1>
 
-**The self-hosted download manager for file hosters.**
+**The self-hosted download manager for your server: direct links, videos, cloud storage and file hosters.**
 
 <img src="docs/screenshot.png" alt="Haul web UI: download queue with five packages, five downloads running under a 60 MB/s limit" width="900">
 
@@ -39,8 +39,8 @@ an AI agent writes and repairs.
 
 **A download manager built for the server, with hoster plugins you can fix yourself.**
 
-**For whom?** Everyone who downloads from file hosters and has a server, a NAS or a Raspberry Pi running anyway,
-or just a Linux PC, with or without premium accounts.
+**For whom?** Everyone who downloads large files regularly, from cloud storage, video sites or file hosters, and
+has a server, a NAS or a Raspberry Pi running anyway, or just a Linux PC, with or without premium accounts.
 
 - **Made for the server**: one Rust binary with the web UI built in, no VNC, no account in someone's cloud; on
   your Linux PC the same Haul runs as an [AppImage](#on-your-desktop-appimage) in its own window
@@ -48,6 +48,7 @@ or just a Linux PC, with or without premium accounts.
 - **Plugins you can fix**: small TypeScript files, your own loaded from `/config/plugins` with one click
 - **…or let an agent fix them**: name a hoster, and the agent writes the plugin and its tests, tries it on the real
   hoster and repairs it when the hoster changes its pages, see [Writing plugins](#writing-plugins)
+- **Fair to the hosters**: Haul waits the countdowns, keeps to their limits, and captchas are solved by people
 
 ## Features
 
