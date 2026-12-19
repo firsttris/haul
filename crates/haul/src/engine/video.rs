@@ -16,6 +16,7 @@ use super::worker::{cancellable, finish_file, Failure};
 use super::{Engine, Progress};
 use crate::db::{self, Download, KIND_FILE, KIND_VIDEO};
 use crate::events::Topic;
+use crate::proxy::ProxyProfile;
 use crate::util;
 use crate::ytdlp::args::{self, Line, Tally};
 use crate::ytdlp::{is_offline, Detected};
@@ -30,10 +31,22 @@ const TOO_MANY_WAIT: u64 = 15 * 60;
 pub(super) async fn is_video(
     engine: &Engine,
     d: &Download,
+    proxy: Option<&ProxyProfile>,
     cancel: &CancellationToken,
 ) -> Result<bool, Failure> {
     if engine.plugins.find_for(&d.url).is_some() {
         return Ok(false);
+    }
+    // yt-dlp is a process of its own and does not go through proxy profiles (yet): it must not
+    // fetch a link of a package that is meant to leave through a proxy.
+    if let Some(proxy) = proxy {
+        return match d.kind.as_deref() {
+            Some(KIND_VIDEO) => Err(Failure::Fail(crate::msg!(
+                "server_proxy_video",
+                proxy = proxy.name
+            ))),
+            _ => Ok(false),
+        };
     }
     match d.kind.as_deref() {
         Some(KIND_VIDEO) => return Ok(true),

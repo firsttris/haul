@@ -5,6 +5,7 @@ import { api, fetcherOf, type Package, post } from '../api';
 import { partialArchives } from '../components/archive';
 import { IconPlay, IconRefresh, IconTrash } from '../components/icons';
 import { PageHeader, usePackages } from '../components/Layout';
+import { ProxyPicker } from '../components/ProxyPicker';
 import { describe, toneColor } from '../components/status';
 import { loadUnchecked, pruneUnchecked, saveUnchecked, type Unchecked } from '../components/unchecked';
 import { bytes } from '../format';
@@ -19,8 +20,10 @@ function AddLinksForm() {
   // One password for the protected download and the archive; the server uses it as both.
   const [password, setPassword] = useState('');
   const [start, setStart] = useState(false);
+  // null: the default profile of the settings.
+  const [proxy, setProxy] = useState<number | null>(null);
   const add = useMutation({
-    mutationFn: () => post<{ packageId: number }>('/links', { links, packageName, targetDir, password, start }),
+    mutationFn: () => post<{ packageId: number }>('/links', { links, packageName, targetDir, password, start, proxy: proxy ?? undefined }),
     onSuccess: () => {
       setLinks('');
       setPackageName('');
@@ -81,6 +84,7 @@ function AddLinksForm() {
         />
         <span className="help">{m.collector_passwordHelp()}</span>
       </div>
+      <ProxyPicker id="proxy" value={proxy} onChange={setProxy} />
       {add.error && (
         <div className="notice" role="alert">
           {add.error.message}
@@ -173,6 +177,7 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
           />
         </div>
       </div>
+      <ProxyPicker id={`proxy-${pkg.id}`} value={pkg.proxyId ?? 0} onChange={(proxy) => save.mutate({ proxy })} />
       <div className="subtitle" style={{ fontSize: 13 }}>
         {pkg.source === 'cnl'
           ? "Click'n'Load"

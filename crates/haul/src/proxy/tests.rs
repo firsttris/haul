@@ -1,0 +1,227 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+use super::is_down;
+use super::*;
+use crate::plugins::PluginManager;
+
+/// A small HTTP proxy: plain requests with an absolute URI are forwarded, `CONNECT` becomes a
+/// tunnel. `hits` counts the requests that came through.
+pub(crate) async fn proxy_server(hits: Arc<AtomicU64>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let Ok((client, _)) = listener.accept().await else {
+                return;
+            };
+            let hits = hits.clone();
+            tokio::spawn(async move {
+                let _ = serve_proxy(client, hits).await;
+            });
+        }
+    });
+    format!("http://{addr}")
+}
+
+async fn serve_proxy(mut client: TcpStream, hits: Arc<AtomicU64>) -> std::io::Result<()> {
+    let mut head = Vec::new();
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        if client.read(&mut byte).await? == 0 {
+            return Ok(());
+        }
+        head.push(byte[0]);
+    }
+    let text = String::from_utf8_lossy(&head).into_owned();
+    let line = text.lines().next().unwrap_or_default();
+    let mut parts = line.split_whitespace();
+    let (method, target) = (
+        parts.next().unwrap_or_default(),
+        parts.next().unwrap_or_default(),
+    );
+    hits.fetch_add(1, Ordering::SeqCst);
+    if method == "CONNECT" {
+        let mut upstream = TcpStream::connect(target).await?;
+        client
+            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            .await?;
+        tokio::io::copy_bidirectional(&mut client, &mut upstream).await?;
+        return Ok(());
+    }
+    let url = url::Url::parse(target).map_err(std::io::Error::other)?;
+    let host = url.host_str().unwrap_or_default();
+    let mut upstream = TcpStream::connect((host, url.port().unwrap_or(80))).await?;
+    let path = &target[url.origin().ascii_serialization().len()..];
+    let rewritten = text.replacen(target, if path.is_empty() { "/" } else { path }, 1);
+    upstream.write_all(rewritten.as_bytes()).await?;
+    tokio::io::copy_bidirectional(&mut client, &mut upstream).await?;
+    Ok(())
+}
+
+#[test]
+fn only_http_proxy_addresses_are_accepted() {
+    assert!(ProxyProfile::new(1, "a", "http://gluetun:8888", None, None).is_ok());
+    assert!(ProxyProfile::new(1, "a", " https://p.example:3128 ", Some("u"), Some("p")).is_ok());
+    for bad in ["", "gluetun:8888", "ftp://x:1", "socks5://x:1", "http://"] {
+        assert!(ProxyProfile::new(1, "a", bad, None, None).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn login_changes_the_fingerprint() {
+    let a = ProxyProfile::new(1, "a", "http://p:1", None, None).unwrap();
+    let b = ProxyProfile::new(1, "a", "http://p:1", Some("u"), Some("x")).unwrap();
+    let c = ProxyProfile::new(1, "renamed", "http://p:1", None, None).unwrap();
+    assert_ne!(a.fingerprint(), b.fingerprint());
+    assert_eq!(a.fingerprint(), c.fingerprint());
+}
+
+/// Cookies of a login are kept per proxy profile: one account through two exit addresses
+/// has two sessions, and editing a profile keeps its cookies while the clients are rebuilt.
+#[test]
+fn sessions_are_kept_per_profile() {
+    let plugins = PluginManager::new(vec![], None);
+    let fr = ProxyProfile::new(1, "fr", "http://fr:8888", None, None).unwrap();
+    let it = ProxyProfile::new(2, "it", "http://it:8888", None, None).unwrap();
+    let jar = |p: Option<&ProxyProfile>| plugins.clients_for("h", Some(7), p).jar.unwrap();
+    let (direct, via_fr, via_it) = (jar(None), jar(Some(&fr)), jar(Some(&it)));
+    assert!(!Arc::ptr_eq(&direct, &via_fr) && !Arc::ptr_eq(&via_fr, &via_it));
+    assert!(Arc::ptr_eq(&via_fr, &jar(Some(&fr))));
+    assert!(plugins.has_session("h", 7, Some(&fr)) && !plugins.has_session("h", 8, Some(&fr)));
+
+    let moved = ProxyProfile::new(1, "fr", "http://fr2:8888", None, None).unwrap();
+    assert!(
+        Arc::ptr_eq(&via_fr, &jar(Some(&moved))),
+        "cookies survive an edit"
+    );
+    plugins.forget_account("h", 7);
+    assert!(!plugins.has_session("h", 7, Some(&fr)) && !plugins.has_session("h", 7, None));
+}
+
+/// What goes through a profile's client reaches the proxy; what does not, does not. A proxy
+/// that is down is an error of the request, never a direct connection.
+#[tokio::test]
+async fn clients_go_through_the_proxy_and_never_around_it() {
+    let origin_hits = Arc::new(AtomicU64::new(0));
+    let counted = origin_hits.clone();
+    let app = axum::Router::new().route(
+        "/",
+        axum::routing::get(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+            async { "origin" }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let plugins = PluginManager::new(vec![], None);
+    let seen = Arc::new(AtomicU64::new(0));
+    let up = ProxyProfile::new(1, "up", &proxy_server(seen.clone()).await, None, None).unwrap();
+    let body = plugins
+        .direct_clients(Some(&up))
+        .follow
+        .get(&origin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(body.text().await.unwrap(), "origin");
+    assert_eq!(
+        seen.load(Ordering::SeqCst),
+        1,
+        "the request did not use the proxy"
+    );
+
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let down = ProxyProfile::new(
+        2,
+        "down",
+        &format!("http://{}", closed.local_addr().unwrap()),
+        None,
+        None,
+    )
+    .unwrap();
+    drop(closed);
+    let err = plugins
+        .direct_clients(Some(&down))
+        .follow
+        .get(&origin)
+        .send()
+        .await
+        .unwrap_err();
+    assert!(err.is_connect(), "{err:?}");
+    assert_eq!(
+        origin_hits.load(Ordering::SeqCst),
+        1,
+        "went around the dead proxy"
+    );
+}
+
+/// A proxy that answers but cannot reach the target (Gluetun's tunnel to a blocked site) is not
+/// a proxy that is down: the download takes the usual network error and retries with backoff.
+#[tokio::test]
+async fn refused_tunnel_is_not_a_dead_proxy() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (mut s, _) = l.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut b = [0u8; 1024];
+                let _ = s.read(&mut b).await;
+                let _ = s
+                    .write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+                    .await;
+            });
+        }
+    });
+    let plugins = PluginManager::new(vec![], None);
+    let answering = ProxyProfile::new(1, "x", &format!("http://{addr}"), None, None).unwrap();
+    let err = plugins
+        .direct_clients(Some(&answering))
+        .follow
+        .get("https://example.invalid/")
+        .send()
+        .await
+        .unwrap_err();
+    assert!(err.is_connect() && !is_down(&err), "{err:?}");
+
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gone = ProxyProfile::new(
+        2,
+        "y",
+        &format!("http://{}", closed.local_addr().unwrap()),
+        None,
+        None,
+    )
+    .unwrap();
+    drop(closed);
+    let err = plugins
+        .direct_clients(Some(&gone))
+        .follow
+        .get("https://example.invalid/")
+        .send()
+        .await
+        .unwrap_err();
+    let mut chain = vec![];
+    let mut src = std::error::Error::source(&err);
+    while let Some(x) = src {
+        chain.push(x.to_string());
+        src = x.source();
+    }
+    assert!(is_down(&err), "{chain:?}");
+
+    // A proxy whose name does not resolve any more (its container is gone).
+    let unnamed =
+        ProxyProfile::new(3, "z", "http://no-such-proxy.invalid:8888", None, None).unwrap();
+    let err = plugins
+        .direct_clients(Some(&unnamed))
+        .follow
+        .get("https://example.invalid/")
+        .send()
+        .await
+        .unwrap_err();
+    assert!(is_down(&err), "{err:?}");
+}

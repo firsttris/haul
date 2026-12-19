@@ -31,6 +31,18 @@ pub struct HttpClients {
     /// The User-Agent a captcha solving service solved with, by site: the session's later
     /// requests there go out with it, as the services ask.
     pub agents: SolverAgents,
+    /// The proxy profile the clients go through, if any. Such a session cannot use the
+    /// Cloudflare solver, which would fetch the page from Haul's own address.
+    pub proxy: Option<ProxyRoute>,
+}
+
+/// The proxy profile of a session, as far as the plugin host needs it.
+#[derive(Clone)]
+pub struct ProxyRoute {
+    pub name: Arc<str>,
+    /// Set when a request of the current call could not reach the proxy, so the call ends as a
+    /// temporary error (whatever the plugin made of the failed request).
+    pub down: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// See [`HttpClients::agents`].
@@ -317,7 +329,19 @@ async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
     {
         rb = rb.header(reqwest::header::CONTENT_LENGTH, "0");
     }
-    let mut resp = rb.send().await?;
+    let mut resp = match rb.send().await {
+        Ok(r) => r,
+        Err(e) => {
+            if let (Some(proxy), true) = (&clients.proxy, crate::proxy::is_down(&e)) {
+                proxy.down.store(true, std::sync::atomic::Ordering::Relaxed);
+                return Err(anyhow!(crate::msg!(
+                    "server_proxy_unreachable",
+                    proxy = proxy.name
+                )));
+            }
+            return Err(e.into());
+        }
+    };
     let status = resp.status().as_u16();
     let url = resp.url().to_string();
     let mut headers: HashMap<String, String> = HashMap::new();
@@ -354,6 +378,14 @@ async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
     let body = String::from_utf8_lossy(&body).into_owned();
     if method == reqwest::Method::GET && crate::cloudflare::is_challenge(status, &headers, &body) {
         if let Some(solver) = crate::cloudflare::solver() {
+            // The solver's cf_clearance is tied to the IP that solved it: through a proxy it
+            // would not be valid, and the solver itself does not go through the proxy.
+            if let Some(proxy) = &clients.proxy {
+                return Err(anyhow!(crate::msg!(
+                    "server_proxy_cloudflare",
+                    proxy = proxy.name
+                )));
+            }
             return solve_challenge(clients, &solver, &req.url).await;
         }
     }
@@ -886,6 +918,7 @@ mod tests {
             no_follow: Client::new(),
             jar: Some(Arc::default()),
             agents: Default::default(),
+            proxy: None,
         }
     }
 
@@ -1018,6 +1051,7 @@ mod bundled {
                 no_follow: Client::new(),
                 jar: None,
                 agents: Default::default(),
+                proxy: None,
             };
             invoke(
                 "1fichier",
@@ -1078,6 +1112,7 @@ mod bundled {
             no_follow: Client::new(),
             jar: None,
             agents: Default::default(),
+            proxy: None,
         };
         let v = invoke(
             "mega",
@@ -1108,6 +1143,7 @@ mod bundled {
             no_follow: Client::new(),
             jar: None,
             agents: Default::default(),
+            proxy: None,
         };
         let v = invoke(
             "c",
@@ -1142,6 +1178,7 @@ mod bundled {
             no_follow: Client::new(),
             jar: None,
             agents: Default::default(),
+            proxy: None,
         };
         let html = r#"<form id="download-form" action="https://drive.usercontent.google.com/download" method="get"><input type="hidden" name="id" value="abc"><input type="hidden" name="confirm" value="t"></form>"#;
         let v = invoke(
@@ -1170,6 +1207,7 @@ mod bundled {
             no_follow: Client::new(),
             jar: None,
             agents: Default::default(),
+            proxy: None,
         };
         let v = invoke(
             "gdrive",
@@ -1209,6 +1247,7 @@ mod bundled {
             no_follow: Client::new(),
             jar: None,
             agents: Default::default(),
+            proxy: None,
         };
         let v = invoke(
             "h",
@@ -1271,6 +1310,7 @@ mod cookie_and_file_tests {
             no_follow: build(),
             jar: Some(jar.clone()),
             agents: Default::default(),
+            proxy: None,
         };
         let code = r#"
             var __plugin = { default: { id: "c", version: 1, matches: [],
@@ -1349,6 +1389,7 @@ mod cookie_and_file_tests {
             no_follow: build(),
             jar: Some(jar.clone()),
             agents: Default::default(),
+            proxy: None,
         };
         let code = r#"
             var __plugin = { default: { id: "c", version: 1, matches: [],
@@ -1419,6 +1460,7 @@ mod cookie_and_file_tests {
             no_follow: build(),
             jar: Some(jar.clone()),
             agents: Default::default(),
+            proxy: None,
         };
         let captchas = Arc::new(crate::captcha::Captchas::new(crate::events::Events::new()));
         let asker = crate::captcha::Asker {
@@ -1515,6 +1557,7 @@ mod cookie_and_file_tests {
             no_follow: build(),
             jar: Some(jar.clone()),
             agents: Default::default(),
+            proxy: None,
         };
         let captchas = Arc::new(crate::captcha::Captchas::new(crate::events::Events::new()));
         let asker = crate::captcha::Asker {
@@ -1612,6 +1655,7 @@ mod empty_post_tests {
             no_follow: Client::new(),
             jar: None,
             agents: Default::default(),
+            proxy: None,
         };
         for body in [r#""body":"","#, ""] {
             let raw = format!(
@@ -1650,6 +1694,7 @@ mod empty_post_tests {
             no_follow: Client::new(),
             jar: None,
             agents: Default::default(),
+            proxy: None,
         };
         let url = format!("http://{addr}/uc");
         let file = do_http(

@@ -48,6 +48,8 @@ pub struct Package {
     pub collector: bool,
     pub extract: Option<String>,
     pub extract_error: Option<String>,
+    /// The proxy profile the downloads go through; none is direct (`proxy.rs`).
+    pub proxy_id: Option<i64>,
     pub created_at: i64,
 }
 
@@ -213,6 +215,9 @@ pub struct Settings {
     pub video_quality: crate::ytdlp::args::Quality,
     /// Videos (yt-dlp): SponsorBlock segments marked as chapters or cut out.
     pub video_sponsorblock: crate::ytdlp::args::SponsorBlock,
+    /// The proxy profile new packages go through unless the add dialog says otherwise; none is
+    /// direct.
+    pub default_proxy: Option<i64>,
 }
 
 /// Settings key of the archive password list (JD ExtractionConfig `getPasswordList`): tried on
@@ -235,6 +240,7 @@ impl Default for Settings {
             cloudflare_solver: String::new(),
             video_quality: crate::ytdlp::args::Quality::default(),
             video_sponsorblock: crate::ytdlp::args::SponsorBlock::default(),
+            default_proxy: None,
         }
     }
 }

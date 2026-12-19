@@ -15,6 +15,7 @@ import { useCaptchas } from '../components/Captchas';
 import { HashBadge } from '../components/HashBadge';
 import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconPlus, IconTrash, IconX } from '../components/icons';
 import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
+import { useProxyName } from '../components/ProxyPicker';
 import { describe, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { bytes, duration, percent, speed } from '../format';
 import { localize, pickMsg } from '../i18n';
@@ -435,6 +436,7 @@ function PackageRow({
   const running = pkg.downloads.some((d) => isActive(d) || d.status === 'queued');
   const resumable = pkg.downloads.some((d) => d.status === 'paused' || d.status === 'failed');
   const extractPercent = useLive().extract.get(pkg.id);
+  const proxyName = useProxyName(pkg.proxyId);
   const extract =
     pkg.extract === 'running'
       ? extractPercent !== undefined
@@ -458,7 +460,7 @@ function PackageRow({
             {pkg.name}
           </div>
           <div className="meta">
-            {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %
+            {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %{proxyName && ` · ${m.proxy_via({ name: proxyName })}`}
             {extract && (
               <span style={{ color: pkg.extract === 'failed' ? 'var(--err)' : undefined }} title={localize(pkg.extractError) ?? undefined}>
                 {' '}

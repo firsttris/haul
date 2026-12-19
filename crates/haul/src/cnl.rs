@@ -98,6 +98,7 @@ async fn submit(
             .map(str::to_string),
         passwords: form.get("passwords").cloned(),
         download_password: None,
+        proxy: None,
     };
     match engine.add_links(req).await {
         Ok(id) => {
