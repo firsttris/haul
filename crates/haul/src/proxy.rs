@@ -126,11 +126,6 @@ pub fn is_down(e: &reqwest::Error) -> bool {
     false
 }
 
-/// Whether a plugin call failed because `proxy` could not be reached (see `plugins::call`).
-pub fn is_unreachable(e: &crate::plugins::PluginError, proxy: &ProxyProfile) -> bool {
-    e.message == crate::msg!("server_proxy_unreachable", proxy = proxy.name)
-}
-
 /// The encrypted session an account saved through proxy profile `proxy`.
 pub async fn stored_session(db: &Db, account: i64, proxy: i64) -> Result<Option<String>> {
     Ok(sqlx::query_scalar(

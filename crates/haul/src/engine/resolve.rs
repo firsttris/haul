@@ -74,7 +74,7 @@ pub(super) async fn resolve(
             }
             // The proxy is down, not the multihoster: no pause for it (that would hold every
             // route), and the next candidate goes through the same dead proxy.
-            Err(e) if proxy.is_some_and(|p| crate::proxy::is_unreachable(&e, p)) => {
+            Err(e) if e.proxy_down => {
                 return Err(e.into());
             }
             Err(e) => {
