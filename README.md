@@ -37,7 +37,7 @@ binary, and hoster plugins that an AI agent writes and repairs.
 
 ## Why Haul?
 
-**Your downloads belong on the machine that stores them, not on the laptop that has to stay awake.**
+**A download manager built for the server, with hoster plugins you can fix yourself.**
 
 JDownloader has the best hoster support there is, but it is a Java desktop app; on a server it runs behind VNC or a
 cloud remote. pyLoad is made for servers, but many of its hoster plugins have fallen behind. Haul is one small
