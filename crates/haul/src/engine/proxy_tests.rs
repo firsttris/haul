@@ -249,3 +249,74 @@ async fn dead_proxy_does_not_pause_the_multihoster_for_others() {
     );
     e.shutdown().await;
 }
+
+/// A renamed profile (same address) keeps its cached clients: their proxy errors must still be
+/// told apart from the multihoster's own, and name the profile as it is called now.
+#[tokio::test(flavor = "multi_thread")]
+async fn renamed_dead_proxy_does_not_pause_the_multihoster() {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let base = mh::file_server(seen.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let e = mh::setup(
+        dir.path(),
+        &base,
+        "",
+        r#"if (link.includes("/via-proxy/")) { await ctx.http.get("http://mh.test/api"); }"#,
+    )
+    .await;
+    let acc = mh::add_account(&e, "mh", "me").await;
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let proxy: i64 = sqlx::query_scalar(
+        "INSERT INTO proxies(name, url, created_at) VALUES('dead', ?, 0) RETURNING id",
+    )
+    .bind(&dead)
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+    let wait_error = |id: i64| {
+        let e = e.clone();
+        async move {
+            loop {
+                let d = db::get_download(&e.db, id).await.unwrap().unwrap();
+                if d.error.is_some() {
+                    return d;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+    };
+    let add = |n: u32| {
+        let e = e.clone();
+        async move {
+            let pkg = e
+                .add_links(AddLinks {
+                    links: format!("https://dl.other.test/via-proxy/{n}"),
+                    start: true,
+                    proxy: Some(proxy),
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+            e.package_ids(pkg).await.unwrap()[0]
+        }
+    };
+    wait_error(add(1).await).await;
+    assert!(e.multihoster_skips.lock().unwrap().is_empty());
+
+    sqlx::query("UPDATE proxies SET name = 'renamed' WHERE id = ?")
+        .bind(proxy)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    let d = wait_error(add(2).await).await;
+    let skips = e.multihoster_skips.lock().unwrap().clone();
+    assert!(
+        !skips.contains_key(&(acc, "other.test".to_string())),
+        "the renamed dead proxy paused the multihoster for everyone: {skips:?}"
+    );
+    let message = crate::i18n::plain(d.error.as_deref().unwrap());
+    assert!(message.contains("renamed"), "{message}");
+    e.shutdown().await;
+}
