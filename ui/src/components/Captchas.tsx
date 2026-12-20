@@ -11,7 +11,7 @@ export function useCaptchas() {
 }
 
 /** The hoster page with the challenge in the fragment, for the userscript (captcha.user.js). */
-export function captchaUrl(c: Captcha, lang: string): string {
+function captchaUrl(c: Captcha, lang: string): string {
   const params = {
     'haul-captcha': c.id,
     secret: c.secret,

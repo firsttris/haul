@@ -114,6 +114,7 @@ function startPackage(pkg: Package, unchecked: Set<number>) {
   return post(`/packages/${pkg.id}/start`, { downloadIds: checked.map((d) => d.id) });
 }
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
 function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unchecked: Set<number>; setUnchecked: (s: Set<number>) => void }) {
   const [name, setName] = useState(pkg.name);
   const [targetDir, setTargetDir] = useState(pkg.targetDir);

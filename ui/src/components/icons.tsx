@@ -102,11 +102,6 @@ export const IconArchive = (p: P) => (
     <path d="M10 12h4" />
   </Svg>
 );
-export const IconCheck = (p: P) => (
-  <Svg {...p}>
-    <path d="M5 12l5 5 9-10" />
-  </Svg>
-);
 export const IconShieldCheck = (p: P) => (
   <Svg {...p}>
     <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" />

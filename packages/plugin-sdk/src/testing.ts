@@ -56,6 +56,7 @@ function response(req: HttpRequest, r: FakeRoute): HttpResponse {
   };
 }
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
 export function fakeCtx(routes: Record<string, FakeRoute | Handler>, account: Account | null = null): FakeCtx {
   const requests: HttpRequest[] = [];
   const jar = new Map<string, string>();

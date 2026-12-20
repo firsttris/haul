@@ -21,8 +21,9 @@
     "rules": {
       "preset": "recommended",
       "complexity": {
-        // A note in the editor; `checks pr` hints at functions a pull request adds or grows past 80 lines
-        "noExcessiveLinesPerFunction": { "level": "info", "options": { "maxLines": 80, "skipBlankLines": true } }
+        // A function past 80 lines gets split, as clippy's too_many_lines in Rust; the ones longer before the check
+        // carry `biome-ignore` until they are split, and Biome reports the comment once it is no longer needed
+        "noExcessiveLinesPerFunction": { "level": "error", "options": { "maxLines": 80, "skipBlankLines": true } }
       },
       "style": {
         // `x!` states what the code already checked (a regex group, a looked-up key)
@@ -50,7 +51,8 @@
     {
       // a fake hoster's answer that asserts on the request first: `(expect(…), { body })`
       "includes": ["**/*.test.ts"],
-      "linter": { "rules": { "complexity": { "noCommaOperator": "off" } } }
+      // tests are exempt from the 80 lines, as in Rust
+      "linter": { "rules": { "complexity": { "noCommaOperator": "off", "noExcessiveLinesPerFunction": "off" } } }
     }
   ]
 }

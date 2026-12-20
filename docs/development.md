@@ -46,24 +46,31 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 bun run test       # bun run dev's prepare step, SDK helpers and hoster plugins against a fake context
 bun run typecheck
-bun run lint       # Biome (lint, format, imports), then file size, import rings and texts in the code
+bun run lint       # Biome (lint, format, imports, function length), then file size, import rings, texts in the code, `let`, then Knip
 ```
 
 `bun run lint` runs [Biome](https://biomejs.dev/) (`biome.jsonc`: linter, formatter and sorted
-imports; `bun run format` fixes what it can) and the rule checks of
-[`@firsttris/checks`](https://github.com/firsttris/workflows#checks), set up in `checks.json`:
+imports; `bun run format` fixes what it can), the rule checks of
+[`@firsttris/checks`](https://github.com/firsttris/workflows#checks), set up in `checks.json`, and
+[Knip](https://knip.dev/) (`knip.json`):
 
 | Check | Fails when |
 |---|---|
 | `checks file-size` | a TypeScript or Rust source file has more than 400 lines |
 | `checks cycles` | modules import each other in a ring: a plugin, a package, the extension, a folder of `ui/src` |
 | `checks i18n` | a text a person reads stands in the UI's code instead of `ui/messages`, or a message is unused or lacks a language |
+| `checks let` | a `let` outside tests: extract a function that returns the value, or `const` with expressions, map/filter/reduce; a loop with a cursor that reads clearer takes `// let: <reason>` on the line above |
+| `knip` | a file nobody imports, an export nobody uses, a dependency no code needs |
+| Biome `noExcessiveLinesPerFunction` | a function outside tests has more than 80 lines |
 
-What was there before the checks is listed in `.checks/` (`large-files.txt`, `texts.txt`): those
-files may still grow, but are split in a pull request of their own. `bun checks file-size --clean`
-drops the ones that are fixed. A function past 80 lines shows as a note of Biome in the editor and
-in `bun run lint`; on a pull request the CI prints `bun checks pr` as hints that never fail: a
-function new or grown past 80 lines, code without docs, a fix without a test.
+What was there before the checks is listed in `.checks/` (`large-files.txt`, `texts.txt`,
+`let.txt`): those files may still grow, but are split in a pull request of their own, and a file's
+count of `let` may only go down. `bun checks file-size --clean` (or `let --clean`) drops the ones
+that are fixed. The functions that were longer than 80 lines before the check carry
+`// biome-ignore lint/complexity/noExcessiveLinesPerFunction` until they are split; Biome reports
+the comment once it is no longer needed. A new entry point (an extension script, a script a
+workflow runs) goes into `knip.json`'s `entry`. On a pull request the CI prints `bun checks pr` as
+hints that never fail: a function new or grown past 80 lines, code without docs, a fix without a test.
 
 In Rust the same limit is clippy's `too_many_lines` (`clippy.toml`, `[workspace.lints]` in
 `Cargo.toml`), and there it fails. Tests are exempt; the functions that were longer before the

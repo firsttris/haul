@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/**/*.{ts,cjs}"]
+    },
+    "extension": {
+      "entry": ["src/{background,popup,options,cnl-page,cnl-relay,captcha-page}.ts", "test/**/*.ts"]
+    },
+    "ui": {
+      "ignoreDependencies": ["@inlang/plugin-message-format"]
+    }
+  },
+  "ignore": ["crates/**"],
+  "ignoreDependencies": ["@biomejs/biome"]
+}
