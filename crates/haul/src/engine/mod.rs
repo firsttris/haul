@@ -85,6 +85,8 @@ pub struct Engine {
     pub events: Events,
     pub secrets: SecretBox,
     settings: RwLock<Settings>,
+    /// Where finished downloads go: `cfg.done_dir`, unless the desktop's settings moved it.
+    done_dir: RwLock<PathBuf>,
     active: Mutex<HashMap<i64, Active>>,
     wake: Notify,
     limiter: Limiter,
@@ -172,6 +174,7 @@ impl Engine {
             script_state: Default::default(),
             secrets: SecretBox::new(&cfg.app_secret),
             db,
+            done_dir: RwLock::new(cfg.done_dir.clone()),
             cfg,
             plugins,
             events,
@@ -255,12 +258,24 @@ impl Engine {
         self.cfg.tmp_dir.join(format!("{id}.part"))
     }
 
+    /// The done folder: where finished downloads go and what the Done view shows.
+    pub fn done_dir(&self) -> PathBuf {
+        self.done_dir.read().unwrap().clone()
+    }
+
+    /// Moves the done folder for what finishes from now on (desktop settings); the files
+    /// already there stay where they are.
+    pub fn set_done_dir(&self, dir: PathBuf) {
+        *self.done_dir.write().unwrap() = dir;
+        self.events.changed(Topic::Settings);
+    }
+
     pub fn package_dir(&self, pkg: &db::Package) -> PathBuf {
         let rel = util::sanitize_rel_dir(&pkg.target_dir);
         if rel.is_empty() {
-            self.cfg.done_dir.clone()
+            self.done_dir()
         } else {
-            self.cfg.done_dir.join(rel)
+            self.done_dir().join(rel)
         }
     }
 

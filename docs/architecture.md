@@ -61,7 +61,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |
 | Live updates | `crates/haul/src/events.rs` | Server-Sent Events on `/api/events` |
 | Click'n'Load | `crates/haul/src/cnl.rs`, `crates/haul-cnl` | listener on `:9666`, forwarder for the desktop |
-| Desktop mode | `crates/haul/src/desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage): XDG folders, 127.0.0.1, one instance, the window, copied links (`desktop/clipboard/`: X11 XFixes or Wayland data-control events, no polling) |
+| Desktop mode | `crates/haul/src/desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage): XDG folders, the download folder from the settings (`desktop/folder.rs`, `desktop.json`), 127.0.0.1, one instance, the window, copied links (`desktop/clipboard/`: X11 XFixes or Wayland data-control events, no polling) |
 | Web UI | `ui/` | Vite, React (rendered by TanStack Redact), TanStack Router, Query and Table, embedded with rust-embed |
 | Plugin SDK | `packages/plugin-sdk` | types, helpers, XFileSharing base, test context |
 | Browser extension | `extension/` | Chrome and Firefox, Click'n'Load, *Send to Haul* and captchas on the hoster's page |
@@ -205,7 +205,7 @@ decrypts its own bytes, also after a resume.
 ## Proxies
 
 A package can leave through a **proxy profile**: a name and the address of an HTTP proxy
-(`proxies` table, Settings → Proxies; the password is encrypted like account secrets). The id is
+(`proxies` table, Settings → Network → Proxies; the password is encrypted like account secrets). The id is
 stored with the package (`packages.proxy_id`, empty = direct), so retries, resumes and restarts keep
 the route. `POST /api/links` takes `proxy` (`0` = direct, left out = the default profile of the
 settings), `PATCH /api/packages/{id}` changes it.

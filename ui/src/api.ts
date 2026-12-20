@@ -214,6 +214,16 @@ export interface SettingsView extends Settings {
   autostart: boolean | null;
   /** Desktop mode: copied links into the link grabber; null on a server. */
   clipboard: ClipboardState | null;
+  /** Desktop mode: the download folder; null on a server (HAUL_DONE_DIR or the volume). */
+  downloadFolder: DownloadFolder | null;
+}
+
+/** The desktop's download folder: where it is, where it would be by default, and whether
+ *  HAUL_DONE_DIR fixes it. */
+interface DownloadFolder {
+  path: string;
+  defaultPath: string;
+  fixed: boolean;
 }
 
 /** Watching the clipboard (desktop mode): on or off, and whether it works on this desktop. */

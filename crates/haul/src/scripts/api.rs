@@ -158,7 +158,7 @@ async fn test(
             .await?
             .unwrap_or(Event::PackageFinished),
     };
-    let payload = Payload::sample(event, &app.engine.cfg.done_dir);
+    let payload = Payload::sample(event, &app.engine.done_dir());
     let timeout = app.engine.settings().script_timeout();
     tokio::spawn(app.engine.scripts.clone().run(script, payload, timeout));
     Ok(StatusCode::ACCEPTED)

@@ -113,19 +113,11 @@ pub fn router(app: Arc<App>) -> Router {
             get(get_archive_passwords).put(put_archive_passwords),
         )
         .route("/auth/password", post(auth::change_password))
-        .route(
-            "/desktop/autostart",
-            axum::routing::put(crate::desktop::autostart::put),
-        )
-        .route("/desktop/quit", post(crate::desktop::quit))
-        .route(
-            "/desktop/clipboard",
-            axum::routing::put(crate::desktop::clipboard::put),
-        )
         .route("/captchas", get(list_captchas))
         .route("/captchas/{id}/cancel", post(cancel_captcha))
         .merge(crate::solver::api::routes())
         .merge(crate::proxy::routes())
+        .merge(crate::desktop::routes())
         .merge(crate::scripts::routes())
         .nest("/cnl", crate::cnl::router(app.engine.clone()))
         .route_layer(middleware::from_fn_with_state(
@@ -461,7 +453,7 @@ async fn stats(State(app): State<Arc<App>>) -> ApiResult<Json<Stats>> {
     // statvfs can hang on a network drive that went away: not on the async runtime.
     let dirs = [
         ("tmp", cfg.tmp_dir.clone()),
-        ("fertig", cfg.done_dir.clone()),
+        ("fertig", app.engine.done_dir()),
     ];
     let storage = tokio::task::spawn_blocking(move || {
         dirs.iter().filter_map(|(l, p)| disk_usage(l, p)).collect()
@@ -706,7 +698,7 @@ async fn list_files(
     Query(q): Query<PathQuery>,
 ) -> ApiResult<Json<FolderView>> {
     let engine = &app.engine;
-    let root = engine.cfg.done_dir.clone();
+    let root = engine.done_dir();
     tokio::fs::create_dir_all(&root).await?;
     let dir = crate::files::resolve(&root, &q.path).map_err(bad)?;
     if !dir.is_dir() {
@@ -787,7 +779,7 @@ async fn delete_files(
     State(app): State<Arc<App>>,
     Json(b): Json<PathsBody>,
 ) -> ApiResult<StatusCode> {
-    let root = &app.engine.cfg.done_dir;
+    let root = &app.engine.done_dir();
     // Check every path before deleting anything.
     let resolved = b
         .paths
@@ -819,7 +811,7 @@ async fn delete_archives(
     State(app): State<Arc<App>>,
     Json(b): Json<PathsBody>,
 ) -> ApiResult<Json<serde_json::Value>> {
-    let root = &app.engine.cfg.done_dir;
+    let root = &app.engine.done_dir();
     let dirs = b
         .paths
         .iter()
@@ -875,7 +867,7 @@ struct MoveBody {
 }
 
 async fn move_files(State(app): State<Arc<App>>, Json(b): Json<MoveBody>) -> ApiResult<StatusCode> {
-    let root = &app.engine.cfg.done_dir;
+    let root = &app.engine.done_dir();
     let dest = crate::files::resolve(root, &b.to).map_err(bad)?;
     if !dest.is_dir() {
         return Err(ApiError::bad_request(crate::msg!(
@@ -919,7 +911,7 @@ async fn make_folder(
     State(app): State<Arc<App>>,
     Json(b): Json<MkdirBody>,
 ) -> ApiResult<Json<serde_json::Value>> {
-    let root = &app.engine.cfg.done_dir;
+    let root = &app.engine.done_dir();
     let parent = crate::files::resolve(root, &b.path).map_err(bad)?;
     let name = crate::files::valid_name(&b.name).map_err(bad)?;
     let dir = parent.join(name);
@@ -937,7 +929,7 @@ async fn make_folder(
 }
 
 async fn list_folders(State(app): State<Arc<App>>) -> ApiResult<Json<Vec<String>>> {
-    let root = app.engine.cfg.done_dir.clone();
+    let root = app.engine.done_dir();
     Ok(Json(
         tokio::task::spawn_blocking(move || crate::files::all_folders(&root)).await?,
     ))
@@ -982,6 +974,8 @@ struct SettingsView {
     autostart: Option<bool>,
     /// Desktop mode: copied links into the Linksammler; `None` on a server.
     clipboard: Option<crate::desktop::clipboard::ClipboardView>,
+    /// Desktop mode: the download folder, its default, and whether `HAUL_DONE_DIR` fixes it.
+    download_folder: Option<crate::desktop::folder::FolderView>,
 }
 
 async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsView>> {
@@ -989,7 +983,7 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
     Ok(Json(SettingsView {
         settings: app.engine.settings(),
         tmp_dir: cfg.tmp_dir.display().to_string(),
-        done_dir: cfg.done_dir.display().to_string(),
+        done_dir: app.engine.done_dir().display().to_string(),
         plugin_dir: cfg.user_plugins().display().to_string(),
         api_token_set: db::get_setting(&app.engine.db, "auth.api_token")
             .await?
@@ -1002,6 +996,7 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
         cloudflare_solver_env: cfg.cf_solver.clone(),
         autostart: crate::desktop::autostart::enabled(&app),
         clipboard: crate::desktop::clipboard::view(&app),
+        download_folder: crate::desktop::folder::view(&app),
     }))
 }
 

@@ -162,7 +162,7 @@ fn installed_flatpaks() -> Vec<String> {
 }
 
 /// Starts a program apart from Haul (own process group, no terminal) and reaps it when it ends.
-fn launch(program: &OsString, args: &[OsString]) -> bool {
+pub(super) fn launch(program: &OsString, args: &[OsString]) -> bool {
     let child = Command::new(program)
         .args(args)
         .stdin(Stdio::null())

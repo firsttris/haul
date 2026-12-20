@@ -4,6 +4,7 @@ import { api, post, type Settings, type YtdlpState } from '../api';
 import { dateTime } from '../format';
 import { localize } from '../i18n';
 import * as m from '../paraglide/messages';
+import { Select } from './Select';
 
 const KEY = ['ytdlp'];
 
@@ -59,33 +60,21 @@ export function VideoSettings({
       <div className="grid-2">
         <div className="field">
           <label htmlFor="video-quality">{m.videos_quality()}</label>
-          <select
+          <Select
             id="video-quality"
-            className="select"
             value={s.videoQuality}
-            onChange={(e) => onChange({ videoQuality: e.target.value as Settings['videoQuality'] })}
-          >
-            {QUALITY.map((q) => (
-              <option key={q} value={q}>
-                {qualityText(q)}
-              </option>
-            ))}
-          </select>
+            onChange={(videoQuality) => onChange({ videoQuality })}
+            options={QUALITY.map((q) => ({ value: q, label: qualityText(q) }))}
+          />
         </div>
         <div className="field">
           <label htmlFor="video-sponsorblock">{m.videos_sponsorblock()}</label>
-          <select
+          <Select
             id="video-sponsorblock"
-            className="select"
             value={s.videoSponsorblock}
-            onChange={(e) => onChange({ videoSponsorblock: e.target.value as Settings['videoSponsorblock'] })}
-          >
-            {SPONSORBLOCK.map((v) => (
-              <option key={v} value={v}>
-                {sponsorText(v)}
-              </option>
-            ))}
-          </select>
+            onChange={(videoSponsorblock) => onChange({ videoSponsorblock })}
+            options={SPONSORBLOCK.map((v) => ({ value: v, label: sponsorText(v) }))}
+          />
           <span className="help">{m.videos_sponsorblockHelp()}</span>
         </div>
       </div>

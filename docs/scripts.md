@@ -18,7 +18,7 @@ web interface only switches it on and chooses its events.
 
 1. Put an executable file into the scripts folder: `/config/scripts` in the image, and the folder
    `scripts` next to the database on a [server without Docker](installation.md#without-docker) or in the
-   [desktop mode](installation.md#desktop-appimage) (the path is shown under **Settings → Scripts**).
+   [desktop mode](installation.md#desktop-appimage) (the path is shown under **Settings → Integration → Scripts**).
    It can be a shell script, Python, or anything else that is in the container or on the host:
 
     ```bash
@@ -26,7 +26,7 @@ web interface only switches it on and chooses its events.
     chmod +x /config/scripts/my-script.sh
     ```
 
-2. **Settings → Scripts**: the file is listed. Tick the events it should listen to and switch it on.
+2. **Settings → Integration → Scripts**: the file is listed. Tick the events it should listen to and switch it on.
    A new script is off and listens to nothing.
 
 The settings never create or edit a script and never take a command line: whoever reaches the web
@@ -131,7 +131,7 @@ and `TMPDIR` are passed on, so `APP_SECRET` and the other settings of Haul stay 
   (at most **two at a time**) are done before the next event's scripts start, so a script sees the events
   of a package one after the other, never overlapping. The consequence: a slow script holds up the
   scripts of the events behind it, for at most the time limit.
-- With a **time limit**, 5 minutes by default (**Settings → Scripts**, 1 second to 24 hours). When it is
+- With a **time limit**, 5 minutes by default (**Settings → Integration → Scripts**, 1 second to 24 hours). When it is
   over, the script **and everything it started** (its whole process group) is killed.
 - stdin is closed after the JSON; a script that never reads it is fine. Output after the end of the
   script is not waited for: a background process that keeps the pipes open does not hold the run up (it
@@ -140,7 +140,7 @@ and `TMPDIR` are passed on, so `APP_SECRET` and the other settings of Haul stay 
 
 ## The last runs and Test
 
-**Settings → Scripts** shows for each script its last ten runs: when, for which event, how it ended
+**Settings → Integration → Scripts** shows for each script its last ten runs: when, for which event, how it ended
 (success, exit code, stopped at the time limit, could not be started), how long it took and what it
 printed. A run that failed is also in Haul's log, and nothing else happens.
 

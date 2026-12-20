@@ -37,7 +37,7 @@ limits are per IP.
         # no network_mode: Haul reaches the proxies by name
     ```
 
-2. **Settings → Proxies → Add proxy**: a name (`vpn-fr`) and the address
+2. **Settings → Network → Proxies → Add proxy**: a name (`vpn-fr`) and the address
    (`http://gluetun-fr:8888`), a user and password if the proxy wants a login. The password is
    stored encrypted, like account passwords.
 3. Optional: choose a **default** for new packages. Without one, packages go out directly.

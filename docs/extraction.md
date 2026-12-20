@@ -20,7 +20,7 @@ folder do not get in each other's way.
 For RAR, Haul prefers `unrar`: the RAR module of some 7-Zip versions crashes on certain archives. It
 finds `7zz`, `7z`, `7za`, `unrar` and `unar` by itself, first next to its own program (where the
 AppImage keeps them), then on `PATH`; which ones it found is shown under
-**Settings → Folders**.
+**Settings → Extraction**.
 
 ## Incomplete archives
 
@@ -42,7 +42,7 @@ For a protected archive, Haul tries in this order:
 1. no password,
 2. the package's password (link grabber or Click'n'Load),
 3. the archive's name,
-4. the list under **Settings → Archive passwords**.
+4. the list under **Settings → Extraction → Archive passwords**.
 
 If none fits, Haul asks in the banner at the top, up to three times. This can be turned off. The
 password that opened an archive moves to the top of the list, so it is tried first next time.

@@ -16,7 +16,7 @@ computer. It also adds
 `127.0.0.1:9666` and sends the links to Haul with an API token. It works with every browser and with
 tools that talk to port 9666 directly, and helps to see what a site really sends.
 
-1. In Haul, open **Settings → Click'n'Load from the desktop** and create an API token.
+1. In Haul, open **Settings → Integration → Click'n'Load from the desktop** and create an API token.
 2. Install and start `haul-cnl`:
 
    ```bash
@@ -54,7 +54,7 @@ of memory and 2 seconds. Always bind port 9666 to `127.0.0.1` only.
 
 ## The button does nothing?
 
-1. **Settings → Test Click'n'Load in this browser** tells whether the extension, Haul or `haul-cnl`
+1. **Settings → Integration → Test Click'n'Load in this browser** tells whether the extension, Haul or `haul-cnl`
    handles Click'n'Load on your computer. With the extension, see its
    [troubleshooting](browser-extension.md#troubleshooting).
 2. Without the extension, Chrome asks for access to the local network on some sites; allow it.
