@@ -56,6 +56,15 @@ navigation and in the search.
 
     [Archive passwords](extraction.md#archive-passwords) · [The Done view](extraction.md#the-done-view)
 
+- :material-script-text-play-outline:{ .lg .middle } **[Scripts](scripts.md)**
+
+    ---
+
+    Your own executable files started when a download or a package ends: move into a media library, rename,
+    notify. They are only switched on in the UI, never written there.
+
+    [Events](scripts.md#events) · [What a script gets](scripts.md#what-a-script-gets)
+
 - :material-puzzle-outline:{ .lg .middle } **[Browser extension](browser-extension.md)**
 
     ---

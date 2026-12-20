@@ -32,6 +32,8 @@ pub enum Topic {
     Files,
     /// Captchas waiting for the user.
     Captchas,
+    /// Post-processing scripts: their choices or a run that ended.
+    Scripts,
 }
 
 #[derive(Debug, Clone, Serialize)]

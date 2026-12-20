@@ -1,0 +1,159 @@
+//! Where the engine tells the scripts what happened. The events come from the places that save
+//! the state (`finish_file`, `record_failure`, the extraction), not from `events.rs`: those
+//! are for the UI and carry nothing a script needs.
+
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+use super::{Event, Payload};
+use crate::db::{self, status};
+use crate::engine::Engine;
+
+/// What the engine remembers to tell the events of a package and of the queue once, in memory:
+/// nothing of it is saved, and after a restart a package that goes on starts again.
+#[derive(Default)]
+pub struct State {
+    /// A download started and the queue has not ended yet.
+    queue_busy: AtomicBool,
+    /// Finished downloads whose package (and its extraction) is still being completed.
+    completing: AtomicUsize,
+    /// Packages that told `package.started`, until they are finished.
+    started_packages: Mutex<HashSet<i64>>,
+}
+
+impl State {
+    /// A finished download hands over to `on_download_finished`; the queue is not done before
+    /// `end_completing`. Counted before the task starts, or the worker could end first.
+    pub fn begin_completing(&self) {
+        self.completing.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn end_completing(&self) {
+        self.completing.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl Engine {
+    /// An event for the scripts, started in the background. A script that fails, or never
+    /// starts, changes nothing about the download.
+    pub(crate) fn script_event(&self, payload: Payload) {
+        self.scripts
+            .dispatch(payload, self.settings().script_timeout());
+    }
+
+    /// `download.finished` and `download.failed`: `path` is where the file is, or would be.
+    pub(crate) fn download_script_event(
+        &self,
+        event: Event,
+        package: &db::Package,
+        download: &db::Download,
+        path: &Path,
+        error: Option<&str>,
+    ) {
+        self.script_event(Payload::file(
+            event,
+            package,
+            &self.package_dir(package),
+            &self.cfg.done_dir,
+            download,
+            path,
+            error,
+        ));
+    }
+
+    /// `extract.failed`.
+    pub(crate) fn package_script_event(
+        &self,
+        event: Event,
+        package: &db::Package,
+        error: Option<&str>,
+    ) {
+        self.script_event(Payload::package(
+            event,
+            package,
+            &self.package_dir(package),
+            &self.cfg.done_dir,
+            error,
+        ));
+    }
+
+    /// `package.finished`, once for the files that finished: it is told apart from an earlier
+    /// run by the finish time of the package's newest file, so two downloads that end together
+    /// do not tell it twice, and a file added and finished later does.
+    pub(crate) async fn package_finished_script_event(&self, package_id: i64) {
+        let Ok(Some(package)) = db::get_package(&self.db, package_id).await else {
+            return;
+        };
+        let all_done = db::package_downloads(&self.db, package_id)
+            .await
+            .is_ok_and(|d| !d.is_empty() && d.iter().all(|d| d.status == status::FINISHED));
+        if !all_done {
+            return;
+        }
+        let newest = "(SELECT COALESCE(MAX(finished_at), 0) FROM downloads WHERE package_id = ?1)";
+        let claimed = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE packages SET finished_notified = {newest}
+             WHERE id = ?1 AND (finished_notified IS NULL OR finished_notified < {newest})"
+        )))
+        .bind(package_id)
+        .execute(&self.db)
+        .await;
+        if claimed.is_ok_and(|r| r.rows_affected() == 1) {
+            self.script_state
+                .started_packages
+                .lock()
+                .unwrap()
+                .remove(&package_id);
+            self.package_script_event(Event::PackageFinished, &package, None);
+        }
+    }
+}
+
+impl Engine {
+    /// A worker takes a download: `download.started`, and with it `package.started` for the
+    /// first of its package and `queue.started` when the queue was idle.
+    pub(crate) fn started_script_events(&self, package: &db::Package, download: &db::Download) {
+        let state = &self.script_state;
+        if !state.queue_busy.swap(true, Ordering::SeqCst) {
+            self.script_event(Payload::queue(Event::QueueStarted, &self.cfg.done_dir));
+        }
+        if state.started_packages.lock().unwrap().insert(package.id) {
+            self.package_script_event(Event::PackageStarted, package, None);
+        }
+        let path = self.download_dir(package, download).join(&download.name);
+        self.download_script_event(Event::DownloadStarted, package, download, &path, None);
+    }
+
+    /// `queue.finished` once nothing is loading, waiting for its turn or paused, no folder link
+    /// of a started package is being expanded, no package is being completed and no extraction
+    /// runs. Called wherever one of those ends. Paused downloads count as waiting: pausing
+    /// everything must not look like the end (a script that shuts the machine down would run).
+    /// So does a crawling link: its files are about to be queued.
+    pub(crate) async fn queue_finished_script_event(&self) {
+        let state = &self.script_state;
+        if !state.queue_busy.load(Ordering::SeqCst)
+            || self.active_count() > 0
+            || state.completing.load(Ordering::SeqCst) > 0
+            || self.extraction_running()
+        {
+            return;
+        }
+        let open: Result<i64, _> = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM downloads d WHERE d.status IN (?, ?, ?, ?)
+             OR (d.status = ? AND EXISTS
+                 (SELECT 1 FROM packages p WHERE p.id = d.package_id AND p.collector = 0))",
+        )
+        .bind(status::QUEUED)
+        .bind(status::RESOLVING)
+        .bind(status::DOWNLOADING)
+        .bind(status::PAUSED)
+        .bind(status::CRAWLING)
+        .fetch_one(&self.db)
+        .await;
+        if open.is_ok_and(|n| n == 0) && state.queue_busy.swap(false, Ordering::SeqCst) {
+            self.script_event(Payload::queue(Event::QueueFinished, &self.cfg.done_dir));
+        }
+    }
+}

@@ -63,6 +63,7 @@ Briefly per area; the details are on the linked page of the [documentation](http
 | 🧭 [Browser extension](https://firsttris.github.io/haul/browser-extension.html) | Chrome and Firefox: Click'n'Load 1 and 2 without anything running on your desktop, and *Send to Haul* in the right-click menu |
 | 🎬 [Videos](https://firsttris.github.io/haul/videos.html) | YouTube, Vimeo and the other sites yt-dlp supports, in the quality you choose, with SponsorBlock; yt-dlp kept current by Haul |
 | 📦 [Extraction](https://firsttris.github.io/haul/extraction.html) | RAR, 7z and ZIP with progress, a password list that learns, incomplete multi-part sets left alone until they are complete |
+| 📜 [Scripts](https://firsttris.github.io/haul/scripts.html) | Your own executable files in `/config/scripts`, started in the background when a file or a package ends (after extraction), with the event as JSON; switched on in the UI, never written there |
 | 📁 Done view | The download folder as it is on disk, with extract, move and delete |
 
 Also: [password-protected files and folders](https://firsttris.github.io/haul/hosters.html#password-protected-files),

@@ -154,6 +154,51 @@ export interface Settings {
   videoSponsorblock: 'off' | 'mark' | 'remove';
   /** The proxy profile new packages use unless the add dialog says otherwise; null: direct. */
   defaultProxy: number | null;
+  /** Seconds a post-processing script may run before it is stopped. */
+  scriptTimeoutSecs: number;
+}
+
+/** What a script can listen to. */
+export type ScriptEvent =
+  | 'queue.started'
+  | 'package.started'
+  | 'download.started'
+  | 'download.finished'
+  | 'download.failed'
+  | 'extract.started'
+  | 'extract.failed'
+  | 'package.finished'
+  | 'queue.finished';
+
+/** One recorded run of a script. */
+export interface ScriptRun {
+  id: number;
+  event: ScriptEvent;
+  startedAt: number;
+  durationMs: number;
+  outcome: 'ok' | 'failed' | 'timeout' | 'error';
+  /** null when it was stopped, ended by a signal or never started. */
+  exitCode: number | null;
+  /** The last lines of what it printed. */
+  output: string;
+  /** Started with the Test button. */
+  test: boolean;
+}
+
+/** An executable file of the scripts folder with what the settings chose for it. */
+export interface Script {
+  name: string;
+  executable: boolean;
+  enabled: boolean;
+  events: ScriptEvent[];
+  runs: ScriptRun[];
+}
+
+/** `GET /api/scripts` */
+export interface ScriptsState {
+  dir: string;
+  events: ScriptEvent[];
+  scripts: Script[];
 }
 
 export interface SettingsView extends Settings {

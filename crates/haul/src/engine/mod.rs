@@ -11,6 +11,12 @@ mod multihoster_tests;
 #[cfg(test)]
 mod proxy_tests;
 mod resolve;
+#[cfg(test)]
+mod script_extract_tests;
+#[cfg(test)]
+mod script_queue_tests;
+#[cfg(test)]
+mod script_tests;
 mod video;
 #[cfg(test)]
 mod video_tests;
@@ -100,6 +106,10 @@ pub struct Engine {
     pub(crate) hash_checks: tokio::sync::Semaphore,
     /// yt-dlp for video sites: found, installed and updated on start.
     pub ytdlp: Arc<crate::ytdlp::Ytdlp>,
+    /// Post-processing scripts started on download and package events.
+    pub scripts: crate::scripts::Scripts,
+    /// What the script events remember between calls.
+    pub(crate) script_state: crate::scripts::hooks::State,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -155,8 +165,11 @@ impl Engine {
             &cfg,
             plugins.direct_clients(None).follow,
         ));
+        let scripts = crate::scripts::Scripts::new(db.clone(), events.clone(), cfg.scripts_dir());
         Ok(Arc::new(Self {
             ytdlp,
+            scripts,
+            script_state: Default::default(),
             secrets: SecretBox::new(&cfg.app_secret),
             db,
             cfg,
@@ -227,6 +240,11 @@ impl Engine {
             .unwrap()
             .keys()
             .any(|k| within(k, rel) || within(rel, k))
+    }
+
+    /// Whether any extraction runs.
+    pub(crate) fn extraction_running(&self) -> bool {
+        !self.extracting.lock().unwrap().is_empty()
     }
 
     pub fn active_count(&self) -> usize {
@@ -391,6 +409,7 @@ impl Engine {
             let _ = tx.send(true);
             this.events.changed(Topic::Downloads);
             this.wake.notify_one();
+            this.queue_finished_script_event().await;
         });
         active.insert(
             id,
@@ -781,6 +800,8 @@ impl Engine {
                 if let Err(e) = this.crawl_package(pkg_id, rename).await {
                     tracing::warn!(pkg_id, "crawl: {e:#}");
                 }
+                // A crawl that queued nothing may be the last thing the queue waited for.
+                this.queue_finished_script_event().await;
             }
             if !req.start {
                 // Files from a folder crawl are known already; checking each one again would
@@ -1007,6 +1028,7 @@ impl Engine {
                 tracing::warn!(pkg, "crawl: {e:#}");
             }
         }
+        self.queue_finished_script_event().await;
     }
 
     /// Online check for all downloads of a package: plugin `check` or an HTTP probe.

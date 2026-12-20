@@ -11,6 +11,7 @@ use super::Engine;
 use crate::db::{self, status};
 use crate::events::Topic;
 use crate::files;
+use crate::scripts::Event;
 
 /// [`files::file_names`] off the async runtime.
 async fn file_names(dir: &Path) -> Vec<String> {
@@ -413,6 +414,17 @@ enum Kind {
     Unar,
 }
 
+/// How `Engine::extract_package` ended when it did not fail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Extraction {
+    /// The package has no archives.
+    Nothing,
+    /// Its archives were extracted.
+    Done,
+    /// Another extraction of the package is running; that one carries on.
+    Busy,
+}
+
 #[derive(Debug, Clone)]
 pub struct Tool {
     kind: Kind,
@@ -732,8 +744,10 @@ impl Engine {
             return;
         }
         let groups = self.package_sets(package_id).await;
+        let auto_extract = self.settings().auto_extract;
         // A volume still loading in another package of this folder: that one's end starts it.
-        let mut waiting = true;
+        // Without extraction there is nothing to wait for.
+        let mut waiting = auto_extract && !groups.is_empty();
         for (dir, sets) in &groups {
             let loading = self.loading_names(dir).await;
             if !sets.iter().all(|(_, members)| {
@@ -748,11 +762,24 @@ impl Engine {
             }
             return;
         }
-        if self.settings().auto_extract {
-            if let Err(e) = self.extract_package(package_id).await {
-                tracing::warn!(package_id, "extract: {e:#}");
+        self.complete_package(package_id, auto_extract).await;
+    }
+
+    /// All files of the package are done: extract it if that is on, then tell the scripts it is
+    /// finished. A failed extraction is `extract.failed` instead, and one that another run
+    /// has in hand ends there.
+    async fn complete_package(&self, package_id: i64, extract: bool) {
+        if extract {
+            match self.extract_package(package_id).await {
+                Ok(Extraction::Busy) => return,
+                Ok(_) => {}
+                Err(e) => {
+                    tracing::warn!(package_id, "extract: {e:#}");
+                    return;
+                }
             }
         }
+        self.package_finished_script_event(package_id).await;
     }
 
     pub(super) async fn resume_pending_extractions(self: Arc<Self>) {
@@ -761,7 +788,7 @@ impl Engine {
             .await
             .unwrap_or_default();
         for id in ids {
-            let _ = self.extract_package(id).await;
+            self.complete_package(id, true).await;
         }
     }
 
@@ -817,13 +844,13 @@ impl Engine {
 
     /// Extracts the package's archives in its folder (see `package_sets`) and records the
     /// result on the package.
-    pub async fn extract_package(&self, package_id: i64) -> Result<()> {
+    pub async fn extract_package(&self, package_id: i64) -> Result<Extraction> {
         let pkg = db::get_package(&self.db, package_id)
             .await?
             .ok_or_else(|| anyhow!(crate::msg!("server_package_notFound")))?;
         let groups = self.package_sets(package_id).await;
         if groups.is_empty() {
-            return Ok(());
+            return Ok(Extraction::Nothing);
         }
         let claimed = sqlx::query(
             "UPDATE packages SET extract = 'running', extract_error = NULL
@@ -833,9 +860,10 @@ impl Engine {
         .execute(&self.db)
         .await?;
         if claimed.rows_affected() == 0 {
-            return Ok(());
+            return Ok(Extraction::Busy);
         }
         self.events.changed(Topic::Downloads);
+        self.package_script_event(Event::ExtractStarted, &pkg, None);
         let passwords: Vec<String> = pkg
             .passwords
             .as_deref()
@@ -864,10 +892,15 @@ impl Engine {
             .await?;
         self.events.changed(Topic::Downloads);
         self.events.changed(Topic::Files);
-        match error {
-            Some(e) => Err(anyhow!(e)),
-            None => Ok(()),
-        }
+        let outcome = match error {
+            Some(e) => {
+                self.package_script_event(Event::ExtractFailed, &pkg, Some(&e));
+                Err(anyhow!(e))
+            }
+            None => Ok(Extraction::Done),
+        };
+        self.queue_finished_script_event().await;
+        outcome
     }
 
     /// Extracts every archive set directly inside `dir` (or only the sets `only`: first volume
@@ -1185,7 +1218,7 @@ impl Engine {
                 let folder = files::relative(&this.cfg.done_dir, &dir);
                 let package = this.package_for_dir(&dir).await;
                 let result = match (package, set) {
-                    (Some(id), None) => this.extract_package(id).await,
+                    (Some(id), None) => this.extract_package(id).await.map(|_| ()),
                     (package, set) => {
                         let passwords = match package {
                             Some(id) => db::get_package(&this.db, id)

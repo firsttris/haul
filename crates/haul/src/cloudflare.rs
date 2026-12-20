@@ -51,7 +51,25 @@ pub fn configure(setting: &str, env: Option<&str>) {
 }
 
 pub fn solver() -> Option<String> {
+    #[cfg(test)]
+    if let Some(own) = TEST_SOLVER.with(|s| s.borrow().clone()) {
+        return own;
+    }
     SOLVER.read().unwrap().clone()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A solver for the tests of one thread only: every engine a test builds resets the shared
+    /// one from its settings, so a test that needs a solver can not rely on it.
+    static TEST_SOLVER: std::cell::RefCell<Option<Option<String>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Sets (or with `None` clears) the solver this thread's test sees, whatever other tests set.
+#[cfg(test)]
+pub fn set_test_solver(address: Option<&str>) {
+    TEST_SOLVER.with(|s| *s.borrow_mut() = address.map(endpoint));
 }
 
 /// A Cloudflare challenge instead of the page: 403/503 with `cf-mitigated: challenge` or the

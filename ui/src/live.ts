@@ -56,6 +56,7 @@ const topicKeys: Record<string, string[][]> = {
   settings: [['settings'], ['stats'], ['captcha-solver']],
   files: [['files']],
   captchas: [['captchas']],
+  scripts: [['scripts']],
 };
 
 /** Opens the SSE connection once and turns events into query invalidations. */

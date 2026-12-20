@@ -17,6 +17,7 @@ mod i18n;
 mod plugins;
 mod probe;
 mod proxy;
+mod scripts;
 mod solver;
 mod ui;
 mod util;

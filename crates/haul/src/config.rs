@@ -121,6 +121,11 @@ impl Config {
         self.config_dir.join("plugins")
     }
 
+    /// The post-processing scripts (`scripts/mod.rs`).
+    pub fn scripts_dir(&self) -> PathBuf {
+        self.config_dir.join("scripts")
+    }
+
     pub fn db_path(&self) -> PathBuf {
         self.config_dir.join("haul.db")
     }

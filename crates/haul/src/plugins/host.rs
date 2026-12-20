@@ -1381,7 +1381,8 @@ mod cookie_and_file_tests {
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         // `localhost`: other tests talk to 127.0.0.1, which must keep their own User-Agent.
         let base = format!("http://localhost:{port}");
-        crate::cloudflare::configure(&format!("127.0.0.1:{port}"), None);
+        // On this thread only: the engines of tests running alongside reset the shared solver.
+        crate::cloudflare::set_test_solver(Some(&format!("127.0.0.1:{port}")));
 
         let jar: Arc<CookieStoreMutex> = Arc::default();
         let build = || {
@@ -1416,7 +1417,7 @@ mod cookie_and_file_tests {
         )
         .await
         .unwrap();
-        crate::cloudflare::configure("", None);
+        crate::cloudflare::set_test_solver(None);
         assert_eq!(v["url"], "200|solved page|200|the page|cf_clearance=OK");
         assert_eq!(
             crate::cloudflare::user_agent_for(&format!("{base}/file.bin")).as_deref(),
