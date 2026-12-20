@@ -344,3 +344,38 @@ fi"#,
     assert_eq!(count(&out, "queue.finished"), 1);
     e.shutdown().await;
 }
+
+/// A folder link still being expanded is work ahead: its files are about to be queued, so the
+/// queue is not finished while it crawls (a script that shuts the machine down would run).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crawling_link_keeps_the_queue_open() {
+    let _path = crate::engine::extract::PATH_LOCK.lock().await;
+    let base = range_server(data(), Arc::new(AtomicU64::new(0))).await;
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    script(dir.path(), &out, "log.sh", LOG);
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    choose(&e, "log.sh", true, "queue.started,queue.finished").await;
+    let folder = sqlx::query(
+        "INSERT INTO packages(name, target_dir, collector, created_at) VALUES ('Folder', 'Folder', 0, 0)",
+    )
+    .execute(&e.db)
+    .await
+    .unwrap()
+    .last_insert_rowid();
+    sqlx::query(
+        "INSERT INTO downloads(package_id, url, status, name, created_at)
+         VALUES (?, 'https://x.test/folder', ?, 'folder', 0)",
+    )
+    .bind(folder)
+    .bind(status::CRAWLING)
+    .execute(&e.db)
+    .await
+    .unwrap();
+    add(&e, &base, "Done", &["file.bin"]).await;
+    appears(out.join("queue.started.done")).await;
+    settle().await;
+    assert_eq!(count(&out, "queue.finished"), 0, "a crawling link is not finished");
+    e.shutdown().await;
+}
