@@ -71,6 +71,7 @@ pub fn view(app: &App) -> Option<FolderView> {
 /// Whether `dir` can take the downloads: an absolute path, not the root, the home folder or
 /// one of Haul's own folders (the Done view may delete and move everything inside it).
 pub fn check(dir: &Path, home: &Path, own: &[&Path]) -> Result<(), String> {
+    let dir = &lexical(dir);
     if !dir.is_absolute() {
         return Err(crate::msg!("server_desktop_folderRelative"));
     }
@@ -81,6 +82,21 @@ pub fn check(dir: &Path, home: &Path, own: &[&Path]) -> Result<(), String> {
         return Err(crate::msg!("server_desktop_folderOwn"));
     }
     Ok(())
+}
+
+/// `dir` with `.` and `..` resolved by name (`/a/b/..` is `/a`), as the file system will.
+fn lexical(dir: &Path) -> PathBuf {
+    use std::path::Component;
+    dir.components().fold(PathBuf::new(), |mut out, c| {
+        match c {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+        out
+    })
 }
 
 /// Creates the folder and proves that Haul can write to it.
@@ -121,8 +137,8 @@ pub async fn put(
     }
     let chosen = body
         .path
-        .map(|p| PathBuf::from(p.trim()))
-        .filter(|p| !p.as_os_str().is_empty());
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| lexical(Path::new(p.trim())));
     let dir = match &chosen {
         Some(dir) => dir.clone(),
         None => default_dir()?,
@@ -184,7 +200,12 @@ mod tests {
         let own = [data];
         // `..` names the home folder or Haul's data folder all the same.
         assert!(check(Path::new("/home/ana/Videos/.."), home, &own).is_err());
-        assert!(check(Path::new("/home/ana/Videos/../.local/share/haul/done"), home, &own).is_err());
+        assert!(check(
+            Path::new("/home/ana/Videos/../.local/share/haul/done"),
+            home,
+            &own
+        )
+        .is_err());
     }
 
     #[test]
