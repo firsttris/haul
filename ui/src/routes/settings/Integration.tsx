@@ -5,6 +5,9 @@ import { ScriptSettings } from '../../components/ScriptSettings';
 import * as m from '../../paraglide/messages';
 import { useSettingsForm } from './form';
 
+/** The Click'n'Load forwarder for the desktop (crates/haul-cnl): a program name, not a text. */
+const FORWARDER = 'haul-cnl';
+
 type CnlCheck = { ok: boolean; text: string } | null;
 
 /** Checks from *this* browser whether something answers on 127.0.0.1:9666, like a web page would. */
@@ -20,7 +23,7 @@ async function checkCnl(): Promise<CnlCheck> {
     const version = /version='([^']*)'/.exec(body)?.[1];
     return {
       ok: true,
-      text: version === 'haul-cnl' ? m.settings_cnlForwarder() : m.settings_cnlLocal(),
+      text: version === FORWARDER ? m.settings_cnlForwarder() : m.settings_cnlLocal(),
     };
   } catch {
     return { ok: false, text: m.settings_cnlUnreachable() };
@@ -43,14 +46,14 @@ function ApiToken({ isSet }: { isSet: boolean }) {
     <section className="card" aria-labelledby="cnl-title">
       <h2 id="cnl-title">{m.settings_cnlTitle()}</h2>
       <div className="card-sub">
-        {m.settings_cnlIntroA()} <span className="mono">127.0.0.1:9666</span> {m.settings_cnlIntroB()} <span className="mono">haul-cnl</span>{' '}
+        {m.settings_cnlIntroA()} <span className="mono">127.0.0.1:9666</span> {m.settings_cnlIntroB()} <span className="mono">{FORWARDER}</span>{' '}
         {m.settings_cnlIntroC()}
       </div>
       {token ? (
         <>
           <div className="notice info">{m.settings_tokenOnce()}</div>
           <div className="token">{token}</div>
-          <pre className="code">{`haul-cnl --server ${server} --token ${token}`}</pre>
+          <pre className="code">{`${FORWARDER} --server ${server} --token ${token}`}</pre>
         </>
       ) : (
         <div className="subtitle" style={{ fontSize: 13 }}>
