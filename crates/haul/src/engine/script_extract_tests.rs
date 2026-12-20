@@ -204,3 +204,56 @@ async fn a_file_finished_later_finishes_the_package_again() {
     let _ = db::get_package(&e.db, pkg).await;
     e.shutdown().await;
 }
+
+/// Two packages share a folder and a multi-volume archive. Without extraction nothing waits for
+/// the other package's volume: the package whose files are all done is finished at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_extraction_a_package_does_not_wait_for_volumes_of_another() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    script(dir.path(), &out, "seen.sh", SEES_EXTRACTED);
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    choose(&e, "seen.sh", true, "package.finished").await;
+    e.update_settings(Settings {
+        auto_extract: false,
+        ..e.settings()
+    })
+    .await
+    .unwrap();
+    let folder = e.cfg.done_dir.join("Film");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("film.part1.rar"), b"volume one").unwrap();
+    let mut ids = Vec::new();
+    for (name, file, state) in [
+        ("First", "film.part1.rar", status::FINISHED),
+        ("Second", "film.part2.rar", status::DOWNLOADING),
+    ] {
+        let pkg = sqlx::query(
+            "INSERT INTO packages(name, target_dir, collector, created_at) VALUES (?, 'Film', 0, 0)",
+        )
+        .bind(name)
+        .execute(&e.db)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        sqlx::query(
+            "INSERT INTO downloads(package_id, url, status, name, finished_at, created_at)
+             VALUES (?, ?, ?, ?, 5, 0)",
+        )
+        .bind(pkg)
+        .bind(format!("https://x.test/{file}"))
+        .bind(state)
+        .bind(file)
+        .execute(&e.db)
+        .await
+        .unwrap();
+        ids.push(pkg);
+    }
+    e.clone().on_download_finished(ids[0]).await;
+    tokio::time::timeout(Duration::from_secs(5), appears(out.join("package.finished.done")))
+        .await
+        .expect("package.finished for the package whose files are all done");
+    e.shutdown().await;
+}
