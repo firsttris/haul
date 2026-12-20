@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api, type CaptchaSolver, post, type SolverKind, type SolverPreset } from '../api';
 import { dateTime } from '../format';
 import * as m from '../paraglide/messages';
+import { Select } from './Select';
 
 const KEY = ['captcha-solver'];
 
@@ -111,14 +112,15 @@ export function CaptchaSolverSettings() {
       <div className="grid-2">
         <div className="field">
           <label htmlFor="solver-provider">{m.solver_provider()}</label>
-          <select id="solver-provider" className="input" value={form.provider} onChange={(e) => choose(e.target.value)}>
-            <option value="">{data.env ? m.solver_fromEnv({ name: presetName(data.env.provider) }) : m.solver_none()}</option>
-            {data.presets.map((p) => (
-              <option key={p.id} value={p.id}>
-                {presetName(p.id)}
-              </option>
-            ))}
-          </select>
+          <Select
+            id="solver-provider"
+            value={form.provider}
+            onChange={choose}
+            options={[
+              { value: '', label: data.env ? m.solver_fromEnv({ name: presetName(data.env.provider) }) : m.solver_none() },
+              ...data.presets.map((p) => ({ value: p.id, label: presetName(p.id) })),
+            ]}
+          />
           {preset?.id === 'ohmycaptcha' && <span className="help">{m.solver_ohmycaptchaHelp()}</span>}
           {env && <span className="help">{m.solver_envHelp()}</span>}
         </div>

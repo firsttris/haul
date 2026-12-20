@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { type Account, api, type PluginList, post } from '../api';
 import { IconRefresh, IconTrash } from '../components/icons';
 import { PageHeader } from '../components/Layout';
+import { Select } from '../components/Select';
 import { bytes, date, dateTime } from '../format';
 import { localize, pickMsg, pluginText, useLang } from '../i18n';
 import { msgGroup } from '../msg-groups';
@@ -45,13 +46,12 @@ function AddAccount({ plugins }: { plugins: PluginList['plugins'] }) {
       <div className={`grid-add${form.secretMultiline ? ' multiline' : ''}`}>
         <div className="field">
           <label htmlFor="acc-plugin">{m.accounts_hoster()}</label>
-          <select id="acc-plugin" className="select" value={pluginId || withAccounts[0]?.id} onChange={(e) => setPluginId(e.target.value)}>
-            {withAccounts.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            id="acc-plugin"
+            value={pluginId || withAccounts[0]?.id}
+            onChange={setPluginId}
+            options={withAccounts.map((p) => ({ value: p.id, label: p.name }))}
+          />
         </div>
         <div className="field">
           <label htmlFor="acc-user">{pluginText(form.userLabel, lang) ?? m.common_user()}</label>

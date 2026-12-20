@@ -4,6 +4,7 @@ import { api, type ProxyProfile, post, type Settings } from '../api';
 import * as m from '../paraglide/messages';
 import { IconTrash } from './icons';
 import { useProxies } from './ProxyPicker';
+import { Select } from './Select';
 
 type Draft = { name: string; url: string; username: string; password: string };
 const EMPTY: Draft = { name: '', url: '', username: '', password: '' };
@@ -172,19 +173,12 @@ export function ProxySettings({
         >
           <div className="field">
             <label htmlFor="proxy-default">{m.proxy_default()}</label>
-            <select
+            <Select
               id="proxy-default"
-              className="select"
               value={s.defaultProxy ?? 0}
-              onChange={(e) => onChange({ defaultProxy: Number(e.target.value) || null })}
-            >
-              <option value={0}>{m.proxy_direct()}</option>
-              {proxies.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => onChange({ defaultProxy: v || null })}
+              options={[{ value: 0, label: m.proxy_direct() }, ...proxies.map((p) => ({ value: p.id, label: p.name }))]}
+            />
             <span className="help">{m.proxy_defaultHelp()}</span>
           </div>
           <div className="toolbar">

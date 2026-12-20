@@ -164,7 +164,7 @@ browser. `HAUL_BROWSER=/path/to/chrome` picks the browser. There is nothing to s
 | | Desktop | Server |
 |---|---|---|
 | Data (database, plugins, the key for stored passwords) | `~/.local/share/haul` (`$XDG_DATA_HOME/haul`) | `/config` |
-| Finished downloads | `~/Downloads/Haul` (your download folder, `xdg-user-dir DOWNLOAD`) | `/downloads/done` |
+| Finished downloads | `~/Downloads/Haul` (your download folder, `xdg-user-dir DOWNLOAD`); changed under **Settings → Downloads → Storage** | `/downloads/done` |
 | Downloads in progress | `~/.local/share/haul/tmp` | `/downloads/tmp` |
 | Address | `http://127.0.0.1:8080`, only on this computer; if the port is taken, the next free one | `0.0.0.0:8080` |
 | Login | none: the window logs in by itself | created on the first visit |
@@ -173,8 +173,11 @@ browser. `HAUL_BROWSER=/path/to/chrome` picks the browser. There is nothing to s
 | Copied links | taken from the clipboard into the link grabber | none: a server has no clipboard |
 
 - **Closing the window** leaves Haul running, and your downloads with it. Starting the AppImage again
-  opens the window of the running Haul. To quit, use **Settings → Desktop → Quit Haul**.
-- **Start at login**: **Settings → Desktop**, off by default. It adds `~/.config/autostart/haul.desktop`,
+  opens the window of the running Haul. To quit, use **Settings → General → Quit Haul**.
+- **Download folder**: **Settings → Downloads → Storage** moves it for everything that finishes from
+  then on; files already downloaded stay where they are. The choice is kept in
+  `~/.local/share/haul/desktop.json`. `HAUL_DONE_DIR` still wins and locks the field.
+- **Start at login**: **Settings → General**, off by default. It adds `~/.config/autostart/haul.desktop`,
   which starts Haul without a window.
 - **Port**: `haul-x86_64.AppImage --port 9000` starts from another port; `--hidden` starts without
   a window.
@@ -190,7 +193,7 @@ browser. `HAUL_BROWSER=/path/to/chrome` picks the browser. There is nothing to s
   Any other text, a password for instance, is ignored, never stored and never logged. Copies that
   a password manager marks as secret are not even read. Links to video sites are not taken this way:
   telling them apart would mean sending every copied link to yt-dlp. Paste those in the link
-  grabber. **Settings → Desktop → Watch the clipboard for links** turns it off; on by default.
+  grabber. **Settings → General → Watch the clipboard for links** turns it off; on by default.
   Where it works:
 
   | Desktop | How |
@@ -223,7 +226,7 @@ Then:
 1. **Accounts & Plugins**: add your hoster accounts, see [Hosters](hosters.md).
 2. **Settings → Captchas**: install the userscript if you use hosters with reCaptcha, hCaptcha or
    Turnstile, see [Captchas](captchas.md).
-3. **Settings → Click'n'Load from the desktop**: create an API token if you want to send [Click'n'Load](click-n-load.md) links from your desktop.
+3. **Settings → Integration → Click'n'Load from the desktop**: create an API token if you want to send [Click'n'Load](click-n-load.md) links from your desktop.
 
 ## Volumes
 

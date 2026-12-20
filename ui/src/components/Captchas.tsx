@@ -172,7 +172,7 @@ export function CaptchaBanner() {
         <div className="captcha-head">
           <strong>{m.captcha_waiting({ n: captchas.length })}</strong>
           <span className="subtitle">{m.captcha_hint()}</span>
-          <Link to="/einstellungen" hash="captchas" className="captcha-setup">
+          <Link to="/einstellungen/$bereich" params={{ bereich: 'captchas' }} className="captcha-setup">
             {m.captcha_setup()}
           </Link>
         </div>

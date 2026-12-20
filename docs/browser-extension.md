@@ -47,7 +47,7 @@ addons.mozilla.org:
 
 ## Set up
 
-1. In Haul, open **Settings → Click'n'Load from the desktop** and create an API token.
+1. In Haul, open **Settings → Integration → Click'n'Load from the desktop** and create an API token.
 2. Open the extension's settings (the popup's *Settings* link, or right-click the toolbar icon →
    *Options*) and enter:
    - **Haul address**, as you open it in the browser, e.g. `http://server.local:8080`
@@ -59,7 +59,7 @@ addons.mozilla.org:
    - in Firefox, if not given on install, access to all websites, for Click'n'Load and captchas
      (Chrome grants it on install). With both turned off, the extension does not ask for it.
 
-*Connected: 0 active, 0 queued* means everything is set. **Settings → Test Click'n'Load in this
+*Connected: 0 active, 0 queued* means everything is set. **Settings → Integration → Test Click'n'Load in this
 browser** in Haul now says that the extension handles Click'n'Load.
 
 ## How Click'n'Load works here

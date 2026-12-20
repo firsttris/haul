@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, RouterProvider } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, RouterProvider, redirect } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/geist';
@@ -79,7 +79,14 @@ const routeTree = rootRoute.addChildren([
     validateSearch: (s: Record<string, unknown>) => ({ path: typeof s.path === 'string' ? s.path : '' }),
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/accounts', component: AccountsPage }),
-  createRoute({ getParentRoute: () => rootRoute, path: '/einstellungen', component: SettingsPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/einstellungen',
+    beforeLoad: () => {
+      throw redirect({ to: '/einstellungen/$bereich', params: { bereich: 'downloads' }, replace: true });
+    },
+  }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/einstellungen/$bereich', component: SettingsPage }),
 ]);
 const router = createRouter({ routeTree });
 

@@ -578,11 +578,145 @@ textarea {
   cursor: pointer;
   color: var(--text);
 }
-.checkbox input {
-  width: 18px;
-  height: 18px;
+/* Checkboxes in the style of shadcn/ui, the same on every browser: a rounded square, filled
+   with the accent and a check (or a dash when partly selected). */
+input[type="checkbox"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
   flex-shrink: 0;
-  accent-color: var(--accent);
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+input[type="checkbox"]::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--on-accent);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transform: scale(0);
+  transition: transform 0.12s;
+}
+input[type="checkbox"]:indeterminate::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:checked,
+input[type="checkbox"]:indeterminate {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+}
+input[type="checkbox"]:checked::before,
+input[type="checkbox"]:indeterminate::before {
+  transform: scale(1);
+}
+input[type="checkbox"]:hover:not(:disabled):not(:checked) {
+  border-color: var(--accent);
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Radio buttons like shadcn/ui's radio group: a circle with a dot in the accent. */
+input[type="radio"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  border: 1px solid var(--control-line);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="radio"]::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  transform: scale(0);
+  transition: transform 0.12s;
+}
+input[type="radio"]:checked {
+  border-color: var(--accent-fill);
+}
+input[type="radio"]:checked::before {
+  transform: scale(1);
+}
+
+/* Selects (Select.tsx): the button looks like an input, the chevron sits inside its padding,
+   the options open in the top layer like shadcn/ui's popover. */
+.select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.select[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+.select-list {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line-3);
+  border-radius: 8px;
+  background: var(--dialog);
+  color: var(--text);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  overflow-y: auto;
+  font-size: 14px;
+}
+.select-list:focus,
+.select-list:focus-visible {
+  outline: none;
+}
+.select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.select-option.active {
+  background: var(--active);
+  color: var(--text-strong);
+}
+.select-option svg {
+  color: var(--accent);
 }
 
 .grid-2 {
@@ -1258,9 +1392,6 @@ pre.code {
   }
 }
 .row-check {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 .file-label {
@@ -1300,9 +1431,6 @@ pre.code {
 .folder-choice.on {
   background: var(--selected);
   color: var(--text-strong);
-}
-.folder-choice input {
-  accent-color: var(--accent);
 }
 .fname .file-name {
   font-size: 13px;
@@ -1672,4 +1800,71 @@ pre.code {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 4px;
+}
+
+/* ---- settings: the areas on the left, the cards of one area on the right; on narrow
+   screens the areas become a row of tabs above the cards ---- */
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: start;
+  gap: 32px;
+}
+.settings-nav {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-nav a {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.settings-nav a:hover {
+  color: var(--text-strong);
+  background: var(--hover);
+}
+.settings-nav a.active {
+  background: var(--active);
+  color: var(--text-strong);
+}
+.settings-body .cell-mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  max-width: 960px;
+}
+
+@media (max-width: 1100px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .settings-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: none;
+  }
+  .settings-nav a {
+    flex-shrink: 0;
+    min-height: 40px;
+  }
 }

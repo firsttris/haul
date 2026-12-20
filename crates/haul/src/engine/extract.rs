@@ -875,7 +875,7 @@ impl Engine {
             .collect();
         let mut errors = Vec::new();
         for (dir, sets) in groups {
-            let rel = files::relative(&self.cfg.done_dir, &dir);
+            let rel = files::relative(&self.done_dir(), &dir);
             if let Err(e) = self
                 .extract_dir(&dir, &rel, Some(package_id), &passwords, Some(sets))
                 .await
@@ -1169,7 +1169,7 @@ impl Engine {
     pub fn extract_paths(self: &Arc<Self>, paths: &[String]) -> Result<()> {
         let mut jobs: Vec<(PathBuf, Option<ArchiveSet>)> = Vec::new();
         for rel in paths {
-            let path = files::resolve(&self.cfg.done_dir, rel)?;
+            let path = files::resolve(&self.done_dir(), rel)?;
             let job = if path.is_dir() {
                 (path, None)
             } else {
@@ -1203,7 +1203,7 @@ impl Engine {
         }
         for (dir, _) in &jobs {
             if self
-                .extract_progress_of(&files::relative(&self.cfg.done_dir, dir))
+                .extract_progress_of(&files::relative(&self.done_dir(), dir))
                 .is_some()
             {
                 anyhow::bail!(crate::msg!(
@@ -1215,7 +1215,7 @@ impl Engine {
         let this = self.clone();
         tokio::spawn(async move {
             for (dir, set) in jobs {
-                let folder = files::relative(&this.cfg.done_dir, &dir);
+                let folder = files::relative(&this.done_dir(), &dir);
                 let package = this.package_for_dir(&dir).await;
                 let result = match (package, set) {
                     (Some(id), None) => this.extract_package(id).await.map(|_| ()),

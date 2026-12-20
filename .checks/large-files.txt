@@ -18,4 +18,3 @@ plugins/mediafire/src/index.ts
 plugins/mega/src/index.ts
 ui/src/routes/Done.tsx
 ui/src/routes/Downloads.tsx
-ui/src/routes/Settings.tsx

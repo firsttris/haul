@@ -172,7 +172,7 @@ scripts              dev-prepare.ts (bun run dev), build-plugins.ts, screenshots
 ## API
 
 All endpoints are under `/api` and speak JSON. Authentication with the session cookie (web UI) or
-`Authorization: Bearer <API token>`, created under **Settings → Click'n'Load from the desktop**.
+`Authorization: Bearer <API token>`, created under **Settings → Integration → Click'n'Load from the desktop**.
 
 | Method | Path | |
 |---|---|---|
@@ -195,6 +195,8 @@ All endpoints are under `/api` and speak JSON. Authentication with the session c
 | `PUT` | `/desktop/autostart` | desktop mode: `{ enabled }`, start at login on or off; 404 on a server |
 | `PUT` | `/desktop/clipboard` | desktop mode: `{ enabled }`, take copied hoster links into the link grabber; 404 on a server |
 | `POST` | `/desktop/quit` | desktop mode: quit Haul; 404 on a server |
+| `PUT` | `/desktop/download-folder` | desktop mode: `{ path }` (null: the default), the folder finished downloads go to from now on; refused while `HAUL_DONE_DIR` is set or an extraction runs; 404 on a server |
+| `POST` | `/desktop/open-folder` | desktop mode: show the download folder in the file manager (`xdg-open`); 404 on a server |
 | `POST` | `/settings/api-token` | a new API token, shown once; replaces the old one |
 | `POST` | `/auth/password` | change the login password |
 | `GET` | `/captchas` | captchas and questions waiting for the user |

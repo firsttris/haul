@@ -4,4 +4,3 @@
 1 ui/src/routes/Accounts.tsx
 2 ui/src/routes/Downloads.tsx
 1 ui/src/routes/Login.tsx
-1 ui/src/routes/Settings.tsx

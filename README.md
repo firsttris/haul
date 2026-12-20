@@ -148,9 +148,9 @@ Environment variables, updates and a reverse proxy: [Installation](https://first
 No server? Haul also runs on your Linux PC, like JDownloader: download `haul-x86_64.AppImage` (or
 `haul-aarch64.AppImage`) from the [latest release](https://github.com/firsttris/haul/releases/latest), make it
 executable and double-click it. It opens in its own window, keeps its data in `~/.local/share/haul` and puts the
-downloads in `~/Downloads/Haul`; there is no login to create, and 7-Zip and unrar come with it. Hoster links you
+downloads in `~/Downloads/Haul` (another folder under *Settings → Downloads*); there is no login to create, and 7-Zip and unrar come with it. Hoster links you
 copy land in the link grabber, as with JDownloader, so the browser extension is optional there. Closing the window
-leaves Haul running; quit it under *Settings → Desktop*. Details:
+leaves Haul running; quit it under *Settings → General*. Details:
 [Desktop (AppImage)](https://firsttris.github.io/haul/installation.html#desktop-appimage).
 
 > [!IMPORTANT]

@@ -2,7 +2,8 @@
 //! for one person, next to the server mode (Docker, systemd), which stays the default.
 //!
 //! - Data in `$XDG_DATA_HOME/haul` (`~/.local/share/haul`), finished downloads in the user's
-//!   download folder (`xdg-user-dir DOWNLOAD`) under `Haul`; `HAUL_*` variables still win.
+//!   download folder (`xdg-user-dir DOWNLOAD`) under `Haul` or the folder chosen in the settings
+//!   (folder.rs); `HAUL_*` variables still win.
 //! - Listens on 127.0.0.1 only, from port 8080 (`--port`, or the port of `HAUL_LISTEN`) to the
 //!   next free one. There is no login to create: the window logs in with a token that only this
 //!   user can read (`instance.json`, mode 0600), and every API route still needs that session.
@@ -14,6 +15,7 @@
 
 pub mod autostart;
 pub mod clipboard;
+pub mod folder;
 mod instance;
 mod paths;
 mod window;
@@ -46,6 +48,17 @@ pub async fn quit(
     tracing::info!("quit from the window");
     QUIT.notify_one();
     Ok(axum::http::StatusCode::ACCEPTED)
+}
+
+/// The routes of the desktop mode under `/api/desktop`; each answers 404 on a server.
+pub fn routes() -> axum::Router<std::sync::Arc<crate::api::App>> {
+    use axum::routing::{post, put};
+    axum::Router::new()
+        .route("/desktop/autostart", put(autostart::put))
+        .route("/desktop/quit", post(quit))
+        .route("/desktop/download-folder", put(folder::put))
+        .route("/desktop/open-folder", post(folder::open))
+        .route("/desktop/clipboard", put(clipboard::put))
 }
 
 /// The first port tried when neither `--port` nor `HAUL_LISTEN` names one.
@@ -94,11 +107,14 @@ fn data_dir() -> Result<PathBuf> {
 /// The configuration of the desktop: its folders as defaults under the environment variables,
 /// a stored secret, and always 127.0.0.1.
 fn config(data: &std::path::Path) -> Result<Config> {
-    let home = paths::home()?;
+    let done_dir = match folder::stored(data) {
+        Some(dir) => dir,
+        None => folder::default_dir()?,
+    };
     let defaults = Defaults {
         config_dir: data.to_path_buf(),
         tmp_dir: data.join("tmp"),
-        done_dir: paths::download_dir(&home, env("XDG_CONFIG_HOME")).join("Haul"),
+        done_dir,
         listen: (Ipv4Addr::LOCALHOST, DEFAULT_PORT).into(),
         app_secret: Some(paths::secret(data)?),
     };

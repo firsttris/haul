@@ -56,7 +56,7 @@ impl Engine {
             event,
             package,
             &self.package_dir(package),
-            &self.cfg.done_dir,
+            &self.done_dir(),
             download,
             path,
             error,
@@ -74,7 +74,7 @@ impl Engine {
             event,
             package,
             &self.package_dir(package),
-            &self.cfg.done_dir,
+            &self.done_dir(),
             error,
         ));
     }
@@ -117,7 +117,7 @@ impl Engine {
     pub(crate) fn started_script_events(&self, package: &db::Package, download: &db::Download) {
         let state = &self.script_state;
         if !state.queue_busy.swap(true, Ordering::SeqCst) {
-            self.script_event(Payload::queue(Event::QueueStarted, &self.cfg.done_dir));
+            self.script_event(Payload::queue(Event::QueueStarted, &self.done_dir()));
         }
         if state.started_packages.lock().unwrap().insert(package.id) {
             self.package_script_event(Event::PackageStarted, package, None);
@@ -153,7 +153,7 @@ impl Engine {
         .fetch_one(&self.db)
         .await;
         if open.is_ok_and(|n| n == 0) && state.queue_busy.swap(false, Ordering::SeqCst) {
-            self.script_event(Payload::queue(Event::QueueFinished, &self.cfg.done_dir));
+            self.script_event(Payload::queue(Event::QueueFinished, &self.done_dir()));
         }
     }
 }
