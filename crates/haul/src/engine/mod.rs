@@ -800,6 +800,8 @@ impl Engine {
                 if let Err(e) = this.crawl_package(pkg_id, rename).await {
                     tracing::warn!(pkg_id, "crawl: {e:#}");
                 }
+                // A crawl that queued nothing may be the last thing the queue waited for.
+                this.queue_finished_script_event().await;
             }
             if !req.start {
                 // Files from a folder crawl are known already; checking each one again would
@@ -1026,6 +1028,7 @@ impl Engine {
                 tracing::warn!(pkg, "crawl: {e:#}");
             }
         }
+        self.queue_finished_script_event().await;
     }
 
     /// Online check for all downloads of a package: plugin `check` or an HTTP probe.

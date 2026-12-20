@@ -126,10 +126,11 @@ impl Engine {
         self.download_script_event(Event::DownloadStarted, package, download, &path, None);
     }
 
-    /// `queue.finished` once nothing is loading, waiting for its turn or paused, no package is
-    /// being completed and no extraction runs. Called wherever one of those ends. Paused
-    /// downloads count as waiting: pausing everything must not look like the end (a script that
-    /// shuts the machine down would run).
+    /// `queue.finished` once nothing is loading, waiting for its turn or paused, no folder link
+    /// of a started package is being expanded, no package is being completed and no extraction
+    /// runs. Called wherever one of those ends. Paused downloads count as waiting: pausing
+    /// everything must not look like the end (a script that shuts the machine down would run).
+    /// So does a crawling link: its files are about to be queued.
     pub(crate) async fn queue_finished_script_event(&self) {
         let state = &self.script_state;
         if !state.queue_busy.load(Ordering::SeqCst)
@@ -139,14 +140,18 @@ impl Engine {
         {
             return;
         }
-        let open: Result<i64, _> =
-            sqlx::query_scalar("SELECT COUNT(*) FROM downloads WHERE status IN (?, ?, ?, ?)")
-                .bind(status::QUEUED)
-                .bind(status::RESOLVING)
-                .bind(status::DOWNLOADING)
-                .bind(status::PAUSED)
-                .fetch_one(&self.db)
-                .await;
+        let open: Result<i64, _> = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM downloads d WHERE d.status IN (?, ?, ?, ?)
+             OR (d.status = ? AND EXISTS
+                 (SELECT 1 FROM packages p WHERE p.id = d.package_id AND p.collector = 0))",
+        )
+        .bind(status::QUEUED)
+        .bind(status::RESOLVING)
+        .bind(status::DOWNLOADING)
+        .bind(status::PAUSED)
+        .bind(status::CRAWLING)
+        .fetch_one(&self.db)
+        .await;
         if open.is_ok_and(|n| n == 0) && state.queue_busy.swap(false, Ordering::SeqCst) {
             self.script_event(Payload::queue(Event::QueueFinished, &self.cfg.done_dir));
         }
