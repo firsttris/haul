@@ -178,6 +178,16 @@ mod tests {
     }
 
     #[test]
+    fn check_sees_through_dot_dot() {
+        let home = Path::new("/home/ana");
+        let data = Path::new("/home/ana/.local/share/haul");
+        let own = [data];
+        // `..` names the home folder or Haul's data folder all the same.
+        assert!(check(Path::new("/home/ana/Videos/.."), home, &own).is_err());
+        assert!(check(Path::new("/home/ana/Videos/../.local/share/haul/done"), home, &own).is_err());
+    }
+
+    #[test]
     fn the_choice_is_kept_in_the_data_folder() {
         let data = tempfile::tempdir().unwrap();
         assert_eq!(stored(data.path()), None);
