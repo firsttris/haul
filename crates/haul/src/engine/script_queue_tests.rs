@@ -376,6 +376,10 @@ async fn a_crawling_link_keeps_the_queue_open() {
     add(&e, &base, "Done", &["file.bin"]).await;
     appears(out.join("queue.started.done")).await;
     settle().await;
-    assert_eq!(count(&out, "queue.finished"), 0, "a crawling link is not finished");
+    assert_eq!(
+        count(&out, "queue.finished"),
+        0,
+        "a crawling link is not finished"
+    );
     e.shutdown().await;
 }

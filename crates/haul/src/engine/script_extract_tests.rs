@@ -252,8 +252,11 @@ async fn without_extraction_a_package_does_not_wait_for_volumes_of_another() {
         ids.push(pkg);
     }
     e.clone().on_download_finished(ids[0]).await;
-    tokio::time::timeout(Duration::from_secs(5), appears(out.join("package.finished.done")))
-        .await
-        .expect("package.finished for the package whose files are all done");
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        appears(out.join("package.finished.done")),
+    )
+    .await
+    .expect("package.finished for the package whose files are all done");
     e.shutdown().await;
 }
