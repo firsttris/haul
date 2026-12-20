@@ -744,8 +744,10 @@ impl Engine {
             return;
         }
         let groups = self.package_sets(package_id).await;
+        let auto_extract = self.settings().auto_extract;
         // A volume still loading in another package of this folder: that one's end starts it.
-        let mut waiting = !groups.is_empty();
+        // Without extraction there is nothing to wait for.
+        let mut waiting = auto_extract && !groups.is_empty();
         for (dir, sets) in &groups {
             let loading = self.loading_names(dir).await;
             if !sets.iter().all(|(_, members)| {
@@ -760,8 +762,7 @@ impl Engine {
             }
             return;
         }
-        self.complete_package(package_id, self.settings().auto_extract)
-            .await;
+        self.complete_package(package_id, auto_extract).await;
     }
 
     /// All files of the package are done: extract it if that is on, then tell the scripts it is
