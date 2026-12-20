@@ -1,6 +1,6 @@
 import { localize, type PluginText } from './i18n';
 
-export type Status = 'collected' | 'crawling' | 'queued' | 'resolving' | 'downloading' | 'paused' | 'finished' | 'failed';
+type Status = 'collected' | 'crawling' | 'queued' | 'resolving' | 'downloading' | 'paused' | 'finished' | 'failed';
 
 export interface Download {
   id: number;
@@ -86,7 +86,7 @@ export interface Account {
   hosts: string[];
 }
 
-export interface Plugin {
+interface Plugin {
   id: string;
   name: string;
   version: string;

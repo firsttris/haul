@@ -14,7 +14,7 @@ export interface Settings {
   proxy: number | null;
 }
 
-export const DEFAULTS: Settings = { server: '', token: '', cnl: true, start: false, captcha: true, proxy: null };
+const DEFAULTS: Settings = { server: '', token: '', cnl: true, start: false, captcha: true, proxy: null };
 
 export async function loadSettings(): Promise<Settings> {
   const stored = (await chrome.storage.local.get(Object.keys(DEFAULTS) as (keyof Settings)[])) as Partial<Settings>;

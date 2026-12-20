@@ -251,6 +251,7 @@ type Mode = { kind: 'cookie'; cookie: string } | { kind: 'api'; key: string } | 
 
 const CAPTCHA_WORDS = /cf-turnstile|g-recaptcha|h-captcha|captcha/i;
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
 export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
   const idLen = cfg.fileIdLength ?? 12;
   const host = cfg.domains[0];
@@ -756,6 +757,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     return true;
   }
 
+  // biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
   async function resolveFree(link: string, ctx: Ctx): Promise<Resolved> {
     const url = fileUrl(link);
     let fileName: string | undefined;
@@ -936,6 +938,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
       return { online: true, name, size: parseSize(match(html, ...sizes)), hash: sha256Of(html) };
     },
 
+    // biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
     async resolve(link, ctx): Promise<Resolved> {
       link = await longLink(ctx, link);
       if (cfg.free && !ctx.account.get()) return resolveFree(link, ctx);

@@ -36,10 +36,6 @@ if (typeof document !== 'undefined') document.documentElement.lang = current;
 // Paraglide's m.*() ask getLocale(): answer with the language picked here.
 overwriteGetLocale(() => current);
 
-export function getLang(): Lang {
-  return current;
-}
-
 /** Saves the choice and reloads, so every text, including live data, comes in the new language. */
 export function setLang(lang: Lang) {
   if (lang === current) return;

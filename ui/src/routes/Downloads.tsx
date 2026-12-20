@@ -48,6 +48,7 @@ const col = createColumnHelper<typeof features, Row>();
 /** Name, hoster, size, progress, speed, ETA, status, actions: what a row across the table spans */
 const COLUMNS = 8;
 
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
 export function DownloadsPage() {
   const { data: packages = [], isPending } = usePackages('queue');
   const captchas = useCaptchas().data;
@@ -80,6 +81,7 @@ export function DownloadsPage() {
   }, [packages, filter, search]);
 
   const columns = useMemo(
+    // biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
     () => [
       col.display({
         id: 'name',

@@ -10,6 +10,7 @@ const EMPTY: Draft = { name: '', url: '', username: '', password: '' };
 
 /** Settings → Proxies: named HTTP proxies (for instance one per VPN container) and the profile
  * new packages use by default. A package picks its profile when it is added. */
+// biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
 export function ProxySettings({
   s,
   onChange,

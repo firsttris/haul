@@ -14,5 +14,6 @@
     "project": "ui/project.inlang",
     "include": ["ui/src/**/*.{ts,tsx}"],
     "dynamicPrefixes": ["server_"]
-  }
+  },
+  "let": {}
 }

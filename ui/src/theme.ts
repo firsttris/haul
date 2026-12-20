@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export const THEME_MODES = ['auto', 'light', 'dark'] as const;
+const THEME_MODES = ['auto', 'light', 'dark'] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
 export type Theme = 'light' | 'dark';
 

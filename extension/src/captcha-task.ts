@@ -11,7 +11,7 @@ export const RELEASE = 'haul-captcha-release';
 /** Set on Haul's own pages, so Settings → Captchas can tell the extension is there. */
 export const PRESENT = 'data-haul-extension';
 
-export type Kind = 'recaptcha' | 'hcaptcha' | 'turnstile';
+type Kind = 'recaptcha' | 'hcaptcha' | 'turnstile';
 
 export interface Task {
   id: string;
