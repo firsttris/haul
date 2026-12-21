@@ -129,13 +129,6 @@ export const IconTrash = (p: P) => (
     <path d="M9 7V4h6v3" />
   </Svg>
 );
-export const IconLogout = (p: P) => (
-  <Svg {...p}>
-    <path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4" />
-    <path d="M10 16l-4-4 4-4" />
-    <path d="M6 12h10" />
-  </Svg>
-);
 export const IconSun = (p: P) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="4" />

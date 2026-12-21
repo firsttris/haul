@@ -74,3 +74,14 @@ export function useThemeMode(): ThemeMode {
     () => mode,
   );
 }
+
+/** Whether the system asks for light right now; re-renders when it changes (the hint of "auto"). */
+export function useSystemLight(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      system?.addEventListener('change', l);
+      return () => system?.removeEventListener('change', l);
+    },
+    () => system?.matches ?? false,
+  );
+}
