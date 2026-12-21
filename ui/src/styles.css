@@ -1688,30 +1688,36 @@ pre.code {
   border-radius: 4px;
 }
 
-/* ---- settings: the areas on the left, the cards of one area on the right; on narrow
-   screens the areas become a row of tabs above the cards ---- */
+/* ---- settings: the areas as a row of tabs above the cards, framed like every segmented
+   switch (as in namarr); on a narrow screen the row scrolls sideways instead of wrapping ---- */
 
 .settings-layout {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  align-items: start;
-  gap: 32px;
-}
-.settings-nav {
-  position: sticky;
-  top: 24px;
   display: flex;
   flex-direction: column;
+  gap: 20px;
+}
+.settings-nav {
+  display: flex;
   gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  overflow-x: auto;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface-2);
+  scrollbar-width: none;
 }
 .settings-nav a {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 8px;
+  justify-content: center;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 7px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1719,9 +1725,16 @@ pre.code {
   color: var(--text-strong);
   background: var(--hover);
 }
+/* The chosen area is raised and framed in --dim, as the chosen segment of the switches */
 .settings-nav a.active {
-  background: var(--active);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--dim);
   color: var(--text-strong);
+  font-weight: 600;
+}
+.settings-nav a:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
 }
 .settings-body .cell-mono {
   min-width: 0;
@@ -1735,22 +1748,8 @@ pre.code {
   max-width: 960px;
 }
 
-@media (max-width: 1100px) {
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-  .settings-nav {
-    position: static;
-    flex-direction: row;
-    overflow-x: auto;
-    gap: 4px;
-    padding-bottom: 4px;
-    border-bottom: 1px solid var(--line);
-    scrollbar-width: none;
-  }
+@media (pointer: coarse) {
   .settings-nav a {
-    flex-shrink: 0;
-    min-height: 40px;
+    height: 44px;
   }
 }
