@@ -1,6 +1,6 @@
 # Browser extension
 
-The Haul extension for Chrome and Firefox connects your browser to your Haul server:
+The Haul extension for Chrome, Edge and Firefox connects your browser to your Haul server:
 
 - **Click'n'Load**: buttons on link sites that send the links to JDownloader
   (`127.0.0.1:9666`) send them to Haul instead. Nothing has to run on your computer.
@@ -24,6 +24,7 @@ collects every link of a selection or a whole page in one go and keeps the page 
 
 - **Chrome, Brave, Vivaldi**: from the **[Chrome Web Store](https://chromewebstore.google.com/detail/haul/cflalbdekjhngkhmlncpbknggmlfnhmj)**
 - **Edge**: from **[Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/haul/eegnpapbdnhfikpohjdoghilmgokiehm)**
+- **Firefox** (128 or later): from **[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/haul-download-manager/)**
 
 Without the store, every [release](https://github.com/firsttris/haul/releases) has `haul-extension-chrome.zip` and
 `haul-extension-firefox.zip`; the build of the latest commit is attached to the
@@ -34,10 +35,8 @@ Without the store, every [release](https://github.com/firsttris/haul/releases) h
 1. Unzip `haul-extension-chrome.zip` into a folder you keep.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the folder.
 
-**Firefox** (128 or later)
-
-Firefox installs only signed add-ons for good. Until the extension is signed on
-addons.mozilla.org:
+**Firefox from the zip**: Firefox installs only signed add-ons for good, so take the store unless you test a build
+of your own:
 
 - **Firefox Developer Edition, Nightly or ESR**: set `xpinstall.signatures.required` to `false` in
   `about:config`, then open `about:addons` → ⚙ → **Install Add-on From File…** and pick the zip.
