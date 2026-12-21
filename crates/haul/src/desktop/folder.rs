@@ -74,15 +74,27 @@ pub fn check(dir: &Path, home: &Path, own: &[&Path]) -> Result<(), String> {
     if !dir.is_absolute() {
         return Err(crate::msg!("server_desktop_folderRelative"));
     }
-    let dir = &resolved(dir);
-    if dir.parent().is_none() || dir == &resolved(home) {
+    let dirs = names(dir);
+    let homes = names(home);
+    if dirs
+        .iter()
+        .any(|d| d.parent().is_none() || homes.contains(d))
+    {
         return Err(crate::msg!("server_desktop_folderTooWide"));
     }
-    let own: Vec<PathBuf> = own.iter().map(|o| resolved(o)).collect();
-    if own.iter().any(|o| dir.starts_with(o) || o.starts_with(dir)) {
+    let own: Vec<PathBuf> = own.iter().flat_map(|o| names(o)).collect();
+    let inside = |d: &PathBuf| own.iter().any(|o| d.starts_with(o) || o.starts_with(d));
+    if dirs.iter().any(inside) {
         return Err(crate::msg!("server_desktop_folderOwn"));
     }
     Ok(())
+}
+
+/// Both names of `path`: as written and as the file system resolves it. The resolved name
+/// catches a folder reached through a link; the written one keeps a link that is itself one of
+/// Haul's own folders inside the folder that holds it.
+fn names(path: &Path) -> [PathBuf; 2] {
+    [lexical(path), resolved(path)]
 }
 
 /// `path` as the file system names it, so that one folder under two names compares equal: on
