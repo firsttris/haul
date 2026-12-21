@@ -26,7 +26,7 @@ an AI agent writes and repairs.
 [Documentation](https://firsttris.github.io/haul/) •
 [Development](#development)
 
-🤖 **[Let an agent set it up](#quick-start)**: give it this repository and SSH access to your server
+🎬 **Sibling project: [namarr](https://github.com/firsttris/namarr)**, the self-hosted renamer that names what Haul downloads for Plex, Jellyfin, Emby and Kodi
 
 </div>
 
