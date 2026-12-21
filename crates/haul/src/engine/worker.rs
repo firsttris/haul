@@ -743,6 +743,7 @@ pub(super) async fn finish_file(
     .bind(id)
     .execute(&engine.db)
     .await?;
+    crate::stats::count_finished(&engine.db, now_ms(), written as i64).await?;
     sqlx::query("DELETE FROM segments WHERE download_id = ?")
         .bind(id)
         .execute(&engine.db)

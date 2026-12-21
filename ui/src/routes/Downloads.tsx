@@ -16,6 +16,7 @@ import { HashBadge } from '../components/HashBadge';
 import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconPlus, IconTrash, IconX } from '../components/icons';
 import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
 import { useProxyName } from '../components/ProxyPicker';
+import { StatCards } from '../components/StatCards';
 import { describe, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { bytes, duration, percent, speed } from '../format';
 import { localize, pickMsg } from '../i18n';
@@ -226,7 +227,6 @@ export function DownloadsPage() {
   const active = counts.active;
   const waiting = all.filter((d) => d.status === 'queued').length;
   const failed = counts.failed;
-  const premium = stats?.premium[0];
   const anyRunning = all.some((d) => isActive(d) || d.status === 'queued');
 
   return (
@@ -273,47 +273,7 @@ export function DownloadsPage() {
             {m.downloads_noExtractorThen()}
           </div>
         )}
-        <div className="grid-4 stats">
-          <div className="stat">
-            <div className="k">{m.downloads_statActive()}</div>
-            <div className="v">
-              {stats?.active ?? active}{' '}
-              <small>
-                / {stats?.slots ?? '–'} {m.downloads_slots()}
-              </small>
-            </div>
-          </div>
-          <div className="stat">
-            <div className="k">{m.downloads_statQueue()}</div>
-            <div className="v">
-              {stats?.queued ?? waiting} {!!stats?.queuedBytes && <small>· {bytes(stats.queuedBytes)}</small>}
-            </div>
-          </div>
-          <div className="stat">
-            <div className="k">{m.downloads_statToday()}</div>
-            <div className="v">
-              {stats?.finishedToday ?? 0} <small>· {bytes(stats?.finishedTodayBytes ?? 0)}</small>
-            </div>
-          </div>
-          <div className="stat">
-            <div className="k">{premium ? `${premium.pluginId} ${m.downloads_premium()}` : m.downloads_premium()}</div>
-            <div className="v">
-              {premium ? (
-                premium.trafficLeft !== null ? (
-                  <>
-                    {bytes(premium.trafficLeft).split(' ')[0]} <small>{m.downloads_left({ unit: bytes(premium.trafficLeft).split(' ')[1] })}</small>
-                  </>
-                ) : (
-                  <small>{m.downloads_trafficUnknown()}</small>
-                )
-              ) : (
-                <small>
-                  <Link to="/accounts">{m.downloads_addAccount()}</Link>
-                </small>
-              )}
-            </div>
-          </div>
-        </div>
+        <StatCards stats={stats} counts={{ active, queued: waiting, paused: all.filter((d) => d.status === 'paused').length, failed }} />
 
         <div className="toolbar" role="group" aria-label={m.downloads_filterAria()}>
           {filters.map((f) => (

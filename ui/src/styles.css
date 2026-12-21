@@ -624,6 +624,66 @@ a {
   font-size: 14px;
   color: var(--dim);
 }
+.stat-note {
+  font-size: 12px;
+  color: var(--muted-2);
+}
+
+/* Small charts of the figures (components/charts.tsx): boxes, the frame for what is empty, colour
+   only where it means something */
+.chart-segments {
+  display: flex;
+  gap: 3px;
+  height: 20px;
+  margin-top: 4px;
+}
+.chart-segments span {
+  flex: 1;
+  min-width: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+}
+.chart-segments span.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.chart-shares {
+  display: flex;
+  gap: 3px;
+  height: 8px;
+  margin-top: 4px;
+}
+.chart-shares span {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: 999px;
+}
+.chart-shares span.empty {
+  flex-grow: 1;
+  border: 1px solid var(--line-2);
+}
+.chart-days {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 28px;
+  margin-top: 4px;
+}
+.chart-days > span {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  min-width: 2px;
+  border-bottom: 1px solid var(--line-2);
+}
+.chart-days > span > span {
+  width: 100%;
+  border-radius: 2px 2px 0 0;
+  background: var(--muted-2);
+}
+.chart-days > span.today > span {
+  background: var(--accent);
+}
 
 .toolbar {
   display: flex;
