@@ -22,12 +22,14 @@ collects every link of a selection or a whole page in one go and keeps the page 
 
 ## Install
 
-The extension is not in the Chrome Web Store or on addons.mozilla.org yet. Every
-[release](https://github.com/firsttris/haul/releases) has `haul-extension-chrome.zip` and
+**Chrome, Edge, Brave, Vivaldi**: install it from the
+**[Chrome Web Store](https://chromewebstore.google.com/detail/haul/cflalbdekjhngkhmlncpbknggmlfnhmj)**.
+
+Without the store, every [release](https://github.com/firsttris/haul/releases) has `haul-extension-chrome.zip` and
 `haul-extension-firefox.zip`; the build of the latest commit is attached to the
 [Browser extension workflow](https://github.com/firsttris/haul/actions/workflows/extension.yml) runs.
 
-**Chrome, Edge, Brave, Vivaldi**
+**Chrome, Edge, Brave, Vivaldi from the zip**
 
 1. Unzip `haul-extension-chrome.zip` into a folder you keep.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the folder.
