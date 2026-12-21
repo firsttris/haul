@@ -11,7 +11,7 @@
     "typecheck": "bun run i18n && tsc -p ."
   },
   "dependencies": {
-    "@firsttris/design": "https://github.com/firsttris/design/releases/download/v0.1.0/firsttris-design-0.1.0.tgz",
+    "@firsttris/design": "github:firsttris/design#v0.1.1",
     "@tanstack/react-query": "^5.104.0",
     "@tanstack/react-router": "^1.170.40",
     "@tanstack/react-table": "^9.0.0",
