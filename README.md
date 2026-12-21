@@ -267,6 +267,14 @@ with `haul probe`, CI runs tests, Clippy and Biome, and a person merges. The ski
 repository, see [Writing plugins](#writing-plugins).
 </details>
 
+## Haul and namarr
+
+Downloads arrive with release names such as `Show.S02E01.1080p.WEB.h264-GRP.mkv`. **[namarr](https://github.com/firsttris/namarr)**,
+Haul's sibling project, renames them for Plex, Jellyfin, Emby or Kodi: it matches each file against TMDB, TheTVDB,
+TVmaze and AniDB, shows old → new first, and can undo every rename. Point a namarr watch folder at
+`/downloads/done`, and what Haul finishes lands in your library with the right name. Both have the same look, both
+run in Docker or as an AppImage.
+
 ## Documentation
 
 Everything in detail, with search: **https://firsttris.github.io/haul/**. To get started
