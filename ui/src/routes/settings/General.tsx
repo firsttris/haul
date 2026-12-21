@@ -1,8 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { post, type SettingsView } from '../../api';
 import { DesktopSettings } from '../../components/DesktopSettings';
-import { IconLogout } from '../../components/icons';
 import { Select } from '../../components/Select';
 import { LANGS, type Lang, setLang, useLang } from '../../i18n';
 import * as m from '../../paraglide/messages';
@@ -17,8 +16,6 @@ function Password() {
       setNext('');
     },
   });
-  const qc = useQueryClient();
-  const logout = useMutation({ mutationFn: () => post('/auth/logout'), onSuccess: () => qc.invalidateQueries() });
   function submit(e: FormEvent) {
     e.preventDefault();
     change.mutate();
@@ -66,11 +63,6 @@ function Password() {
       <div className="toolbar">
         <button type="submit" className="btn small" disabled={change.isPending}>
           {m.settings_changePassword()}
-        </button>
-        <div className="spacer" />
-        <button type="button" className="btn small" onClick={() => logout.mutate()} disabled={logout.isPending}>
-          <IconLogout size={16} />
-          {m.settings_logout()}
         </button>
       </div>
     </form>

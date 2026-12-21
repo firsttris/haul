@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
-import { api, type Package, type SettingsView, type Stats } from '../api';
+import { type AuthState, api, type Package, post, type SettingsView, type Stats } from '../api';
 import { bytes } from '../format';
 import { LANGS, type Lang, pickMsg, setLang, useLang } from '../i18n';
 import { useLive } from '../live';
@@ -54,11 +54,11 @@ function StorageBox() {
   );
 }
 
-/** DE | EN | ZH switch; also on the login page. */
-export function LanguageSwitch() {
+/** DE | EN | ZH, next to the theme in Switches. */
+function LanguageSwitch() {
   const lang = useLang();
   return (
-    <div className="lang-switch" role="group" aria-label={m.nav_language()}>
+    <div className="segments lang-switch" role="group" aria-label={m.nav_language()}>
       {LANGS.map((l) => (
         <button
           key={l.id}
@@ -66,6 +66,7 @@ export function LanguageSwitch() {
           className={lang === l.id ? 'on' : undefined}
           aria-pressed={lang === l.id}
           title={l.label}
+          lang={l.id}
           onClick={() => setLang(l.id as Lang)}
         >
           {l.id.toUpperCase()}
@@ -75,11 +76,52 @@ export function LanguageSwitch() {
   );
 }
 
+/** Language and theme side by side: in the sidebar and on the login page. */
+export function Switches({ className = 'switches' }: { className?: string }) {
+  return (
+    <div className={className}>
+      <LanguageSwitch />
+      <ThemeSwitch />
+    </div>
+  );
+}
+
+const releaseUrl = (version: string) => `https://github.com/firsttris/haul/releases/tag/v${version}`;
+
+/** Server, host, version and logout, as in namarr. No logout in desktop mode: the window signs in by itself. */
+function StatusCard({ connected }: { connected: boolean }) {
+  const settings = useSettings();
+  const auth = useQuery({ queryKey: ['auth'], queryFn: () => api<AuthState>('/auth/state'), staleTime: Infinity });
+  const qc = useQueryClient();
+  const logout = useMutation({ mutationFn: () => post('/auth/logout'), onSuccess: () => qc.invalidateQueries() });
+  const version = settings.data?.version;
+  return (
+    <div className="status-card">
+      <div className="conn">
+        <span className="dot" style={{ background: connected ? 'var(--ok)' : 'var(--err)' }} />
+        <span role="status">{connected ? m.nav_connected() : m.nav_disconnected()}</span>
+      </div>
+      <div className="status-host">{location.host}</div>
+      {version ? (
+        <a className="status-version" href={releaseUrl(version)} target="_blank" rel="noreferrer" title={m.nav_releaseNotes()}>
+          {m.nav_version({ version })}
+        </a>
+      ) : (
+        <span className="status-version">{m.nav_version({ version: '…' })}</span>
+      )}
+      {auth.data && !auth.data.desktop && (
+        <button type="button" className="status-logout" onClick={() => logout.mutate()} disabled={logout.isPending}>
+          {m.nav_logout()}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const live = useLive();
   const queue = usePackages('queue');
   const collector = usePackages('collector');
-  const settings = useSettings();
   const queueCount = queue.data?.reduce((n, p) => n + p.downloads.filter((d) => d.status !== 'finished').length, 0) ?? 0;
   const collectorCount = collector.data?.reduce((n, p) => n + p.downloads.length, 0) ?? 0;
 
@@ -93,6 +135,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <Logo />
           <div className="brand-name">Haul</div>
         </div>
+        <Switches className="switches switches-top" />
         <nav className="nav" aria-label={m.nav_main()}>
           <Link to="/" activeOptions={{ exact: true }} activeProps={{ className: 'active' }}>
             <IconDownload />
@@ -118,16 +161,9 @@ export function Layout({ children }: { children: ReactNode }) {
           </Link>
         </nav>
         <StorageBox />
-        <ThemeSwitch />
         <div className="sidebar-foot">
-          <div className={`conn${live.connected ? '' : ' off'}`}>
-            <span className="dot" style={{ background: live.connected ? 'var(--ok)' : 'var(--err)' }} />
-            <span className="mono conn-text" role="status">
-              {live.connected ? m.nav_connected({ host: location.hostname }) : m.nav_disconnected()}
-            </span>
-            <LanguageSwitch />
-          </div>
-          <div className="brand-version mono">v{settings.data?.version ?? '…'}</div>
+          <Switches />
+          <StatusCard connected={live.connected} />
         </div>
       </aside>
       <main className="main" id="main" tabIndex={-1}>

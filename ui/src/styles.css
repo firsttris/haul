@@ -65,16 +65,20 @@ a {
   font-weight: 700;
   letter-spacing: -0.02em;
 }
-/* Connection, language and version at the foot of the sidebar */
+/* Language, theme and the status card at the foot of the sidebar */
 .sidebar-foot {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+  /* Low in the sidebar also without the storage box */
+  margin-top: auto;
 }
-.brand-version {
-  padding: 0 8px;
-  font-size: 11px;
-  color: var(--dim);
+/* The switches next to the name: only in the narrow layout */
+.sidebar > .switches-top {
+  display: none;
+}
+.storage + .sidebar-foot {
+  margin-top: 0;
 }
 .logo-mark {
   width: 30px;
@@ -167,73 +171,114 @@ a {
   border-radius: 2px;
 }
 
-.conn {
+/* Language and theme side by side: a framed group, each segment rounded on its own (as in namarr),
+   so the chosen one keeps its corners inside the frame */
+.switches {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  font-size: 12px;
-  color: var(--dim);
+  flex-wrap: wrap;
+  gap: 6px;
 }
-.lang-switch {
+.segments {
   display: inline-flex;
-  margin-left: auto;
-  border: 1px solid var(--line-2);
-  border-radius: 6px;
-  overflow: hidden;
   flex-shrink: 0;
-}
-.lang-switch button {
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  background: transparent;
-  color: var(--dim);
-  font: 500 11px var(--mono);
-  cursor: pointer;
-}
-.lang-switch button + button {
-  border-left: 1px solid var(--line-2);
-}
-/* The chosen segment is raised and framed in --dim (≥ 5:1 on the sidebar), not only a shade
-   darker, so the state is seen at a glance (WCAG 1.4.11) */
-.lang-switch button.on,
-.theme-switch button.on {
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--dim);
-  color: var(--text-strong);
-  font-weight: 600;
-}
-.theme-switch {
-  display: flex;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
-  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
 }
-.theme-switch button {
-  flex: 1;
+.segments button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
   border: 0;
+  border-radius: var(--radius-item);
   background: transparent;
   color: var(--muted);
   font: 500 12px var(--font);
   cursor: pointer;
 }
-.theme-switch button + button {
-  border-left: 1px solid var(--line-2);
+.lang-switch button {
+  font-family: var(--mono);
 }
-.theme-switch button:hover {
+.segments button:hover {
+  background: var(--hover);
   color: var(--text-strong);
 }
-.lang-switch button:focus-visible,
-.theme-switch button:focus-visible {
-  outline: 2px solid var(--accent);
+/* The chosen segment is raised and framed in --dim (≥ 5:1 on the sidebar), not only a shade
+   darker, so the state is seen at a glance (WCAG 1.4.11) */
+.segments button.on {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--dim);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.segments button:focus-visible {
+  outline: var(--focus-ring);
   outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .segments button {
+    min-width: 40px;
+    height: 40px;
+  }
+}
+
+/* Server, host, version and logout at the foot of the sidebar, as in namarr */
+.status-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+}
+.conn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.status-host,
+.status-version {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--dim);
+}
+.status-version {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+.status-version:hover {
+  color: var(--text);
+}
+.status-logout {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: 500 12px var(--font);
+  cursor: pointer;
+}
+.status-logout:hover {
+  color: var(--accent-hover);
+}
+.status-logout:focus-visible,
+.status-version:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 .dot {
   width: 8px;
@@ -903,33 +948,54 @@ pre.code {
   justify-content: center;
   padding: 16px;
 }
-.login form {
+.login-card {
   width: min(380px, 100%);
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 28px;
+  padding: 24px;
   border-radius: 14px;
   background: var(--sidebar);
   border: 1px solid var(--line-2);
 }
+/* As in namarr: the name, then language and theme, then the form */
+.login-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.login-head .brand-name {
+  font-size: 22px;
+}
+.login-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.login-title h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.login-title p,
+.login-card > p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.login-card > p {
+  font-size: 14px;
+  color: var(--text-3);
+}
+.login-card .btn.primary {
+  height: 44px;
+}
 
 /* ---- small screens ---- */
-
-/* Close under the storage box in the sidebar column; in the narrow row layout the row gap holds */
-@media (min-width: 901px) {
-  .theme-switch {
-    margin-top: -12px;
-  }
-}
 
 @media (max-width: 900px) {
   .shell {
     flex-direction: column;
-  }
-  .theme-switch button {
-    height: 40px;
-    padding: 0 12px;
   }
   .sidebar {
     width: auto;
@@ -948,15 +1014,26 @@ pre.code {
     flex-wrap: wrap;
   }
   .storage,
-  .brand-version {
+  .status-host,
+  .sidebar-foot .switches {
     display: none;
   }
-  /* Whether the server answers stays in sight, next to the name */
-  .sidebar-foot {
+  /* Language and theme next to the name, the status as one row under the navigation */
+  .sidebar > .switches-top {
+    display: flex;
     margin-left: auto;
   }
-  .conn {
+  .sidebar-foot {
+    flex-basis: 100%;
+  }
+  .status-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
     padding: 0;
+    border: 0;
+    background: none;
   }
   .page-header,
   .content,
