@@ -36,7 +36,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title={m.settings_title()} />
-      <div className="content settings-layout">
+      <div className="content">
         <nav className="settings-nav" aria-label={m.settings_navAria()}>
           {SECTIONS.map((s) => (
             <Link key={s.id} to="/einstellungen/$bereich" params={{ bereich: s.id }} activeProps={{ className: 'active' }}>
