@@ -1689,31 +1689,26 @@ pre.code {
 }
 
 /* ---- settings: the areas as a row of tabs above the cards, framed like every segmented
-   switch (as in namarr); on a narrow screen the row scrolls sideways instead of wrapping ---- */
+   switch, in namarr's size (10px frame, 7px tabs); on a narrow screen the row wraps, so every
+   area and the chosen one stay in sight ---- */
 
-.settings-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
 .settings-nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   width: fit-content;
   max-width: 100%;
   padding: 4px;
-  overflow-x: auto;
   border: 1px solid var(--line-2);
   border-radius: 10px;
   background: var(--surface-2);
-  scrollbar-width: none;
 }
 .settings-nav a {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  height: 36px;
+  min-height: 36px;
   padding: 0 16px;
   border-radius: 7px;
   color: var(--muted);
@@ -1721,9 +1716,11 @@ pre.code {
   font-weight: 500;
   white-space: nowrap;
 }
-.settings-nav a:hover {
-  color: var(--text-strong);
-  background: var(--hover);
+@media (hover: hover) {
+  .settings-nav a:hover {
+    color: var(--text-strong);
+    background: var(--hover);
+  }
 }
 /* The chosen area is raised and framed in --dim, as the chosen segment of the switches */
 .settings-nav a.active {
@@ -1735,6 +1732,14 @@ pre.code {
 .settings-nav a:focus-visible {
   outline: var(--focus-ring);
   outline-offset: -2px;
+}
+/* High contrast drops background and shadow: the chosen one keeps a frame */
+@media (forced-colors: active) {
+  .settings-nav a.active,
+  .segments button.on {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
 }
 .settings-body .cell-mono {
   min-width: 0;
@@ -1750,6 +1755,6 @@ pre.code {
 
 @media (pointer: coarse) {
   .settings-nav a {
-    height: 44px;
+    min-height: 44px;
   }
 }
