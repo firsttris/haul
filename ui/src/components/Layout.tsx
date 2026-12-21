@@ -92,7 +92,6 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="brand">
           <Logo />
           <div className="brand-name">Haul</div>
-          <div className="brand-version mono">v{settings.data?.version ?? '…'}</div>
         </div>
         <nav className="nav" aria-label={m.nav_main()}>
           <Link to="/" activeOptions={{ exact: true }} activeProps={{ className: 'active' }}>
@@ -120,12 +119,15 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
         <StorageBox />
         <ThemeSwitch />
-        <div className={`conn${live.connected ? '' : ' off'}`}>
-          <span className="dot" style={{ background: live.connected ? 'var(--ok)' : 'var(--err)' }} />
-          <span className="mono conn-text" role="status">
-            {live.connected ? m.nav_connected({ host: location.hostname }) : m.nav_disconnected()}
-          </span>
-          <LanguageSwitch />
+        <div className="sidebar-foot">
+          <div className={`conn${live.connected ? '' : ' off'}`}>
+            <span className="dot" style={{ background: live.connected ? 'var(--ok)' : 'var(--err)' }} />
+            <span className="mono conn-text" role="status">
+              {live.connected ? m.nav_connected({ host: location.hostname }) : m.nav_disconnected()}
+            </span>
+            <LanguageSwitch />
+          </div>
+          <div className="brand-version mono">v{settings.data?.version ?? '…'}</div>
         </div>
       </aside>
       <main className="main" id="main" tabIndex={-1}>

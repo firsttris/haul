@@ -187,8 +187,14 @@ textarea {
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+/* Connection, language and version at the foot of the sidebar */
+.sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .brand-version {
-  margin-left: auto;
+  padding: 0 8px;
   font-size: 11px;
   color: var(--dim);
 }
@@ -1145,8 +1151,10 @@ pre.code {
     display: none;
   }
   /* Whether the server answers stays in sight, next to the name */
-  .conn {
+  .sidebar-foot {
     margin-left: auto;
+  }
+  .conn {
     padding: 0;
   }
   .page-header,
