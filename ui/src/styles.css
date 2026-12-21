@@ -1,109 +1,7 @@
-:root {
-  --bg: #0f1113;
-  --sidebar: #14171a;
-  --surface: #15181b;
-  --surface-2: #181b1f;
-  --table: #131619;
-  --table-head: #171a1e;
-  --pkg-row: #15181c;
-  --line: #22262b;
-  --line-2: #23272c;
-  --line-3: #2d3238;
-  --line-soft: #1d2125;
-  --track: #262a30;
-  --chip: #1f2328;
-  --active: #22262b;
-  --text: #e7e9ec;
-  --text-strong: #f5f6f7;
-  --text-2: #dfe2e6;
-  --text-3: #c3c8cf;
-  --muted: #aab0b8;
-  --muted-2: #9aa1ab;
-  --dim: #8b929c;
-  --accent: #f0a43a;
-  --accent-hover: #ffc36e;
-  --on-accent: #16130e;
-  --ok: #6fcf97;
-  --err: #f07a6a;
-  --wait-bar: #3a3f46;
-  /* The frame of a field: 3.6:1 on --surface, so a field is seen without its text (WCAG 1.4.11) */
-  --control-line: #6b727c;
-  --bar-2: #7a8494;
-  --selected: #2a2418;
-  --hover: #1b1e22;
-  --btn-hover: #1d2025;
-  --line-hover: #3a4048;
-  --info-bg: #1b1f24;
-  --err-bg: #2a1b18;
-  --err-row: #1c1414;
-  --err-line: #4a2a24;
-  --err-text: #f5b3a8;
-  --code-bg: rgba(0, 0, 0, 0.3);
-  --backdrop: rgba(5, 6, 8, 0.7);
-  /* The logo keeps Haul's amber in both themes; buttons fill with --accent-fill */
-  --brand: #f0a43a;
-  --on-brand: #14171a;
-  --accent-fill: #f0a43a;
-  --accent-fill-hover: #ffc36e;
-  --dialog: #14171a;
-  --dialog-shadow: none;
-  --radius: 12px;
-  --font: "Geist Variable", "Geist", system-ui, sans-serif;
-  --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
-  color-scheme: dark;
-}
-
-/* Light (data-theme from theme.ts: the system's choice or the switch in the sidebar): the same
-   tokens with values for a light page. Text and the accent are darker here, so they keep 4.5:1 on
-   --bg and --surface, frames of fields 3:1 (WCAG 1.4.3, 1.4.11) */
-:root[data-theme="light"] {
-  --bg: #f5f6f8;
-  --sidebar: #eceef1;
-  --surface: #ffffff;
-  --surface-2: #fafbfc;
-  --table: #ffffff;
-  --table-head: #f2f3f5;
-  --pkg-row: #f7f8fa;
-  --line: #dde0e4;
-  --line-2: #d6dae0;
-  --line-3: #c6ccd3;
-  --line-soft: #e8eaed;
-  --track: #e1e4e8;
-  --chip: #e8eaee;
-  --active: #dde0e5;
-  --text: #1c1f23;
-  --text-strong: #0e1013;
-  --text-2: #262a2f;
-  --text-3: #3b4148;
-  --muted: #4f5660;
-  --muted-2: #59606a;
-  --dim: #5c636d;
-  --accent: #965200;
-  --accent-hover: #7a4300;
-  --ok: #186b3b;
-  --err: #b8321f;
-  --wait-bar: #b9bfc7;
-  --control-line: #868d97;
-  --bar-2: #737c8a;
-  --selected: #fbeed8;
-  --hover: #e2e5e9;
-  --btn-hover: #f0f2f4;
-  --line-hover: #a9b0b9;
-  --info-bg: #f0f2f5;
-  --err-bg: #fdecea;
-  --err-row: #fdf1ef;
-  --err-line: #f3c4bc;
-  --err-text: #a12c1b;
-  --code-bg: rgba(0, 0, 0, 0.06);
-  --backdrop: rgba(20, 24, 30, 0.35);
-  --accent-fill: #e8952f;
-  --accent-fill-hover: #d9831c;
-  --on-accent: #1a1208;
-  /* White above the page, like a card lifted off it */
-  --dialog: #ffffff;
-  --dialog-shadow: 0 12px 32px rgba(20, 24, 30, 0.18);
-  color-scheme: light;
-}
+/* Colours (light and dark), radii, focus ring and fonts come from @firsttris/design (tokens.css,
+   imported in main.tsx with fonts.css and base.css), shared with namarr. theme.ts sets data-theme
+   on <html> to light or dark; the package turns it into color-scheme, which picks each colour of a
+   light-dark() pair. Contrast (WCAG AA) of both themes is checked in that package. */
 /* Faded with opacity it falls under 4.5:1 on the light badge */
 [data-theme="light"] .hash-badge .hash-kind {
   opacity: 1;
@@ -119,39 +17,19 @@ body,
   height: 100%;
 }
 
+/* Background, text colour, font and tabular numbers from base.css */
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font);
   font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
 }
 
+/* Colour and hover from base.css; links in haul carry no underline */
 a {
-  color: var(--accent);
   text-decoration: none;
-}
-a:hover {
-  color: var(--accent-hover);
 }
 
 .mono {
   font-family: var(--mono);
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 /* ---- shell ---- */
@@ -578,84 +456,7 @@ textarea {
   cursor: pointer;
   color: var(--text);
 }
-/* Checkboxes in the style of shadcn/ui, the same on every browser: a rounded square, filled
-   with the accent and a check (or a dash when partly selected). */
-input[type="checkbox"] {
-  appearance: none;
-  display: inline-grid;
-  place-content: center;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  flex-shrink: 0;
-  border: 1px solid var(--control-line);
-  border-radius: 4px;
-  background: transparent;
-  cursor: pointer;
-  transition:
-    background-color 0.12s,
-    border-color 0.12s;
-}
-input[type="checkbox"]::before {
-  content: "";
-  width: 12px;
-  height: 12px;
-  background: var(--on-accent);
-  mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
-    center / contain no-repeat;
-  transform: scale(0);
-  transition: transform 0.12s;
-}
-input[type="checkbox"]:indeterminate::before {
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
-}
-input[type="checkbox"]:checked,
-input[type="checkbox"]:indeterminate {
-  border-color: var(--accent-fill);
-  background: var(--accent-fill);
-}
-input[type="checkbox"]:checked::before,
-input[type="checkbox"]:indeterminate::before {
-  transform: scale(1);
-}
-input[type="checkbox"]:hover:not(:disabled):not(:checked) {
-  border-color: var(--accent);
-}
-input[type="checkbox"]:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Radio buttons like shadcn/ui's radio group: a circle with a dot in the accent. */
-input[type="radio"] {
-  appearance: none;
-  display: inline-grid;
-  place-content: center;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  flex-shrink: 0;
-  border: 1px solid var(--control-line);
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-}
-input[type="radio"]::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-fill);
-  transform: scale(0);
-  transition: transform 0.12s;
-}
-input[type="radio"]:checked {
-  border-color: var(--accent-fill);
-}
-input[type="radio"]:checked::before {
-  transform: scale(1);
-}
+/* Checkboxes and radios (shadcn/ui style) come from base.css of @firsttris/design */
 
 /* Selects (Select.tsx): the button looks like an input, the chevron sits inside its padding,
    the options open in the top layer like shadcn/ui's popover. */
