@@ -1681,7 +1681,7 @@ mod engine_tests {
             }
         }
         let data: Arc<Vec<u8>> =
-            Arc::new((0..17 * 1024 * 1024u32).map(|i| (i % 253) as u8).collect());
+            Arc::new((0..21 * 1024 * 1024u32).map(|i| (i % 253) as u8).collect());
         let active = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let refused = Arc::new(AtomicU64::new(0));
         let app = axum::Router::new().route(
@@ -1697,6 +1697,9 @@ mod engine_tests {
                             return Response::builder().status(503).body(Body::empty()).unwrap();
                         }
                         let slot = Slot(active.clone());
+                        // The served connection's answer comes later than the refusals, as from
+                        // a busy hoster: the refused segments must still wait for it.
+                        tokio::time::sleep(Duration::from_millis(100)).await;
                         let len = data.len();
                         let (start, end) = headers
                             .get(header::RANGE)
@@ -1737,7 +1740,11 @@ mod engine_tests {
 
         let dir = tempfile::tempdir().unwrap();
         let e = engine(dir.path()).await;
-        assert_eq!(e.settings().connections_per_file, 4);
+        // One segment more than the retries a segment has: each refusal counted as one failed the
+        // download, as on a slow CI runner with 4.
+        let mut s = e.settings();
+        s.connections_per_file = 5;
+        e.update_settings(s).await.unwrap();
         let pkg = e
             .add_links(AddLinks {
                 links: format!("{base}/file.bin"),

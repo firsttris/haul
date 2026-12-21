@@ -845,6 +845,18 @@ impl Drop for Transferring {
 
 /// How long a segment the server refused waits before asking again, while another one loads.
 const BUSY_WAIT: Duration = Duration::from_secs(3);
+/// How long a refused segment waits for the answer of the connection the server serves: the
+/// refusal often arrives first, and that segment only counts as loading once its answer is there.
+const BUSY_GRACE: Duration = Duration::from_millis(500);
+
+/// Whether another segment of this download loads, asked after the server refused one (429/503).
+async fn other_segment_loads(ctx: &SegCtx) -> Result<bool, Failure> {
+    if ctx.transferring.load(Ordering::SeqCst) > 0 {
+        return Ok(true);
+    }
+    cancellable(&ctx.cancel, tokio::time::sleep(BUSY_GRACE)).await?;
+    Ok(ctx.transferring.load(Ordering::SeqCst) > 0)
+}
 
 async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Failure> {
     let seg = &ctx.seg;
@@ -869,28 +881,26 @@ async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Fai
                     // Too many connections (429/503) while another segment loads: the server
                     // allows fewer than planned (free downloads often one). Wait for a free
                     // slot instead of failing the download, whose direct link may have cost a
-                    // captcha; the segments then load one after the other.
-                    Ok(r)
-                        if matches!(r.status().as_u16(), 429 | 503)
-                            && ctx.transferring.load(Ordering::SeqCst) > 0 =>
-                    {
+                    // captcha; the segments then load one after the other. Refused while none
+                    // loads: the segment retry below.
+                    Ok(r) if matches!(r.status().as_u16(), 429 | 503) => {
+                        let status = r.status();
                         drop(r);
-                        tracing::debug!(
-                            seg = seg.idx,
-                            "server refused another connection, waiting for a free one"
-                        );
-                        cancellable(&ctx.cancel, tokio::time::sleep(BUSY_WAIT)).await?;
-                        continue;
+                        if other_segment_loads(&ctx).await? {
+                            tracing::debug!(
+                                seg = seg.idx,
+                                "server refused another connection, waiting for a free one"
+                            );
+                            cancellable(&ctx.cancel, tokio::time::sleep(BUSY_WAIT)).await?;
+                            continue;
+                        }
+                        Err(http_failure(status))
                     }
                     Ok(r) if r.status().is_success() => {
                         Err(Failure::Retry(crate::msg!("server_download_rangeIgnored")))
                     }
-                    // Refused (the other segments may not have connected yet) or a network
-                    // error: the segment retry below. Anything else (403: link expired, 404)
-                    // ends the download now.
-                    Ok(r) if matches!(r.status().as_u16(), 429 | 503) => {
-                        Err(http_failure(r.status()))
-                    }
+                    // A network error: the segment retry below. Anything else (403: link
+                    // expired, 404) ends the download now.
                     Ok(r) => return Err(http_failure(r.status())),
                     Err(e) => Err(e),
                 }
@@ -922,9 +932,11 @@ async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Fai
             Failure::Retry(msg) if ctx.ranges && attempt < SEGMENT_RETRIES => {
                 attempt += 1;
                 tracing::debug!(seg = seg.idx, attempt, "segment retry: {msg}");
+                // Staggered by segment, so refused segments do not ask again all at once
+                let stagger = Duration::from_millis(250 * seg.idx.unsigned_abs());
                 cancellable(
                     &ctx.cancel,
-                    tokio::time::sleep(Duration::from_secs(2 * attempt as u64)),
+                    tokio::time::sleep(Duration::from_secs(2 * attempt as u64) + stagger),
                 )
                 .await?;
             }
