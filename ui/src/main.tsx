@@ -2,8 +2,10 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery }
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, RouterProvider, redirect } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/geist';
-import '@fontsource-variable/geist-mono';
+// Fonts, colour tokens and base styles shared with namarr (github.com/firsttris/design), before haul's own
+import '@firsttris/design/fonts.css';
+import '@firsttris/design/tokens.css';
+import '@firsttris/design/base.css';
 import './styles.css';
 import { ApiError, type AuthState, api, post } from './api';
 import { Layout } from './components/Layout';
