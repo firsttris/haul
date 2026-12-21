@@ -10,7 +10,7 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 export type Theme = 'light' | 'dark';
 
 export const STORAGE_KEY = 'haul.theme';
-/** --bg of each theme, for the browser's own bars */
+/** --bg of each theme in @firsttris/design, for the browser's own bars (theme-storage.test.ts checks both against tokens.css) */
 export const THEME_COLOR: Record<Theme, string> = { dark: '#0f1113', light: '#f5f6f8' };
 
 export function parseMode(saved: string | null | undefined): ThemeMode {
