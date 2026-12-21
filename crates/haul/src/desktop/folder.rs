@@ -71,17 +71,31 @@ pub fn view(app: &App) -> Option<FolderView> {
 /// Whether `dir` can take the downloads: an absolute path, not the root, the home folder or
 /// one of Haul's own folders (the Done view may delete and move everything inside it).
 pub fn check(dir: &Path, home: &Path, own: &[&Path]) -> Result<(), String> {
-    let dir = &lexical(dir);
     if !dir.is_absolute() {
         return Err(crate::msg!("server_desktop_folderRelative"));
     }
-    if dir.parent().is_none() || dir == home {
+    let dir = &resolved(dir);
+    if dir.parent().is_none() || dir == &resolved(home) {
         return Err(crate::msg!("server_desktop_folderTooWide"));
     }
+    let own: Vec<PathBuf> = own.iter().map(|o| resolved(o)).collect();
     if own.iter().any(|o| dir.starts_with(o) || o.starts_with(dir)) {
         return Err(crate::msg!("server_desktop_folderOwn"));
     }
     Ok(())
+}
+
+/// `path` as the file system names it, so that one folder under two names compares equal: on
+/// Fedora Atomic `/home` links to `/var/home`, and a lexical comparison let the home folder or
+/// Haul's own folders through under their other name. The folder may not exist yet, so the
+/// deepest existing ancestor is resolved and the rest appended.
+fn resolved(path: &Path) -> PathBuf {
+    path.ancestors()
+        .find_map(|base| {
+            let real = std::fs::canonicalize(base).ok()?;
+            Some(real.join(path.strip_prefix(base).ok()?))
+        })
+        .map_or_else(|| lexical(path), |p| lexical(&p))
 }
 
 /// `dir` with `.` and `..` resolved by name (`/a/b/..` is `/a`), as the file system will.
@@ -206,6 +220,26 @@ mod tests {
             &own
         )
         .is_err());
+    }
+
+    #[test]
+    fn check_sees_through_a_symlinked_home() {
+        // Fedora Atomic: `/home` links to `/var/home`, so one folder has two names.
+        let root = tempfile::tempdir().unwrap();
+        let real = root.path().join("var/home/ana");
+        std::fs::create_dir_all(real.join(".local/share/haul")).unwrap();
+        let alias = root.path().join("home");
+        std::os::unix::fs::symlink(root.path().join("var/home"), &alias).unwrap();
+        let home = alias.join("ana");
+        let data = home.join(".local/share/haul");
+        let own = [data.as_path()];
+        assert!(check(&real, &home, &own).is_err());
+        assert!(check(&real.join(".local/share/haul/done"), &home, &own).is_err());
+        assert!(check(&real.join(".local/share"), &home, &own).is_err());
+        let real_data = real.join(".local/share/haul");
+        assert!(check(&home, &real, &[&real_data]).is_err());
+        assert!(check(&home.join(".local/share/haul/new"), &real, &[&real_data]).is_err());
+        assert!(check(&real.join("Videos/Haul"), &home, &own).is_ok());
     }
 
     #[test]
