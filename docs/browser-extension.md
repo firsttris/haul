@@ -22,8 +22,8 @@ collects every link of a selection or a whole page in one go and keeps the page 
 
 ## Install
 
-**Chrome, Edge, Brave, Vivaldi**: install it from the
-**[Chrome Web Store](https://chromewebstore.google.com/detail/haul/cflalbdekjhngkhmlncpbknggmlfnhmj)**.
+- **Chrome, Brave, Vivaldi**: from the **[Chrome Web Store](https://chromewebstore.google.com/detail/haul/cflalbdekjhngkhmlncpbknggmlfnhmj)**
+- **Edge**: from **[Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/haul/eegnpapbdnhfikpohjdoghilmgokiehm)**
 
 Without the store, every [release](https://github.com/firsttris/haul/releases) has `haul-extension-chrome.zip` and
 `haul-extension-firefox.zip`; the build of the latest commit is attached to the
