@@ -1,0 +1,229 @@
+//! The figures of the start page: active slots, the queue, what finished today and on the days
+//! before, premium traffic and free space.
+
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::Json;
+use serde::Serialize;
+
+use crate::api::{ApiResult, App};
+use crate::db::{status, Db};
+use crate::util::now_ms;
+
+const DAY_MS: i64 = 86_400_000;
+/// How many days the bars of the start page show, today included.
+const DAYS: i64 = 14;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Storage {
+    label: String,
+    path: String,
+    total: u64,
+    free: u64,
+}
+
+#[allow(clippy::unnecessary_cast)] // statvfs field types differ between platforms
+fn disk_usage(label: &str, path: &std::path::Path) -> Option<Storage> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let c = CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c` is a valid NUL-terminated path and `st` is a properly sized out-parameter.
+    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
+        return None;
+    }
+    let frsize = st.f_frsize as u64;
+    Some(Storage {
+        label: label.into(),
+        path: path.display().to_string(),
+        total: st.f_blocks as u64 * frsize,
+        free: st.f_bavail as u64 * frsize,
+    })
+}
+
+/// What finished on one day (UTC); `day` is its start in ms.
+#[derive(Serialize, Debug, PartialEq, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct FinishedDay {
+    pub day: i64,
+    pub files: i64,
+    pub bytes: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stats {
+    active: usize,
+    slots: u32,
+    connections_per_file: u32,
+    queued: i64,
+    queued_bytes: i64,
+    finished_today: i64,
+    finished_today_bytes: i64,
+    /// The last `DAYS` days, oldest first, today last; days without downloads count 0.
+    finished_days: Vec<FinishedDay>,
+    speed_limit_kib: u32,
+    storage: Vec<Storage>,
+    premium: Vec<PremiumSummary>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PremiumSummary {
+    plugin_id: String,
+    traffic_left: Option<i64>,
+    valid_until: Option<i64>,
+}
+
+/// Counts a finished download for the day of `at`.
+pub async fn count_finished(db: &Db, at: i64, bytes: i64) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO finished_days(day, files, bytes) VALUES (?, 1, ?)
+         ON CONFLICT(day) DO UPDATE SET files = files + 1, bytes = bytes + excluded.bytes",
+    )
+    .bind(at - at.rem_euclid(DAY_MS))
+    .bind(bytes)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The last `DAYS` days up to the day of `now`, oldest first, with 0 for days without downloads.
+pub async fn finished_days(db: &Db, now: i64) -> sqlx::Result<Vec<FinishedDay>> {
+    let today = now - now.rem_euclid(DAY_MS);
+    let first = today - (DAYS - 1) * DAY_MS;
+    let rows: Vec<FinishedDay> =
+        sqlx::query_as("SELECT day, files, bytes FROM finished_days WHERE day >= ? AND day <= ?")
+            .bind(first)
+            .bind(today)
+            .fetch_all(db)
+            .await?;
+    Ok((0..DAYS)
+        .map(|i| first + i * DAY_MS)
+        .map(|day| {
+            rows.iter().find(|r| r.day == day).map_or(
+                FinishedDay {
+                    day,
+                    files: 0,
+                    bytes: 0,
+                },
+                |r| FinishedDay { ..*r },
+            )
+        })
+        .collect())
+}
+
+pub async fn stats(State(app): State<Arc<App>>) -> ApiResult<Json<Stats>> {
+    let db = &app.engine.db;
+    let settings = app.engine.settings();
+    let (queued, queued_bytes): (i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*), COALESCE(SUM(size - bytes_done), 0) FROM downloads WHERE status = ?",
+    )
+    .bind(status::QUEUED)
+    .fetch_one(db)
+    .await?;
+    let finished_days = finished_days(db, now_ms()).await?;
+    let today = finished_days.last().map_or((0, 0), |d| (d.files, d.bytes));
+    let premium: Vec<(String, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT plugin_id, SUM(traffic_left), MAX(valid_until) FROM accounts
+         WHERE enabled = 1 AND status = 'valid' GROUP BY plugin_id",
+    )
+    .fetch_all(db)
+    .await?;
+    let cfg = &app.engine.cfg;
+    // statvfs can hang on a network drive that went away: not on the async runtime.
+    let dirs = [
+        ("tmp", cfg.tmp_dir.clone()),
+        ("fertig", app.engine.done_dir()),
+    ];
+    let storage = tokio::task::spawn_blocking(move || {
+        dirs.iter().filter_map(|(l, p)| disk_usage(l, p)).collect()
+    })
+    .await?;
+    Ok(Json(Stats {
+        active: app.engine.active_count(),
+        slots: settings.max_parallel,
+        connections_per_file: settings.connections_per_file,
+        queued,
+        queued_bytes,
+        finished_today: today.0,
+        finished_today_bytes: today.1,
+        finished_days,
+        speed_limit_kib: settings.speed_limit_kib,
+        storage,
+        premium: premium
+            .into_iter()
+            .map(|(plugin_id, traffic_left, valid_until)| PremiumSummary {
+                plugin_id,
+                traffic_left,
+                valid_until,
+            })
+            .collect(),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn db() -> (tempfile::TempDir, Db) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::connect(&dir.path().join("haul.db"))
+            .await
+            .unwrap();
+        (dir, db)
+    }
+
+    #[tokio::test]
+    async fn days_are_counted_and_gaps_filled() {
+        let (_dir, db) = db().await;
+        let now = 100 * DAY_MS + 5_000;
+        count_finished(&db, now, 10).await.unwrap();
+        count_finished(&db, now - 1_000, 5).await.unwrap();
+        count_finished(&db, now - 2 * DAY_MS, 7).await.unwrap();
+        // Before the window: not shown
+        count_finished(&db, now - DAYS * DAY_MS, 1).await.unwrap();
+
+        let days = finished_days(&db, now).await.unwrap();
+        assert_eq!(days.len(), DAYS as usize);
+        assert_eq!(days[0].day, 100 * DAY_MS - (DAYS - 1) * DAY_MS);
+        assert_eq!(
+            days[13],
+            FinishedDay {
+                day: 100 * DAY_MS,
+                files: 2,
+                bytes: 15
+            }
+        );
+        assert_eq!(
+            days[12],
+            FinishedDay {
+                day: 99 * DAY_MS,
+                files: 0,
+                bytes: 0
+            }
+        );
+        assert_eq!(
+            days[11],
+            FinishedDay {
+                day: 98 * DAY_MS,
+                files: 1,
+                bytes: 7
+            }
+        );
+        assert_eq!(days.iter().map(|d| d.files).sum::<i64>(), 3);
+    }
+
+    #[tokio::test]
+    async fn clearing_finished_downloads_keeps_the_days() {
+        let (_dir, db) = db().await;
+        count_finished(&db, 5 * DAY_MS, 3).await.unwrap();
+        sqlx::query("DELETE FROM downloads")
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(finished_days(&db, 5 * DAY_MS).await.unwrap()[13].files, 1);
+    }
+}

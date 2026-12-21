@@ -86,7 +86,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/downloads/pause-all", post(pause_all))
         .route("/downloads/resume-all", post(resume_all))
         .route("/downloads/clear-finished", post(clear_finished))
-        .route("/stats", get(stats))
+        .route("/stats", get(crate::stats::stats))
         .route("/events", get(events))
         .route("/accounts", get(list_accounts).post(create_account))
         .route(
@@ -373,112 +373,7 @@ async fn clear_finished(State(app): State<Arc<App>>) -> ApiResult<StatusCode> {
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ---- stats & events ----------------------------------------------------------------
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Storage {
-    label: String,
-    path: String,
-    total: u64,
-    free: u64,
-}
-
-#[allow(clippy::unnecessary_cast)] // statvfs field types differ between platforms
-fn disk_usage(label: &str, path: &std::path::Path) -> Option<Storage> {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
-    let c = CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `c` is a valid NUL-terminated path and `st` is a properly sized out-parameter.
-    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-        return None;
-    }
-    let frsize = st.f_frsize as u64;
-    Some(Storage {
-        label: label.into(),
-        path: path.display().to_string(),
-        total: st.f_blocks as u64 * frsize,
-        free: st.f_bavail as u64 * frsize,
-    })
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Stats {
-    active: usize,
-    slots: u32,
-    connections_per_file: u32,
-    queued: i64,
-    queued_bytes: i64,
-    finished_today: i64,
-    finished_today_bytes: i64,
-    speed_limit_kib: u32,
-    storage: Vec<Storage>,
-    premium: Vec<PremiumSummary>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct PremiumSummary {
-    plugin_id: String,
-    traffic_left: Option<i64>,
-    valid_until: Option<i64>,
-}
-
-async fn stats(State(app): State<Arc<App>>) -> ApiResult<Json<Stats>> {
-    let db = &app.engine.db;
-    let settings = app.engine.settings();
-    let (queued, queued_bytes): (i64, i64) = sqlx::query_as(
-        "SELECT COUNT(*), COALESCE(SUM(size - bytes_done), 0) FROM downloads WHERE status = ?",
-    )
-    .bind(status::QUEUED)
-    .fetch_one(db)
-    .await?;
-    let day_start = now_ms() - now_ms().rem_euclid(86_400_000);
-    let (finished_today, finished_today_bytes): (i64, i64) = sqlx::query_as(
-        "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM downloads WHERE status = ? AND finished_at >= ?",
-    )
-    .bind(status::FINISHED)
-    .bind(day_start)
-    .fetch_one(db)
-    .await?;
-    let premium: Vec<(String, Option<i64>, Option<i64>)> = sqlx::query_as(
-        "SELECT plugin_id, SUM(traffic_left), MAX(valid_until) FROM accounts
-         WHERE enabled = 1 AND status = 'valid' GROUP BY plugin_id",
-    )
-    .fetch_all(db)
-    .await?;
-    let cfg = &app.engine.cfg;
-    // statvfs can hang on a network drive that went away: not on the async runtime.
-    let dirs = [
-        ("tmp", cfg.tmp_dir.clone()),
-        ("fertig", app.engine.done_dir()),
-    ];
-    let storage = tokio::task::spawn_blocking(move || {
-        dirs.iter().filter_map(|(l, p)| disk_usage(l, p)).collect()
-    })
-    .await?;
-    Ok(Json(Stats {
-        active: app.engine.active_count(),
-        slots: settings.max_parallel,
-        connections_per_file: settings.connections_per_file,
-        queued,
-        queued_bytes,
-        finished_today,
-        finished_today_bytes,
-        speed_limit_kib: settings.speed_limit_kib,
-        storage,
-        premium: premium
-            .into_iter()
-            .map(|(plugin_id, traffic_left, valid_until)| PremiumSummary {
-                plugin_id,
-                traffic_left,
-                valid_until,
-            })
-            .collect(),
-    }))
-}
+// ---- events ----------------------------------------------------------------------
 
 async fn events(
     State(app): State<Arc<App>>,

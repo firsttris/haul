@@ -19,6 +19,7 @@ mod probe;
 mod proxy;
 mod scripts;
 mod solver;
+mod stats;
 mod ui;
 mod util;
 mod ytdlp;
