@@ -243,6 +243,22 @@ mod tests {
     }
 
     #[test]
+    fn check_refuses_the_folder_that_holds_a_symlinked_data_folder() {
+        // The data folder may itself be a link to another disk: choosing the folder that holds
+        // the link would put Haul's own folder inside the download folder.
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home/ana");
+        let share = home.join(".local/share");
+        std::fs::create_dir_all(&share).unwrap();
+        let elsewhere = root.path().join("disk/haul");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let data = share.join("haul");
+        std::os::unix::fs::symlink(&elsewhere, &data).unwrap();
+        assert!(check(&share, &home, &[&data]).is_err());
+        assert!(check(&home.join(".local"), &home, &[&data]).is_err());
+    }
+
+    #[test]
     fn the_choice_is_kept_in_the_data_folder() {
         let data = tempfile::tempdir().unwrap();
         assert_eq!(stored(data.path()), None);
