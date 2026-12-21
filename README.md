@@ -60,7 +60,7 @@ Briefly per area; the details are on the linked page of the [documentation](http
 | 🗂️ [Hosters](https://firsttris.github.io/haul/hosters.html) | Premium accounts, free downloads with countdowns and waits, folder links resolved into their files, hoster-wide limits respected, checksums verified (MD5, SHA-1, SHA-256, MEGA MAC) |
 | 🧩 [Captchas](https://firsttris.github.io/haul/captchas.html) · [Cloudflare](https://firsttris.github.io/haul/cloudflare.html) | Simple captchas solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and Turnstile in your own browser through Haul's extension (or a userscript), or all of them by an optional solving service (2Captcha, CapSolver, Anti-Captcha, self-hosted OhMyCaptcha); Cloudflare's browser check with Byparr or FlareSolverr |
 | 🔗 Link grabber | Online check, package name, target folder and password before you start; single files picked with checkboxes; on the desktop, copied hoster links land there by themselves |
-| 🧭 [Browser extension](https://firsttris.github.io/haul/browser-extension.html) | [Chrome Web Store](https://chromewebstore.google.com/detail/haul/cflalbdekjhngkhmlncpbknggmlfnhmj) (Chrome, Brave, Vivaldi), [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/haul/eegnpapbdnhfikpohjdoghilmgokiehm) and Firefox: Click'n'Load 1 and 2 without anything running on your desktop, and *Send to Haul* in the right-click menu |
+| 🧭 [Browser extension](https://firsttris.github.io/haul/browser-extension.html) | [Chrome Web Store](https://chromewebstore.google.com/detail/haul/cflalbdekjhngkhmlncpbknggmlfnhmj) (Chrome, Brave, Vivaldi), [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/haul/eegnpapbdnhfikpohjdoghilmgokiehm) and [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/haul-download-manager/): Click'n'Load 1 and 2 without anything running on your desktop, and *Send to Haul* in the right-click menu |
 | 🎬 [Videos](https://firsttris.github.io/haul/videos.html) | YouTube, Vimeo and the other sites yt-dlp supports, in the quality you choose, with SponsorBlock; yt-dlp kept current by Haul |
 | 📦 [Extraction](https://firsttris.github.io/haul/extraction.html) | RAR, 7z and ZIP with progress, a password list that learns, incomplete multi-part sets left alone until they are complete |
 | 📜 [Scripts](https://firsttris.github.io/haul/scripts.html) | Your own executable files in `/config/scripts`, started in the background when a file or a package ends (after extraction), with the event as JSON; switched on in the UI, never written there |
@@ -237,7 +237,8 @@ Hosters behind Cloudflare's "Just a moment…" work with an optional solver
 <summary><b>How do links get from my browser to the server?</b></summary>
 
 Paste them in the UI, or install the [browser extension](https://firsttris.github.io/haul/browser-extension.html)
-(from the [Chrome Web Store](https://chromewebstore.google.com/detail/haul/cflalbdekjhngkhmlncpbknggmlfnhmj) or [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/haul/eegnpapbdnhfikpohjdoghilmgokiehm)): it
+(from the [Chrome Web Store](https://chromewebstore.google.com/detail/haul/cflalbdekjhngkhmlncpbknggmlfnhmj), [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/haul/eegnpapbdnhfikpohjdoghilmgokiehm) or
+[Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/haul-download-manager/)): it
 takes Click'n'Load from link sites and adds *Send to Haul* to the right-click menu, with nothing running on your desktop.
 </details>
 
