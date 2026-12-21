@@ -269,13 +269,6 @@ with `haul probe`, CI runs tests, Clippy and Biome, and a person merges. The ski
 repository, see [Writing plugins](#writing-plugins).
 </details>
 
-## Haul and namarr
-
-**[namarr](https://github.com/firsttris/namarr)** is Haul's sibling project: a self-hosted renamer for media
-libraries. It names movies, series and music the way Plex, Jellyfin, Emby and Kodi expect, with matches from TMDB,
-TheTVDB, TVmaze, AniDB and MusicBrainz, shows every change as old → new first and can undo it. Same look, same
-setup: Docker on your server or an AppImage on your desktop.
-
 ## Documentation
 
 Everything in detail, with search: **https://firsttris.github.io/haul/**. To get started
