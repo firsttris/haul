@@ -48,10 +48,18 @@ pub fn from_pipe(mut pipe: io::PipeReader) -> Option<String> {
             events: libc::POLLIN,
             revents: 0,
         };
-        let ms = i32::try_from(left.as_millis()).unwrap_or(i32::MAX);
+        // Rounded up: poll waits whole milliseconds, and rounded down it returns before the
+        // deadline. The deadline above decides when to give up, not poll's timeout.
+        let ms = i32::try_from(left.as_micros().div_ceil(1000)).unwrap_or(i32::MAX);
         // SAFETY: one valid pollfd for the duration of the call.
         let ready = unsafe { libc::poll(&raw mut fds, 1, ms) };
-        if ready <= 0 {
+        if ready == 0 {
+            continue;
+        }
+        if ready < 0 {
+            if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
             return None;
         }
         match pipe.read(&mut chunk) {
