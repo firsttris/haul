@@ -163,7 +163,8 @@ export default definePlugin({
       const error = result?.error || answer.error;
       if (typeof error === 'string' && /password/i.test(error)) return WRONG_PASSWORD;
       if (result?.status?.toUpperCase() === 'OK' && result.generated) return result;
-      return fail(error || 'no download link');
+      if (error) return fail(error);
+      throw new TemporaryError({ de: 'LinkSnappy: kein Download-Link erhalten', en: 'LinkSnappy: no download link received' }, 5 * 60);
     };
     const first = await generate();
     const result = first === WRONG_PASSWORD ? await withPassword(ctx, 'LinkSnappy', generate) : first;
