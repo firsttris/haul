@@ -98,6 +98,11 @@ describe('Turbobit downloads', () => {
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: FINAL });
   });
 
+  it('takes no mirrors and no premium for a file as the limit (JD handleDownload)', async () => {
+    const info = json({ premium: false, file: { name: 'archive.zip', size: 1048576 }, downloadUrls: null });
+    await expect(plugin.resolve(LINK, ctxWith({ [`POST ${API}/download/info`]: info }))).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 1800 });
+  });
+
   it('waits when a limit is reached', async () => {
     const limit = { haulKind: 'temporary', haulWait: 1800 };
     await expect(plugin.resolve(LINK, ctxWith({ [`GET ${MIRROR}`]: redirect('/error/download/ip') }))).rejects.toMatchObject(limit);
