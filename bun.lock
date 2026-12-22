@@ -90,6 +90,13 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/filer": {
+      "name": "@haul/plugin-filer",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/gdrive": {
       "name": "@haul/plugin-gdrive",
       "version": "0.1.0",
@@ -106,6 +113,13 @@
     },
     "plugins/k2s": {
       "name": "@haul/plugin-k2s",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/linksnappy": {
+      "name": "@haul/plugin-linksnappy",
       "version": "0.1.0",
       "dependencies": {
         "@haul/plugin-sdk": "workspace:*",
@@ -148,6 +162,13 @@
     },
     "plugins/send": {
       "name": "@haul/plugin-send",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/turbobit": {
+      "name": "@haul/plugin-turbobit",
       "version": "0.1.0",
       "dependencies": {
         "@haul/plugin-sdk": "workspace:*",
@@ -312,11 +333,15 @@
 
     "@haul/plugin-fileq": ["@haul/plugin-fileq@workspace:plugins/fileq"],
 
+    "@haul/plugin-filer": ["@haul/plugin-filer@workspace:plugins/filer"],
+
     "@haul/plugin-gdrive": ["@haul/plugin-gdrive@workspace:plugins/gdrive"],
 
     "@haul/plugin-gofile": ["@haul/plugin-gofile@workspace:plugins/gofile"],
 
     "@haul/plugin-k2s": ["@haul/plugin-k2s@workspace:plugins/k2s"],
+
+    "@haul/plugin-linksnappy": ["@haul/plugin-linksnappy@workspace:plugins/linksnappy"],
 
     "@haul/plugin-mediafire": ["@haul/plugin-mediafire@workspace:plugins/mediafire"],
 
@@ -331,6 +356,8 @@
     "@haul/plugin-sdk": ["@haul/plugin-sdk@workspace:packages/plugin-sdk"],
 
     "@haul/plugin-send": ["@haul/plugin-send@workspace:plugins/send"],
+
+    "@haul/plugin-turbobit": ["@haul/plugin-turbobit@workspace:plugins/turbobit"],
 
     "@haul/ui": ["@haul/ui@workspace:ui"],
 

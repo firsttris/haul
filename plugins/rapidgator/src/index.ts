@@ -3,16 +3,19 @@
  * the API.
  *
  * References: pyLoad's RapidgatorNet downloader (0.60) and account plugin (0.25). Checked on the
- * real site 2026-11-30: the v1 API answers, logins also as POST; an unknown file id redirects to
- * `/article/premium`.
+ * real site 2026-11-30: an unknown file id redirects to `/article/premium`. The v2 API as in
+ * RapidGator's documentation (https://rapidgator.net/article/api/index) and JD RapidGatorNet; a
+ * premium download through it is not tested yet.
  *
  * - Links are `https://rapidgator.net/file/<id>[/<name>.html]`; every domain is rewritten to
  *   that (pyLoad URL_REPLACEMENTS).
- * - Premium (pyLoad): `POST /api/user/login` with `username`, `password` gives a `session_id`
- *   (kept with `memo`, renewed when the API answers 401). `/api/user/info?sid=` gives
- *   `expire_date` (Unix seconds) and `traffic_left` (bytes), `/api/file/info?sid=&url=` the name,
- *   size and MD5, `/api/file/download?sid=&url=` the direct link. 404 means offline; 423 means
- *   the account cannot download it right now, pyLoad then downloads it as a guest.
+ * - Premium: `POST /api/v2/user/login` with `login`, `password` gives a `token` (kept with
+ *   `memo`, renewed when the API answers 401). `/user/info?token=` gives `user.is_premium`,
+ *   `premium_end_time` (Unix seconds) and `traffic.left` (bytes), `/file/info?token=&file_id=` the
+ *   name, size and MD5, `/file/download?token=&file_id=` the `download_url`. 404 for the file info
+ *   means offline. 423 means the account cannot download now, and for accounts without premium the
+ *   download is refused or a 404 although the file exists (JD handle404API): the file is then
+ *   downloaded as a guest.
  * - Free (pyLoad handle_free): the file page sets `fid` and `secs`.
  *   `GET /download/AjaxStartTimer?fid=` (with `X-Requested-With`) gives a `sid`; after `secs`
  *   seconds `GET /download/AjaxGetDownloadLink?sid=` answers `state: done`. `GET /download/captcha`
@@ -43,7 +46,7 @@ import {
 } from '@haul/plugin-sdk';
 
 const SITE = 'https://rapidgator.net';
-const API = `${SITE}/api`;
+const API = `${SITE}/api/v2`;
 /** pyLoad __pattern__. */
 const FILE = /^https?:\/\/(?:www\.)?(?:rapidgator\.(?:net|asia)|rg\.to)\/file\/(\w+)/i;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36';
@@ -77,36 +80,36 @@ async function api(ctx: Ctx, method: string, params: Record<string, string>, pos
     .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
     .join('&');
   const res = post ? await ctx.http.post(url, params, { headers }) : await ctx.http.get(`${url}?${query}`, { headers });
-  let json: { response_status?: number; response_details?: string | null; response?: Record<string, unknown> | null };
+  let json: { status?: number; details?: string | null; response?: Record<string, unknown> | null };
   try {
     json = res.json();
   } catch {
     throw new TemporaryError({ de: `RapidGator: API antwortet nicht (HTTP ${res.status})`, en: `RapidGator: API not answering (HTTP ${res.status})` }, 5 * 60);
   }
-  return { status: json.response_status ?? res.status, details: json.response_details ?? '', data: json.response ?? {} };
+  return { status: json.status ?? res.status, details: json.details ?? '', data: json.response ?? {} };
 }
 
 /** The session id of the account: the kept one, else a new login (pyLoad signin). */
 async function session(ctx: Ctx, renew = false): Promise<string> {
-  const kept = renew ? undefined : memo.get(ctx, SITE, 'sid');
+  const kept = renew ? undefined : memo.get(ctx, SITE, 'api-v2-token');
   if (kept) return kept;
   const account = ctx.account.get()!;
   // POST, so the password is never part of a URL (logs, debug pages).
-  const login = await api(ctx, 'user/login', { username: account.user.trim(), password: account.secret }, true);
-  const sid = login.data.session_id;
+  const login = await api(ctx, 'user/login', { login: account.user.trim(), password: account.secret }, true);
+  const sid = login.data.token;
   if (login.status !== 200 || !sid) {
     const why = login.details ? ` (${login.details})` : '';
     throw new PluginError('account', { de: `RapidGator: Anmeldung fehlgeschlagen${why}`, en: `RapidGator: login failed${why}` });
   }
-  memo.set(ctx, SITE, 'sid', String(sid), 24 * 60 * 60);
+  memo.set(ctx, SITE, 'api-v2-token', String(sid), 24 * 60 * 60);
   return String(sid);
 }
 
 /** An API call with the account's session; one new login when the session has expired. */
 async function apiWithSession(ctx: Ctx, method: string, params: Record<string, string>): Promise<ApiAnswer> {
-  const answer = await api(ctx, method, { sid: await session(ctx), ...params });
+  const answer = await api(ctx, method, { token: await session(ctx), ...params });
   if (answer.status !== 401) return answer;
-  return api(ctx, method, { sid: await session(ctx, true), ...params });
+  return api(ctx, method, { token: await session(ctx, true), ...params });
 }
 
 function apiFailure(answer: ApiAnswer): never {
@@ -116,10 +119,11 @@ function apiFailure(answer: ApiAnswer): never {
   throw new TemporaryError({ de: `RapidGator: API-Fehler ${answer.status}${why}`, en: `RapidGator: API error ${answer.status}${why}` }, 60);
 }
 
-function fileInfo(data: Record<string, unknown>) {
+function fileInfo(response: Record<string, unknown>) {
+  const data = (response.file ?? {}) as Record<string, unknown>;
   const md5 = typeof data.hash === 'string' && /^[a-f0-9]{32}$/i.test(data.hash) ? data.hash.toLowerCase() : undefined;
   return {
-    name: typeof data.filename === 'string' ? data.filename : undefined,
+    name: typeof data.name === 'string' ? data.name : undefined,
     size: Number(data.size) || undefined,
     hash: md5 ? { type: 'md5' as const, value: md5 } : undefined,
   };
@@ -244,7 +248,7 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
 export default definePlugin({
   id: 'rapidgator',
   name: 'RapidGator',
-  version: 2,
+  version: 3,
   domains: ['rapidgator.net', 'rg.to', 'rapidgator.asia'],
   matches: [FILE],
   accountRequired: false,
@@ -268,10 +272,11 @@ export default definePlugin({
       throw e;
     }
     if (info.status !== 200) return { valid: false, message: `RapidGator: ${info.details || info.status}` };
-    // pyLoad grab_info: expire_date in Unix seconds, traffic_left in bytes
-    const expires = Number(info.data.expire_date) * 1000 || undefined;
-    const premium = expires !== undefined && expires > Date.now();
-    const traffic = Number(info.data.traffic_left);
+    const user = info.data.user as { is_premium?: boolean; premium_end_time?: number; traffic?: { left?: number | string | null } } | undefined;
+    if (!user) throw new TemporaryError({ de: 'RapidGator: Account-Daten nicht abrufbar', en: 'RapidGator: account details unavailable' }, 60);
+    const expires = Number(user.premium_end_time) * 1000 || undefined;
+    const premium = user.is_premium === true;
+    const traffic = user.traffic?.left == null ? undefined : Number(user.traffic.left);
     return {
       valid: true,
       premium,
@@ -284,7 +289,8 @@ export default definePlugin({
   async check(link, ctx) {
     const url = mustFileUrl(link);
     if (ctx.account.get()) {
-      const info = await apiWithSession(ctx, 'file/info', { url });
+      const fileId = url.slice(`${SITE}/file/`.length);
+      const info = await apiWithSession(ctx, 'file/info', { file_id: fileId });
       if (info.status === 404) return { online: false };
       if (info.status === 200) return { online: true, ...fileInfo(info.data) };
     }
@@ -296,14 +302,15 @@ export default definePlugin({
   async resolve(link, ctx): Promise<Resolved> {
     const url = mustFileUrl(link);
     if (ctx.account.get()) {
-      const info = await apiWithSession(ctx, 'file/info', { url });
+      const fileId = url.slice(`${SITE}/file/`.length);
+      const info = await apiWithSession(ctx, 'file/info', { file_id: fileId });
       if (info.status !== 200 && info.status !== 423) apiFailure(info);
-      const dl = info.status === 200 ? await apiWithSession(ctx, 'file/download', { url }) : info;
-      if (dl.status === 200 && typeof dl.data.url === 'string') {
-        return { url: dl.data.url, headers: { 'User-Agent': UA }, ...fileInfo(info.data) };
+      const dl = info.status === 200 ? await apiWithSession(ctx, 'file/download', { file_id: fileId }) : info;
+      if (dl.status === 200 && typeof dl.data.download_url === 'string') {
+        return { url: dl.data.download_url, headers: { 'User-Agent': UA }, ...fileInfo(info.data) };
       }
-      // pyLoad: 423 → the account cannot download it now; download it as a guest instead.
-      if (dl.status !== 423) apiFailure(dl);
+      // This account cannot download it (now): download it as a guest instead.
+      if (dl.status !== 423 && dl.status !== 404 && !/premium/i.test(dl.details)) apiFailure(dl);
     }
     return resolveFree(url, ctx);
   },

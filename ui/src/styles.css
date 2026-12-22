@@ -720,11 +720,11 @@ a {
 /* The download list's rows: at least as wide as the file row's columns, 7 gaps and its padding
    (50px + 20px), so no column spills over the row's edge and all rows end at the same place. */
 .table-scroll {
-  --dl-row-min: calc(180px + 90px + 80px + 130px + 96px + 64px + 140px + 92px + 7 * 16px + 70px);
+  --dl-row-min: calc(140px + 90px + 72px + 110px + 80px + 66px + 200px + 92px + 7 * 16px + 70px);
 }
 .trow {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 90px 80px minmax(130px, 220px) 96px 64px 140px 92px;
+  grid-template-columns: minmax(140px, 1fr) 90px 72px minmax(110px, 180px) 80px 66px 200px 92px;
   gap: 16px;
   align-items: center;
   padding: 0 20px 0 50px;

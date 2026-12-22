@@ -1,5 +1,5 @@
 /**
- * ddownload.com (formerly ddl.to), an XFileSharing site. Premium only in v1.
+ * ddownload.com and its official aliases use the XFileSharing website flow.
  *
  * Account: user + password like in JDownloader. If ddownload shows a Cloudflare Turnstile
  * captcha at login (it does for browser User-Agents), the session cookie `xfss` from a browser
@@ -16,8 +16,8 @@ export default definePlugin(
   createXfsPlugin({
     id: 'ddownload',
     name: 'ddownload',
-    version: 16,
-    domains: ['ddownload.com', 'ddl.to'],
+    version: 17,
+    domains: ['ddownload.com', 'ddl.to', 'ddl.ch'],
     fileIdLength: 12,
     apiBase: 'https://api-v2.ddownload.com/api',
     // JD: API downloads were turned off by the admins (2024-11-28); accounts use the website.

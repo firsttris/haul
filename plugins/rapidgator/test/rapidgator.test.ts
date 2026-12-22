@@ -26,7 +26,7 @@ const CAPTCHA_PAGE = `<form id="captchaform" action="/download/captcha" method="
 <input type="submit" value="Download"></form>`;
 const LINK_PAGE = `<script>function getUrl(){ return '${DIRECT}'; }</script>`;
 const json = (data: unknown) => ({ body: JSON.stringify(data), headers: { 'content-type': 'application/json' } });
-const api = (status: number, response: unknown = null, details: string | null = null) => json({ response, response_status: status, response_details: details });
+const api = (status: number, response: unknown = null, details: string | null = null) => json({ response, status, details });
 
 /** The free flow up to the captcha page. */
 const freeRoutes = (captcha: Record<string, unknown> = {}) => ({
@@ -146,19 +146,19 @@ describe('rapidgator free limits', () => {
 
 describe('rapidgator premium', () => {
   const login = {
-    'POST https://rapidgator.net/api/user/login': (req: HttpRequest) => {
-      expect(req.form).toEqual({ username: 'user@example.com', password: 'pa ss&word' });
-      return api(200, { session_id: 'sid1' });
+    'POST https://rapidgator.net/api/v2/user/login': (req: HttpRequest) => {
+      expect(req.form).toEqual({ login: 'user@example.com', password: 'pa ss&word' });
+      return api(200, { token: 'sid1' });
     },
   };
-  const fileInfo = api(200, { filename: 'test-file.zip', size: 1572864, hash: 'D41D8CD98F00B204E9800998ECF8427E' });
+  const fileInfo = api(200, { file: { name: 'test-file.zip', size: 1572864, hash: 'D41D8CD98F00B204E9800998ECF8427E' } });
 
   it('logs in by POST, never with the password in a URL, and downloads through the API', async () => {
     const ctx = fakeCtx(
       {
         ...login,
-        [`GET https://rapidgator.net/api/file/info?sid=sid1&url=${encodeURIComponent(URL)}`]: fileInfo,
-        [`GET https://rapidgator.net/api/file/download?sid=sid1&url=${encodeURIComponent(URL)}`]: api(200, { url: DIRECT }),
+        [`GET https://rapidgator.net/api/v2/file/info?token=sid1&file_id=${URL.split('/').at(-1)}`]: fileInfo,
+        [`GET https://rapidgator.net/api/v2/file/download?token=sid1&file_id=${URL.split('/').at(-1)}`]: api(200, { download_url: DIRECT }),
       },
       ACCOUNT,
     );
@@ -179,10 +179,12 @@ describe('rapidgator premium', () => {
     let infoCalls = 0;
     const ctx = fakeCtx(
       {
-        'POST https://rapidgator.net/api/user/login': () => api(200, { session_id: infoCalls ? 'sid2' : 'sid1' }),
-        'GET https://rapidgator.net/api/user/info?sid=': (req: HttpRequest) => {
+        'POST https://rapidgator.net/api/v2/user/login': () => api(200, { token: infoCalls ? 'sid2' : 'sid1' }),
+        'GET https://rapidgator.net/api/v2/user/info?token=': (req: HttpRequest) => {
           infoCalls++;
-          return req.url.endsWith('sid1') ? api(401, null, 'Session not exist') : api(200, { expire_date: 4102444800, traffic_left: '1099511627776' });
+          return req.url.endsWith('sid1')
+            ? api(401, null, 'Session not exist')
+            : api(200, { user: { is_premium: true, premium_end_time: 4102444800, traffic: { left: '1099511627776' } } });
         },
       },
       ACCOUNT,
@@ -193,29 +195,56 @@ describe('rapidgator premium', () => {
   });
 
   it('reports a wrong password as an invalid account', async () => {
-    const ctx = fakeCtx({ 'POST https://rapidgator.net/api/user/login': api(401, null, 'Error: Login or password is wrong') }, ACCOUNT);
+    const ctx = fakeCtx({ 'POST https://rapidgator.net/api/v2/user/login': api(401, null, 'Error: Login or password is wrong') }, ACCOUNT);
     const info = await plugin.checkAccount!(ctx);
     expect(info.valid).toBe(false);
     expect(pickLang(info.message!, 'de')).toBe('RapidGator: Anmeldung fehlgeschlagen (Error: Login or password is wrong)');
   });
 
   it('shows an expired account as free', async () => {
-    const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/user/info?sid=sid1': api(200, { expire_date: 1000000000, traffic_left: 0 }) }, ACCOUNT);
+    const ctx = fakeCtx(
+      {
+        ...login,
+        'GET https://rapidgator.net/api/v2/user/info?token=sid1': api(200, { user: { is_premium: false, premium_end_time: 1000000000, traffic: { left: 0 } } }),
+      },
+      ACCOUNT,
+    );
     expect(await plugin.checkAccount!(ctx)).toMatchObject({ valid: true, premium: false, trafficLeft: undefined });
   });
 
   it('checks links through the API and knows offline files', async () => {
-    const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/file/info?sid=sid1': api(404, null, 'File not found') }, ACCOUNT);
+    const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/v2/file/info?token=sid1': api(404, null, 'File not found') }, ACCOUNT);
     expect(await plugin.check!(LINK, ctx)).toEqual({ online: false });
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'offline' });
+  });
+
+  it('downloads as a guest when the API has no download for a free account', async () => {
+    for (const refusal of [api(404, null, 'File not found'), api(403, null, 'Error: User is not PREMIUM')]) {
+      const ctx = fakeCtx(
+        {
+          ...login,
+          'GET https://rapidgator.net/api/v2/file/info?token=sid1': fileInfo,
+          'GET https://rapidgator.net/api/v2/file/download?token=sid1': refusal,
+          ...freeRoutes({ 'GET https://rapidgator.net/download/captcha': { body: LINK_PAGE } }),
+        },
+        ACCOUNT,
+      );
+      expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: DIRECT, ranges: false });
+    }
+  });
+
+  it('says in both languages when account details are missing', async () => {
+    const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/v2/user/info?token=sid1': api(200, {}) }, ACCOUNT);
+    const error = (await plugin.checkAccount!(ctx).catch((e: Error) => e)) as Error;
+    expect(pickLang(error.message, 'de')).not.toBe(pickLang(error.message, 'en'));
   });
 
   it('downloads as a guest when the API answers 423 (pyLoad)', async () => {
     const ctx = fakeCtx(
       {
         ...login,
-        'GET https://rapidgator.net/api/file/info?sid=sid1': fileInfo,
-        'GET https://rapidgator.net/api/file/download?sid=sid1': api(423, null, 'You have reached the daily limit'),
+        'GET https://rapidgator.net/api/v2/file/info?token=sid1': fileInfo,
+        'GET https://rapidgator.net/api/v2/file/download?token=sid1': api(423, null, 'You have reached the daily limit'),
         ...freeRoutes({ 'GET https://rapidgator.net/download/captcha': { body: LINK_PAGE } }),
       },
       ACCOUNT,

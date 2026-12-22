@@ -8,6 +8,14 @@ TypeScript (`plugins/*`, SDK in `packages/plugin-sdk`). Docs for developers: `do
   `hoster-plugin` skill in `.claude/skills/hoster-plugin/SKILL.md`. For a browser (login, captcha,
   uploads) start the developer profile yourself with the `browser-profile` skill; the Playwright
   MCP servers `haul-browser` and `haul-headless` come from `.mcp.json`.
+- Sources for hoster plugins: before writing, changing or reviewing one (pull requests too), always
+  compare it with the current code of both, the skill says how to read them:
+  - JDownloader, GitHub mirror: <https://github.com/mycodedoesnotcompile2/jdownloader_mirror>
+    (`svn_trunk/src/jd/plugins/hoster/`, base classes in `svn_trunk/src/org/jdownloader/plugins/components/`)
+  - pyLoad: <https://github.com/pyload/pyload> (`src/pyload/plugins/{downloaders,accounts,decrypters}/`)
+
+  Follow the way they use now, not one they have turned off or marked as deprecated. Where they
+  differ, or lack something (a domain, an error), say so in the pull request.
 - Checks: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --all --check`, `bun run test`, `bun run typecheck`, `bun run lint` (Biome with `bun run format` to fix, and
   `checks`: a file past 400 lines gets split, a function past 80, no import rings between modules,

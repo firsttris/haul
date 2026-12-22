@@ -23,22 +23,25 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | FileJoker | ✅ picture captcha: you click the matching pictures in Haul, 2-minute countdown | login, not tested | – |
 | FileQ | ✅ text captcha | premium login | – |
 | Filekeeper | ✅ reCaptcha in the browser | premium login | – |
+| Filer.net | – | premium login (e-mail and password), download not tested | – |
 | Gofile | ✅ guest token | API token | ✅ |
 | Google Drive | ✅ public files | browser cookies: private files, fewer quota problems | ✅ |
 | Keep2Share | ✅ image captcha when asked, countdown | – | – |
+| LinkSnappy ([multihoster](#multihosters)) | – | Elite account: the hosters LinkSnappy supports, download not tested | – |
 | MEGA | ✅ free transfer quota | Pro account (no 2FA yet) | ✅ |
 | Mediafire | ✅ | e-mail and password | ✅ |
 | MegaUp | ✅ countdown, [Cloudflare solver](cloudflare.md) | – | – |
 | RapidGator | ✅ countdown, Turnstile in the browser | premium login (e-mail and password) | – |
 | Real-Debrid ([multihoster](#multihosters)) | – | API token: the hosters Real-Debrid supports | – |
 | Send (send.now, send.cm, tusfiles, userscloud) | ✅ countdown, text captcha | premium login or API key | ✅ |
+| Turbobit | – | Turbo access (e-mail and password), download not tested | – |
 
 The plugins also recognise the other domains of these hosters:
 
 | Hoster | Domains |
 |---|---|
 | 1fichier | 1fichier.com, alterupload.com, cjoint.net, desfichiers.com, desfichiers.net, dfichiers.com, dl4free.com, megadl.fr, mesfichiers.org, piecejointe.net, pjointe.com, tenvoi.com |
-| ddownload | ddownload.com, ddl.to |
+| ddownload | ddownload.com, ddl.to, ddl.ch |
 | DepositFiles | depositfiles.com, depositfiles.org, dfiles.com, dfiles.eu, dfiles.ru |
 | Google Drive | drive.google.com, docs.google.com |
 | Keep2Share | k2s.cc, keep2share.cc, k2share.cc, keep2s.cc |
@@ -46,6 +49,7 @@ The plugins also recognise the other domains of these hosters:
 | Mediafire | mediafire.com, mfi.re |
 | RapidGator | rapidgator.net, rg.to, rapidgator.asia |
 | Send | send.now, send.cm, sendit.cloud, tusfiles.com, tusfiles.net, userscloud.com, usersfiles.com, usercdn.com |
+| Turbobit | turbobit.net, turbo.to, turb.to, turb.cc, trbt.cc, turbobit.cc, turbobit.pw |
 
 Folder links are resolved into their files when you add them, with sub-folders; the package gets the
 folder's name. This happens in the background, so adding, even by Click'n'Load, never waits for it.
@@ -62,9 +66,10 @@ Add accounts under **Accounts & plugins**. Each plugin says there what it expect
 | Debrid-Link (multihoster) | any name | API key from debrid-link.com/webapp/apikey |
 | Real-Debrid (multihoster) | any name | private API token from real-debrid.com/apitoken |
 | AllDebrid (multihoster) | any name | API key from alldebrid.com/apikeys |
+| LinkSnappy (multihoster) | user name | password |
 | Gofile | – | API token from your profile |
 | Mediafire | e-mail | password |
-| RapidGator | e-mail | password |
+| RapidGator, Filer.net, Turbobit | e-mail | password |
 | MEGA | e-mail | password (accounts with two-factor login are not supported yet) |
 | Google Drive | – | cookies from the browser, see below |
 
@@ -86,7 +91,8 @@ optional line `User-Agent: …` makes Haul use the same browser identity.
 ## Multihosters
 
 A multihoster (debrid service) downloads links of many hosters through one account. Haul supports
-**Real-Debrid**, **AllDebrid** and **Debrid-Link**: add the API key under **Accounts & plugins**, and
+**Real-Debrid**, **AllDebrid**, **Debrid-Link** and **LinkSnappy**: add the API key (LinkSnappy: user
+name and password) under **Accounts & plugins**, and
 the account shows the hosters it downloads from. Haul asks the service for that list when the
 account is checked, and again every 12 hours. AllDebrid also downloads from video sites such as
 YouTube or Vimeo, always in the best quality it offers; while it prepares a video, Haul waits up to
@@ -134,6 +140,9 @@ service's error at the download.
   are waited out. A free download cannot be resumed (RapidGator refuses it): when it breaks off, it
   starts over. A premium account downloads through RapidGator's API, without countdown or captcha,
   and with the file's MD5.
+- **Turbobit**: downloads need Turbo access. If the login asks for a captcha, solve it in the browser
+  ([userscript](captchas.md)) or turn it off on turbobit.net in the account's settings ("Use a captcha
+  to protect my account").
 - **1fichier**: waits between downloads and for free slots are waited out without counting as failed
   attempts.
 - **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it
@@ -165,7 +174,7 @@ FileQ, Filekeeper).
 
 ## Checksums
 
-Where the hoster publishes a checksum, Haul verifies the file after the download: Google Drive (SHA-256/MD5), Gofile (MD5), Mediafire (MD5, SHA-1 or SHA-256), RapidGator (MD5, with a premium account), Send (SHA-256) and MEGA (the
+Where the hoster publishes a checksum, Haul verifies the file after the download: Google Drive (SHA-256/MD5), Gofile (MD5), Mediafire (MD5, SHA-1 or SHA-256), RapidGator (MD5, with a premium account), Filer.net (MD5), Turbobit (MD5), Send (SHA-256) and MEGA (the
 MAC in the key). A match shows "verified" next to the file. A mismatch downloads the file once
 more and then reports "checksum wrong". One check runs at a time; checks can be turned off under
 **Settings → Verify the checksum** (on by default).
