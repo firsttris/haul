@@ -267,6 +267,20 @@ describe('rapidgator premium', () => {
     expect((await plugin.resolve(LINK, ctx)).url).toBe(`${DIRECT}?premium`);
   });
 
+  it('downloads as a guest when the file is too large for a free account (JD "You can download files up to")', async () => {
+    const ctx = fakeCtx(
+      {
+        ...login,
+        'GET https://rapidgator.net/api/v2/file/info?token=sid1': fileInfo,
+        'GET https://rapidgator.net/api/v2/file/download?token=sid1': api(403, null, 'Error: You can download files up to 1 GB in free mode'),
+        [`GET ${URL}`]: { body: 'You can download files up to 1 GB in free mode' },
+      },
+      ACCOUNT,
+    );
+    // The file page then says it for good, instead of a retry every minute.
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'fatal' });
+  });
+
   it('says in both languages when account details are missing', async () => {
     const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/v2/user/info?token=sid1': api(200, {}) }, ACCOUNT);
     const error = (await plugin.checkAccount!(ctx).catch((e: Error) => e)) as Error;
