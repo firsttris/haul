@@ -30,6 +30,8 @@ const FILE = new RegExp(
   `^https?://(?:(?:www|new|app|cdn|m)\\.)?(?:${HOST})/(?:download/free/([a-z0-9]+)(?:[/?#]|$)|([a-z0-9]+)(?:/[^/?#]+)?\\.html(?:[?#]|$))`,
   'i',
 );
+/** Where a mirror that does not work leads. */
+const ERROR_PAGE = /^https?:\/\/[^/]+\/error\//i;
 const IP_LIMIT = /^https?:\/\/[^/]+\/error\/download\/ip/i;
 /** The site takes no longer password (JD getAccountPasswordForLogin). */
 const PASSWORD_LENGTH = 24;
@@ -171,7 +173,7 @@ async function fromMirrors(ctx: Ctx, mirrors: string[]): Promise<string> {
     const location = res.status >= 300 && res.status < 400 ? res.header('location') : null;
     const url = location && resolveUrl(mirror, location);
     if (url && IP_LIMIT.test(url)) throw limitReached();
-    if (url) return url;
+    if (url && !ERROR_PAGE.test(url)) return url;
   }
   if (busy) throw new TemporaryError({ de: 'Turbobit: zu viele Verbindungen', en: 'Turbobit: too many connections' }, 30);
   throw new TemporaryError({ de: 'Turbobit: kein Download-Link erhalten', en: 'Turbobit: no download link received' }, 5 * 60);
