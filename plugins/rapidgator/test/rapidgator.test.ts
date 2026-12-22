@@ -253,6 +253,20 @@ describe('rapidgator premium', () => {
     expect((await plugin.resolve(LINK, sessions(api(403, null, details)))).url).toBe(`${DIRECT}?premium`);
   });
 
+  it('keeps a session no longer than 45 minutes: an old one gets a 404 for a file that exists (JD)', async () => {
+    const ctx = sessions(api(404, null, 'File not found'));
+    const maxAge = new Map<string, number>();
+    const set = ctx.cookies.set;
+    ctx.cookies.set = (url, cookie) => {
+      maxAge.set(cookie.split('=')[0], Number(/Max-Age=(\d+)/.exec(cookie)?.[1] ?? Number.POSITIVE_INFINITY));
+      set(url, cookie);
+    };
+    await plugin.check!(LINK, ctx);
+    // An hour later: the jar has dropped what was to be kept for less.
+    for (const [name, seconds] of maxAge) if (seconds < 3600) ctx.jar.delete(name);
+    expect((await plugin.resolve(LINK, ctx)).url).toBe(`${DIRECT}?premium`);
+  });
+
   it('says in both languages when account details are missing', async () => {
     const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/v2/user/info?token=sid1': api(200, {}) }, ACCOUNT);
     const error = (await plugin.checkAccount!(ctx).catch((e: Error) => e)) as Error;
