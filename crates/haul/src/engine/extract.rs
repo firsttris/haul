@@ -389,11 +389,15 @@ fn only_permissions_failed(tool: &Tool, run: &Run) -> bool {
 }
 
 /// Whether the file system refuses to set permissions in `dir` (see [`only_permissions_failed`]).
-/// Sets the ones `dir` has, so nothing changes where it works.
+/// Tried on a file of its own: on `dir` itself it would drop the setgid bit if Haul is not in the
+/// folder's group, and the extracted files would no longer get that group.
 fn refuses_permissions(dir: &Path) -> bool {
-    std::fs::metadata(dir)
-        .and_then(|m| std::fs::set_permissions(dir, m.permissions()))
-        .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+    let probe = dir.join(".haul-permissions");
+    let refused = std::fs::File::create_new(&probe)
+        .and_then(|f| f.set_permissions(f.metadata()?.permissions()))
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
+    let _ = std::fs::remove_file(&probe);
+    refused
 }
 
 /// One line for a failed run: the tool, how it ended and its error lines.
