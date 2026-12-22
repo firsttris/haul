@@ -75,7 +75,10 @@ async function login(ctx: Ctx): Promise<User> {
   const answer = await api(ctx, `/AUTHENTICATE?username=${encodeURIComponent(account.user)}&password=${encodeURIComponent(account.secret)}`);
   if (answer.status !== 'OK') {
     const why = answer.error ? ` (${answer.error})` : '';
-    throw new AccountError({ de: `LinkSnappy: Anmeldung fehlgeschlagen${why}`, en: `LinkSnappy: login failed${why}` });
+    const message = { de: `LinkSnappy: Anmeldung fehlgeschlagen${why}`, en: `LinkSnappy: login failed${why}` };
+    // An AccountError turns the account off; other errors pass (JD: the account rests for 10 minutes).
+    if (/username or password/i.test(why)) throw new AccountError(message);
+    throw new TemporaryError(message, 10 * 60);
   }
   const user = await api<User>(ctx, '/USERDETAILS');
   if (user.status !== 'OK' || !user.return) {
@@ -121,7 +124,7 @@ async function cached(ctx: Ctx, hash: string): Promise<void> {
 export default definePlugin({
   id: 'linksnappy',
   name: 'LinkSnappy',
-  version: 1,
+  version: 2,
   matches: [],
   domains: ['linksnappy.com'],
   multihoster: true,
@@ -160,7 +163,8 @@ export default definePlugin({
       const error = result?.error || answer.error;
       if (typeof error === 'string' && /password/i.test(error)) return WRONG_PASSWORD;
       if (result?.status?.toUpperCase() === 'OK' && result.generated) return result;
-      return fail(error || 'no download link');
+      if (error) return fail(error);
+      throw new TemporaryError({ de: 'LinkSnappy: kein Download-Link erhalten', en: 'LinkSnappy: no download link received' }, 5 * 60);
     };
     const first = await generate();
     const result = first === WRONG_PASSWORD ? await withPassword(ctx, 'LinkSnappy', generate) : first;

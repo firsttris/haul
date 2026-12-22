@@ -30,6 +30,8 @@ const FILE = new RegExp(
   `^https?://(?:(?:www|new|app|cdn|m)\\.)?(?:${HOST})/(?:download/free/([a-z0-9]+)(?:[/?#]|$)|([a-z0-9]+)(?:/[^/?#]+)?\\.html(?:[?#]|$))`,
   'i',
 );
+/** Where a mirror that does not work leads. */
+const ERROR_PAGE = /^https?:\/\/[^/]+\/error\//i;
 const IP_LIMIT = /^https?:\/\/[^/]+\/error\/download\/ip/i;
 /** The site takes no longer password (JD getAccountPasswordForLogin). */
 const PASSWORD_LENGTH = 24;
@@ -49,6 +51,7 @@ interface User {
 interface Download {
   file?: { name?: string; size?: number };
   downloadUrls?: string[] | null;
+  premium?: boolean;
 }
 
 interface CaptchaInfo {
@@ -163,14 +166,15 @@ function md5(url: string) {
 async function fromMirrors(ctx: Ctx, mirrors: string[]): Promise<string> {
   // let: whether a mirror was busy, for the error when none of them works
   let busy = false;
-  for (const mirror of new Set(mirrors.map((href) => resolveUrl(SITE, href)))) {
+  // The API does not encode a `%` in them, the site then answers 400 (JD handleDownload).
+  for (const mirror of new Set(mirrors.map((href) => resolveUrl(SITE, href.replaceAll('%', '%25'))))) {
     const res = await ctx.http.get(mirror, { followRedirects: false });
     busy ||= res.status === 503;
     if (res.ok() && res.file) return mirror;
     const location = res.status >= 300 && res.status < 400 ? res.header('location') : null;
     const url = location && resolveUrl(mirror, location);
     if (url && IP_LIMIT.test(url)) throw limitReached();
-    if (url) return url;
+    if (url && !ERROR_PAGE.test(url)) return url;
   }
   if (busy) throw new TemporaryError({ de: 'Turbobit: zu viele Verbindungen', en: 'Turbobit: too many connections' }, 30);
   throw new TemporaryError({ de: 'Turbobit: kein Download-Link erhalten', en: 'Turbobit: no download link received' }, 5 * 60);
@@ -179,7 +183,7 @@ async function fromMirrors(ctx: Ctx, mirrors: string[]): Promise<string> {
 export default definePlugin({
   id: 'turbobit',
   name: 'Turbobit',
-  version: 1,
+  version: 2,
   domains: DOMAINS,
   matches: [FILE],
   accountRequired: true,
@@ -209,6 +213,8 @@ export default definePlugin({
   async resolve(link, ctx) {
     if (!(await user(ctx)).premium) throw new AccountError({ de: 'Turbobit: Turbo-Zugang nötig', en: 'Turbobit: Turbo access required' });
     const file = await download(link, ctx);
+    // The account is Turbo, the download is not: the limit is reached (JD handleDownload).
+    if (!file.downloadUrls && file.premium === false) throw limitReached();
     const url = await fromMirrors(ctx, file.downloadUrls ?? []);
     return { url, ...metadata(file), hash: md5(url) };
   },

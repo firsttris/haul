@@ -50,6 +50,8 @@ const API = `${SITE}/api/v2`;
 /** pyLoad __pattern__. */
 const FILE = /^https?:\/\/(?:www\.)?(?:rapidgator\.(?:net|asia)|rg\.to)\/file\/(\w+)/i;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36';
+/** JD renews a session after 45 minutes: an old one can get a 404 for the download of a file that exists. */
+const SESSION_SECONDS = 45 * 60;
 /** Longest countdown the plugin waits out itself; beyond that the hoster waits (pyLoad max_wait). */
 const MAX_WAIT = 10 * 60;
 
@@ -101,14 +103,17 @@ async function session(ctx: Ctx, renew = false): Promise<string> {
     const why = login.details ? ` (${login.details})` : '';
     throw new PluginError('account', { de: `RapidGator: Anmeldung fehlgeschlagen${why}`, en: `RapidGator: login failed${why}` });
   }
-  memo.set(ctx, SITE, 'api-v2-token', String(sid), 24 * 60 * 60);
+  memo.set(ctx, SITE, 'api-v2-token', String(sid), SESSION_SECONDS);
   return String(sid);
 }
+
+/** JD handleErrors_api: these mean a new login, whatever the status. */
+const SESSION_ERROR = /session (?:not|doesn't) exist|session not found|download session is not for you/i;
 
 /** An API call with the account's session; one new login when the session has expired. */
 async function apiWithSession(ctx: Ctx, method: string, params: Record<string, string>): Promise<ApiAnswer> {
   const answer = await api(ctx, method, { token: await session(ctx), ...params });
-  if (answer.status !== 401) return answer;
+  if (answer.status !== 401 && !SESSION_ERROR.test(answer.details)) return answer;
   return api(ctx, method, { token: await session(ctx, true), ...params });
 }
 
@@ -248,7 +253,7 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
 export default definePlugin({
   id: 'rapidgator',
   name: 'RapidGator',
-  version: 3,
+  version: 4,
   domains: ['rapidgator.net', 'rg.to', 'rapidgator.asia'],
   matches: [FILE],
   accountRequired: false,
@@ -310,7 +315,7 @@ export default definePlugin({
         return { url: dl.data.download_url, headers: { 'User-Agent': UA }, ...fileInfo(info.data) };
       }
       // This account cannot download it (now): download it as a guest instead.
-      if (dl.status !== 423 && dl.status !== 404 && !/premium/i.test(dl.details)) apiFailure(dl);
+      if (dl.status !== 423 && dl.status !== 404 && !/premium|You can download files up to/i.test(dl.details)) apiFailure(dl);
     }
     return resolveFree(url, ctx);
   },

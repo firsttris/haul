@@ -1,4 +1,5 @@
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { pickLang } from '@haul/plugin-sdk';
 import { fakeCtx } from '@haul/plugin-sdk/testing';
 import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
@@ -75,6 +76,12 @@ describe('LinkSnappy downloads', () => {
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: CDN });
   });
 
+  it('says in both languages that no link came', async () => {
+    const error = (await resolve({ status: 'OK', error: false }).catch((e: Error) => e)) as Error;
+    expect(error).toMatchObject({ haulKind: 'temporary', haulWait: 300 });
+    expect(pickLang(error.message, 'de')).not.toBe(pickLang(error.message, 'en'));
+  });
+
   it('reports what LinkSnappy says about a link', async () => {
     const fail = (error: string) => resolve({ status: 'ERROR', error });
     await expect(fail('File not found')).rejects.toMatchObject({ haulKind: 'offline' });
@@ -104,6 +111,13 @@ describe('LinkSnappy account', () => {
   it('reports a rejected login', async () => {
     const ctx = fakeCtx({ [`GET ${API}/`]: json({ status: 'ERROR', error: 'Incorrect Username or Password' }) }, ACCOUNT);
     await expect(plugin.checkAccount!(ctx)).rejects.toMatchObject({ haulKind: 'account', message: expect.stringContaining('Incorrect Username') });
+  });
+
+  it('takes only a wrong user name or password as a rejected account (JD handleErrors)', async () => {
+    const login = (error: string) => plugin.checkAccount!(fakeCtx({ [`GET ${API}/`]: json({ status: 'ERROR', error }) }, ACCOUNT));
+    for (const error of ['Two-Factor Verification Required', 'Service is under maintenance']) {
+      await expect(login(error)).rejects.toMatchObject({ haulKind: 'temporary', message: expect.stringContaining(error) });
+    }
   });
 
   it('lists the hosters that work and have quota left', async () => {

@@ -58,6 +58,8 @@ function checkErrors({ code, status }: Answer<unknown>): void {
   if (code === 503 || /download not allowed/i.test(status)) {
     throw new TemporaryError({ de: 'Filer.net: Download gerade nicht möglich', en: 'Filer.net: download not possible right now' }, 15 * 60);
   }
+  // Maybe only the IP is blocked (JD access_denied: the account rests for an hour).
+  if (/access denied/i.test(status)) throw new TemporaryError({ de: 'Filer.net: Zugriff verweigert', en: 'Filer.net: access denied' }, 60 * 60);
   if ((code === 401 || code === 403) && !needsPassword({ code, status })) {
     const why = status ? ` (${status})` : '';
     throw new AccountError({ de: `Filer.net: Account abgelehnt${why}`, en: `Filer.net: account rejected${why}` });
@@ -84,7 +86,7 @@ async function request<T>(ctx: Ctx, path: string, headers: Record<string, string
   const { code, status, data } = parse();
   const answer = {
     code: Number(code ?? response.status),
-    status: String(status ?? ''),
+    status: String(status ?? '').replaceAll('_', ' '), // both forms occur (JD ApiError.matches)
     data,
     location: response.status >= 300 && response.status < 400 ? response.header('location') : null,
   };
@@ -109,7 +111,7 @@ function metadata(data?: FileData) {
 export default definePlugin({
   id: 'filer',
   name: 'Filer.net',
-  version: 1,
+  version: 2,
   domains: ['filer.net'],
   matches: [FILE],
   accountRequired: true,
