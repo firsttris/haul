@@ -218,6 +218,27 @@ describe('rapidgator premium', () => {
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'offline' });
   });
 
+  it('downloads as a guest when the API has no download for a free account', async () => {
+    for (const refusal of [api(404, null, 'File not found'), api(403, null, 'Error: User is not PREMIUM')]) {
+      const ctx = fakeCtx(
+        {
+          ...login,
+          'GET https://rapidgator.net/api/v2/file/info?token=sid1': fileInfo,
+          'GET https://rapidgator.net/api/v2/file/download?token=sid1': refusal,
+          ...freeRoutes({ 'GET https://rapidgator.net/download/captcha': { body: LINK_PAGE } }),
+        },
+        ACCOUNT,
+      );
+      expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: DIRECT, ranges: false });
+    }
+  });
+
+  it('says in both languages when account details are missing', async () => {
+    const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/v2/user/info?token=sid1': api(200, {}) }, ACCOUNT);
+    const error = (await plugin.checkAccount!(ctx).catch((e: Error) => e)) as Error;
+    expect(pickLang(error.message, 'de')).not.toBe(pickLang(error.message, 'en'));
+  });
+
   it('downloads as a guest when the API answers 423 (pyLoad)', async () => {
     const ctx = fakeCtx(
       {

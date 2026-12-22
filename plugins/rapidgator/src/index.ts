@@ -3,13 +3,19 @@
  * the API.
  *
  * References: pyLoad's RapidgatorNet downloader (0.60) and account plugin (0.25). Checked on the
- * real site 2026-11-30: the v1 API answers, logins also as POST; an unknown file id redirects to
- * `/article/premium`.
+ * real site 2026-11-30: an unknown file id redirects to `/article/premium`. The v2 API as in
+ * RapidGator's documentation (https://rapidgator.net/article/api/index) and JD RapidGatorNet; a
+ * premium download through it is not tested yet.
  *
  * - Links are `https://rapidgator.net/file/<id>[/<name>.html]`; every domain is rewritten to
  *   that (pyLoad URL_REPLACEMENTS).
- * - Premium uses the official v2 API: https://rapidgator.net/article/api/index.
- *   The account token is reused and refreshed once if the service rejects it.
+ * - Premium: `POST /api/v2/user/login` with `login`, `password` gives a `token` (kept with
+ *   `memo`, renewed when the API answers 401). `/user/info?token=` gives `user.is_premium`,
+ *   `premium_end_time` (Unix seconds) and `traffic.left` (bytes), `/file/info?token=&file_id=` the
+ *   name, size and MD5, `/file/download?token=&file_id=` the `download_url`. 404 for the file info
+ *   means offline. 423 means the account cannot download now, and for accounts without premium the
+ *   download is refused or a 404 although the file exists (JD handle404API): the file is then
+ *   downloaded as a guest.
  * - Free (pyLoad handle_free): the file page sets `fid` and `secs`.
  *   `GET /download/AjaxStartTimer?fid=` (with `X-Requested-With`) gives a `sid`; after `secs`
  *   seconds `GET /download/AjaxGetDownloadLink?sid=` answers `state: done`. `GET /download/captcha`
@@ -267,7 +273,7 @@ export default definePlugin({
     }
     if (info.status !== 200) return { valid: false, message: `RapidGator: ${info.details || info.status}` };
     const user = info.data.user as { is_premium?: boolean; premium_end_time?: number; traffic?: { left?: number | string | null } } | undefined;
-    if (!user) throw new TemporaryError('RapidGator: missing account details', 60);
+    if (!user) throw new TemporaryError({ de: 'RapidGator: Account-Daten nicht abrufbar', en: 'RapidGator: account details unavailable' }, 60);
     const expires = Number(user.premium_end_time) * 1000 || undefined;
     const premium = user.is_premium === true;
     const traffic = user.traffic?.left == null ? undefined : Number(user.traffic.left);
@@ -283,7 +289,8 @@ export default definePlugin({
   async check(link, ctx) {
     const url = mustFileUrl(link);
     if (ctx.account.get()) {
-      const info = await apiWithSession(ctx, 'file/info', { file_id: url.slice(`${SITE}/file/`.length) });
+      const fileId = url.slice(`${SITE}/file/`.length);
+      const info = await apiWithSession(ctx, 'file/info', { file_id: fileId });
       if (info.status === 404) return { online: false };
       if (info.status === 200) return { online: true, ...fileInfo(info.data) };
     }
@@ -295,14 +302,15 @@ export default definePlugin({
   async resolve(link, ctx): Promise<Resolved> {
     const url = mustFileUrl(link);
     if (ctx.account.get()) {
-      const info = await apiWithSession(ctx, 'file/info', { file_id: url.slice(`${SITE}/file/`.length) });
+      const fileId = url.slice(`${SITE}/file/`.length);
+      const info = await apiWithSession(ctx, 'file/info', { file_id: fileId });
       if (info.status !== 200 && info.status !== 423) apiFailure(info);
-      const dl = info.status === 200 ? await apiWithSession(ctx, 'file/download', { file_id: url.slice(`${SITE}/file/`.length) }) : info;
+      const dl = info.status === 200 ? await apiWithSession(ctx, 'file/download', { file_id: fileId }) : info;
       if (dl.status === 200 && typeof dl.data.download_url === 'string') {
         return { url: dl.data.download_url, headers: { 'User-Agent': UA }, ...fileInfo(info.data) };
       }
-      // pyLoad: 423 → the account cannot download it now; download it as a guest instead.
-      if (dl.status !== 423) apiFailure(dl);
+      // This account cannot download it (now): download it as a guest instead.
+      if (dl.status !== 423 && dl.status !== 404 && !/premium/i.test(dl.details)) apiFailure(dl);
     }
     return resolveFree(url, ctx);
   },
