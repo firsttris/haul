@@ -106,6 +106,13 @@ describe('LinkSnappy account', () => {
     await expect(plugin.checkAccount!(ctx)).rejects.toMatchObject({ haulKind: 'account', message: expect.stringContaining('Incorrect Username') });
   });
 
+  it('takes only a wrong user name or password as a rejected account (JD handleErrors)', async () => {
+    const login = (error: string) => plugin.checkAccount!(fakeCtx({ [`GET ${API}/`]: json({ status: 'ERROR', error }) }, ACCOUNT));
+    for (const error of ['Two-Factor Verification Required', 'Service is under maintenance']) {
+      await expect(login(error)).rejects.toMatchObject({ haulKind: 'temporary', message: expect.stringContaining(error) });
+    }
+  });
+
   it('lists the hosters that work and have quota left', async () => {
     const list = {
       'a.com': host(),
