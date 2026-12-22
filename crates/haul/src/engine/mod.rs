@@ -2074,6 +2074,14 @@ mod engine_tests {
         assert!(d.iter().all(|d| d.status == status::CRAWLING), "{d:?}");
 
         wait_crawled(&e, pkg).await;
+        // The folder is renamed last, after the links: on a busy machine a while later.
+        for _ in 0..100 {
+            let p = db::get_package(&e.db, pkg).await.unwrap().unwrap();
+            if p.target_dir == "My Folder" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         let p = db::get_package(&e.db, pkg).await.unwrap().unwrap();
         assert_eq!(
             (p.name.as_str(), p.target_dir.as_str()),
