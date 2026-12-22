@@ -90,6 +90,13 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/filer": {
+      "name": "@haul/plugin-filer",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/gdrive": {
       "name": "@haul/plugin-gdrive",
       "version": "0.1.0",
@@ -311,6 +318,8 @@
     "@haul/plugin-filekeeper": ["@haul/plugin-filekeeper@workspace:plugins/filekeeper"],
 
     "@haul/plugin-fileq": ["@haul/plugin-fileq@workspace:plugins/fileq"],
+
+    "@haul/plugin-filer": ["@haul/plugin-filer@workspace:plugins/filer"],
 
     "@haul/plugin-gdrive": ["@haul/plugin-gdrive@workspace:plugins/gdrive"],
 
