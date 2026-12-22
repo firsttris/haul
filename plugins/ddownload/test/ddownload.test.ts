@@ -36,10 +36,11 @@ const FILE_POST = (req: HttpRequest) => {
 };
 
 describe('ddownload', () => {
-  it('matches both domains', () => {
+  it('matches the canonical domain and official aliases', () => {
     const re = plugin.matches[0];
     expect(re.test(LINK)).toBe(true);
     expect(re.test('https://ddl.to/abcdefghijkl')).toBe(true);
+    expect(re.test('https://ddl.ch/abcdefghijkl')).toBe(true);
     expect(re.test('https://example.com/abcdefghijkl')).toBe(false);
   });
 
@@ -52,7 +53,7 @@ describe('ddownload', () => {
 
   it('checks a file page', async () => {
     const ctx = fakeCtx({ 'GET https://ddownload.com/abcdefghijkl': { body: FILE_PAGE } });
-    const r = await plugin.check!(LINK, ctx);
+    const r = await plugin.check!('https://ddl.ch/abcdefghijkl/Some.File.part1.rar', ctx);
     expect(r).toEqual({ online: true, name: 'Some.File.part1.rar', size: Math.round(1.2 * 1024 ** 3) });
   });
 
