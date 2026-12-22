@@ -1,4 +1,5 @@
 import type { HttpRequest } from '@haul/plugin-sdk';
+import { pickLang } from '@haul/plugin-sdk';
 import { fakeCtx } from '@haul/plugin-sdk/testing';
 import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
@@ -73,6 +74,12 @@ describe('LinkSnappy downloads', () => {
     );
     ctx.passwordAnswers.push('secret');
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: CDN });
+  });
+
+  it('says in both languages that no link came', async () => {
+    const error = (await resolve({ status: 'OK', error: false }).catch((e: Error) => e)) as Error;
+    expect(error).toMatchObject({ haulKind: 'temporary', haulWait: 300 });
+    expect(pickLang(error.message, 'de')).not.toBe(pickLang(error.message, 'en'));
   });
 
   it('reports what LinkSnappy says about a link', async () => {
