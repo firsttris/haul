@@ -36,6 +36,9 @@ itself is `packages/plugin-sdk/src/{index,xfs,testing}.ts`.
   mycodedoesnotcompile2/jdownloader_mirror` finds who uses a class. The mirror lacks plugins
   (FileJoker's `FileJokerNet.java` is not in it, only its base class), so "no plugin in the mirror"
   is not "JD does not support it".
+- pyLoad's sources: <https://github.com/pyload/pyload>, branch `develop`, in
+  `src/pyload/plugins/`: `downloaders/<Name>.py`, `accounts/<Name>.py` (login, premium, traffic) and
+  `decrypters/<Name>Folder.py` (folders). Clone and read it the same way as the mirror.
 - If JDownloader 2 is installed on the user's computer (macOS: `~/Library/Application Support/JDownloader 2`),
   its compiled plugins are there: `jd/plugins/hoster/<Name>.class` (find it with `find`, not `ls`).
   Ask the user, then work on a copy in the scratchpad and leave the installation alone:
