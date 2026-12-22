@@ -93,6 +93,11 @@ describe('Turbobit downloads', () => {
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: FINAL });
   });
 
+  it('goes on to the next mirror when one leads to an error page (JD initMirrorDownload)', async () => {
+    const ctx = ctxWith({ [`GET ${MIRROR}`]: redirect('/error/download/expired'), [`GET ${SECOND}`]: redirect(FINAL) });
+    expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: FINAL });
+  });
+
   it('waits when a limit is reached', async () => {
     const limit = { haulKind: 'temporary', haulWait: 1800 };
     await expect(plugin.resolve(LINK, ctxWith({ [`GET ${MIRROR}`]: redirect('/error/download/ip') }))).rejects.toMatchObject(limit);
