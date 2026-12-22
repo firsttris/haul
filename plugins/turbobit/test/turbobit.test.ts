@@ -110,12 +110,23 @@ describe('Turbobit login', () => {
     });
   });
 
+  it.each(['null', '[]', '{}'])('takes %s as the answer of a login that worked', async (body) => {
+    expect(await plugin.checkAccount!(loginCtx([{ body }]))).toMatchObject({ valid: true, premium: true });
+  });
+
   it('lets the user solve the captcha of the login', async () => {
     const captcha = { [`GET ${API}/captcha`]: json({ driver: 'turnstile', publicKey: 'KEY', index: 2 }) };
     const ctx = loginCtx([json({ error_name: 'validation_failed', data: { needCaptcha: true } }, 422), json({})], captcha);
     expect(await plugin.checkAccount!(ctx)).toMatchObject({ valid: true, premium: true });
     expect(ctx.captchas).toEqual([{ kind: 'turnstile', siteKey: 'KEY', pageUrl: 'https://turbobit.net/login' }]);
     expect(ctx.requests.filter((r) => r.url.endsWith('/auth/login'))[1].json).toMatchObject({ captchaResponse: 'CAPTCHA-TOKEN', captchaIndex: 2 });
+  });
+
+  it('knows hCaptcha too', async () => {
+    const captcha = { [`GET ${API}/captcha`]: json({ driver: 'hcaptcha', publicKey: 'KEY', index: 3 }) };
+    const ctx = loginCtx([json({ error_name: 'invalid_captcha' }, 422), json(null)], captcha);
+    expect(await plugin.checkAccount!(ctx)).toMatchObject({ valid: true });
+    expect(ctx.captchas[0]).toMatchObject({ kind: 'hcaptcha' });
   });
 
   it('gives up after three captchas', async () => {

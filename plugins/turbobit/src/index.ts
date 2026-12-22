@@ -2,12 +2,14 @@
  * Turbobit, premium ("Turbo") only, through the JSON API of its website (app.turbobit.net).
  *
  * Reference: JD TurbobitCore $Revision: 54385 $ ("website V2") and TurboBitNet
- * $Revision: 52753 $. Not tested with a real account yet.
+ * $Revision: 52753 $; pyLoad TurbobitNet (account 0.16, downloader 0.58) uses the same API. Not
+ * tested with a real account yet.
  *
  * - Errors are `{ error_name?, message?, data? }`, also with HTTP 400 and 422, so the body is read
  *   whatever the status.
  * - `POST /api/auth/login`: `email`, `password` (at most 24 characters), `captchaResponse`,
- *   `captchaIndex`; the session is a cookie. With `needCaptcha` or `invalid_captcha`,
+ *   `captchaIndex`; the session is a cookie and the
+ *   answer empty (`null`). With `needCaptcha` or `invalid_captcha`,
  *   `GET /api/captcha` names the captcha (`driver`, `publicKey`, `index`), which the user solves in
  *   the browser. They can turn it off in the account's settings.
  * - `GET /api/user/info`: `premium.status` (`active`, `banned` when the traffic of the day is used
@@ -17,7 +19,7 @@
  *   `downloadUrls`. Each redirects to the file (`md5=` in its URL) or to `/error/download/ip`. A
  *   Referer must not be sent to them.
  */
-import type { AccountInfo, Ctx } from '@haul/plugin-sdk';
+import type { AccountInfo, Ctx, TokenCaptchaKind } from '@haul/plugin-sdk';
 import { AccountError, definePlugin, OfflineError, PluginError, resolveUrl, TemporaryError } from '@haul/plugin-sdk';
 
 const SITE = 'https://turbobit.net';
@@ -58,7 +60,7 @@ interface CaptchaInfo {
 const both = (text: string) => ({ de: `Turbobit: ${text}`, en: `Turbobit: ${text}` });
 const limitReached = () => new TemporaryError({ de: 'Turbobit: Premium-Downloadlimit erreicht', en: 'Turbobit: premium download limit reached' }, 30 * 60);
 
-/** The JSON answer, or null for a page (the redirect of a call without a session). */
+/** The JSON answer (`null` and `[]`, as after a login, are an empty one), or null for a page (the redirect of a call without a session). */
 async function call<T>(ctx: Ctx, path: string, json?: unknown): Promise<(T & Failure) | null> {
   const headers = { Accept: 'application/json, text/plain, */*' };
   const res = json === undefined ? await ctx.http.get(API + path, { headers }) : await ctx.http.post(API + path, null, { headers, json });
@@ -66,7 +68,7 @@ async function call<T>(ctx: Ctx, path: string, json?: unknown): Promise<(T & Fai
     throw new TemporaryError({ de: `Turbobit: nicht erreichbar (HTTP ${res.status})`, en: `Turbobit: not available (HTTP ${res.status})` }, 5 * 60);
   }
   try {
-    return res.json<(T & Failure) | null>();
+    return res.json<(T & Failure) | null>() ?? ({} as T & Failure);
   } catch {
     return null;
   }
@@ -88,7 +90,7 @@ const wantsCaptcha = (answer: Failure) =>
 /** The user solves the login's captcha in the browser. */
 async function solveCaptcha(ctx: Ctx) {
   const info = await call<CaptchaInfo>(ctx, '/captcha');
-  const kind = /^(recaptcha|turnstile)/i.exec(info?.driver ?? '')?.[1].toLowerCase() as 'recaptcha' | 'turnstile' | undefined;
+  const kind = /^(recaptcha|hcaptcha|turnstile)/i.exec(info?.driver ?? '')?.[1].toLowerCase() as TokenCaptchaKind | undefined;
   if (!kind || !info?.publicKey) {
     throw new AccountError({
       de: 'Turbobit: unbekanntes Captcha bei der Anmeldung. Schalte es auf turbobit.net in den Account-Einstellungen ab.',
