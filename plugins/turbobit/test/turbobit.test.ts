@@ -83,6 +83,16 @@ describe('Turbobit downloads', () => {
     await expect(plugin.resolve(LINK, busy)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 30 });
   });
 
+  it('encodes a raw percent sign in a mirror, else the site answers 400 (JD handleDownload)', async () => {
+    const mirror = 'https://turbobit.net/download/redirect/to%ken/abc123def456';
+    const ctx = ctxWith({
+      [`POST ${API}/download/info`]: json({ file: { name: 'archive.zip', size: 1048576 }, downloadUrls: [mirror] }),
+      [`GET ${mirror}`]: { status: 400 },
+      [`GET ${mirror.replace('%', '%25')}`]: redirect(FINAL),
+    });
+    expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: FINAL });
+  });
+
   it('waits when a limit is reached', async () => {
     const limit = { haulKind: 'temporary', haulWait: 1800 };
     await expect(plugin.resolve(LINK, ctxWith({ [`GET ${MIRROR}`]: redirect('/error/download/ip') }))).rejects.toMatchObject(limit);
