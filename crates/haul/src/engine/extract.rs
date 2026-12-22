@@ -377,6 +377,25 @@ fn causes(run: &Run) -> Causes {
     }
 }
 
+/// 7-Zip extracted everything and only could not set the files' permissions, which a ZFS dataset
+/// with NFSv4 ACLs refuses (TrueNAS, `aclmode=restricted`): it ends with an error then, though
+/// the files are complete. Anything wrong with the contents or the archive is on stderr as well.
+fn only_permissions_failed(tool: &Tool, run: &Run) -> bool {
+    let mut lines = run.stderr.lines().peekable();
+    tool.kind == Kind::SevenZip
+        && run.code == Some(2)
+        && lines.peek().is_some()
+        && lines.all(|l| l.starts_with("ERROR: Cannot set file attribute : errno=1 :"))
+}
+
+/// Whether the file system refuses to set permissions in `dir` (see [`only_permissions_failed`]).
+/// Sets the ones `dir` has, so nothing changes where it works.
+fn refuses_permissions(dir: &Path) -> bool {
+    std::fs::metadata(dir)
+        .and_then(|m| std::fs::set_permissions(dir, m.permissions()))
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
 /// One line for a failed run: the tool, how it ended and its error lines.
 fn describe_run(tool: &Tool, run: &Run) -> String {
     let how = match (run.signal, run.code) {
@@ -498,7 +517,8 @@ fn is_rar(archive: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("rar"))
 }
 
-fn command(tool: &Tool, archive: &Path, dest: &Path, pw: &str) -> Command {
+/// `keep_permissions`: give the files the permissions stored in the archive.
+fn command(tool: &Tool, archive: &Path, dest: &Path, pw: &str, keep_permissions: bool) -> Command {
     let mut cmd = Command::new(&tool.path);
     match tool.kind {
         Kind::SevenZip => {
@@ -516,11 +536,11 @@ fn command(tool: &Tool, archive: &Path, dest: &Path, pw: &str) -> Command {
             } else {
                 format!("-p{pw}")
             };
-            cmd.arg("x")
-                .arg("-o+")
-                .arg(pw)
-                .arg(archive)
-                .arg(format!("{}/", dest.display()));
+            cmd.arg("x").arg("-o+");
+            if !keep_permissions {
+                cmd.arg("-ai");
+            }
+            cmd.arg(pw).arg(archive).arg(format!("{}/", dest.display()));
         }
         Kind::Unar => {
             cmd.arg("-q").arg("-f").arg("-D").arg("-o").arg(dest);
@@ -624,8 +644,9 @@ async fn extract_one(
                     wrong_password: false,
                 });
             }
-            let run = run_tool(command(tool, archive, &staging, pw), on_progress).await;
-            if matches!(&run, Ok(r) if r.ok) {
+            let cmd = command(tool, archive, &staging, pw, !refuses_permissions(&staging));
+            let run = run_tool(cmd, on_progress).await;
+            if matches!(&run, Ok(r) if r.ok || only_permissions_failed(tool, r)) {
                 let (from, to) = (staging.clone(), dest.to_path_buf());
                 let moved = tokio::task::spawn_blocking(move || merge_into(&from, &to))
                     .await
@@ -1594,6 +1615,45 @@ mod message_tests {
             stdout: stdout.into(),
             stderr: stderr.into(),
         }
+    }
+
+    /// 7-Zip 23.01 where every chmod fails with EPERM.
+    #[test]
+    fn complete_files_without_their_permissions_are_a_success() {
+        let attribute =
+            "ERROR: Cannot set file attribute : errno=1 : Operation not permitted : out/a.txt";
+        let ok = |code, stderr: &str| {
+            only_permissions_failed(&SEVEN, &run(code, None, "Sub items Errors: 2", stderr))
+        };
+        assert!(ok(Some(2), attribute));
+        assert!(ok(Some(2), &format!("{attribute}\n{attribute}")));
+        for other in [
+            "ERROR: CRC Failed : sub/b.bin",
+            "ERROR: Data Error in encrypted file. Wrong password? : a.txt",
+            "ERRORS:\nUnexpected end of archive",
+        ] {
+            assert!(!ok(Some(2), &format!("{attribute}\n{other}")), "{other}");
+        }
+        assert!(!ok(Some(2), ""));
+        assert!(!ok(Some(8), attribute));
+        assert!(!ok(None, attribute));
+    }
+
+    #[test]
+    fn unrar_leaves_the_permissions_out_only_where_they_are_refused() {
+        let unrar = Tool {
+            kind: Kind::Unrar,
+            path: "/usr/bin/unrar".into(),
+        };
+        let skips = |keep| {
+            command(&unrar, Path::new("a.rar"), Path::new("out"), "", keep)
+                .as_std()
+                .get_args()
+                .any(|a| a == "-ai")
+        };
+        assert!(skips(false));
+        assert!(!skips(true));
+        assert!(!refuses_permissions(tempfile::tempdir().unwrap().path()));
     }
 
     const SEVEN: Tool = Tool {
