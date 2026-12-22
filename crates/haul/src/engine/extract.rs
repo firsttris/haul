@@ -1807,6 +1807,43 @@ mod staging_tests {
         assert!(!staging_dir(&archive, &dest).exists());
     }
 
+    /// A download folder that hands its group on to new files (setgid), of a group Haul is not
+    /// in: setting permissions on such a folder silently drops the setgid bit (chmod(2)), and
+    /// the extracted files would get Haul's own group.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn asking_for_permissions_keeps_the_folders_setgid_bit() {
+        use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
+        const HAUL: u32 = 65534;
+        const MEDIA: u32 = 4242;
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("staging");
+        std::fs::create_dir(&staging).unwrap();
+        if chown(&staging, Some(HAUL), Some(MEDIA)).is_err() {
+            eprintln!("skipped: needs root");
+            return;
+        }
+        let mode = |m| std::fs::Permissions::from_mode(m);
+        std::fs::set_permissions(dir.path(), mode(0o755)).unwrap();
+        std::fs::set_permissions(&staging, mode(0o2775)).unwrap();
+        // Another user for the file accesses of this thread only, as Haul runs in the container.
+        let (refused, group) = std::thread::spawn(move || {
+            unsafe {
+                libc::setfsgid(HAUL);
+                libc::setfsuid(HAUL);
+            }
+            let refused = refuses_permissions(&staging);
+            std::fs::write(staging.join("film.mkv"), "x").unwrap();
+            assert_eq!(std::fs::read_dir(&staging).unwrap().count(), 1);
+            let film = std::fs::metadata(staging.join("film.mkv")).unwrap();
+            (refused, film.gid())
+        })
+        .join()
+        .unwrap();
+        assert!(!refused);
+        assert_eq!(group, MEDIA, "the file got Haul's group, not the folder's");
+    }
+
     #[test]
     fn merge_never_replaces_a_folder_with_a_file() {
         let dir = tempfile::tempdir().unwrap();
