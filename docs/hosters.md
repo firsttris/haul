@@ -31,6 +31,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | MegaUp | ✅ countdown, [Cloudflare solver](cloudflare.md) | – | – |
 | RapidGator | ✅ countdown, Turnstile in the browser | premium login (e-mail and password) | – |
 | Real-Debrid ([multihoster](#multihosters)) | – | API token: the hosters Real-Debrid supports | – |
+| Turbobit | – | Turbo subscription via website login | – |
 | Send (send.now, send.cm, tusfiles, userscloud) | ✅ countdown, text captcha | premium login or API key | ✅ |
 
 The plugins also recognise the other domains of these hosters:
@@ -45,6 +46,7 @@ The plugins also recognise the other domains of these hosters:
 | MEGA | mega.nz, mega.co.nz |
 | Mediafire | mediafire.com, mfi.re |
 | RapidGator | rapidgator.net, rg.to, rapidgator.asia |
+| Turbobit | turbobit.net, cdn.turbobit.net, turbo.to, turb.to, turbobit.pw |
 | Send | send.now, send.cm, sendit.cloud, tusfiles.com, tusfiles.net, userscloud.com, usersfiles.com, usercdn.com |
 
 Folder links are resolved into their files when you add them, with sub-folders; the package gets the
