@@ -4,17 +4,17 @@ import plugin from '../src/index';
 
 const account = { id: 1, user: 'user@example.com', secret: 'example password' };
 const link = 'https://turbo.to/abc123def456/archive.zip.html';
-const file = 'https://turbobit.net/abc123def456.html';
-const mirror = 'https://turbobit.net/download/redirect/abc123def456/token';
+const file = 'https://cdn.turbobit.net/abc123def456.html';
+const mirror = 'https://cdn.turbobit.net/download/redirect/abc123def456/token';
 const signedIn = '<a href="/user/logout">Logout</a><span>Turbo access till 30.12.2099</span>';
 
 describe('Turbobit premium', () => {
   it('signs in and resolves a mirror without following its file redirect', async () => {
     const ctx = fakeCtx(
       {
-        'GET https://turbobit.net': { body: 'Welcome' },
-        'GET https://turbobit.net/login': { body: '<form action="/user/login" method="post"><input name="csrf" value="token"></form>' },
-        'POST https://turbobit.net/user/login': (req) => {
+        'GET https://cdn.turbobit.net': { body: 'Welcome' },
+        'GET https://cdn.turbobit.net/login': { body: '<form action="/user/login" method="post"><input name="csrf" value="token"></form>' },
+        'POST https://cdn.turbobit.net/user/login': (req) => {
           expect(req.form).toEqual({ csrf: 'token', 'user[login]': account.user, 'user[pass]': account.secret });
           expect(req.followRedirects).toBe(false);
           return { body: signedIn };
@@ -41,8 +41,8 @@ describe('Turbobit premium', () => {
   it('exposes an interactive sign-in challenge as an account error', async () => {
     const ctx = fakeCtx(
       {
-        'GET https://turbobit.net': { body: 'Welcome' },
-        'GET https://turbobit.net/login': { body: '<form action="/user/login"><div class="g-recaptcha"></div></form>' },
+        'GET https://cdn.turbobit.net': { body: 'Welcome' },
+        'GET https://cdn.turbobit.net/login': { body: '<form action="/user/login"><div class="g-recaptcha"></div></form>' },
       },
       account,
     );

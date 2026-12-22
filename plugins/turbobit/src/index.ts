@@ -5,9 +5,9 @@
 import type { Ctx } from '@haul/plugin-sdk';
 import { AccountError, decodeHtml, definePlugin, OfflineError, PluginError, parseForms, parseSize, TemporaryError } from '@haul/plugin-sdk';
 
-const SITE = 'https://turbobit.net';
-const DOMAINS = ['turbobit.net', 'turbo.to', 'turb.to', 'turbobit.pw'];
-const HOST = DOMAINS.map((domain) => domain.replace('.', '\\.')).join('|');
+const SITE = 'https://cdn.turbobit.net';
+const DOMAINS = ['turbobit.net', 'cdn.turbobit.net', 'turbo.to', 'turb.to', 'turbobit.pw'];
+const HOST = DOMAINS.map((domain) => domain.replaceAll('.', '\\.')).join('|');
 const FILE = new RegExp(`^https?://(?:www\\.)?(?:${HOST})/(?:download/free/([a-z0-9]+)(?:[/?#]|$)|([a-z0-9]+)(?:/[^/?#]+)?\\.html(?:[?#]|$))`, 'i');
 const MIRROR = new RegExp(`^https://(?:[a-z0-9-]+\\.)*(?:${HOST})/download/redirect/[^\\s]+$`, 'i');
 const LOGGED_IN = /\/user\/logout\b/i;

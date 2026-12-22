@@ -46,7 +46,7 @@ The plugins also recognise the other domains of these hosters:
 | MEGA | mega.nz, mega.co.nz |
 | Mediafire | mediafire.com, mfi.re |
 | RapidGator | rapidgator.net, rg.to, rapidgator.asia |
-| Turbobit | turbobit.net, turbo.to, turb.to, turbobit.pw |
+| Turbobit | turbobit.net, cdn.turbobit.net, turbo.to, turb.to, turbobit.pw |
 | Send | send.now, send.cm, sendit.cloud, tusfiles.com, tusfiles.net, userscloud.com, usersfiles.com, usercdn.com |
 
 Folder links are resolved into their files when you add them, with sub-folders; the package gets the
