@@ -86,7 +86,7 @@ async function request<T>(ctx: Ctx, path: string, headers: Record<string, string
   const { code, status, data } = parse();
   const answer = {
     code: Number(code ?? response.status),
-    status: String(status ?? ''),
+    status: String(status ?? '').replaceAll('_', ' '), // both forms occur (JD ApiError.matches)
     data,
     location: response.status >= 300 && response.status < 400 ? response.header('location') : null,
   };
