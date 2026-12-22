@@ -315,7 +315,7 @@ export default definePlugin({
         return { url: dl.data.download_url, headers: { 'User-Agent': UA }, ...fileInfo(info.data) };
       }
       // This account cannot download it (now): download it as a guest instead.
-      if (dl.status !== 423 && dl.status !== 404 && !/premium/i.test(dl.details)) apiFailure(dl);
+      if (dl.status !== 423 && dl.status !== 404 && !/premium|You can download files up to/i.test(dl.details)) apiFailure(dl);
     }
     return resolveFree(url, ctx);
   },
