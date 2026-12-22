@@ -86,6 +86,10 @@ describe('filer.net premium', () => {
     await expect(plugin.checkAccount!(ctx)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 3600 });
   });
 
+  it('reads a status written with underscores too, like account_breach_locked (JD ApiError.matches)', async () => {
+    await expect(dl(answer(403, 'download_not_allowed'))).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 900 });
+  });
+
   it('reads premium, expiry and traffic; negative traffic is none left', async () => {
     const info = (data: unknown) => plugin.checkAccount!(fakeCtx({ [`GET ${API}/profile.json`]: answer(200, 'success', data) }, ACCOUNT));
     expect(await info({ premium: true, until: 4102444800, traffic_left: 5000 })).toMatchObject({
