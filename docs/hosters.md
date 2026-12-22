@@ -38,7 +38,7 @@ The plugins also recognise the other domains of these hosters:
 | Hoster | Domains |
 |---|---|
 | 1fichier | 1fichier.com, alterupload.com, cjoint.net, desfichiers.com, desfichiers.net, dfichiers.com, dl4free.com, megadl.fr, mesfichiers.org, piecejointe.net, pjointe.com, tenvoi.com |
-| ddownload | ddownload.com, ddl.to |
+| ddownload | ddownload.com, ddl.to, ddl.ch |
 | DepositFiles | depositfiles.com, depositfiles.org, dfiles.com, dfiles.eu, dfiles.ru |
 | Google Drive | drive.google.com, docs.google.com |
 | Keep2Share | k2s.cc, keep2share.cc, k2share.cc, keep2s.cc |
