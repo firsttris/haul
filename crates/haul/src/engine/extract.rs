@@ -377,6 +377,29 @@ fn causes(run: &Run) -> Causes {
     }
 }
 
+/// 7-Zip extracted everything and only could not set the files' permissions, which a ZFS dataset
+/// with NFSv4 ACLs refuses (TrueNAS, `aclmode=restricted`): it ends with an error then, though
+/// the files are complete. Anything wrong with the contents or the archive is on stderr as well.
+fn only_permissions_failed(tool: &Tool, run: &Run) -> bool {
+    let mut lines = run.stderr.lines().peekable();
+    tool.kind == Kind::SevenZip
+        && run.code == Some(2)
+        && lines.peek().is_some()
+        && lines.all(|l| l.starts_with("ERROR: Cannot set file attribute : errno=1 :"))
+}
+
+/// Whether the file system refuses to set permissions in `dir` (see [`only_permissions_failed`]).
+/// Tried on a file of its own: on `dir` itself it would drop the setgid bit if Haul is not in the
+/// folder's group, and the extracted files would no longer get that group.
+fn refuses_permissions(dir: &Path) -> bool {
+    let probe = dir.join(".haul-permissions");
+    let refused = std::fs::File::create_new(&probe)
+        .and_then(|f| f.set_permissions(f.metadata()?.permissions()))
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
+    let _ = std::fs::remove_file(&probe);
+    refused
+}
+
 /// One line for a failed run: the tool, how it ended and its error lines.
 fn describe_run(tool: &Tool, run: &Run) -> String {
     let how = match (run.signal, run.code) {
@@ -498,7 +521,8 @@ fn is_rar(archive: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("rar"))
 }
 
-fn command(tool: &Tool, archive: &Path, dest: &Path, pw: &str) -> Command {
+/// `keep_permissions`: give the files the permissions stored in the archive.
+fn command(tool: &Tool, archive: &Path, dest: &Path, pw: &str, keep_permissions: bool) -> Command {
     let mut cmd = Command::new(&tool.path);
     match tool.kind {
         Kind::SevenZip => {
@@ -516,11 +540,11 @@ fn command(tool: &Tool, archive: &Path, dest: &Path, pw: &str) -> Command {
             } else {
                 format!("-p{pw}")
             };
-            cmd.arg("x")
-                .arg("-o+")
-                .arg(pw)
-                .arg(archive)
-                .arg(format!("{}/", dest.display()));
+            cmd.arg("x").arg("-o+");
+            if !keep_permissions {
+                cmd.arg("-ai");
+            }
+            cmd.arg(pw).arg(archive).arg(format!("{}/", dest.display()));
         }
         Kind::Unar => {
             cmd.arg("-q").arg("-f").arg("-D").arg("-o").arg(dest);
@@ -624,8 +648,9 @@ async fn extract_one(
                     wrong_password: false,
                 });
             }
-            let run = run_tool(command(tool, archive, &staging, pw), on_progress).await;
-            if matches!(&run, Ok(r) if r.ok) {
+            let cmd = command(tool, archive, &staging, pw, !refuses_permissions(&staging));
+            let run = run_tool(cmd, on_progress).await;
+            if matches!(&run, Ok(r) if r.ok || only_permissions_failed(tool, r)) {
                 let (from, to) = (staging.clone(), dest.to_path_buf());
                 let moved = tokio::task::spawn_blocking(move || merge_into(&from, &to))
                     .await
@@ -1596,6 +1621,45 @@ mod message_tests {
         }
     }
 
+    /// 7-Zip 23.01 where every chmod fails with EPERM.
+    #[test]
+    fn complete_files_without_their_permissions_are_a_success() {
+        let attribute =
+            "ERROR: Cannot set file attribute : errno=1 : Operation not permitted : out/a.txt";
+        let ok = |code, stderr: &str| {
+            only_permissions_failed(&SEVEN, &run(code, None, "Sub items Errors: 2", stderr))
+        };
+        assert!(ok(Some(2), attribute));
+        assert!(ok(Some(2), &format!("{attribute}\n{attribute}")));
+        for other in [
+            "ERROR: CRC Failed : sub/b.bin",
+            "ERROR: Data Error in encrypted file. Wrong password? : a.txt",
+            "ERRORS:\nUnexpected end of archive",
+        ] {
+            assert!(!ok(Some(2), &format!("{attribute}\n{other}")), "{other}");
+        }
+        assert!(!ok(Some(2), ""));
+        assert!(!ok(Some(8), attribute));
+        assert!(!ok(None, attribute));
+    }
+
+    #[test]
+    fn unrar_leaves_the_permissions_out_only_where_they_are_refused() {
+        let unrar = Tool {
+            kind: Kind::Unrar,
+            path: "/usr/bin/unrar".into(),
+        };
+        let skips = |keep| {
+            command(&unrar, Path::new("a.rar"), Path::new("out"), "", keep)
+                .as_std()
+                .get_args()
+                .any(|a| a == "-ai")
+        };
+        assert!(skips(false));
+        assert!(!skips(true));
+        assert!(!refuses_permissions(tempfile::tempdir().unwrap().path()));
+    }
+
     const SEVEN: Tool = Tool {
         kind: Kind::SevenZip,
         path: PathBuf::new(),
@@ -1745,6 +1809,43 @@ mod staging_tests {
             "mine"
         );
         assert!(!staging_dir(&archive, &dest).exists());
+    }
+
+    /// A download folder that hands its group on to new files (setgid), of a group Haul is not
+    /// in: setting permissions on such a folder silently drops the setgid bit (chmod(2)), and
+    /// the extracted files would get Haul's own group.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn asking_for_permissions_keeps_the_folders_setgid_bit() {
+        use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
+        const HAUL: u32 = 65534;
+        const MEDIA: u32 = 4242;
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("staging");
+        std::fs::create_dir(&staging).unwrap();
+        if chown(&staging, Some(HAUL), Some(MEDIA)).is_err() {
+            eprintln!("skipped: needs root");
+            return;
+        }
+        let mode = |m| std::fs::Permissions::from_mode(m);
+        std::fs::set_permissions(dir.path(), mode(0o755)).unwrap();
+        std::fs::set_permissions(&staging, mode(0o2775)).unwrap();
+        // Another user for the file accesses of this thread only, as Haul runs in the container.
+        let (refused, group) = std::thread::spawn(move || {
+            unsafe {
+                libc::setfsgid(HAUL);
+                libc::setfsuid(HAUL);
+            }
+            let refused = refuses_permissions(&staging);
+            std::fs::write(staging.join("film.mkv"), "x").unwrap();
+            assert_eq!(std::fs::read_dir(&staging).unwrap().count(), 1);
+            let film = std::fs::metadata(staging.join("film.mkv")).unwrap();
+            (refused, film.gid())
+        })
+        .join()
+        .unwrap();
+        assert!(!refused);
+        assert_eq!(group, MEDIA, "the file got Haul's group, not the folder's");
     }
 
     #[test]
