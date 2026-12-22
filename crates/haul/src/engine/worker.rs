@@ -1027,7 +1027,7 @@ async fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
     // hidden name and rename it into place, so an interrupted copy never shows up as a cut-off
     // file under the real name (which the retry would then avoid with `name (1).ext`).
     let partial = partial_path(to);
-    if let Err(e) = tokio::fs::copy(from, &partial).await {
+    if let Err(e) = copy_contents(from, &partial).await {
         let _ = tokio::fs::remove_file(&partial).await;
         return Err(e);
     }
@@ -1036,6 +1036,20 @@ async fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
         return Err(e);
     }
     tokio::fs::remove_file(from).await
+}
+
+/// Copies the bytes only. `fs::copy` also sets the source's mode on the copy, and a ZFS dataset
+/// with NFSv4 ACLs (TrueNAS, `aclmode=restricted`) refuses every chmod with EPERM, even to root.
+/// The copy gets the mode of any new file in its folder instead.
+async fn copy_contents(from: &Path, to: &Path) -> std::io::Result<()> {
+    let (from, to) = (from.to_path_buf(), to.to_path_buf());
+    tokio::task::spawn_blocking(move || {
+        let mut source = std::fs::File::open(from)?;
+        let mut target = std::fs::File::create(to)?;
+        std::io::copy(&mut source, &mut target).map(|_| ())
+    })
+    .await
+    .map_err(std::io::Error::other)?
 }
 
 /// Where [`move_file`] copies to first: `.haul-move-<name>` in the target's folder.
@@ -1063,6 +1077,22 @@ mod tests {
             partial_path(&to).file_name().unwrap(),
             ".haul-move-file.bin"
         );
+    }
+
+    #[tokio::test]
+    async fn copy_leaves_the_mode_to_the_target_folder() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode();
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("a.part"), dir.path().join("a.bin"));
+        let fresh = dir.path().join("fresh");
+        std::fs::write(&fresh, "").unwrap();
+        std::fs::write(&from, "content").unwrap();
+        std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        copy_contents(&from, &to).await.unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"content");
+        assert_eq!(mode(&to), mode(&fresh));
     }
 
     #[test]
