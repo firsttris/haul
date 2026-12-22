@@ -105,10 +105,13 @@ async function session(ctx: Ctx, renew = false): Promise<string> {
   return String(sid);
 }
 
+/** JD handleErrors_api: these mean a new login, whatever the status. */
+const SESSION_ERROR = /session (?:not|doesn't) exist|session not found|download session is not for you/i;
+
 /** An API call with the account's session; one new login when the session has expired. */
 async function apiWithSession(ctx: Ctx, method: string, params: Record<string, string>): Promise<ApiAnswer> {
   const answer = await api(ctx, method, { token: await session(ctx), ...params });
-  if (answer.status !== 401) return answer;
+  if (answer.status !== 401 && !SESSION_ERROR.test(answer.details)) return answer;
   return api(ctx, method, { token: await session(ctx, true), ...params });
 }
 
@@ -248,7 +251,7 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
 export default definePlugin({
   id: 'rapidgator',
   name: 'RapidGator',
-  version: 3,
+  version: 4,
   domains: ['rapidgator.net', 'rg.to', 'rapidgator.asia'],
   matches: [FILE],
   accountRequired: false,
