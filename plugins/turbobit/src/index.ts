@@ -163,7 +163,8 @@ function md5(url: string) {
 async function fromMirrors(ctx: Ctx, mirrors: string[]): Promise<string> {
   // let: whether a mirror was busy, for the error when none of them works
   let busy = false;
-  for (const mirror of new Set(mirrors.map((href) => resolveUrl(SITE, href)))) {
+  // The API does not encode a `%` in them, the site then answers 400 (JD handleDownload).
+  for (const mirror of new Set(mirrors.map((href) => resolveUrl(SITE, href.replaceAll('%', '%25'))))) {
     const res = await ctx.http.get(mirror, { followRedirects: false });
     busy ||= res.status === 503;
     if (res.ok() && res.file) return mirror;
@@ -179,7 +180,7 @@ async function fromMirrors(ctx: Ctx, mirrors: string[]): Promise<string> {
 export default definePlugin({
   id: 'turbobit',
   name: 'Turbobit',
-  version: 1,
+  version: 2,
   domains: DOMAINS,
   matches: [FILE],
   accountRequired: true,
