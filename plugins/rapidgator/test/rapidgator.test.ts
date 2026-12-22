@@ -233,6 +233,26 @@ describe('rapidgator premium', () => {
     }
   });
 
+  /** A session API where only the newest token works; an old one gets `refusal` for a download. */
+  const sessions = (refusal: ReturnType<typeof api>) => {
+    const state = { logins: 0 };
+    const ctx = fakeCtx(
+      {
+        'POST https://rapidgator.net/api/v2/user/login': () => api(200, { token: `sid${++state.logins}` }),
+        'GET https://rapidgator.net/api/v2/file/info?token=': fileInfo,
+        'GET https://rapidgator.net/api/v2/file/download?token=': (req: HttpRequest) =>
+          req.url.includes('token=sid1&') ? refusal : api(200, { download_url: `${DIRECT}?premium` }),
+        ...freeRoutes({ 'GET https://rapidgator.net/download/captcha': { body: LINK_PAGE } }),
+      },
+      ACCOUNT,
+    );
+    return ctx;
+  };
+
+  it.each(['Error: This download session is not for you', 'Error: Session not found'])('logs in again when the API says "%s" (JD)', async (details) => {
+    expect((await plugin.resolve(LINK, sessions(api(403, null, details)))).url).toBe(`${DIRECT}?premium`);
+  });
+
   it('says in both languages when account details are missing', async () => {
     const ctx = fakeCtx({ ...login, 'GET https://rapidgator.net/api/v2/user/info?token=sid1': api(200, {}) }, ACCOUNT);
     const error = (await plugin.checkAccount!(ctx).catch((e: Error) => e)) as Error;
