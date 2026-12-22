@@ -49,7 +49,7 @@ The plugins also recognise the other domains of these hosters:
 | Mediafire | mediafire.com, mfi.re |
 | RapidGator | rapidgator.net, rg.to, rapidgator.asia |
 | Send | send.now, send.cm, sendit.cloud, tusfiles.com, tusfiles.net, userscloud.com, usersfiles.com, usercdn.com |
-| Turbobit | turbobit.net, cdn.turbobit.net, turbo.to, turb.to, turbobit.pw |
+| Turbobit | turbobit.net, turbo.to, turb.to, turb.cc, trbt.cc, turbobit.cc, turbobit.pw |
 
 Folder links are resolved into their files when you add them, with sub-folders; the package gets the
 folder's name. This happens in the background, so adding, even by Click'n'Load, never waits for it.
@@ -140,8 +140,9 @@ service's error at the download.
   are waited out. A free download cannot be resumed (RapidGator refuses it): when it breaks off, it
   starts over. A premium account downloads through RapidGator's API, without countdown or captcha,
   and with the file's MD5.
-- **Turbobit**: if the login asks for a captcha, turn it off on turbobit.net in the account's settings
-  ("Use a captcha to protect my account"). Downloads need Turbo access.
+- **Turbobit**: downloads need Turbo access. If the login asks for a captcha, solve it in the browser
+  ([userscript](captchas.md)) or turn it off on turbobit.net in the account's settings ("Use a captcha
+  to protect my account").
 - **1fichier**: waits between downloads and for free slots are waited out without counting as failed
   attempts.
 - **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it

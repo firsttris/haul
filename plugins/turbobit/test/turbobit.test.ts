@@ -1,102 +1,135 @@
-import { fakeCtx } from '@haul/plugin-sdk/testing';
+import type { HttpRequest } from '@haul/plugin-sdk';
+import { type FakeRoute, fakeCtx, type Handler } from '@haul/plugin-sdk/testing';
 import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
 
-const account = { id: 1, user: 'user@example.com', secret: 'example password' };
-const link = 'https://turbo.to/abc123def456/archive.zip.html';
-const file = 'https://cdn.turbobit.net/abc123def456.html';
-const mirror = 'https://cdn.turbobit.net/download/redirect/abc123def456/token';
-const signedIn = '<a href="/user/logout">Logout</a><span>Turbo access till 30.12.2099</span>';
+const ACCOUNT = { id: 1, user: 'user@example.com', secret: '123456789012345678901234567890' };
+const API = 'https://app.turbobit.net/api';
+const LINK = 'https://turbo.to/abc123def456/archive.zip.html';
+const MIRROR = 'https://turbobit.net/download/redirect/token/abc123def456';
+const SECOND = 'https://turbobit.net/download/redirect/other/abc123def456';
+const FINAL = 'https://s1.example/archive.zip?md5=d41d8cd98f00b204e9800998ecf8427e';
+const json = (data: unknown, status = 200): FakeRoute => ({ status, body: JSON.stringify(data) });
+const redirect = (location: string): FakeRoute => ({ status: 302, headers: { location } });
+const ACTIVE = json({ premium: { status: 'active', expiredAt: '2099-12-30 12:00:00' } });
+const LOGGED_OUT: FakeRoute = { url: 'https://app.turbobit.net/?login=true', body: '<html></html>' };
+const INFO = json({ file: { name: 'archive.zip', size: 1048576 }, downloadUrls: [MIRROR, SECOND, MIRROR] });
+const ctxWith = (routes: Record<string, FakeRoute | Handler>) =>
+  fakeCtx({ [`GET ${API}/user/info`]: ACTIVE, [`POST ${API}/download/info`]: INFO, ...routes }, ACCOUNT);
+/** Logged out until the login answered without an error. */
+const loginCtx = (answers: FakeRoute[], more: Record<string, FakeRoute | Handler> = {}) => {
+  const users = [LOGGED_OUT, ACTIVE];
+  return fakeCtx(
+    {
+      [`GET ${API}/user/info`]: () => users.shift()!,
+      [`GET ${API}/premium/info`]: json({ dayTrafficLeft: '12,5', dayTrafficLimit: '50' }),
+      [`POST ${API}/auth/login`]: () => answers.shift()!,
+      ...more,
+    },
+    ACCOUNT,
+  );
+};
 
-describe('Turbobit premium', () => {
-  it('signs in and resolves a mirror without following its file redirect', async () => {
-    const ctx = fakeCtx(
-      {
-        'GET https://cdn.turbobit.net': { body: 'Welcome' },
-        'GET https://cdn.turbobit.net/login': { body: '<form action="/user/login" method="post"><input name="csrf" value="token"></form>' },
-        'POST https://cdn.turbobit.net/user/login': (req) => {
-          expect(req.form).toEqual({ csrf: 'token', 'user[login]': account.user, 'user[pass]': account.secret });
-          expect(req.followRedirects).toBe(false);
-          return { body: signedIn };
-        },
-        [`GET ${file}`]: {
-          body: `<title>Download file archive.zip (1 MB) | Turbobit.net</title><a href="${mirror}">Download</a>`,
-        },
-        [`GET ${mirror}`]: (req) => {
-          expect(req.followRedirects).toBe(false);
-          return { status: 302, headers: { location: 'https://download.example/archive.zip' } };
-        },
-      },
-      account,
-    );
-    expect(plugin.matches[0].test(link)).toBe(true);
-    expect(await plugin.resolve(link, ctx)).toMatchObject({ url: 'https://download.example/archive.zip', name: 'archive.zip' });
+describe('Turbobit links', () => {
+  it('matches every domain and no other site', () => {
+    const matches = (url: string) => plugin.matches[0].test(url);
+    expect(
+      ['https://turbobit.net/abc123.html', LINK, 'https://turb.to/abc123.html', 'https://new.turbobit.net/abc123.html', 'https://trbt.cc/abc123.html'].every(
+        matches,
+      ),
+    ).toBe(true);
+    expect(matches('https://turbobit.net/download/free/abc123')).toBe(true);
+    expect(matches('https://example.com/abc123.html')).toBe(false);
   });
 
-  it('reports an offline file without logging in', async () => {
-    const ctx = fakeCtx({ [`GET ${file}`]: { status: 404 } });
-    expect(await plugin.check!(link, ctx)).toEqual({ online: false });
+  it('checks a file without the account', async () => {
+    const ctx = fakeCtx({
+      [`POST ${API}/download/info`]: (req: HttpRequest) => {
+        expect(req.json).toEqual({ fileId: 'abc123def456', referrer: null, site: null, shortDomain: '' });
+        return INFO;
+      },
+    });
+    expect(await plugin.check!(LINK, ctx)).toEqual({ online: true, name: 'archive.zip', size: 1048576 });
   });
 
-  it('exposes an interactive sign-in challenge as an account error', async () => {
-    const ctx = fakeCtx(
-      {
-        'GET https://cdn.turbobit.net': { body: 'Welcome' },
-        'GET https://cdn.turbobit.net/login': { body: '<form action="/user/login"><div class="g-recaptcha"></div></form>' },
-      },
-      account,
-    );
-    await expect(plugin.checkAccount!(ctx)).rejects.toMatchObject({ haulKind: 'account' });
+  it('knows offline files', async () => {
+    const offline = { [`POST ${API}/download/info`]: json({ error_name: 'file_is_not_available_for_download', data: [] }, 400) };
+    expect(await plugin.check!(LINK, fakeCtx(offline))).toEqual({ online: false });
+    await expect(plugin.resolve(LINK, ctxWith(offline))).rejects.toMatchObject({ haulKind: 'offline' });
   });
 });
 
-describe('Turbobit mirrors', () => {
-  const FINAL = 'https://s1.example/archive.zip?md5=d41d8cd98f00b204e9800998ecf8427e';
-  const second = 'https://cdn.turbobit.net/download/redirect/abc123def456/other';
-  const page = `<title>Download file archive.zip (1 MB) | Turbobit.net</title><a href="${mirror}">1</a><a href="${second}">2</a>`;
-  const ctxWith = (routes: Parameters<typeof fakeCtx>[0]) =>
-    fakeCtx({ 'GET https://cdn.turbobit.net': { body: signedIn }, [`GET ${file}`]: { body: page }, ...routes }, account);
-  const redirect = (location: string) => ({ status: 302, headers: { location } });
-
-  it('takes the checksum from the link and sends no Referer', async () => {
-    const ctx = ctxWith({ [`GET ${mirror}`]: redirect(FINAL) });
-    expect(await plugin.resolve(link, ctx)).toMatchObject({ url: FINAL, hash: { type: 'md5', value: 'd41d8cd98f00b204e9800998ecf8427e' } });
+describe('Turbobit downloads', () => {
+  it('takes the link and the checksum from the mirror, without a Referer', async () => {
+    const ctx = ctxWith({ [`GET ${MIRROR}`]: redirect(FINAL) });
+    expect(await plugin.resolve(LINK, ctx)).toEqual({
+      url: FINAL,
+      name: 'archive.zip',
+      size: 1048576,
+      hash: { type: 'md5', value: 'd41d8cd98f00b204e9800998ecf8427e' },
+    });
+    expect(ctx.requests.at(-1)).toMatchObject({ followRedirects: false });
     expect(ctx.requests.at(-1)?.headers?.Referer).toBeUndefined();
   });
 
-  it('goes on to the next mirror when one is busy', async () => {
-    const ctx = ctxWith({ [`GET ${mirror}`]: { status: 503 }, [`GET ${second}`]: redirect(FINAL) });
-    expect(await plugin.resolve(link, ctx)).toMatchObject({ url: FINAL });
-    const busy = ctxWith({ [`GET ${mirror}`]: { status: 503 }, [`GET ${second}`]: { status: 503 } });
-    await expect(plugin.resolve(link, busy)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 30 });
+  it('takes a mirror that sends the file itself', async () => {
+    expect(await plugin.resolve(LINK, ctxWith({ [`GET ${MIRROR}`]: { file: true } }))).toMatchObject({ url: MIRROR });
   });
 
-  it('knows the redirect to the IP limit page', async () => {
-    const ctx = ctxWith({ [`GET ${mirror}`]: redirect('https://cdn.turbobit.net/error/download/ip') });
-    await expect(plugin.resolve(link, ctx)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 1800 });
+  it('goes on to the next mirror when one is busy', async () => {
+    const ctx = ctxWith({ [`GET ${MIRROR}`]: { status: 503 }, [`GET ${SECOND}`]: redirect(FINAL) });
+    expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: FINAL });
+    const busy = ctxWith({ [`GET ${MIRROR}`]: { status: 503 }, [`GET ${SECOND}`]: { status: 503 } });
+    await expect(plugin.resolve(LINK, busy)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 30 });
+  });
+
+  it('waits when a limit is reached', async () => {
+    const limit = { haulKind: 'temporary', haulWait: 1800 };
+    await expect(plugin.resolve(LINK, ctxWith({ [`GET ${MIRROR}`]: redirect('/error/download/ip') }))).rejects.toMatchObject(limit);
+    const banned = ctxWith({ [`GET ${API}/user/info`]: json({ premium: { status: 'banned' } }) });
+    await expect(plugin.resolve(LINK, banned)).rejects.toMatchObject(limit);
+  });
+
+  it('needs Turbo access', async () => {
+    const free = ctxWith({ [`GET ${API}/user/info`]: json({ premium: { status: 'inactive', expiredAt: null } }) });
+    await expect(plugin.resolve(LINK, free)).rejects.toMatchObject({ haulKind: 'account' });
+    expect(await plugin.checkAccount!(free)).toEqual({ valid: true, premium: false, validUntil: undefined, trafficLeft: undefined });
   });
 });
 
-describe('Turbobit account', () => {
-  it('asks for the English site and sends at most 24 characters of the password', async () => {
-    const ctx = fakeCtx(
-      {
-        'GET https://cdn.turbobit.net': { body: 'Welcome' },
-        'GET https://cdn.turbobit.net/login': { body: '<form action="/user/login" method="post"></form>' },
-        'POST https://cdn.turbobit.net/user/login': { body: signedIn },
-      },
-      { ...account, secret: '123456789012345678901234567890' },
-    );
-    expect(await plugin.checkAccount!(ctx)).toMatchObject({ valid: true, premium: true });
-    expect(ctx.requests.at(-1)?.form?.['user[pass]']).toBe('123456789012345678901234');
-    expect(ctx.requests[0].headers?.Cookie).toContain('user_lang=en');
+describe('Turbobit login', () => {
+  it('logs in when the session is gone and reads expiry and traffic', async () => {
+    const ctx = loginCtx([json({})]);
+    expect(await plugin.checkAccount!(ctx)).toEqual({ valid: true, premium: true, validUntil: Date.UTC(2099, 11, 30, 12), trafficLeft: 12_500_000_000 });
+    expect(ctx.requests.find((r) => r.url.endsWith('/auth/login'))?.json).toEqual({
+      email: ACCOUNT.user,
+      password: '123456789012345678901234',
+      captcha: true,
+      captchaResponse: '',
+      captchaIndex: 0,
+    });
   });
 
-  it('matches every domain and no other site', () => {
-    const re = plugin.matches[0];
-    for (const url of ['https://turbobit.net/abc123.html', 'https://turb.to/abc123/a.rar.html', 'https://new.turbobit.net/abc123.html'])
-      expect(re.test(url)).toBe(true);
-    expect(re.test('https://turbobit.net/download/free/abc123')).toBe(true);
-    expect(re.test('https://example.com/abc123.html')).toBe(false);
+  it('lets the user solve the captcha of the login', async () => {
+    const captcha = { [`GET ${API}/captcha`]: json({ driver: 'turnstile', publicKey: 'KEY', index: 2 }) };
+    const ctx = loginCtx([json({ error_name: 'validation_failed', data: { needCaptcha: true } }, 422), json({})], captcha);
+    expect(await plugin.checkAccount!(ctx)).toMatchObject({ valid: true, premium: true });
+    expect(ctx.captchas).toEqual([{ kind: 'turnstile', siteKey: 'KEY', pageUrl: 'https://turbobit.net/login' }]);
+    expect(ctx.requests.filter((r) => r.url.endsWith('/auth/login'))[1].json).toMatchObject({ captchaResponse: 'CAPTCHA-TOKEN', captchaIndex: 2 });
+  });
+
+  it('gives up after three captchas', async () => {
+    const again = json({ error_name: 'invalid_captcha', data: [] }, 422);
+    const ctx = loginCtx([again, again, again, again], { [`GET ${API}/captcha`]: json({ driver: 'recaptcha', publicKey: 'KEY', index: 1 }) });
+    await expect(plugin.checkAccount!(ctx)).rejects.toMatchObject({ haulKind: 'account' });
+    expect(ctx.captchas).toHaveLength(3);
+  });
+
+  it('reports a wrong password, and a site that is down as temporary', async () => {
+    await expect(plugin.checkAccount!(loginCtx([json({ error_name: 'password_incorrect', data: [] }, 422)]))).rejects.toMatchObject({
+      haulKind: 'account',
+      message: expect.stringContaining('password_incorrect'),
+    });
+    await expect(plugin.checkAccount!(loginCtx([{ status: 502, body: 'Bad Gateway' }]))).rejects.toMatchObject({ haulKind: 'temporary' });
   });
 });
