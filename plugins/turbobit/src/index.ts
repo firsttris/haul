@@ -51,6 +51,7 @@ interface User {
 interface Download {
   file?: { name?: string; size?: number };
   downloadUrls?: string[] | null;
+  premium?: boolean;
 }
 
 interface CaptchaInfo {
@@ -212,6 +213,8 @@ export default definePlugin({
   async resolve(link, ctx) {
     if (!(await user(ctx)).premium) throw new AccountError({ de: 'Turbobit: Turbo-Zugang nötig', en: 'Turbobit: Turbo access required' });
     const file = await download(link, ctx);
+    // The account is Turbo, the download is not: the limit is reached (JD handleDownload).
+    if (!file.downloadUrls && file.premium === false) throw limitReached();
     const url = await fromMirrors(ctx, file.downloadUrls ?? []);
     return { url, ...metadata(file), hash: md5(url) };
   },
