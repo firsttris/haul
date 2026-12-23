@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import userscript from '../../crates/haul/src/captcha.user.js?raw';
 
 const hash = '#haul-captcha=abc123&secret=s3cret&server=http%3A%2F%2Fraspberrypi%3A8080&kind=turnstile&sitekey=0x4AAA&enterprise=0&lang=en';
-const userscript = readFileSync(new URL('../../crates/haul/src/captcha.user.js', import.meta.url), 'utf8');
 
 /** As much of an element as the captcha pages use. */
 class El {
