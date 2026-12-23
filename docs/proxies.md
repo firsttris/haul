@@ -60,7 +60,7 @@ Where a package comes from decides how the proxy is chosen:
 
 ### API
 
-`POST /api/links` with an API token (Settings → Click'n'Load from the desktop) or a session:
+`POST /api/links` with an API token (Settings → Integration → API tokens) or a session:
 
 ```bash
 curl -X POST http://server.local:8080/api/links \

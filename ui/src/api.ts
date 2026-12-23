@@ -160,6 +160,15 @@ export interface Settings {
   scriptTimeoutSecs: number;
 }
 
+/** An API token of a program (`GET /api/tokens`); the token itself is shown once, on creation. */
+export interface ApiToken {
+  id: number;
+  name: string;
+  createdAt: number;
+  /** To the minute; null: never. */
+  lastUsedAt: number | null;
+}
+
 /** What a script can listen to. */
 export type ScriptEvent =
   | 'queue.started'

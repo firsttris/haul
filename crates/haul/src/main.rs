@@ -2,6 +2,7 @@
 #![cfg_attr(test, allow(clippy::too_many_lines))]
 
 mod api;
+mod api_tokens;
 mod auth;
 mod captcha;
 mod cloudflare;

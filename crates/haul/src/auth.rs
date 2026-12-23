@@ -44,8 +44,8 @@ async fn session_valid(app: &App, token: &str) -> bool {
 
 pub async fn token_valid(app: &App, token: &str) -> bool {
     match db::get_setting(&app.engine.db, "auth.api_token").await {
-        Ok(Some(hash)) => hash == sha256_hex(token),
-        _ => false,
+        Ok(Some(hash)) if hash == sha256_hex(token) => true,
+        _ => crate::api_tokens::valid(&app.engine.db, token).await,
     }
 }
 
@@ -261,7 +261,8 @@ pub struct NewToken {
     token: String,
 }
 
-/// Creates a new API token (for haul-cnl). Only its hash is stored; the token is shown once.
+/// Creates a new API token for the browser extension and haul-cnl, instead of their old one;
+/// other programs have their own (`api_tokens.rs`). Only its hash is stored; the token is shown once.
 pub async fn rotate_token(State(app): State<Arc<App>>) -> ApiResult<Json<NewToken>> {
     let token = random_token();
     db::set_setting(&app.engine.db, "auth.api_token", &sha256_hex(&token)).await?;
