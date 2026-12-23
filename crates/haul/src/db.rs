@@ -50,6 +50,11 @@ pub struct Package {
     pub extract_error: Option<String>,
     /// The proxy profile the downloads go through; none is direct (`proxy.rs`).
     pub proxy_id: Option<i64>,
+    /// The extraction settings of `Settings` for this package alone; none follows the setting.
+    pub auto_extract: Option<bool>,
+    pub delete_archives: Option<bool>,
+    pub remove_archive_downloads: Option<bool>,
+    pub ask_archive_password: Option<bool>,
     pub created_at: i64,
 }
 

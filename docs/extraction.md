@@ -59,6 +59,10 @@ password that opened an archive moves to the top of the list, so it is tried fir
 Removing the downloads takes only the extracted archive parts out of the list; other files of the
 package, such as an `.nfo`, stay. An emptied package disappears. The files on disk stay either way.
 
+A program that adds links with `POST /api/links` can choose each of these for its package alone, with
+`autoExtract`, `deleteArchives`, `removeArchiveDownloads` and `askArchivePassword` (`true` or `false`).
+What it leaves out follows the settings, and your other packages are not affected.
+
 ## The Done view
 
 **Done** shows the done folder as it is on disk, with each package's state: extracted, archives left,

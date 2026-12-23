@@ -176,7 +176,7 @@ All endpoints are under `/api` and speak JSON. Authentication with the session c
 
 | Method | Path | |
 |---|---|---|
-| `POST` | `/links` | `{ links, packageName?, targetDir?, password?, start? }`; `links` is text with one link per line; `start` defaults to `false` (link grabber); `password` is the download and first archive password, or separately `downloadPassword?`, `passwords?`; also `source?`, `sourcePage?`. Answers `{ packageId }`. |
+| `POST` | `/links` | `{ links, packageName?, targetDir?, password?, start? }`; `links` is text with one link per line; `start` defaults to `false` (link grabber); `password` is the download and first archive password, or separately `downloadPassword?`, `passwords?`; also `source?`, `sourcePage?`; `autoExtract?`, `deleteArchives?`, `removeArchiveDownloads?`, `askArchivePassword?` replace the setting of the same name for this package alone. Answers `{ packageId }`. |
 | `GET` | `/packages?view=queue\|collector` | packages with their downloads; per package also `status`, `folder`, `speed` and `eta`, see below |
 | `PATCH` / `DELETE` | `/packages/{id}` | rename, target folder, passwords / delete |
 | `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those; the rest stays in the link grabber |
