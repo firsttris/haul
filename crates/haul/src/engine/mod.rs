@@ -8,6 +8,9 @@ mod limiter;
 mod multihoster;
 #[cfg(test)]
 mod multihoster_tests;
+pub mod package_state;
+#[cfg(test)]
+mod package_state_tests;
 #[cfg(test)]
 mod proxy_tests;
 mod resolve;
@@ -90,6 +93,8 @@ pub struct Engine {
     /// Where finished downloads go: `cfg.done_dir`, unless the desktop's settings moved it.
     done_dir: RwLock<PathBuf>,
     active: Mutex<HashMap<i64, Active>>,
+    /// Bytes per second of the running downloads, from the last progress tick.
+    speeds: Mutex<HashMap<i64, u64>>,
     wake: Notify,
     limiter: Limiter,
     shutdown: CancellationToken,
@@ -182,6 +187,7 @@ impl Engine {
             events,
             settings: RwLock::new(settings),
             active: Mutex::new(HashMap::new()),
+            speeds: Mutex::new(HashMap::new()),
             wake: Notify::new(),
             limiter,
             shutdown: CancellationToken::new(),
@@ -530,6 +536,7 @@ impl Engine {
                     phase: phase_name(phase),
                 });
             }
+            *self.speeds.lock().unwrap() = items.iter().map(|i| (i.id, i.speed)).collect();
             last = next;
             let extract: Vec<ExtractProgress> = self
                 .extracting

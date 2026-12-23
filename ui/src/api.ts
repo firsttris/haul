@@ -42,6 +42,14 @@ export interface Package {
   extract: 'pending' | 'running' | 'done' | 'failed' | null;
   extractError: string | null;
   createdAt: number;
+  /** The package as a whole, for programs that use the API; the UI shows the downloads. */
+  status: 'collected' | 'crawling' | 'queued' | 'downloading' | 'paused' | 'extracting' | 'finished' | 'failed';
+  /** The package folder on the server. */
+  folder: string;
+  /** Bytes per second. */
+  speed: number;
+  /** Seconds left to download; null while nothing loads or a size is unknown. */
+  eta: number | null;
   hasPasswords: boolean;
   /** The proxy profile the package's downloads go through; null: direct. */
   proxyId: number | null;

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,6 +17,7 @@ use tokio_stream::StreamExt;
 
 use crate::auth;
 use crate::db::{self, status, Account, Download, Package, Settings};
+use crate::engine::package_state::PackageState;
 use crate::engine::{AddLinks, Engine};
 use crate::events::Topic;
 use crate::plugins::{LoadError, Plugin};
@@ -150,6 +152,8 @@ pub fn router(app: Arc<App>) -> Router {
 struct PackageView {
     #[serde(flatten)]
     package: Package,
+    #[serde(flatten)]
+    state: PackageState,
     has_passwords: bool,
     downloads: Vec<Download>,
 }
@@ -164,35 +168,41 @@ async fn list_packages(
     Query(q): Query<ListQuery>,
 ) -> ApiResult<Json<Vec<PackageView>>> {
     let collector = q.view.as_deref() == Some("collector");
-    let db = &app.engine.db;
+    // One snapshot: a package and its downloads must fit together for its status.
+    let mut tx = app.engine.db.begin().await?;
     let packages: Vec<Package> =
         sqlx::query_as("SELECT * FROM packages WHERE collector = ? ORDER BY id")
             .bind(collector)
-            .fetch_all(db)
+            .fetch_all(&mut *tx)
             .await?;
     let downloads: Vec<Download> = sqlx::query_as(
         "SELECT d.* FROM downloads d JOIN packages p ON p.id = d.package_id WHERE p.collector = ? ORDER BY d.id",
     )
     .bind(collector)
-    .fetch_all(db)
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
     let live = app.engine.live_bytes();
-    let mut views: Vec<PackageView> = packages
-        .into_iter()
-        .map(|p| PackageView {
-            has_passwords: p.passwords.is_some(),
-            package: p,
-            downloads: Vec::new(),
-        })
-        .collect();
+    let mut by_package: HashMap<i64, Vec<Download>> = HashMap::new();
     for mut d in downloads {
-        if let Some(b) = live.get(&d.id) {
+        // Not once it is finished: the worker may still be there with older counters.
+        if let Some(b) = live.get(&d.id).filter(|_| d.status != status::FINISHED) {
             d.bytes_done = *b as i64;
         }
-        if let Some(v) = views.iter_mut().find(|v| v.package.id == d.package_id) {
-            v.downloads.push(d);
-        }
+        by_package.entry(d.package_id).or_default().push(d);
     }
+    let views = packages
+        .into_iter()
+        .map(|p| {
+            let downloads = by_package.remove(&p.id).unwrap_or_default();
+            PackageView {
+                has_passwords: p.passwords.is_some(),
+                state: app.engine.package_state(&p, &downloads),
+                package: p,
+                downloads,
+            }
+        })
+        .collect();
     Ok(Json(views))
 }
 

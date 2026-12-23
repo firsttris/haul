@@ -759,6 +759,24 @@ fn failure_message(rar: bool, has_unrar: bool, found: Causes, failures: Vec<Stri
     }
 }
 
+/// Marks the package for its extraction once all its files are finished. `pending` survives a
+/// restart (`resume_pending_extractions`) and goes again if there is nothing to extract.
+pub(super) async fn expect_extraction(
+    db: &mut sqlx::SqliteConnection,
+    package_id: i64,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE packages SET extract = 'pending', extract_error = NULL
+         WHERE id = ?1 AND extract IS NOT 'running'
+         AND NOT EXISTS (SELECT 1 FROM downloads WHERE package_id = ?1 AND status != ?2)",
+    )
+    .bind(package_id)
+    .bind(status::FINISHED)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 impl Engine {
     /// A download finished: once the whole package is done, extract it and/or move it.
     pub(super) async fn on_download_finished(self: Arc<Self>, package_id: i64) {
@@ -768,26 +786,44 @@ impl Engine {
         if downloads.iter().any(|d| d.status != status::FINISHED) {
             return;
         }
-        let groups = self.package_sets(package_id).await;
         let auto_extract = self.settings().auto_extract;
-        // A volume still loading in another package of this folder: that one's end starts it.
         // Without extraction there is nothing to wait for.
-        let mut waiting = auto_extract && !groups.is_empty();
-        for (dir, sets) in &groups {
-            let loading = self.loading_names(dir).await;
-            if !sets.iter().all(|(_, members)| {
-                !loading.is_empty() && self.loading_volumes(members, &loading).is_some()
-            }) {
-                waiting = false;
-            }
-        }
-        if waiting {
-            if !groups.is_empty() {
-                tracing::info!(package_id, "extract: waiting for volumes still downloading");
-            }
+        if auto_extract && self.waits_for_volumes(package_id).await {
+            tracing::info!(package_id, "extract: waiting for volumes still downloading");
+            self.drop_pending_extraction(package_id).await;
             return;
         }
         self.complete_package(package_id, auto_extract).await;
+    }
+
+    /// Whether every archive of the package has a volume still loading in another package of
+    /// its folder: that one's end starts the extraction.
+    async fn waits_for_volumes(&self, package_id: i64) -> bool {
+        let groups = self.package_sets(package_id).await;
+        for (dir, sets) in &groups {
+            let loading = self.loading_names(dir).await;
+            if !sets
+                .iter()
+                .all(|(_, members)| self.loading_volumes(members, &loading).is_some())
+            {
+                return false;
+            }
+        }
+        !groups.is_empty()
+    }
+
+    /// The expected extraction does not come (see `expect_extraction`).
+    async fn drop_pending_extraction(&self, package_id: i64) {
+        let dropped =
+            sqlx::query("UPDATE packages SET extract = NULL WHERE id = ? AND extract = 'pending'")
+                .bind(package_id)
+                .execute(&self.db)
+                .await;
+        match dropped {
+            Ok(r) if r.rows_affected() > 0 => self.events.changed(Topic::Downloads),
+            Ok(_) => {}
+            Err(e) => tracing::warn!(package_id, "extract: {e:#}"),
+        }
     }
 
     /// All files of the package are done: extract it if that is on, then tell the scripts it is
@@ -797,12 +833,16 @@ impl Engine {
         if extract {
             match self.extract_package(package_id).await {
                 Ok(Extraction::Busy) => return,
-                Ok(_) => {}
+                Ok(Extraction::Done) => {}
+                Ok(Extraction::Nothing) => self.drop_pending_extraction(package_id).await,
                 Err(e) => {
                     tracing::warn!(package_id, "extract: {e:#}");
                     return;
                 }
             }
+        } else {
+            // Switched off since the last file ended.
+            self.drop_pending_extraction(package_id).await;
         }
         self.package_finished_script_event(package_id).await;
     }
@@ -813,6 +853,10 @@ impl Engine {
             .await
             .unwrap_or_default();
         for id in ids {
+            if self.waits_for_volumes(id).await {
+                self.drop_pending_extraction(id).await;
+                continue;
+            }
             self.complete_package(id, true).await;
         }
     }

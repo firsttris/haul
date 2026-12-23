@@ -177,7 +177,7 @@ All endpoints are under `/api` and speak JSON. Authentication with the session c
 | Method | Path | |
 |---|---|---|
 | `POST` | `/links` | `{ links, packageName?, targetDir?, password?, start? }`; `links` is text with one link per line; `start` defaults to `false` (link grabber); `password` is the download and first archive password, or separately `downloadPassword?`, `passwords?`; also `source?`, `sourcePage?`. Answers `{ packageId }`. |
-| `GET` | `/packages?view=queue\|collector` | packages with their downloads |
+| `GET` | `/packages?view=queue\|collector` | packages with their downloads; per package also `status`, `folder`, `speed` and `eta`, see below |
 | `PATCH` / `DELETE` | `/packages/{id}` | rename, target folder, passwords / delete |
 | `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those; the rest stays in the link grabber |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
@@ -202,6 +202,20 @@ All endpoints are under `/api` and speak JSON. Authentication with the session c
 | `GET` | `/captchas` | captchas and questions waiting for the user |
 | `POST` | `/captchas/{id}/cancel` | cancel one |
 | `POST` | `/cnl/flash/add\|addcrypted2` | Click'n'Load through `haul-cnl` |
+
+A program that follows its packages reads the package's `status` instead of working it out from the
+downloads:
+
+| `status` | |
+|---|---|
+| `collected`, `crawling` | in the link grabber; a folder link is being expanded |
+| `queued`, `downloading`, `paused` | at least one file still has to load. A failed file does not count while others go on |
+| `extracting` | all files are there, the extraction runs or is about to |
+| `finished` | downloaded and, with automatic extraction on, extracted |
+| `failed` | nothing runs any more: a file failed or was offline, or the extraction failed (`extract`, `extractError`) |
+
+`folder` is the package folder on the server, `speed` is in bytes per second. `eta` is the seconds until
+all files are loaded; it is `null` while nothing loads or a size is unknown.
 
 Without login:
 
