@@ -14,6 +14,24 @@ use crate::db::{self, Db};
 /// Settings key of the stored row.
 const SETTING: &str = "captcha_solver";
 
+/// OhMyCaptcha had an entry of its own until v0.1.23 and did not solve Turnstile (issue #97). Who
+/// set it up keeps it as "another service with the same API", with the kinds it had: its image
+/// answers are a description, not the text.
+const RETIRED: &str = "ohmycaptcha";
+const RETIRED_KINDS: [&str; 3] = ["turnstile", "recaptcha", "hcaptcha"];
+
+fn is_retired(provider: &str) -> bool {
+    provider.trim().eq_ignore_ascii_case(RETIRED)
+}
+
+fn current(provider: String) -> String {
+    if is_retired(&provider) {
+        "custom".into()
+    } else {
+        provider
+    }
+}
+
 /// The service from the environment.
 #[derive(Clone, Debug, Default)]
 pub struct Env {
@@ -64,7 +82,7 @@ pub struct EnvView {
     pub key_set: bool,
 }
 
-/// `ohmycaptcha:8000` → `http://ohmycaptcha:8000`, without a trailing slash; empty: `None`.
+/// `solver:8000` → `http://solver:8000`, without a trailing slash; empty: `None`.
 pub fn normalize(address: &str) -> Option<String> {
     let a = address.trim().trim_end_matches('/');
     if a.is_empty() {
@@ -104,13 +122,19 @@ fn config(provider: &str, address: &str, key: &str, kinds: Option<&[String]>) ->
 }
 
 async fn stored(db: &Db) -> Result<Stored> {
-    Ok(db::get_setting(db, SETTING)
+    let mut s: Stored = db::get_setting(db, SETTING)
         .await?
         .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_default())
+        .unwrap_or_default();
+    if is_retired(&s.provider) {
+        s.kinds
+            .retain(|k| RETIRED_KINDS.iter().any(|r| r.eq_ignore_ascii_case(k)));
+        s.provider = current(s.provider);
+    }
+    Ok(s)
 }
 
-/// The service from the settings or the environment (all kinds it solves).
+/// The service from the settings or the environment (there: all kinds it solves).
 async fn effective(db: &Db, secrets: &SecretBox, env: &Env) -> Result<Option<Config>> {
     let s = stored(db).await?;
     if !s.provider.is_empty() {
@@ -122,11 +146,12 @@ async fn effective(db: &Db, secrets: &SecretBox, env: &Env) -> Result<Option<Con
         return Ok(config(&s.provider, &s.address, &key, Some(&s.kinds)));
     }
     Ok(env.provider.as_deref().and_then(|p| {
+        let retired = is_retired(p).then(|| RETIRED_KINDS.map(String::from));
         config(
-            p,
+            &current(p.to_string()),
             env.url.as_deref().unwrap_or_default(),
             env.key.as_deref().unwrap_or_default(),
-            None,
+            retired.as_ref().map(|k| k.as_slice()),
         )
     }))
 }
@@ -150,7 +175,7 @@ pub async fn view(solver: &super::Solver, db: &Db, env: &Env) -> Result<View> {
         kinds: s.kinds,
         key_set: !s.key.is_empty(),
         env: env.provider.clone().map(|provider| EnvView {
-            provider,
+            provider: current(provider),
             address: env.url.clone(),
             key_set: env.key.as_deref().is_some_and(|k| !k.trim().is_empty()),
         }),
@@ -196,8 +221,8 @@ mod tests {
     #[test]
     fn addresses() {
         assert_eq!(
-            normalize("ohmycaptcha:8000/").as_deref(),
-            Some("http://ohmycaptcha:8000")
+            normalize("solver:8000/").as_deref(),
+            Some("http://solver:8000")
         );
         assert_eq!(
             normalize(" https://api.example.com ").as_deref(),
@@ -216,9 +241,12 @@ mod tests {
             ("https://api.2captcha.com", vec!["image".to_string()])
         );
         assert!(config("2captcha", "", " ", None).is_none());
-        assert!(config("ohmycaptcha", "", "KEY", None).is_none());
-        let omc = config("ohmycaptcha", "ohmycaptcha:8000", "KEY", None).unwrap();
-        assert_eq!(omc.kinds, ["turnstile", "recaptcha", "hcaptcha"]);
+        assert!(config("custom", "", "KEY", None).is_none());
+        let custom = config("custom", "solver:8000", "KEY", None).unwrap();
+        assert_eq!(
+            custom.kinds,
+            ["turnstile", "recaptcha", "hcaptcha", "image"]
+        );
         assert!(config("unknown", "x", "KEY", None).is_none());
     }
 
@@ -231,12 +259,12 @@ mod tests {
         let secrets = SecretBox::new("s3cret");
         let solver = super::super::Solver::new(crate::events::Events::new());
         let env = Env {
-            provider: Some("ohmycaptcha".into()),
-            url: Some("ohmycaptcha:8000".into()),
+            provider: Some("custom".into()),
+            url: Some("solver:8000".into()),
             key: Some("ENVKEY".into()),
         };
         apply(&solver, &db, &secrets, &env).await;
-        assert_eq!(solver.config().unwrap().base, "http://ohmycaptcha:8000");
+        assert_eq!(solver.config().unwrap().base, "http://solver:8000");
         let input = Input {
             provider: "2captcha".into(),
             kinds: vec!["image".into()],
@@ -265,11 +293,80 @@ mod tests {
             ..input
         };
         save(&solver, &db, &secrets, &env, none).await.unwrap();
-        assert_eq!(solver.state().provider, Some("ohmycaptcha"));
+        assert_eq!(solver.state().provider, Some("custom"));
         let bad = Input {
             provider: "nope".into(),
             ..Input::default()
         };
         assert!(save(&solver, &db, &secrets, &env, bad).await.is_err());
+    }
+
+    /// Set up as OhMyCaptcha before its entry went: goes on as another service, without images.
+    #[tokio::test]
+    async fn a_retired_service_goes_on_as_custom() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::connect(&dir.path().join("haul.db")).await.unwrap();
+        let secrets = SecretBox::new("s3cret");
+        let solver = super::super::Solver::new(crate::events::Events::new());
+        let env = Env {
+            provider: Some("OhMyCaptcha".into()),
+            url: Some("omc:8000".into()),
+            key: Some("ENVKEY".into()),
+        };
+        apply(&solver, &db, &secrets, &env).await;
+        let c = solver.config().unwrap();
+        assert_eq!(
+            (c.preset.id, c.base.as_str()),
+            ("custom", "http://omc:8000")
+        );
+        assert_eq!(c.kinds, RETIRED_KINDS);
+
+        let row = Stored {
+            provider: RETIRED.into(),
+            address: "omc:9000".into(),
+            kinds: vec!["hcaptcha".into()],
+            key: secrets.encrypt("SAVED").unwrap(),
+        };
+        db::set_setting(&db, SETTING, &serde_json::to_string(&row).unwrap())
+            .await
+            .unwrap();
+        let v = view(&solver, &db, &env).await.unwrap();
+        assert_eq!(v.provider, "custom");
+        assert_eq!(v.env.unwrap().provider, "custom");
+        // Saved again without entering the key: it stays.
+        let input = Input {
+            provider: v.provider,
+            address: v.address,
+            kinds: v.kinds,
+            key: None,
+        };
+        save(&solver, &db, &secrets, &env, input).await.unwrap();
+        let c = solver.config().unwrap();
+        assert_eq!(
+            (c.key.as_str(), c.base.as_str()),
+            ("SAVED", "http://omc:9000")
+        );
+        assert_eq!(c.kinds, ["hcaptcha"]);
+    }
+
+    /// OhMyCaptcha never got image captchas, even with `image` in the stored row (the API takes
+    /// any kinds): it must not start as `custom`, which has them.
+    #[tokio::test]
+    async fn a_retired_service_gets_no_images_from_a_stored_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::connect(&dir.path().join("haul.db")).await.unwrap();
+        let secrets = SecretBox::new("s3cret");
+        let solver = super::super::Solver::new(crate::events::Events::new());
+        let row = Stored {
+            provider: RETIRED.into(),
+            address: "omc:9000".into(),
+            kinds: vec!["turnstile".into(), "image".into()],
+            key: secrets.encrypt("SAVED").unwrap(),
+        };
+        db::set_setting(&db, SETTING, &serde_json::to_string(&row).unwrap())
+            .await
+            .unwrap();
+        apply(&solver, &db, &secrets, &Env::default()).await;
+        assert_eq!(solver.config().unwrap().kinds, ["turnstile"]);
     }
 }

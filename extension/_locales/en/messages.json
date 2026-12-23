@@ -110,6 +110,9 @@
   "captchaSolve": {
     "message": "Solve the captcha"
   },
+  "captchaNotLoaded": {
+    "message": "The captcha did not load. An ad blocker, a privacy extension or a DNS filter may be blocking $1: allow it, then press “Solve” in Haul again."
+  },
   "captchaSending": {
     "message": "Sending to Haul …"
   },

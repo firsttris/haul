@@ -26,6 +26,8 @@ export const manifest = (browser: string, version: string) => ({
     { matches: pages, js: ['cnl-page.js'], run_at: 'document_start', all_frames: true, world: 'MAIN' },
     { matches: pages, js: ['cnl-relay.js'], run_at: 'document_start', all_frames: true },
     // Haul's captchas on the hoster's page (the task is in the URL fragment); top frame only.
+    // The widget's script loads in the page's world; before captcha-page.js, which stops the page.
+    { matches: pages, js: ['captcha-widget.js'], run_at: 'document_start', world: 'MAIN' },
     { matches: pages, js: ['captcha-page.js'], run_at: 'document_start' },
   ],
   ...(browser === 'firefox' && {

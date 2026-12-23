@@ -1,5 +1,5 @@
 //! The `createTask` / `getTaskResult` protocol (Anti-Captcha's, which 2Captcha's v2 API,
-//! CapSolver, CapMonster, YesCaptcha and OhMyCaptcha speak too).
+//! CapSolver, CapMonster and YesCaptcha speak too).
 
 use std::time::Duration;
 
@@ -42,7 +42,7 @@ pub struct Solved {
     pub token: String,
     /// The browser identity the service solved with; the site may want it for the token.
     pub user_agent: Option<String>,
-    /// A number at most services, a UUID at CapSolver and OhMyCaptcha.
+    /// A number at most services, a UUID at CapSolver.
     pub task_id: Option<Value>,
 }
 

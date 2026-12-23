@@ -5,7 +5,7 @@
       "entry": ["scripts/**/*.{ts,cjs}"]
     },
     "extension": {
-      "entry": ["src/{background,popup,options,cnl-page,cnl-relay,captcha-page}.ts", "test/**/*.ts"]
+      "entry": ["src/{background,popup,options,cnl-page,cnl-relay,captcha-widget,captcha-page}.ts", "test/**/*.ts"]
     },
     "ui": {
       "ignoreDependencies": ["@inlang/plugin-message-format"]

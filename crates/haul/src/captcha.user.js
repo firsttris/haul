@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Haul Captcha
 // @namespace    https://github.com/firsttris/haul
-// @version      2
+// @version      3
 // @description  Solves captchas for Haul on the hoster's own page.
 // @match        *://*/*
 // @run-at       document-start
@@ -56,8 +56,8 @@
     });
     var de = (p.lang || navigator.language || '').toLowerCase().indexOf('de') === 0;
     var T = de
-      ? { title: 'Captcha für Haul', solve: 'Captcha lösen', sending: 'Wird an Haul geschickt …', done: 'Gelöst. Haul lädt weiter, dieser Tab kann zu.', failed: 'Haul hat die Antwort nicht angenommen (Captcha abgelaufen oder schon gelöst?).', unreachable: 'Haul ist nicht erreichbar: ' }
-      : { title: 'Captcha for Haul', solve: 'Solve the captcha', sending: 'Sending to Haul …', done: 'Solved. Haul continues, you can close this tab.', failed: 'Haul did not accept the answer (captcha expired or already solved?).', unreachable: 'Haul is not reachable: ' };
+      ? { title: 'Captcha für Haul', solve: 'Captcha lösen', sending: 'Wird an Haul geschickt …', done: 'Gelöst. Haul lädt weiter, dieser Tab kann zu.', failed: 'Haul hat die Antwort nicht angenommen (Captcha abgelaufen oder schon gelöst?).', unreachable: 'Haul ist nicht erreichbar: ', blocked: 'Das Captcha wurde nicht geladen. Vielleicht blockiert ein Werbeblocker, eine Datenschutz-Erweiterung oder ein DNS-Filter diese Adresse: ' }
+      : { title: 'Captcha for Haul', solve: 'Solve the captcha', sending: 'Sending to Haul …', done: 'Solved. Haul continues, you can close this tab.', failed: 'Haul did not accept the answer (captcha expired or already solved?).', unreachable: 'Haul is not reachable: ', blocked: 'The captcha did not load. An ad blocker, a privacy extension or a DNS filter may be blocking this address: ' };
     var widgets = {
       recaptcha: {
         src: (p.enterprise === '1' ? 'https://www.google.com/recaptcha/enterprise.js' : 'https://www.google.com/recaptcha/api.js') + '?hl=' + (de ? 'de' : 'en'),
@@ -89,6 +89,15 @@
     var script = document.createElement('script');
     script.src = w.src;
     script.async = true;
+    // A blocked script would leave the page empty without a word.
+    var blocked = T.blocked + new URL(w.src).host;
+    var notLoaded = function () {
+      if (document.getElementsByName(w.field).length) return;
+      status.style.color = '#f07a6a';
+      status.textContent = blocked;
+    };
+    script.onerror = notLoaded;
+    setTimeout(notLoaded, 15000);
     document.head.appendChild(script);
 
     function send(token) {
@@ -136,6 +145,11 @@
     var sent = false;
     var timer = setInterval(function () {
       var fields = document.getElementsByName(w.field);
+      // Only slow, not blocked: the widget is there after all.
+      if (fields.length && status.textContent === blocked) {
+        status.style.color = '#f0a43a';
+        status.textContent = '';
+      }
       for (var i = 0; i < fields.length; i++) {
         if (!sent && fields[i].value) {
           sent = true;

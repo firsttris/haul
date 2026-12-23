@@ -8,7 +8,7 @@ Haul handles four kinds of captchas.
 | Image captchas (XFileSharing `/captchas/…`, Keep2Share) | A [solving service](#a-solving-service), if you set one up; else you type the text in Haul's banner, no browser extension needed |
 | Picture captchas (FileJoker) | You click the matching pictures in Haul's banner, no browser extension needed |
 | reCaptcha, Cloudflare Turnstile | A [solving service](#a-solving-service), if you set one up; else you, [in your browser](#in-your-browser) with Haul's extension or the userscript |
-| hCaptcha | OhMyCaptcha or another [service](#a-solving-service) that has it; else you, [in your browser](#in-your-browser) |
+| hCaptcha | A [service](#a-solving-service) that has it; else you, [in your browser](#in-your-browser) |
 
 Whenever a service cannot help, the captcha comes to you as before: nothing about the manual way
 changes when you add a service.
@@ -28,7 +28,6 @@ service.
 | [2Captcha](https://2captcha.com) | per captcha | ✅ | ✅ | – | ✅ |
 | [CapSolver](https://www.capsolver.com) | per captcha | ✅ | ✅ | – | ✅ |
 | [Anti-Captcha](https://anti-captcha.com) | per captcha | ✅ | ✅ | – | ✅ |
-| [OhMyCaptcha](https://github.com/shenhao-stu/ohmycaptcha), self-hosted | your hardware | ✅ | ✅ | ✅ | – |
 | Other service with the same API (CapMonster Cloud, YesCaptcha, …) | depends | ✅ | ✅ | ✅ | ✅ |
 
 The ticks are what each service's API documentation lists (checked 2026-12-18); the task types
@@ -41,17 +40,17 @@ captchas (FileJoker) always come to you.
 ### Setting it up
 
 Under **Settings → Captchas → Captcha solving service** choose the service, enter its API key and
-tick the captcha kinds it should get. The paid services need no address; for OhMyCaptcha or another
-service enter where it runs, for example `http://ohmycaptcha:8000`. The key is stored encrypted, like
+tick the captcha kinds it should get. The paid services need no address; for another
+service enter where it runs, for example `http://solver:8000`. The key is stored encrypted, like
 account passwords, and never shown again; leave the field empty to keep it.
 
 Or set it through the environment, used while no service is chosen in the settings:
 
 | Variable | Example | Purpose |
 |---|---|---|
-| `HAUL_CAPTCHA_SOLVER` | `2captcha` | The service: `2captcha`, `capsolver`, `anticaptcha`, `ohmycaptcha` or `custom` |
-| `HAUL_CAPTCHA_SOLVER_KEY` | – | Its API key (OhMyCaptcha: its `CLIENT_KEY`) |
-| `HAUL_CAPTCHA_SOLVER_URL` | `http://ohmycaptcha:8000` | Its address; needed for `ohmycaptcha` and `custom` |
+| `HAUL_CAPTCHA_SOLVER` | `2captcha` | The service: `2captcha`, `capsolver`, `anticaptcha` or `custom` |
+| `HAUL_CAPTCHA_SOLVER_KEY` | – | Its API key |
+| `HAUL_CAPTCHA_SOLVER_URL` | `http://solver:8000` | Its address; needed for `custom` |
 
 From the environment, every kind the service has goes to it.
 
@@ -79,46 +78,13 @@ Two brakes keep it cheap and quick:
   settings show the reason, how many captchas were solved and failed, the last failure, and the
   balance (**Check balance**).
 
-### OhMyCaptcha
+### Self-hosted services
 
-[OhMyCaptcha](https://github.com/shenhao-stu/ohmycaptcha) solves Turnstile, reCaptcha and hCaptcha in
-a browser of its own (Playwright) and image tasks with an AI model. Be aware of what it needs:
-
-- Its author recommends an **NVIDIA GPU with 8 GB of VRAM** for the local model
-  (Qwen3.5-2B through SGLang or vLLM, [Local model](https://shenhao-stu.github.io/ohmycaptcha/deployment/local-model/)).
-- **reCaptcha v2** goes through the audio challenge, which needs an extra **cloud model**
-  (`CLOUD_BASE_URL`, `CLOUD_API_KEY`, `CLOUD_MODEL`, any OpenAI-compatible API).
-- Its `ImageToTextTask` answers a structured description, not the plain text a hoster wants, so image
-  captchas stay with you even with OhMyCaptcha. Its balance is a fixed number, so Haul does not show it.
-- Its issue tracker had open reports about hCaptcha and about reCaptcha v2 timeouts when this was
-  written (December 2026). Expect some captchas to fall back to you.
-
-Its documentation shows no ready-made image; the repository has a `Dockerfile.render`. A Compose
-service built from it (not tested with Haul):
-
-```yaml
-services:
-  haul:
-    environment:
-      - HAUL_CAPTCHA_SOLVER=ohmycaptcha
-      - HAUL_CAPTCHA_SOLVER_URL=http://ohmycaptcha:8000
-      - HAUL_CAPTCHA_SOLVER_KEY=choose-a-key
-  ohmycaptcha:
-    build:
-      context: https://github.com/shenhao-stu/ohmycaptcha.git
-      dockerfile: Dockerfile.render
-    container_name: ohmycaptcha
-    restart: unless-stopped
-    environment:
-      - CLIENT_KEY=choose-a-key
-      # Image tasks: your local model server; reCaptcha v2 audio: a cloud model.
-      - LOCAL_BASE_URL=http://sglang:30000/v1
-      - CLOUD_BASE_URL=https://your-openai-compatible-endpoint/v1
-      - CLOUD_API_KEY=your-api-key
-```
-
-Like Byparr, it should reach the internet through the same connection as Haul, and its port need not
-be published.
+There is no preset for a self-hosted service. OhMyCaptcha had one until v0.1.23; in the tests reported
+in [#97](https://github.com/firsttris/haul/issues/97) it solved none of the Turnstile captchas of
+ddownload and Rapidgator, while 2Captcha did, so each one only cost two minutes before it came to you.
+If you run a service with the same `createTask` API anyway, choose *Other service with the same API*
+and enter its address. An OhMyCaptcha set up earlier goes on that way by itself.
 
 ### Not yet verified
 
@@ -174,6 +140,14 @@ To be told on your phone, let a [script](scripts.md#example-captchas-on-your-pho
 
 A captcha waits 10 minutes for you. Without an answer, Haul tries again 30 minutes later. **Cancel**
 in the banner fails the download at once; resuming it asks again.
+
+### The captcha does not appear
+
+If the page stays empty below the heading, Haul says so there (extension, and userscript from version
+3 on): the captcha's own script did not load, or showed nothing within 15 seconds. The usual reasons are
+an ad blocker or privacy extension, or a DNS filter (Pi-hole, AdGuard) that blocks
+`challenges.cloudflare.com` (Turnstile), `www.google.com` (reCaptcha) or `js.hcaptcha.com` (hCaptcha).
+Allow it for the hoster's page and press **Solve** in Haul again.
 
 ## Security
 

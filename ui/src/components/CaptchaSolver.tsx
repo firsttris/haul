@@ -12,7 +12,6 @@ const presetName = (id: string) =>
     '2captcha': m.solver_2captcha(),
     capsolver: m.solver_capsolver(),
     anticaptcha: m.solver_anticaptcha(),
-    ohmycaptcha: m.solver_ohmycaptcha(),
     custom: m.solver_custom(),
   })[id] ?? id;
 
@@ -121,7 +120,6 @@ export function CaptchaSolverSettings() {
               ...data.presets.map((p) => ({ value: p.id, label: presetName(p.id) })),
             ]}
           />
-          {preset?.id === 'ohmycaptcha' && <span className="help">{m.solver_ohmycaptchaHelp()}</span>}
           {env && <span className="help">{m.solver_envHelp()}</span>}
         </div>
         {preset && (
@@ -135,7 +133,7 @@ export function CaptchaSolverSettings() {
               spellCheck={false}
               autoCapitalize="off"
               value={form.address}
-              placeholder={preset.base ?? 'http://ohmycaptcha:8000'}
+              placeholder={preset.base ?? 'http://solver:8000'}
               required={!preset.base}
               onChange={(e) => setForm({ ...form, address: e.target.value })}
             />
