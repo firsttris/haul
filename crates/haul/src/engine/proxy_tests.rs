@@ -117,6 +117,41 @@ async fn dead_proxy_waits_and_never_goes_direct() {
     e.shutdown().await;
 }
 
+/// Starting only some files moves them into a new package: it keeps the way out.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_package_started_in_parts_never_goes_direct() {
+    let origin_hits = Arc::new(AtomicU64::new(0));
+    let base = range_server(data(), origin_hits.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    // Nobody listens there: whatever reaches the origin went around the proxy.
+    let id = add_profile(&e, "vpn-dead", "http://127.0.0.1:9").await;
+    let mut req = links(&base, Some(id), "Parts");
+    req.links = format!("{base}/file.bin?a {base}/file.bin?b");
+    req.start = false;
+    let pkg = e.add_links(req).await.unwrap();
+    let first = e.package_ids(pkg).await.unwrap()[0];
+    let started = e.start_selected(pkg, &[first]).await.unwrap();
+    assert_ne!(started, pkg);
+    let d = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let d = db::get_download(&e.db, first).await.unwrap().unwrap();
+            let ended = [status::FINISHED, status::FAILED].contains(&d.status.as_str());
+            if d.retry_at.is_some() || ended || origin_hits.load(Ordering::SeqCst) > 0 {
+                break d;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(origin_hits.load(Ordering::SeqCst), 0, "went out directly");
+    assert_eq!(d.status, status::QUEUED, "{:?}", d.error);
+    let p = db::get_package(&e.db, started).await.unwrap().unwrap();
+    assert_eq!(p.proxy_id, Some(id));
+    e.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn removed_profile_stops_the_download_with_an_error() {
     let origin_hits = Arc::new(AtomicU64::new(0));
