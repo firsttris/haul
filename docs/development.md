@@ -174,6 +174,9 @@ scripts              dev-prepare.ts (bun run dev), build-plugins.ts, screenshots
 All endpoints are under `/api` and speak JSON. Authentication with the session cookie (web UI) or
 `Authorization: Bearer <API token>`, created under **Settings → Integration → API tokens**, one per program.
 
+[Quasarr](https://github.com/rix1337/Quasarr) officially supports Haul as a download manager from version 9 on, with
+Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr and Magazarr request.
+
 | Method | Path | |
 |---|---|---|
 | `POST` | `/links` | `{ links, packageName?, targetDir?, password?, start? }`; `links` is text with one link per line; `start` defaults to `false` (link grabber); `password` is the download and first archive password, or separately `downloadPassword?`, `passwords?`; also `source?`, `sourcePage?`; `autoExtract?`, `deleteArchives?`, `removeArchiveDownloads?`, `askArchivePassword?` replace the setting of the same name for this package alone. Answers `{ packageId }`. |

@@ -73,6 +73,9 @@ hoster sent ([Debugging a hoster](https://firsttris.github.io/haul/plugins.html#
 in English, German and Simplified Chinese, including every message from the server; plugin messages without a
 Chinese text appear in English. The browser extension speaks all three.
 
+**Works with [Quasarr](https://github.com/rix1337/Quasarr):** officially supported as a download manager from Quasarr 9 on, so
+Radarr, Sonarr, Lidarr and Magazarr can send their downloads to Haul (0.1.24 or newer) through Quasarr.
+
 ## Supported hosters
 
 1fichier · Datanodes · ddownload · DepositFiles · FileJoker · FileQ · Filekeeper · Filer.net · Gofile ·
