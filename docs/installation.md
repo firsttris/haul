@@ -252,9 +252,9 @@ Then:
 | `HAUL_BUILTIN_PLUGINS` | `/app/plugins` in the image, else unset | Folder with the plugins that come with Haul; unset means the ones built into the binary |
 | `HAUL_USER_AGENT` | a desktop browser | User-Agent sent to hosters |
 | `HAUL_CF_SOLVER` | – | [Cloudflare solver](cloudflare.md) (Byparr or FlareSolverr), e.g. `http://byparr:8191`; the address under **Settings** takes precedence |
-| `HAUL_CAPTCHA_SOLVER` | – | [Captcha solving service](captchas.md#a-solving-service): `2captcha`, `capsolver`, `anticaptcha`, `ohmycaptcha` or `custom`; a service chosen under **Settings** takes precedence |
+| `HAUL_CAPTCHA_SOLVER` | – | [Captcha solving service](captchas.md#a-solving-service): `2captcha`, `capsolver`, `anticaptcha` or `custom`; a service chosen under **Settings** takes precedence |
 | `HAUL_CAPTCHA_SOLVER_KEY` | – | Its API key |
-| `HAUL_CAPTCHA_SOLVER_URL` | the service's own | Its address, needed for `ohmycaptcha` and `custom`, e.g. `http://ohmycaptcha:8000` |
+| `HAUL_CAPTCHA_SOLVER_URL` | the service's own | Its address, needed for `custom`, e.g. `http://solver:8000` |
 | `HAUL_7Z`, `HAUL_UNRAR` | next to Haul's program (the AppImage), else found on `PATH` | Extractors: `7zz`, `7z` or `7za`, and `unrar` |
 | `HAUL_YTDLP` | – | A fixed yt-dlp for [videos](videos.md), used as it is and never updated; unset: Haul's own copy in `<config>/bin` |
 | `HAUL_YTDLP_BUNDLED` | `/app/bin/yt-dlp` in the image, else unset | yt-dlp copied to `<config>/bin` on the first start |

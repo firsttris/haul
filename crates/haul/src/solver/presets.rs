@@ -9,9 +9,9 @@ use serde::Serialize;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
-    /// `2captcha`, `capsolver`, `anticaptcha`, `ohmycaptcha`, `custom`.
+    /// `2captcha`, `capsolver`, `anticaptcha`, `custom`.
     pub id: &'static str,
-    /// The service's API address; `None`: the user enters it (self-hosted, custom).
+    /// The service's API address; `None`: the user enters it (custom).
     pub base: Option<&'static str>,
     #[serde(skip)]
     pub turnstile: Option<&'static str>,
@@ -23,7 +23,7 @@ pub struct Preset {
     pub hcaptcha: Option<&'static str>,
     #[serde(skip)]
     pub image: Option<&'static str>,
-    /// Whether `getBalance` tells something (OhMyCaptcha answers a fixed number).
+    /// Whether `getBalance` tells something.
     pub balance: bool,
     /// Where a wrong image answer is reported, relative to the base (2Captcha's
     /// `reportIncorrect`: the money for it comes back and the worker is rated).
@@ -73,21 +73,6 @@ pub const PRESETS: &[Preset] = &[
         balance: true,
         report_incorrect: None,
         kinds: &["turnstile", "recaptcha", "image"],
-    },
-    // Self-hosted, https://shenhao-stu.github.io/ohmycaptcha/api-reference/. Its ImageToTextTask
-    // answers a JSON description in `solution.text`, not the plain text a hoster wants, so image
-    // captchas stay with the person; its getBalance is a fixed number.
-    Preset {
-        id: "ohmycaptcha",
-        base: None,
-        turnstile: Some("TurnstileTaskProxyless"),
-        recaptcha: Some("RecaptchaV2TaskProxyless"),
-        recaptcha_enterprise: Some("RecaptchaV2EnterpriseTaskProxyless"),
-        hcaptcha: Some("HCaptchaTaskProxyless"),
-        image: None,
-        balance: false,
-        report_incorrect: None,
-        kinds: &["turnstile", "recaptcha", "hcaptcha"],
     },
     // Any other service with the same protocol (CapMonster Cloud, YesCaptcha, …): the common names.
     Preset {
@@ -179,13 +164,14 @@ mod tests {
         );
         assert!(capsolver.task(&req("hcaptcha"), "hcaptcha").is_none());
         assert_eq!(
-            preset("ohmycaptcha")
+            preset("custom")
                 .unwrap()
                 .task(&req("hcaptcha"), "hcaptcha")
                 .unwrap()["type"],
             "HCaptchaTaskProxyless"
         );
         assert!(preset("nope").is_none());
+        assert!(preset("ohmycaptcha").is_none());
     }
 
     #[test]
@@ -197,10 +183,6 @@ mod tests {
             .task(&image, "image")
             .unwrap();
         assert_eq!(task["body"], "iVBORw0KGgo=");
-        assert!(preset("ohmycaptcha")
-            .unwrap()
-            .task(&image, "image")
-            .is_none());
         image.image = None;
         assert!(preset("2captcha").unwrap().task(&image, "image").is_none());
     }

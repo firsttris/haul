@@ -256,7 +256,7 @@ export type SolverKind = 'turnstile' | 'recaptcha' | 'hcaptcha' | 'image';
 
 /** A captcha solving service Haul knows (solver/presets.rs). */
 export interface SolverPreset {
-  id: '2captcha' | 'capsolver' | 'anticaptcha' | 'ohmycaptcha' | 'custom';
+  id: '2captcha' | 'capsolver' | 'anticaptcha' | 'custom';
   /** Its API address; null: the user enters it. */
   base: string | null;
   /** Whether it tells a meaningful balance. */

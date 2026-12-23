@@ -1,5 +1,5 @@
 //! Captchas solved by a service before a person is asked (issue #97): 2Captcha, CapSolver,
-//! Anti-Captcha, a self-hosted OhMyCaptcha or another service with the same `createTask` API.
+//! Anti-Captcha or another service with the same `createTask` API.
 //!
 //! `Captchas::request` asks here first. Whenever the service cannot help (not set up, the kind
 //! not enabled, unsolvable, too slow, the service out), the captcha goes to the person as
@@ -48,7 +48,7 @@ pub const LIMIT: Duration = Duration::from_secs(120 + 60);
 #[derive(Clone, Debug)]
 pub struct Config {
     pub preset: &'static Preset,
-    /// `https://api.2captcha.com`, `http://ohmycaptcha:8000`, without a trailing slash.
+    /// `https://api.2captcha.com`, `http://solver:8000`, without a trailing slash.
     pub base: String,
     pub key: String,
     /// The captcha kinds that go to the service; only those the service solves.

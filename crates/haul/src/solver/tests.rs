@@ -172,7 +172,7 @@ async fn capsolver_answers_images_at_once() {
     );
 }
 
-/// OhMyCaptcha: a UUID taskId to poll with, the hCaptcha answer in gRecaptchaResponse.
+/// Another service: a UUID taskId to poll with, the hCaptcha answer in gRecaptchaResponse.
 #[tokio::test]
 async fn hcaptcha_with_a_string_task_id() {
     let (base, seen) = service(Arc::new(|path, _, _| match path {
@@ -180,7 +180,7 @@ async fn hcaptcha_with_a_string_task_id() {
         _ => json!({ "errorId": 0, "status": "ready", "solution": { "gRecaptchaResponse": "P1_TOKEN" } }),
     }))
     .await;
-    let c = captchas("ohmycaptcha", &base, &["hcaptcha"]);
+    let c = captchas("custom", &base, &["hcaptcha"]);
     let req = CaptchaRequest {
         kind: "hcaptcha".into(),
         ..turnstile()
