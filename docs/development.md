@@ -172,7 +172,7 @@ scripts              dev-prepare.ts (bun run dev), build-plugins.ts, screenshots
 ## API
 
 All endpoints are under `/api` and speak JSON. Authentication with the session cookie (web UI) or
-`Authorization: Bearer <API token>`, created under **Settings → Integration → Click'n'Load from the desktop**.
+`Authorization: Bearer <API token>`, created under **Settings → Integration → API tokens**, one per program.
 
 | Method | Path | |
 |---|---|---|
@@ -197,7 +197,9 @@ All endpoints are under `/api` and speak JSON. Authentication with the session c
 | `POST` | `/desktop/quit` | desktop mode: quit Haul; 404 on a server |
 | `PUT` | `/desktop/download-folder` | desktop mode: `{ path }` (null: the default), the folder finished downloads go to from now on; refused while `HAUL_DONE_DIR` is set or an extraction runs; 404 on a server |
 | `POST` | `/desktop/open-folder` | desktop mode: show the download folder in the file manager (`xdg-open`); 404 on a server |
-| `POST` | `/settings/api-token` | a new API token, shown once; replaces the old one |
+| `GET` / `POST` | `/tokens` | API tokens of programs: `{ name }` creates one and answers `{ id, token }`, shown once |
+| `DELETE` | `/tokens/{id}` | remove one |
+| `POST` | `/settings/api-token` | a new token for the browser extension and `haul-cnl`, shown once; replaces their old one |
 | `POST` | `/auth/password` | change the login password |
 | `GET` | `/captchas` | captchas and questions waiting for the user |
 | `POST` | `/captchas/{id}/cancel` | cancel one |

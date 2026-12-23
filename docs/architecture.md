@@ -316,6 +316,7 @@ Everything lives in `/config/haul.db`:
 | `settings` | key-value settings and the archive password list |
 | `scripts`, `script_runs` | which scripts are on and for which events; their last runs |
 | `sessions` | hashes of login sessions |
+| `api_tokens` | hashes of the programs' API tokens |
 
 - **Account secrets** are encrypted with a key derived from `APP_SECRET`. The database alone does
   not reveal passwords or API keys, and a different `APP_SECRET` cannot read them.
@@ -326,7 +327,8 @@ Everything lives in `/config/haul.db`:
   window in the address fragment. `POST /api/auth/desktop` trades it for the same session cookie
   a login gives; every other route keeps asking for that session. On a server the route answers
   404, and in the desktop mode `/api/auth/setup` refuses.
-- **API tokens** for `haul-cnl` and scripts are shown once. Only their hash is stored. They are sent
+- **API tokens** are shown once: one for the browser extension and `haul-cnl`, and one per program under
+  **Settings → Integration → API tokens**. Only their hash is stored. They are sent
   as `Authorization: Bearer <token>`.
 
 ## Click'n'Load

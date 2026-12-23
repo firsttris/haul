@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { post, type SettingsView } from '../../api';
+import { ApiTokens } from '../../components/ApiTokens';
 import { ScriptSettings } from '../../components/ScriptSettings';
 import * as m from '../../paraglide/messages';
 import { useSettingsForm } from './form';
@@ -30,7 +31,7 @@ async function checkCnl(): Promise<CnlCheck> {
   }
 }
 
-function ApiToken({ isSet }: { isSet: boolean }) {
+function ClickAndLoad({ isSet }: { isSet: boolean }) {
   const [check, setCheck] = useState<CnlCheck>(null);
   const [token, setToken] = useState<string | null>(null);
   const qc = useQueryClient();
@@ -92,7 +93,8 @@ function Scripts() {
 export function IntegrationSection({ data }: { data: SettingsView }) {
   return (
     <>
-      <ApiToken isSet={data.apiTokenSet} />
+      <ClickAndLoad isSet={data.apiTokenSet} />
+      <ApiTokens />
       <Scripts />
     </>
   );
