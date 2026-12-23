@@ -122,14 +122,16 @@ fn config(provider: &str, address: &str, key: &str, kinds: Option<&[String]>) ->
 }
 
 async fn stored(db: &Db) -> Result<Stored> {
-    let s: Stored = db::get_setting(db, SETTING)
+    let mut s: Stored = db::get_setting(db, SETTING)
         .await?
         .and_then(|json| serde_json::from_str(&json).ok())
         .unwrap_or_default();
-    Ok(Stored {
-        provider: current(s.provider),
-        ..s
-    })
+    if is_retired(&s.provider) {
+        s.kinds
+            .retain(|k| RETIRED_KINDS.iter().any(|r| r.eq_ignore_ascii_case(k)));
+        s.provider = current(s.provider);
+    }
+    Ok(s)
 }
 
 /// The service from the settings or the environment (there: all kinds it solves).
