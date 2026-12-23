@@ -731,6 +731,8 @@ pub(super) async fn finish_file(
     tokio::fs::create_dir_all(&dir).await?;
     let dest = unique_path(&dir, &name).await;
     move_file(path, &dest).await?;
+    // Before it counts as finished: nothing comes back for the leftovers of a finished video.
+    super::video::remove_work(engine, id).await;
     sqlx::query(
         "UPDATE downloads SET status = ?, size = ?, bytes_done = ?, finished_at = ?, error = NULL, name = ?
          WHERE id = ?",
