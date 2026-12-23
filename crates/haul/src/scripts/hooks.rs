@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use super::{Event, Payload};
+use crate::captcha::Waiting;
 use crate::db::{self, status};
 use crate::engine::Engine;
 
@@ -61,6 +62,32 @@ impl Engine {
             path,
             error,
         ));
+    }
+
+    /// `captcha.waiting`, with the file it is for. The plugin only knows its link, so the same
+    /// link in two packages is told apart by which one is being resolved.
+    pub(crate) async fn captcha_script_event(&self, waiting: Waiting) {
+        let download: Option<db::Download> = sqlx::query_as(
+            "SELECT * FROM downloads WHERE url = ? ORDER BY status = ? DESC, id DESC LIMIT 1",
+        )
+        .bind(&waiting.link)
+        .bind(status::RESOLVING)
+        .fetch_optional(&self.db)
+        .await
+        .unwrap_or_default();
+        let package = match &download {
+            Some(d) => db::get_package(&self.db, d.package_id)
+                .await
+                .unwrap_or_default(),
+            None => None,
+        };
+        let done = self.done_dir();
+        let file = download.zip(package).map(|(d, p)| {
+            let path = self.download_dir(&p, &d).join(&d.name);
+            let folder = self.package_dir(&p);
+            Payload::file(Event::CaptchaWaiting, &p, &folder, &done, &d, &path, None)
+        });
+        self.script_event(Payload::captcha(file, &waiting, &done));
     }
 
     /// `extract.failed`.

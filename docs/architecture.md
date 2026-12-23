@@ -270,6 +270,7 @@ The events come from where the state is saved, not from `events.rs` (those are f
 | `download.started` (with `package.started`, `queue.started`) | `execute` in `engine/worker.rs`, once the download is claimed from the queue (`started_script_events`) |
 | `download.finished` | `finish_file` in `engine/worker.rs`, after the file is moved and the row saved |
 | `download.failed` | `record_failure` in `engine/worker.rs`, when the outcome is `failed` (not a retry or a wait) |
+| `captcha.waiting` | `request_answer` in `captcha.rs`, when the solving service has no answer; the engine sets the callback (`on_waiting`) and finds the file by its link (`captcha_script_event`) |
 | `extract.started`, `extract.failed` | `extract_package` in `engine/extract.rs`, after the claim, and after the error is stored on the package |
 | `package.finished` | `complete_package` in `engine/extract.rs`: after `extract_package` returned (`Extraction::Nothing` or `Done`, not `Busy`), or at once with automatic extraction off |
 | `queue.finished` | `queue_finished_script_event`, called where a worker ends, a package's completion ends and an extraction ends: no worker, no package being completed, no extraction and no download queued, loading or paused |

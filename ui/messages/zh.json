@@ -771,6 +771,7 @@
   "scripts_eventQueueStarted": "队列开始",
   "scripts_eventPackageStarted": "包裹开始",
   "scripts_eventDownloadStarted": "文件开始",
+  "scripts_eventCaptchaWaiting": "验证码等待处理",
   "scripts_eventExtractStarted": "开始解压",
   "scripts_eventQueueFinished": "队列完成",
   "server_desktop_folderRelative": "文件夹需要完整路径，例如 /home/name/Downloads/Haul。",

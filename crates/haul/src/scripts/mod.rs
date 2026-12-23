@@ -54,6 +54,8 @@ pub enum Event {
     DownloadFinished,
     /// A download failed for good; a retry is not an event.
     DownloadFailed,
+    /// A captcha waits for the person; the solving service, if any, did not answer it.
+    CaptchaWaiting,
     /// Extracting a package starts.
     ExtractStarted,
     /// Extracting a package failed.
@@ -66,12 +68,13 @@ pub enum Event {
 
 impl Event {
     /// In the order of a package's life; the settings page lists them like this.
-    pub const ALL: [Event; 9] = [
+    pub const ALL: [Event; 10] = [
         Event::QueueStarted,
         Event::PackageStarted,
         Event::DownloadStarted,
         Event::DownloadFinished,
         Event::DownloadFailed,
+        Event::CaptchaWaiting,
         Event::ExtractStarted,
         Event::ExtractFailed,
         Event::PackageFinished,
@@ -85,6 +88,7 @@ impl Event {
             Self::DownloadStarted => "download.started",
             Self::DownloadFinished => "download.finished",
             Self::DownloadFailed => "download.failed",
+            Self::CaptchaWaiting => "captcha.waiting",
             Self::ExtractStarted => "extract.started",
             Self::ExtractFailed => "extract.failed",
             Self::PackageFinished => "package.finished",

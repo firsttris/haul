@@ -169,6 +169,9 @@ With both installed, the extension shows the captcha and the userscript stands b
 0.3 seconds for the extension's mark on the page). If the extension is not set up, the userscript takes
 over. Version 2 of the userscript knows this; update an older one from **Settings → Captchas**.
 
+To be told on your phone, let a [script](scripts.md#example-captchas-on-your-phone) listen to
+`captcha.waiting`.
+
 A captcha waits 10 minutes for you. Without an answer, Haul tries again 30 minutes later. **Cancel**
 in the banner fails the download at once; resuming it asks again.
 

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use super::{Event, PAYLOAD_VERSION};
+use crate::captcha::Waiting;
 use crate::db;
 use crate::util::now_ms;
 
@@ -28,6 +29,18 @@ pub struct FileInfo {
     pub url: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct CaptchaInfo {
+    /// `recaptcha`, `hcaptcha`, `turnstile`, `image` or `grid`.
+    pub kind: String,
+    /// The site that asks.
+    pub host: String,
+    /// The id of the hoster plugin.
+    pub hoster: String,
+    /// Until when Haul waits for the answer: UTC, ISO 8601.
+    pub expires: String,
+}
+
 /// An event as a script gets it. Neither passwords nor account data are part of it.
 #[derive(Debug, Clone, Serialize)]
 pub struct Payload {
@@ -35,12 +48,14 @@ pub struct Payload {
     pub event: &'static str,
     /// UTC, ISO 8601.
     pub time: String,
-    /// Not for `queue.*`: they belong to no package.
+    /// Not for `queue.*`, which belong to no package, nor for a captcha of a login.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package: Option<PackageInfo>,
-    /// The file of a `download.*` event.
+    /// The file of a `download.*` event, and of a captcha while its link is known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<FileInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub captcha: Option<CaptchaInfo>,
     /// Why it failed, for the two failure events.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -60,6 +75,7 @@ impl Payload {
             time: iso_time(now_ms()),
             package,
             file: None,
+            captcha: None,
             error: None,
             test: false,
             cwd,
@@ -114,6 +130,19 @@ impl Payload {
         p
     }
 
+    /// `captcha.waiting`: `base` is the event of the file it is for, if one is known.
+    pub fn captcha(base: Option<Self>, waiting: &Waiting, done: &Path) -> Self {
+        let mut p =
+            base.unwrap_or_else(|| Self::new(Event::CaptchaWaiting, None, done.to_path_buf()));
+        p.captcha = Some(CaptchaInfo {
+            kind: waiting.kind.clone(),
+            host: waiting.host.clone(),
+            hoster: waiting.plugin_id.clone(),
+            expires: iso_time(waiting.expires_at),
+        });
+        p
+    }
+
     /// What the Test button sends: made up, flagged as a test, run in the done folder.
     pub fn sample(event: Event, done: &Path) -> Self {
         if matches!(event, Event::QueueStarted | Event::QueueFinished) {
@@ -131,7 +160,10 @@ impl Payload {
         p.test = true;
         if matches!(
             event,
-            Event::DownloadStarted | Event::DownloadFinished | Event::DownloadFailed
+            Event::DownloadStarted
+                | Event::DownloadFinished
+                | Event::DownloadFailed
+                | Event::CaptchaWaiting
         ) {
             p.file = Some(FileInfo {
                 id: 0,
@@ -140,6 +172,14 @@ impl Payload {
                 size: Some(1_048_576),
                 hoster: Some("example".into()),
                 url: "https://example.com/sample.bin".into(),
+            });
+        }
+        if event == Event::CaptchaWaiting {
+            p.captcha = Some(CaptchaInfo {
+                kind: "turnstile".into(),
+                host: "example.com".into(),
+                hoster: "example".into(),
+                expires: iso_time(now_ms() + crate::captcha::TIMEOUT.as_millis() as i64),
             });
         }
         if matches!(event, Event::DownloadFailed | Event::ExtractFailed) {
@@ -176,6 +216,12 @@ impl Payload {
             ));
             env.push(("HAUL_HOSTER", f.hoster.clone().unwrap_or_default()));
             env.push(("HAUL_URL", f.url.clone()));
+        }
+        if let Some(c) = &self.captcha {
+            env.push(("HAUL_HOSTER", c.hoster.clone()));
+            env.push(("HAUL_CAPTCHA_KIND", c.kind.clone()));
+            env.push(("HAUL_CAPTCHA_HOST", c.host.clone()));
+            env.push(("HAUL_CAPTCHA_EXPIRES", c.expires.clone()));
         }
         if let Some(e) = &self.error {
             env.push(("HAUL_ERROR", e.clone()));

@@ -15,7 +15,7 @@
 //! (`solver.rs`); passwords never go there.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -104,12 +104,27 @@ struct Pending {
     tx: oneshot::Sender<Result<String, String>>,
 }
 
+/// A captcha that waits for the person: what the scripts are told (`captcha.waiting`). Not its
+/// secret, which would let a script's log answer it.
+#[derive(Debug, Clone)]
+pub struct Waiting {
+    pub kind: String,
+    pub host: String,
+    pub plugin_id: String,
+    /// The link the plugin works on; none for a login.
+    pub link: Option<String>,
+    pub expires_at: i64,
+}
+
+type OnWaiting = Box<dyn Fn(Waiting) + Send + Sync>;
+
 pub struct Captchas {
     pending: Mutex<HashMap<String, Pending>>,
     /// Captchas at the solving service, shown to the UI but not answerable.
     solving: Mutex<HashMap<String, CaptchaView>>,
     events: Events,
     pub solver: std::sync::Arc<crate::solver::Solver>,
+    on_waiting: OnceLock<OnWaiting>,
 }
 
 /// A solved captcha.
@@ -216,7 +231,14 @@ impl Captchas {
             solving: Mutex::default(),
             events,
             solver,
+            on_waiting: OnceLock::new(),
         }
+    }
+
+    /// Calls `f` for every captcha that waits for the person: not for one the solving service
+    /// answers, and not for passwords.
+    pub fn on_waiting(&self, f: impl Fn(Waiting) + Send + Sync + 'static) {
+        let _ = self.on_waiting.set(Box::new(f));
     }
 
     /// Waits until the user solved the captcha, cancelled it or `TIMEOUT` passed.
@@ -290,6 +312,15 @@ impl Captchas {
             let now = now_ms();
             view.created_at = now;
             view.expires_at = now + TIMEOUT.as_millis() as i64;
+        }
+        if let Some(tell) = self.on_waiting.get() {
+            tell(Waiting {
+                kind: view.kind.clone(),
+                host: view.host.clone(),
+                plugin_id: view.plugin_id.clone(),
+                link: view.link.clone(),
+                expires_at: view.expires_at,
+            });
         }
         self.wait(&asker.plugin_id, view).await.map(|token| Answer {
             token,

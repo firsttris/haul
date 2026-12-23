@@ -772,6 +772,7 @@
   "scripts_eventQueueStarted": "Warteschlange gestartet",
   "scripts_eventPackageStarted": "Paket gestartet",
   "scripts_eventDownloadStarted": "Datei gestartet",
+  "scripts_eventCaptchaWaiting": "Captcha wartet",
   "scripts_eventExtractStarted": "Entpacken gestartet",
   "scripts_eventQueueFinished": "Warteschlange fertig",
   "server_desktop_folderRelative": "Der Ordner braucht einen vollständigen Pfad, z. B. /home/name/Downloads/Haul.",

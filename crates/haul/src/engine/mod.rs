@@ -12,6 +12,8 @@ mod multihoster_tests;
 mod proxy_tests;
 mod resolve;
 #[cfg(test)]
+mod script_captcha_tests;
+#[cfg(test)]
 mod script_extract_tests;
 #[cfg(test)]
 mod script_queue_tests;
@@ -168,7 +170,7 @@ impl Engine {
             plugins.direct_clients(None).follow,
         ));
         let scripts = crate::scripts::Scripts::new(db.clone(), events.clone(), cfg.scripts_dir());
-        Ok(Arc::new(Self {
+        let engine = Arc::new(Self {
             ytdlp,
             scripts,
             script_state: Default::default(),
@@ -189,7 +191,17 @@ impl Engine {
             multihoster_skips: Mutex::new(HashMap::new()),
             archive_passwords: tokio::sync::Mutex::new(()),
             hash_checks: tokio::sync::Semaphore::new(1),
-        }))
+        });
+        if let Some(c) = engine.plugins.captchas() {
+            // Weak: the engine owns the plugins, and they the captchas.
+            let weak = Arc::downgrade(&engine);
+            c.on_waiting(move |waiting| {
+                if let Some(e) = weak.upgrade() {
+                    tokio::spawn(async move { e.captcha_script_event(waiting).await });
+                }
+            });
+        }
+        Ok(engine)
     }
 
     pub fn settings(&self) -> Settings {

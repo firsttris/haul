@@ -56,6 +56,7 @@ folders a script writes to, such as your media library, into the container.
 | `download.started` | Haul takes a file: resolving its link, then loading it. Again after a retry, a wait or a resume |
 | `download.finished` | A file is complete, its checksum was checked (if the hoster published one) and it was moved into the package folder |
 | `download.failed` | A download failed for good: the retries are used up, the file is offline or it needs you. A retry or a wait is no event |
+| `captcha.waiting` | A captcha waits for you: the [solving service](captchas.md#a-solving-service) could not help, or none is set up. Not for passwords Haul asks for |
 | `extract.started` | The extraction of a package starts |
 | `extract.failed` | Extracting a package failed |
 | `package.finished` | All files of a package are done, **after** the extraction if it runs. For most uses this is the one |
@@ -70,6 +71,9 @@ Details:
   another package of the same folder does not send it before that is extracted.
 - `package.started` comes once per package while Haul runs (and again after a restart, or when the package
   was finished and gets more files). It is the first `download.started` of the package.
+- `captcha.waiting` comes for every captcha, so again when the hoster rejects an answer and asks anew. Haul
+  waits 10 minutes for the answer. The captcha can also belong to a link in the link grabber, or to the login of
+  an account.
 - `queue.started` and `queue.finished` belong to no package. **Paused downloads keep the queue open**:
   pausing everything is not the end, so a script that shuts the machine down does not run because of it.
   Failed and finished downloads do not. A new start after an end is a new `queue.started`.
@@ -98,11 +102,15 @@ The event arrives as **JSON on stdin**:
 }
 ```
 
-- `package` is there for every event but `queue.started` and `queue.finished`, which belong to none.
-- `file` is there for `download.*` events only, `hoster` is the id of the hoster plugin (`null` for a
-  plain link). For `download.failed`, `path` is where the file would have gone.
+- `package` is there for every event but `queue.started` and `queue.finished`, which belong to none, and a
+  `captcha.waiting` for an account's login.
+- `file` is there for `download.*` events, and for `captcha.waiting` when it has a `package`; `hoster` is
+  the id of the hoster plugin (`null` for a plain link). For `download.failed`, `path` is where the file would have gone.
 - `error` is there for `download.failed` and `extract.failed`: the reason, as the message key with its
   details (`server_download_afterAttempts {attempts: 5}`), the same text Haul writes to its log.
+- `captcha` is there for `captcha.waiting` only: `{ "kind": "turnstile", "host": "rapidgator.net", "hoster":
+  "rapidgator", "expires": "2026-12-19T18:30:31Z" }`. `kind` is `recaptcha`, `hcaptcha`, `turnstile`, `image`
+  or `grid`; `expires` is when Haul stops waiting.
 - `test` is `true` when the run comes from the **Test** button (see below).
 - `version` grows only when a field changes its meaning; new fields can be added without it, so ignore
   what you do not know.
@@ -114,9 +122,10 @@ For shell scripts that do not want to parse JSON, the same arrives as environmen
 | Variable | Content |
 |---|---|
 | `HAUL_VERSION`, `HAUL_EVENT`, `HAUL_TIME` | version, event and time as in the JSON |
-| `HAUL_PACKAGE_ID`, `HAUL_PACKAGE_NAME`, `HAUL_PACKAGE_FOLDER` | the package (not for `queue.*`) |
-| `HAUL_PATH` | the file for `download.*` events, else the package folder (not for `queue.*`) |
-| `HAUL_FILE_ID`, `HAUL_FILE_NAME`, `HAUL_FILE_SIZE`, `HAUL_HOSTER`, `HAUL_URL` | the file (`download.*` only) |
+| `HAUL_PACKAGE_ID`, `HAUL_PACKAGE_NAME`, `HAUL_PACKAGE_FOLDER` | the package (not for `queue.*` and a login's captcha) |
+| `HAUL_PATH` | the file for `download.*` and `captcha.waiting`, else the package folder (not where there is no package) |
+| `HAUL_FILE_ID`, `HAUL_FILE_NAME`, `HAUL_FILE_SIZE`, `HAUL_HOSTER`, `HAUL_URL` | the file (`download.*` and `captcha.waiting`; for a captcha, `HAUL_HOSTER` is always there and is the plugin that asks) |
+| `HAUL_CAPTCHA_KIND`, `HAUL_CAPTCHA_HOST`, `HAUL_CAPTCHA_EXPIRES` | the captcha (`captcha.waiting` only) |
 | `HAUL_ERROR` | the reason (`download.failed`, `extract.failed`) |
 
 The rest of the environment is Haul's own, **cleaned**: only `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TZ`
@@ -195,6 +204,25 @@ curl --silent --fail --max-time 30 \
   "https://ntfy.example.org/haul"
 ```
 
+## Example: captchas on your phone
+
+`/config/scripts/captcha.sh`, switched on for `captcha.waiting`: a push message through
+[ntfy](https://ntfy.sh) that opens Haul when you tap it. Put in your own topic and Haul's address as your phone
+reaches it.
+
+```sh
+#!/bin/sh
+curl --silent --show-error --fail --max-time 30 \
+  --header "Title: Haul: captcha for $HAUL_CAPTCHA_HOST" \
+  --header "Click: http://server.local:8080" \
+  --data "${HAUL_FILE_NAME:-Account login} ($HAUL_CAPTCHA_KIND)" \
+  "https://ntfy.example.org/haul"
+```
+
+You answer image and picture captchas right in Haul's banner, on the phone as well. reCaptcha, hCaptcha and
+Turnstile need the extension or the userscript in that browser, see
+[Captchas](captchas.md#in-your-browser).
+
 ## Example: Python
 
 `/config/scripts/log.py` with `#!/usr/bin/env python3` (the host or your own image):
@@ -219,5 +247,5 @@ console.log(event.event, event.package.name, Deno.env.get("HAUL_PATH"));
 ## What it does not do
 
 Scripts that change what Haul does (veto a download, rename before saving, hooks Haul waits for), events
-for link grabbing and captchas, and a built-in webhook target are not part of it. A script is told what
+for link grabbing, and a built-in webhook target are not part of it. A script is told what
 happened; it does not decide.

@@ -206,6 +206,41 @@ async fn only_the_chosen_kinds_go_to_the_service() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
+/// The scripts hear of a captcha only when it is the person's turn.
+#[tokio::test]
+async fn a_captcha_the_service_answers_does_not_wait_for_the_person() {
+    let (base, _) = service(Arc::new(|_, body, _| {
+        if body["task"]["websiteKey"] == "HARD" {
+            return json!({ "errorId": 1, "errorCode": "ERROR_CAPTCHA_UNSOLVABLE" });
+        }
+        json!({ "errorId": 0, "status": "ready", "taskId": 1, "solution": { "token": "AUTO" } })
+    }))
+    .await;
+    let c = captchas("2captcha", &base, &["turnstile"]);
+    let told = Arc::new(Mutex::new(Vec::new()));
+    c.on_waiting({
+        let told = told.clone();
+        move |w| told.lock().unwrap().push(w.kind)
+    });
+    assert_eq!(
+        c.request(&asker(&c, "https://a/1"), turnstile()).await,
+        Ok("AUTO".into())
+    );
+    assert!(told.lock().unwrap().is_empty());
+
+    let wait = tokio::spawn({
+        let c = c.clone();
+        let hard = CaptchaRequest {
+            site_key: "HARD".into(),
+            ..turnstile()
+        };
+        async move { c.request(&asker(&c, "https://a/2"), hard).await }
+    });
+    person_answers(&c, "BY HAND").await;
+    assert_eq!(wait.await.unwrap(), Ok("BY HAND".into()));
+    assert_eq!(*told.lock().unwrap(), ["turnstile"]);
+}
+
 /// The balance, and a wrong key reported by getBalance.
 #[tokio::test]
 async fn balance_and_a_wrong_key() {

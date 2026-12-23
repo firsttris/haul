@@ -772,6 +772,7 @@
   "scripts_eventQueueStarted": "Queue started",
   "scripts_eventPackageStarted": "Package started",
   "scripts_eventDownloadStarted": "File started",
+  "scripts_eventCaptchaWaiting": "Captcha waiting",
   "scripts_eventExtractStarted": "Extraction started",
   "scripts_eventQueueFinished": "Queue finished",
   "server_desktop_folderRelative": "The folder needs a full path, e.g. /home/name/Downloads/Haul.",
