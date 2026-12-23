@@ -13,6 +13,9 @@ The Haul extension for Chrome, Edge and Firefox connects your browser to your Ha
 The links land in the **link grabber** with the page they came from, unless you turn on
 *Start sent links right away instead of keeping them in the link grabber* in the extension's settings.
 
+**iPhone, iPad and Safari**: the extension is not available there. An [Apple Shortcut](shortcut.md) sends
+links to Haul from the share sheet.
+
 The extension collects no data and talks only to your Haul server: [Privacy of the extension](extension-privacy.md).
 
 **With the [AppImage](installation.md#desktop-appimage) on your own PC** the extension is optional:

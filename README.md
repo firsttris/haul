@@ -68,6 +68,7 @@ Briefly per area; the details are on the linked page of the [documentation](http
 
 Also: [password-protected files and folders](https://firsttris.github.io/haul/hosters.html#password-protected-files),
 a [Click'n'Load forwarder](https://firsttris.github.io/haul/click-n-load.html) for the desktop,
+*Send to Haul* in the share sheet of [iPhone, iPad and Mac](https://firsttris.github.io/haul/shortcut.html) with an Apple Shortcut,
 a [REST API](https://firsttris.github.io/haul/development.html#api), a debug mode that saves exactly the pages a
 hoster sent ([Debugging a hoster](https://firsttris.github.io/haul/plugins.html#debugging-a-hoster)), and an interface
 in English, German and Simplified Chinese, including every message from the server; plugin messages without a
