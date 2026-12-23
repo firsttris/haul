@@ -45,6 +45,11 @@ export interface Package {
   hasPasswords: boolean;
   /** The proxy profile the package's downloads go through; null: direct. */
   proxyId: number | null;
+  /** Extraction settings the package brought along (`POST /api/links`); null: the setting. */
+  autoExtract: boolean | null;
+  deleteArchives: boolean | null;
+  removeArchiveDownloads: boolean | null;
+  askArchivePassword: boolean | null;
   downloads: Download[];
 }
 

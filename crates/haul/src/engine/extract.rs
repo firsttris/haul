@@ -760,6 +760,27 @@ fn failure_message(rar: bool, has_unrar: bool, found: Causes, failures: Vec<Stri
 }
 
 impl Engine {
+    /// The settings with what the package brings along instead (`AddLinks::auto_extract`, …).
+    async fn extraction_settings(&self, package_id: Option<i64>) -> db::Settings {
+        let settings = self.settings();
+        let package = match package_id {
+            Some(id) => db::get_package(&self.db, id).await.ok().flatten(),
+            None => None,
+        };
+        let Some(p) = package else { return settings };
+        db::Settings {
+            auto_extract: p.auto_extract.unwrap_or(settings.auto_extract),
+            delete_archives: p.delete_archives.unwrap_or(settings.delete_archives),
+            remove_archive_downloads: p
+                .remove_archive_downloads
+                .unwrap_or(settings.remove_archive_downloads),
+            ask_archive_password: p
+                .ask_archive_password
+                .unwrap_or(settings.ask_archive_password),
+            ..settings
+        }
+    }
+
     /// A download finished: once the whole package is done, extract it and/or move it.
     pub(super) async fn on_download_finished(self: Arc<Self>, package_id: i64) {
         let Ok(downloads) = db::package_downloads(&self.db, package_id).await else {
@@ -769,7 +790,10 @@ impl Engine {
             return;
         }
         let groups = self.package_sets(package_id).await;
-        let auto_extract = self.settings().auto_extract;
+        let auto_extract = self
+            .extraction_settings(Some(package_id))
+            .await
+            .auto_extract;
         // A volume still loading in another package of this folder: that one's end starts it.
         // Without extraction there is nothing to wait for.
         let mut waiting = auto_extract && !groups.is_empty();
@@ -996,24 +1020,16 @@ impl Engine {
             }
         }
         self.set_extract_progress(rel, package_id, None);
-        if result.is_ok() && self.settings().delete_archives {
+        let settings = self.extraction_settings(package_id).await;
+        if result.is_ok() && settings.delete_archives {
             for a in &all {
                 let _ = tokio::fs::remove_file(dir.join(a)).await;
             }
         }
         // JD `isDeleteArchiveDownloadlinksAfterExtraction`: the extracted volumes' entries go
         // from the list (an emptied package with them); the package's other files stay.
-        if result.is_ok() && !all.is_empty() && self.settings().remove_archive_downloads {
-            let ids: Vec<i64> = self
-                .downloads_in_dir(dir)
-                .await
-                .into_iter()
-                .filter(|d| d.status == status::FINISHED && all.contains(&d.name))
-                .map(|d| d.id)
-                .collect();
-            if let Err(e) = self.delete(&ids).await {
-                tracing::warn!("extract: removing the archive downloads: {e:#}");
-            }
+        if result.is_ok() && !all.is_empty() && settings.remove_archive_downloads {
+            self.remove_finished(dir, &all).await;
         }
         // The complete sets are extracted; the incomplete ones are the error (JD leaves an
         // incomplete archive alone and says so).
@@ -1021,6 +1037,20 @@ impl Engine {
             result = Err(anyhow!(incomplete.join("\n")));
         }
         result
+    }
+
+    /// Takes the finished downloads called `names` in `dir` off the list.
+    async fn remove_finished(&self, dir: &Path, names: &[String]) {
+        let ids: Vec<i64> = self
+            .downloads_in_dir(dir)
+            .await
+            .into_iter()
+            .filter(|d| d.status == status::FINISHED && names.contains(&d.name))
+            .map(|d| d.id)
+            .collect();
+        if let Err(e) = self.delete(&ids).await {
+            tracing::warn!("extract: removing the archive downloads: {e:#}");
+        }
     }
 
     /// The downloads that go into `dir`, of any package there (into its folder or a subfolder).
@@ -1100,7 +1130,11 @@ impl Engine {
             Err(f) => f,
         };
         let asker = self.plugins.captchas();
-        if !failed.wrong_password || !self.settings().ask_archive_password || asker.is_none() {
+        let ask = self
+            .extraction_settings(package_id)
+            .await
+            .ask_archive_password;
+        if !failed.wrong_password || !ask || asker.is_none() {
             return Err(anyhow!(failed.message));
         }
         let asker = asker.unwrap();

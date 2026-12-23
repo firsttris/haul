@@ -100,6 +100,7 @@ pub(crate) async fn submit(
         download_password: None,
         // Only set by the browser extension; other senders leave it out: the default applies.
         proxy: form.get("proxy").and_then(|p| p.trim().parse().ok()),
+        ..Default::default()
     };
     match engine.add_links(req).await {
         Ok(id) => {
