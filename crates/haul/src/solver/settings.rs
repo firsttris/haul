@@ -346,4 +346,25 @@ mod tests {
         );
         assert_eq!(c.kinds, ["hcaptcha"]);
     }
+
+    /// OhMyCaptcha never got image captchas, even with `image` in the stored row (the API takes
+    /// any kinds): it must not start as `custom`, which has them.
+    #[tokio::test]
+    async fn a_retired_service_gets_no_images_from_a_stored_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::connect(&dir.path().join("haul.db")).await.unwrap();
+        let secrets = SecretBox::new("s3cret");
+        let solver = super::super::Solver::new(crate::events::Events::new());
+        let row = Stored {
+            provider: RETIRED.into(),
+            address: "omc:9000".into(),
+            kinds: vec!["turnstile".into(), "image".into()],
+            key: secrets.encrypt("SAVED").unwrap(),
+        };
+        db::set_setting(&db, SETTING, &serde_json::to_string(&row).unwrap())
+            .await
+            .unwrap();
+        apply(&solver, &db, &secrets, &Env::default()).await;
+        assert_eq!(solver.config().unwrap().kinds, ["turnstile"]);
+    }
 }
