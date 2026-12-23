@@ -250,7 +250,8 @@ The error text stays with the download, so the UI shows why it waits or failed.
   (`HAUL_UNRAR` and `HAUL_7Z` point to other binaries). Haul tries no password, then the package's
   passwords, the archive's name and the archive password list, and only then asks you. A password
   that works moves to the top of the list. Multi-part sets wait until all parts are there. See
-  [Extraction](extraction.md).
+  [Extraction](extraction.md). The package is marked `pending` in the same step that saves its last
+  file, so a restart in between does not lose the extraction.
 - **Scripts**: executable files of `/config/scripts` that listen to the end of a file or a package,
   see [Scripts](#scripts).
 - **Done view**: shows the done folder as it is on disk. Every path from the browser is resolved
