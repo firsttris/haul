@@ -21,7 +21,7 @@ tools that talk to port 9666 directly, and helps to see what a site really sends
 
    ```bash
    cargo install --root ~/.local --git https://github.com/firsttris/haul haul-cnl
-   haul-cnl --server http://server.local:8080 --token <TOKEN>
+   HAUL_TOKEN=<TOKEN> haul-cnl --server http://server.local:8080
    ```
 
    Instead of the flags, `HAUL_SERVER` and `HAUL_TOKEN` work too. `--listen` or `HAUL_CNL_LISTEN`

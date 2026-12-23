@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { post, type SettingsView } from '../../api';
 import { DesktopSettings } from '../../components/DesktopSettings';
@@ -7,6 +7,7 @@ import { LANGS, type Lang, setLang, useLang } from '../../i18n';
 import * as m from '../../paraglide/messages';
 
 function Password() {
+  const qc = useQueryClient();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const change = useMutation({
@@ -14,6 +15,8 @@ function Password() {
     onSuccess: () => {
       setCurrent('');
       setNext('');
+      // The server ended every session with the password change: back to the login.
+      void qc.invalidateQueries({ queryKey: ['auth'] });
     },
   });
   function submit(e: FormEvent) {

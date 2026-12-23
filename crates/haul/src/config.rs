@@ -38,6 +38,9 @@ pub struct Config {
     /// Desktop mode (`haul desktop`, the AppImage): the token the window logs in with. Set, there
     /// is no login to create; the server listens on 127.0.0.1 only.
     pub desktop_token: Option<String>,
+    /// Marks the session cookie `Secure` also when Haul itself only sees HTTP (TLS at a reverse
+    /// proxy that does not set `X-Forwarded-Proto`). `HAUL_COOKIE_SECURE`.
+    pub cookie_secure: bool,
 }
 
 /// Defaults that the environment variables override: the server's (Docker, systemd) or the
@@ -84,6 +87,7 @@ impl Config {
         let app_secret = var("APP_SECRET").or(d.app_secret).context(
             "APP_SECRET is not set; it encrypts stored account passwords and must stay stable",
         )?;
+        validate_app_secret(&app_secret)?;
         let initial_user = match (var("HAUL_USER"), var("HAUL_PASSWORD")) {
             (Some(u), Some(p)) => Some((u, p)),
             _ => None,
@@ -112,8 +116,31 @@ impl Config {
                 None => Some(YTDLP_RELEASE.into()),
             },
             desktop_token: None,
+            cookie_secure: parse_flag(var("HAUL_COOKIE_SECURE").as_deref()),
         })
     }
+}
+
+/// `change-me` is the placeholder in the shipped Compose/Quadlet examples: keeping it would
+/// encrypt every stored password with a public key.
+fn validate_app_secret(secret: &str) -> Result<()> {
+    if matches!(
+        secret.trim().to_ascii_lowercase().as_str(),
+        "change-me" | "changeme"
+    ) {
+        anyhow::bail!(
+            "APP_SECRET is still the placeholder \"{}\"; set a random value (openssl rand -hex 32)",
+            secret.trim()
+        );
+    }
+    Ok(())
+}
+
+fn parse_flag(value: Option<&str>) -> bool {
+    matches!(
+        value.map(str::trim).map(str::to_ascii_lowercase).as_deref(),
+        Some("1" | "true" | "yes" | "on")
+    )
 }
 
 impl Config {
@@ -128,5 +155,25 @@ impl Config {
 
     pub fn db_path(&self) -> PathBuf {
         self.config_dir.join("haul.db")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placeholder_secrets_are_refused() {
+        assert!(validate_app_secret("change-me").is_err());
+        assert!(validate_app_secret(" CHANGEME ").is_err());
+        assert!(validate_app_secret("0123456789abcdef").is_ok());
+    }
+
+    #[test]
+    fn flags() {
+        assert!(parse_flag(Some("true")));
+        assert!(parse_flag(Some(" 1 ")));
+        assert!(!parse_flag(Some("false")));
+        assert!(!parse_flag(None));
     }
 }

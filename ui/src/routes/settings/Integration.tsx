@@ -54,7 +54,7 @@ function ClickAndLoad({ isSet }: { isSet: boolean }) {
         <>
           <div className="notice info">{m.settings_tokenOnce()}</div>
           <div className="token">{token}</div>
-          <pre className="code">{`${FORWARDER} --server ${server} --token ${token}`}</pre>
+          <pre className="code">{`HAUL_TOKEN=${token} ${FORWARDER} --server ${server}`}</pre>
         </>
       ) : (
         <div className="subtitle" style={{ fontSize: 13 }}>

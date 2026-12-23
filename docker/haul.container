@@ -27,7 +27,8 @@ Volume=%h/haul/downloads/done:/downloads/done:Z
 # SecurityLabelDisable=true
 
 # Encrypts stored account passwords. Keep it stable and secret: openssl rand -hex 32
-Environment=APP_SECRET=change-me
+# Required: uncomment and put the generated value here (the placeholder refuses to start).
+# Environment=APP_SECRET=change-me
 # Optional: create the web login on the first start instead of in the UI
 # Environment=HAUL_USER=admin
 # Environment=HAUL_PASSWORD=change-me-too

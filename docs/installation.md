@@ -22,7 +22,8 @@ its own window.
 ```bash
 mkdir haul && cd haul
 curl -O https://raw.githubusercontent.com/firsttris/haul/main/docker/docker-compose.yml
-# set APP_SECRET and your download folders, then
+# set your download folders, then create the required secret:
+echo "APP_SECRET=$(openssl rand -hex 32)" > .env
 docker compose up -d
 ```
 
@@ -42,7 +43,7 @@ services:
       - ./downloads/tmp:/downloads/tmp
       - ./downloads/done:/downloads/done
     environment:
-      - APP_SECRET=change-me    # openssl rand -hex 32
+      - APP_SECRET=${APP_SECRET:?set APP_SECRET (openssl rand -hex 32)}
       - HAUL_CF_SOLVER=http://byparr:8191
 
   # Cloudflare solver, see Cloudflare check
@@ -249,6 +250,7 @@ Then:
 | `HAUL_DONE_DIR` | `/downloads/done` | Finished downloads |
 | `HAUL_LISTEN` | `0.0.0.0:8080` | Web UI and API; in the [desktop mode](#desktop-appimage) only its port counts, Haul stays on 127.0.0.1 |
 | `HAUL_CNL_LISTEN` | `0.0.0.0:9666` in the image, else `127.0.0.1:9666` | Click'n'Load; `off` turns it off. Publish it only on `127.0.0.1`. |
+| `HAUL_COOKIE_SECURE` | `false` | Marks the session cookie `Secure` when Haul itself runs HTTP behind a TLS reverse proxy that does not set `X-Forwarded-Proto: https` |
 | `HAUL_BUILTIN_PLUGINS` | `/app/plugins` in the image, else unset | Folder with the plugins that come with Haul; unset means the ones built into the binary |
 | `HAUL_USER_AGENT` | a desktop browser | User-Agent sent to hosters |
 | `HAUL_CF_SOLVER` | – | [Cloudflare solver](cloudflare.md) (Byparr or FlareSolverr), e.g. `http://byparr:8191`; the address under **Settings** takes precedence |
@@ -314,6 +316,7 @@ Haul is a single HTTP service on port 8080. The live progress uses Server-Sent E
 location / {
     proxy_pass http://127.0.0.1:8080;
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;   # marks the session cookie Secure
     proxy_buffering off;          # live progress (SSE)
     proxy_read_timeout 1h;
 }

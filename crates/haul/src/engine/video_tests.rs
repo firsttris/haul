@@ -66,6 +66,7 @@ async fn setup() -> Setup {
     std::fs::write(&fake, script).unwrap();
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
     let cfg = Config {
+        cookie_secure: false,
         listen: "127.0.0.1:0".parse().unwrap(),
         cnl_listen: None,
         config_dir: root.join("config"),

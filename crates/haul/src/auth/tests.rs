@@ -1,0 +1,182 @@
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::{header, HeaderMap, Method, Request, StatusCode};
+use axum::Router;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+use crate::api::App;
+use crate::config::{Config, Defaults};
+use crate::engine::Engine;
+use crate::events::Events;
+use crate::plugins::PluginManager;
+
+async fn app(dir: &std::path::Path) -> (Router, Arc<Engine>) {
+    let mut cfg = Config::from_env_with(Defaults {
+        config_dir: dir.join("config"),
+        tmp_dir: dir.join("tmp"),
+        done_dir: dir.join("done"),
+        listen: "127.0.0.1:0".parse().unwrap(),
+        app_secret: Some("test".into()),
+    })
+    .unwrap();
+    cfg.config_dir = dir.join("config");
+    cfg.cnl_listen = None;
+    cfg.initial_user = Some(("admin".into(), "initial-password".into()));
+    std::fs::create_dir_all(&cfg.config_dir).unwrap();
+    let db = crate::db::connect(&cfg.db_path()).await.unwrap();
+    let events = Events::new();
+    let captchas = Arc::new(crate::captcha::Captchas::new(events.clone()));
+    let plugins = Arc::new(PluginManager::new(vec![], None));
+    let engine = Engine::new(db, cfg, plugins, events).await.unwrap();
+    let app = Arc::new(App {
+        engine: engine.clone(),
+        captchas,
+        login_limiter: Default::default(),
+    });
+    crate::auth::ensure_initial_user(&app).await.unwrap();
+    (crate::api::router(app), engine)
+}
+
+async fn send(
+    r: &Router,
+    method: Method,
+    uri: &str,
+    body: Option<Value>,
+    extra: HeaderMap,
+) -> (StatusCode, HeaderMap) {
+    let mut req = Request::builder().method(method).uri(uri);
+    for (k, v) in &extra {
+        req = req.header(k, v);
+    }
+    let body = match body {
+        Some(v) => {
+            req = req.header(header::CONTENT_TYPE, "application/json");
+            Body::from(v.to_string())
+        }
+        None => Body::empty(),
+    };
+    let resp = r.clone().oneshot(req.body(body).unwrap()).await.unwrap();
+    let status = resp.status();
+    (status, resp.headers().clone())
+}
+
+fn session_cookie(headers: &HeaderMap) -> String {
+    headers
+        .get(header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string()
+}
+
+#[tokio::test]
+async fn login_cookie_is_secure_behind_https_proxy() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    let creds = json!({ "user": "admin", "password": "initial-password" });
+    let (status, headers) = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(creds.clone()),
+        HeaderMap::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let cookie = headers.get(header::SET_COOKIE).unwrap().to_str().unwrap();
+    assert!(!cookie.contains("Secure"));
+    let mut https = HeaderMap::new();
+    https.insert("x-forwarded-proto", "https".parse().unwrap());
+    let (status, headers) = send(&r, Method::POST, "/auth/login", Some(creds), https).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let cookie = headers.get(header::SET_COOKIE).unwrap().to_str().unwrap();
+    assert!(cookie.contains("Secure"), "{cookie}");
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn password_change_ends_every_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    let mut headers = HeaderMap::new();
+    let (status, set) = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(json!({ "user": "admin", "password": "initial-password" })),
+        headers.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    headers.insert(header::COOKIE, session_cookie(&set).parse().unwrap());
+
+    let (status, _) = send(&r, Method::GET, "/packages", None, headers.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let change = json!({ "current": "initial-password", "new": "a-longer-password" });
+    let (status, _) = send(
+        &r,
+        Method::POST,
+        "/auth/password",
+        Some(change),
+        headers.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // The cookie that changed the password is dead too.
+    let (status, _) = send(&r, Method::GET, "/packages", None, headers).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // And the old password no longer signs in.
+    let (status, _) = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(json!({ "user": "admin", "password": "initial-password" })),
+        HeaderMap::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(json!({ "user": "admin", "password": "a-longer-password" })),
+        HeaderMap::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn too_many_wrong_passwords_lock_the_login() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    for _ in 0..5 {
+        let (status, _) = send(
+            &r,
+            Method::POST,
+            "/auth/login",
+            Some(json!({ "user": "admin", "password": "wrong-password" })),
+            HeaderMap::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let (status, _) = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(json!({ "user": "admin", "password": "initial-password" })),
+        HeaderMap::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    engine.shutdown().await;
+}

@@ -575,6 +575,38 @@ fn staging_dir(archive: &Path, dest: &Path) -> PathBuf {
     dest.join(format!(".haul-extract-{name}"))
 }
 
+/// Validates the staging tree and merges it into the destination folder.
+fn validate_and_merge(from: &Path, to: &Path) -> std::io::Result<()> {
+    validate_tree(from, from)?;
+    merge_into(from, to)
+}
+
+/// Rejects entries an archive must never put into the done folder: symlinks, special files and
+/// anything that is neither a regular file nor a directory. Runs on the staging tree before it
+/// is merged, so a symlink planted by an archive does not end up in the user's folders.
+fn validate_tree(root: &Path, dir: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let kind = entry.file_type()?;
+        if kind.is_symlink() || !(kind.is_dir() || kind.is_file()) {
+            let name = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .display()
+                .to_string();
+            return Err(std::io::Error::other(crate::msg!(
+                "server_extract_unsafeEntry",
+                name = name
+            )));
+        }
+        if kind.is_dir() {
+            validate_tree(root, &path)?;
+        }
+    }
+    Ok(())
+}
+
 /// Moves everything from `from` into `to`, replacing files of the same name and merging
 /// folders, then removes `from`. A file where `to` has a folder (or the other way round) is an
 /// error: a folder of the user's is never replaced.
@@ -652,7 +684,7 @@ async fn extract_one(
             let run = run_tool(cmd, on_progress).await;
             if matches!(&run, Ok(r) if r.ok || only_permissions_failed(tool, r)) {
                 let (from, to) = (staging.clone(), dest.to_path_buf());
-                let moved = tokio::task::spawn_blocking(move || merge_into(&from, &to))
+                let moved = tokio::task::spawn_blocking(move || validate_and_merge(&from, &to))
                     .await
                     .map_err(std::io::Error::other)
                     .and_then(|r| r);
@@ -1910,6 +1942,18 @@ mod staging_tests {
         .unwrap();
         assert!(!refused);
         assert_eq!(group, MEDIA, "the file got Haul's group, not the folder's");
+    }
+
+    #[test]
+    fn a_tree_with_a_symlink_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("ok.txt"), "ok").unwrap();
+        std::fs::create_dir(root.join("sub")).unwrap();
+        std::fs::write(root.join("sub/ok.txt"), "ok").unwrap();
+        assert!(validate_tree(root, root).is_ok());
+        std::os::unix::fs::symlink("/etc", root.join("sub/escape")).unwrap();
+        assert!(validate_tree(root, root).is_err());
     }
 
     #[test]
