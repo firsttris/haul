@@ -174,6 +174,31 @@ async fn the_api_tells_status_folder_speed_and_time_left() {
     assert_eq!(read().await["eta"], serde_json::Value::Null);
 }
 
+/// A failed file, or one offline at the start, loads no more: the others' time left stands
+/// without it, also when its size was never known.
+#[tokio::test]
+async fn the_time_left_is_that_of_the_files_that_still_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    e.shutdown().await;
+    for gone in [
+        (status::FAILED, Some(9000), 0),
+        (status::FAILED, None, 0),
+        (status::COLLECTED, None, 0),
+    ] {
+        let pkg = package(
+            &e,
+            true,
+            None,
+            &[(status::DOWNLOADING, Some(1000), 400), gone],
+        )
+        .await;
+        let loading = e.package_ids(pkg).await.unwrap()[0];
+        e.speeds.lock().unwrap().insert(loading, 100);
+        assert_eq!(state(&e, pkg).await.eta, Some(6), "{gone:?}");
+    }
+}
+
 fn seven() -> Option<String> {
     extract::available_tools()
         .into_iter()
@@ -232,6 +257,50 @@ async fn a_package_is_not_finished_before_its_extraction() {
         let p = db::get_package(&e.db, pkg).await.unwrap().unwrap();
         assert_eq!(p.extract.as_deref(), archive.then_some("done"), "{name}");
         let _ = std::fs::remove_file(&extracted);
+    }
+    e.shutdown().await;
+}
+
+/// The package's own `autoExtract` counts for that too, not only the setting.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_package_with_its_own_auto_extract_is_not_finished_before_its_extraction() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let folder = e.cfg.done_dir.join("Quasarr/Film");
+    for own in [true, false] {
+        let users = db::Settings {
+            auto_extract: !own,
+            ..e.settings()
+        };
+        e.update_settings(users).await.unwrap();
+        let pkg = package(&e, true, None, &[(status::PAUSED, None, 0)]).await;
+        sqlx::query("UPDATE packages SET auto_extract = ? WHERE id = ?")
+            .bind(own)
+            .bind(pkg)
+            .execute(&e.db)
+            .await
+            .unwrap();
+        finish_only_file(&e, &seven, dir.path(), pkg, "film.7z").await;
+        let first = state(&e, pkg).await.status;
+        let extracted = folder.join("film.txt").exists();
+        if own {
+            assert!(first == PackageStatus::Extracting || extracted, "{first:?}");
+        } else {
+            assert_eq!(first, PackageStatus::Finished);
+        }
+        for _ in 0..1000 {
+            if state(&e, pkg).await.status == PackageStatus::Finished {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(folder.join("film.txt").exists(), own);
+        let _ = std::fs::remove_dir_all(&folder);
     }
     e.shutdown().await;
 }

@@ -132,6 +132,57 @@ async fn a_package_can_fail_instead_of_asking_for_the_password() {
     e.shutdown().await;
 }
 
+/// "Clear finished" takes a package off the list while its extraction still runs: what it
+/// brought along holds to the end.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_package_taken_off_the_list_while_extracting_keeps_its_options() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = PluginManager::new(vec![], None);
+    let captchas = Arc::new(crate::captcha::Captchas::new(crate::events::Events::new()));
+    plugins.set_captchas(captchas.clone());
+    let e = engine_with(dir.path(), plugins).await;
+    // The setting is the opposite of what the package wants, both ways.
+    for (name, own, kept) in [("Keep", false, true), ("Drop", true, false)] {
+        let users = Settings {
+            delete_archives: !own,
+            ..e.settings()
+        };
+        e.update_settings(users).await.unwrap();
+        e.set_archive_passwords(vec![]).await.unwrap();
+        let options = format!(r#"{{"deleteArchives": {own}}}"#);
+        let pkg = package(&e, &seven, dir.path(), name, true, &options).await;
+        let job = tokio::spawn({
+            let e = e.clone();
+            async move { e.extract_package(pkg).await.map(|_| ()) }
+        });
+        // The question for the password holds the extraction until the package is gone.
+        let question = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+            loop {
+                if let Some(q) = captchas.list().pop() {
+                    break q;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        e.clear_finished().await.unwrap();
+        assert!(db::get_package(&e.db, pkg).await.unwrap().is_none());
+        assert!(captchas.solve(&question.id, &question.secret, "secret"));
+        job.await.unwrap().unwrap();
+        let folder = e.cfg.done_dir.join(name);
+        assert!(folder.join("film.txt").exists());
+        let archive = folder.join(format!("{name}.7z"));
+        assert_eq!(archive.exists(), kept, "{name}");
+    }
+    e.shutdown().await;
+}
+
 /// Starting only some files moves them into a new package, which keeps the options.
 #[tokio::test]
 async fn a_package_started_in_parts_keeps_its_options() {

@@ -8,11 +8,11 @@ mod limiter;
 mod multihoster;
 #[cfg(test)]
 mod multihoster_tests;
+#[cfg(test)]
+mod package_extraction_tests;
 pub mod package_state;
 #[cfg(test)]
 mod package_state_tests;
-#[cfg(test)]
-mod package_extraction_tests;
 #[cfg(test)]
 mod proxy_tests;
 #[cfg(test)]
