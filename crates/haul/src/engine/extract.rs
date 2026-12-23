@@ -759,7 +759,47 @@ fn failure_message(rar: bool, has_unrar: bool, found: Causes, failures: Vec<Stri
     }
 }
 
+/// Marks the package for its extraction once all its files are finished. `pending` survives a
+/// restart (`resume_pending_extractions`) and goes again if there is nothing to extract.
+/// `auto_extract`: the setting, for a package without its own.
+pub(super) async fn expect_extraction(
+    db: &mut sqlx::SqliteConnection,
+    package_id: i64,
+    auto_extract: bool,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE packages SET extract = 'pending', extract_error = NULL
+         WHERE id = ?1 AND extract IS NOT 'running' AND COALESCE(auto_extract, ?3)
+         AND NOT EXISTS (SELECT 1 FROM downloads WHERE package_id = ?1 AND status != ?2)",
+    )
+    .bind(package_id)
+    .bind(status::FINISHED)
+    .bind(auto_extract)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 impl Engine {
+    /// The settings with what the package brings along instead (`AddLinks::auto_extract`, …).
+    /// Takes the package itself, as read when its extraction began: it can be off the list
+    /// before the end ("Clear finished"), and its choice still counts.
+    fn extraction_settings(&self, package: Option<&db::Package>) -> db::Settings {
+        let settings = self.settings();
+        let Some(p) = package else { return settings };
+        db::Settings {
+            auto_extract: p.auto_extract.unwrap_or(settings.auto_extract),
+            delete_archives: p.delete_archives.unwrap_or(settings.delete_archives),
+            remove_archive_downloads: p
+                .remove_archive_downloads
+                .unwrap_or(settings.remove_archive_downloads),
+            ask_archive_password: p
+                .ask_archive_password
+                .unwrap_or(settings.ask_archive_password),
+            ..settings
+        }
+    }
+
     /// A download finished: once the whole package is done, extract it and/or move it.
     pub(super) async fn on_download_finished(self: Arc<Self>, package_id: i64) {
         let Ok(downloads) = db::package_downloads(&self.db, package_id).await else {
@@ -768,26 +808,47 @@ impl Engine {
         if downloads.iter().any(|d| d.status != status::FINISHED) {
             return;
         }
-        let groups = self.package_sets(package_id).await;
-        let auto_extract = self.settings().auto_extract;
-        // A volume still loading in another package of this folder: that one's end starts it.
+        let Ok(package) = db::get_package(&self.db, package_id).await else {
+            return;
+        };
+        let auto_extract = self.extraction_settings(package.as_ref()).auto_extract;
         // Without extraction there is nothing to wait for.
-        let mut waiting = auto_extract && !groups.is_empty();
-        for (dir, sets) in &groups {
-            let loading = self.loading_names(dir).await;
-            if !sets.iter().all(|(_, members)| {
-                !loading.is_empty() && self.loading_volumes(members, &loading).is_some()
-            }) {
-                waiting = false;
-            }
-        }
-        if waiting {
-            if !groups.is_empty() {
-                tracing::info!(package_id, "extract: waiting for volumes still downloading");
-            }
+        if auto_extract && self.waits_for_volumes(package_id).await {
+            tracing::info!(package_id, "extract: waiting for volumes still downloading");
+            self.drop_pending_extraction(package_id).await;
             return;
         }
         self.complete_package(package_id, auto_extract).await;
+    }
+
+    /// Whether every archive of the package has a volume still loading in another package of
+    /// its folder: that one's end starts the extraction.
+    async fn waits_for_volumes(&self, package_id: i64) -> bool {
+        let groups = self.package_sets(package_id).await;
+        for (dir, sets) in &groups {
+            let loading = self.loading_names(dir).await;
+            if !sets
+                .iter()
+                .all(|(_, members)| self.loading_volumes(members, &loading).is_some())
+            {
+                return false;
+            }
+        }
+        !groups.is_empty()
+    }
+
+    /// The expected extraction does not come (see `expect_extraction`).
+    async fn drop_pending_extraction(&self, package_id: i64) {
+        let dropped =
+            sqlx::query("UPDATE packages SET extract = NULL WHERE id = ? AND extract = 'pending'")
+                .bind(package_id)
+                .execute(&self.db)
+                .await;
+        match dropped {
+            Ok(r) if r.rows_affected() > 0 => self.events.changed(Topic::Downloads),
+            Ok(_) => {}
+            Err(e) => tracing::warn!(package_id, "extract: {e:#}"),
+        }
     }
 
     /// All files of the package are done: extract it if that is on, then tell the scripts it is
@@ -797,12 +858,16 @@ impl Engine {
         if extract {
             match self.extract_package(package_id).await {
                 Ok(Extraction::Busy) => return,
-                Ok(_) => {}
+                Ok(Extraction::Done) => {}
+                Ok(Extraction::Nothing) => self.drop_pending_extraction(package_id).await,
                 Err(e) => {
                     tracing::warn!(package_id, "extract: {e:#}");
                     return;
                 }
             }
+        } else {
+            // Switched off since the last file ended.
+            self.drop_pending_extraction(package_id).await;
         }
         self.package_finished_script_event(package_id).await;
     }
@@ -813,6 +878,10 @@ impl Engine {
             .await
             .unwrap_or_default();
         for id in ids {
+            if self.waits_for_volumes(id).await {
+                self.drop_pending_extraction(id).await;
+                continue;
+            }
             self.complete_package(id, true).await;
         }
     }
@@ -902,7 +971,7 @@ impl Engine {
         for (dir, sets) in groups {
             let rel = files::relative(&self.done_dir(), &dir);
             if let Err(e) = self
-                .extract_dir(&dir, &rel, Some(package_id), &passwords, Some(sets))
+                .extract_dir(&dir, &rel, Some(&pkg), &passwords, Some(sets))
                 .await
             {
                 errors.push(format!("{e:#}"));
@@ -935,10 +1004,11 @@ impl Engine {
         &self,
         dir: &Path,
         rel: &str,
-        package_id: Option<i64>,
+        package: Option<&db::Package>,
         passwords: &[String],
         only: Option<Vec<ArchiveSet>>,
     ) -> Result<()> {
+        let package_id = package.map(|p| p.id);
         let sets: Vec<ArchiveSet> = match only {
             Some(sets) => sets,
             None => {
@@ -988,7 +1058,7 @@ impl Engine {
                 );
             };
             if let Err(e) = self
-                .extract_archive(dir, a, package_id, passwords, &mut report)
+                .extract_archive(dir, a, package, passwords, &mut report)
                 .await
             {
                 result = Err(anyhow!("{a}: {e:#}"));
@@ -996,24 +1066,16 @@ impl Engine {
             }
         }
         self.set_extract_progress(rel, package_id, None);
-        if result.is_ok() && self.settings().delete_archives {
+        let settings = self.extraction_settings(package);
+        if result.is_ok() && settings.delete_archives {
             for a in &all {
                 let _ = tokio::fs::remove_file(dir.join(a)).await;
             }
         }
         // JD `isDeleteArchiveDownloadlinksAfterExtraction`: the extracted volumes' entries go
         // from the list (an emptied package with them); the package's other files stay.
-        if result.is_ok() && !all.is_empty() && self.settings().remove_archive_downloads {
-            let ids: Vec<i64> = self
-                .downloads_in_dir(dir)
-                .await
-                .into_iter()
-                .filter(|d| d.status == status::FINISHED && all.contains(&d.name))
-                .map(|d| d.id)
-                .collect();
-            if let Err(e) = self.delete(&ids).await {
-                tracing::warn!("extract: removing the archive downloads: {e:#}");
-            }
+        if result.is_ok() && !all.is_empty() && settings.remove_archive_downloads {
+            self.remove_finished(dir, &all).await;
         }
         // The complete sets are extracted; the incomplete ones are the error (JD leaves an
         // incomplete archive alone and says so).
@@ -1021,6 +1083,20 @@ impl Engine {
             result = Err(anyhow!(incomplete.join("\n")));
         }
         result
+    }
+
+    /// Takes the finished downloads called `names` in `dir` off the list.
+    async fn remove_finished(&self, dir: &Path, names: &[String]) {
+        let ids: Vec<i64> = self
+            .downloads_in_dir(dir)
+            .await
+            .into_iter()
+            .filter(|d| d.status == status::FINISHED && names.contains(&d.name))
+            .map(|d| d.id)
+            .collect();
+        if let Err(e) = self.delete(&ids).await {
+            tracing::warn!("extract: removing the archive downloads: {e:#}");
+        }
     }
 
     /// The downloads that go into `dir`, of any package there (into its folder or a subfolder).
@@ -1086,7 +1162,7 @@ impl Engine {
         &self,
         dir: &Path,
         file: &str,
-        package_id: Option<i64>,
+        package: Option<&db::Package>,
         package_passwords: &[String],
         on_progress: &mut (dyn FnMut(u8) + Send),
     ) -> Result<()> {
@@ -1100,23 +1176,14 @@ impl Engine {
             Err(f) => f,
         };
         let asker = self.plugins.captchas();
-        if !failed.wrong_password || !self.settings().ask_archive_password || asker.is_none() {
+        let ask = self.extraction_settings(package).ask_archive_password;
+        if !failed.wrong_password || !ask || asker.is_none() {
             return Err(anyhow!(failed.message));
         }
         let asker = asker.unwrap();
-        let package = match package_id {
-            Some(id) => db::get_package(&self.db, id)
-                .await
-                .ok()
-                .flatten()
-                .map(|p| p.name),
-            None => None,
-        };
+        let name = package.map(|p| p.name.as_str());
         for attempt in 0..3 {
-            let pw = match asker
-                .ask_archive_password(file, package.as_deref(), attempt > 0)
-                .await
-            {
+            let pw = match asker.ask_archive_password(file, name, attempt > 0).await {
                 Ok(pw) => pw,
                 // Cancelled or no answer in time: the failure as it was.
                 Err(_) => break,
@@ -1190,7 +1257,6 @@ impl Engine {
     /// (through its package if it has one, which keeps passwords and status). A file: the set
     /// it belongs to, whichever volume was picked; several volumes of one set run once. Runs in
     /// the background, one job after the other.
-    #[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
     pub fn extract_paths(self: &Arc<Self>, paths: &[String]) -> Result<()> {
         let mut jobs: Vec<(PathBuf, Option<ArchiveSet>)> = Vec::new();
         for rel in paths {
@@ -1245,23 +1311,21 @@ impl Engine {
                 let result = match (package, set) {
                     (Some(id), None) => this.extract_package(id).await.map(|_| ()),
                     (package, set) => {
-                        let passwords = match package {
-                            Some(id) => db::get_package(&this.db, id)
-                                .await
-                                .ok()
-                                .flatten()
-                                .and_then(|p| p.passwords)
-                                .map(|p| {
-                                    p.lines()
-                                        .map(str::trim)
-                                        .filter(|l| !l.is_empty())
-                                        .map(str::to_string)
-                                        .collect()
-                                })
-                                .unwrap_or_default(),
-                            None => Vec::new(),
+                        let package = match package {
+                            Some(id) => db::get_package(&this.db, id).await.ok().flatten(),
+                            None => None,
                         };
-                        this.extract_dir(&dir, &folder, package, &passwords, set.map(|s| vec![s]))
+                        let passwords: Vec<String> = package
+                            .as_ref()
+                            .and_then(|p| p.passwords.as_deref())
+                            .unwrap_or_default()
+                            .lines()
+                            .map(str::trim)
+                            .filter(|l| !l.is_empty())
+                            .map(str::to_string)
+                            .collect();
+                        let only = set.map(|s| vec![s]);
+                        this.extract_dir(&dir, &folder, package.as_ref(), &passwords, only)
                             .await
                     }
                 };

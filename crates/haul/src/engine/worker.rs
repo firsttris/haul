@@ -733,6 +733,7 @@ pub(super) async fn finish_file(
     move_file(path, &dest).await?;
     // Before it counts as finished: nothing comes back for the leftovers of a finished video.
     super::video::remove_work(engine, id).await;
+    let mut tx = engine.db.begin().await?;
     sqlx::query(
         "UPDATE downloads SET status = ?, size = ?, bytes_done = ?, finished_at = ?, error = NULL, name = ?
          WHERE id = ?",
@@ -743,8 +744,13 @@ pub(super) async fn finish_file(
     .bind(now_ms())
     .bind(dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(name))
     .bind(id)
-    .execute(&engine.db)
+    .execute(&mut *tx)
     .await?;
+    // With the last file, in one step: a stop right here must not lose the extraction, and
+    // nobody may see a finished package that is about to be extracted.
+    let auto_extract = engine.settings().auto_extract;
+    super::extract::expect_extraction(&mut tx, pkg.id, auto_extract).await?;
+    tx.commit().await?;
     crate::stats::count_finished(&engine.db, now_ms(), written as i64).await?;
     sqlx::query("DELETE FROM segments WHERE download_id = ?")
         .bind(id)

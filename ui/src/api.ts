@@ -42,9 +42,22 @@ export interface Package {
   extract: 'pending' | 'running' | 'done' | 'failed' | null;
   extractError: string | null;
   createdAt: number;
+  /** The package as a whole, for programs that use the API; the UI shows the downloads. */
+  status: 'collected' | 'crawling' | 'queued' | 'downloading' | 'paused' | 'extracting' | 'finished' | 'failed';
+  /** The package folder on the server. */
+  folder: string;
+  /** Bytes per second. */
+  speed: number;
+  /** Seconds left to download; null while nothing loads or a size is unknown. */
+  eta: number | null;
   hasPasswords: boolean;
   /** The proxy profile the package's downloads go through; null: direct. */
   proxyId: number | null;
+  /** Extraction settings the package brought along (`POST /api/links`); null: the setting. */
+  autoExtract: boolean | null;
+  deleteArchives: boolean | null;
+  removeArchiveDownloads: boolean | null;
+  askArchivePassword: boolean | null;
   downloads: Download[];
 }
 
@@ -158,6 +171,15 @@ export interface Settings {
   defaultProxy: number | null;
   /** Seconds a post-processing script may run before it is stopped. */
   scriptTimeoutSecs: number;
+}
+
+/** An API token of a program (`GET /api/tokens`); the token itself is shown once, on creation. */
+export interface ApiToken {
+  id: number;
+  name: string;
+  createdAt: number;
+  /** To the minute; null: never. */
+  lastUsedAt: number | null;
 }
 
 /** What a script can listen to. */

@@ -9,6 +9,11 @@ mod multihoster;
 #[cfg(test)]
 mod multihoster_tests;
 #[cfg(test)]
+mod package_extraction_tests;
+pub mod package_state;
+#[cfg(test)]
+mod package_state_tests;
+#[cfg(test)]
 mod proxy_tests;
 #[cfg(test)]
 mod queue_tests;
@@ -92,6 +97,8 @@ pub struct Engine {
     /// Where finished downloads go: `cfg.done_dir`, unless the desktop's settings moved it.
     done_dir: RwLock<PathBuf>,
     active: Mutex<HashMap<i64, Active>>,
+    /// Bytes per second of the running downloads, from the last progress tick.
+    speeds: Mutex<HashMap<i64, u64>>,
     wake: Notify,
     limiter: Limiter,
     shutdown: CancellationToken,
@@ -140,6 +147,12 @@ pub struct AddLinks {
     /// The proxy profile the package's downloads go through: `0` is direct, none takes the
     /// default profile of the settings.
     pub proxy: Option<i64>,
+    /// The extraction settings for this package alone, so a program can choose them without
+    /// changing the user's; none follows the setting of the same name.
+    pub auto_extract: Option<bool>,
+    pub delete_archives: Option<bool>,
+    pub remove_archive_downloads: Option<bool>,
+    pub ask_archive_password: Option<bool>,
 }
 
 impl Engine {
@@ -184,6 +197,7 @@ impl Engine {
             events,
             settings: RwLock::new(settings),
             active: Mutex::new(HashMap::new()),
+            speeds: Mutex::new(HashMap::new()),
             wake: Notify::new(),
             limiter,
             shutdown: CancellationToken::new(),
@@ -549,6 +563,7 @@ impl Engine {
                     phase: phase_name(phase),
                 });
             }
+            *self.speeds.lock().unwrap() = items.iter().map(|i| (i.id, i.speed)).collect();
             last = next;
             let extract: Vec<ExtractProgress> = self
                 .extracting
@@ -790,8 +805,9 @@ impl Engine {
         let now = now_ms();
         let mut tx = self.db.begin().await?;
         let pkg_id: i64 = sqlx::query_scalar(
-            "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, proxy_id, created_at)
-             VALUES(?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, proxy_id,
+             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password, created_at)
+             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(&name)
         .bind(&target_dir)
@@ -800,6 +816,10 @@ impl Engine {
         .bind(req.passwords.as_deref().filter(|p| !p.trim().is_empty()))
         .bind(!req.start)
         .bind(proxy_id)
+        .bind(req.auto_extract)
+        .bind(req.delete_archives)
+        .bind(req.remove_archive_downloads)
+        .bind(req.ask_archive_password)
         .bind(now)
         .fetch_one(&mut *tx)
         .await?;
@@ -1216,8 +1236,11 @@ impl Engine {
         }
         let mut tx = self.db.begin().await?;
         let new_id = sqlx::query(
-            "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, created_at)
-             SELECT name, target_dir, source, source_page, passwords, 0, ? FROM packages WHERE id = ?",
+            "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector,
+             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password, created_at)
+             SELECT name, target_dir, source, source_page, passwords, 0,
+             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password, ?
+             FROM packages WHERE id = ?",
         )
         .bind(now_ms())
         .bind(id)
