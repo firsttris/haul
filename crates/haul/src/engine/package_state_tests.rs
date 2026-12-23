@@ -333,7 +333,9 @@ async fn an_extraction_that_never_began_comes_after_a_restart() {
         .await
         .unwrap();
     let mut db = e.db.acquire().await.unwrap();
-    extract::expect_extraction(&mut db, pkg).await.unwrap();
+    extract::expect_extraction(&mut db, pkg, true)
+        .await
+        .unwrap();
     drop(db);
 
     let e = engine(dir.path()).await;

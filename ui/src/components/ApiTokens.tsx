@@ -3,9 +3,8 @@ import { type FormEvent, useState } from 'react';
 import { type ApiToken, api, post } from '../api';
 import { dateTime } from '../format';
 import * as m from '../paraglide/messages';
+import { type Created, shownAfterRemoval } from './api-tokens';
 import { IconTrash } from './icons';
-
-type Created = { name: string; token: string };
 
 function TokenRow({ token, onRemove }: { token: ApiToken; onRemove: () => void }) {
   return (
@@ -39,17 +38,19 @@ export function ApiTokens() {
   const [created, setCreated] = useState<Created | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['settings', 'tokens'] });
   const create = useMutation({
-    mutationFn: (name: string) => post<{ token: string }>('/tokens', { name }),
-    onSuccess: ({ token }, name) => {
-      setCreated({ name, token });
+    mutationFn: (name: string) => post<{ id: number; token: string }>('/tokens', { name }),
+    onSuccess: ({ id, token }, name) => {
+      setCreated({ id, name, token });
       setName('');
       refresh();
     },
   });
   const remove = useMutation({
     mutationFn: (id: number) => api(`/tokens/${id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      setCreated(null);
+    onSuccess: (_, id) => {
+      setCreated((c) => shownAfterRemoval(c, id));
+      // Its error may be the name that just became free.
+      create.reset();
       refresh();
     },
   });

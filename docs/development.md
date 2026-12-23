@@ -217,7 +217,8 @@ downloads:
 | `failed` | nothing runs any more: a file failed or was offline, or the extraction failed (`extract`, `extractError`) |
 
 `folder` is the package folder on the server, `speed` is in bytes per second. `eta` is the seconds until
-all files are loaded; it is `null` while nothing loads or a size is unknown.
+all files are loaded, without failed and offline ones; it is `null` while nothing loads or a size is
+unknown.
 
 Without login:
 

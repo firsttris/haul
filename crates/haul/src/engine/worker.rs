@@ -746,11 +746,10 @@ pub(super) async fn finish_file(
     .bind(id)
     .execute(&mut *tx)
     .await?;
-    if engine.settings().auto_extract {
-        // With the last file, in one step: a stop right here must not lose the extraction, and
-        // nobody may see a finished package that is about to be extracted.
-        super::extract::expect_extraction(&mut tx, pkg.id).await?;
-    }
+    // With the last file, in one step: a stop right here must not lose the extraction, and
+    // nobody may see a finished package that is about to be extracted.
+    let auto_extract = engine.settings().auto_extract;
+    super::extract::expect_extraction(&mut tx, pkg.id, auto_extract).await?;
     tx.commit().await?;
     crate::stats::count_finished(&engine.db, now_ms(), written as i64).await?;
     sqlx::query("DELETE FROM segments WHERE download_id = ?")

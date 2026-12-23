@@ -33,8 +33,8 @@ pub struct PackageState {
     pub folder: String,
     /// Bytes per second over all its downloads.
     pub speed: u64,
-    /// Seconds until all files are loaded, at the current speed. None while nothing loads or a
-    /// size is unknown.
+    /// Seconds until all files that still load are there, at the current speed. None while nothing
+    /// loads or a size is unknown.
     pub eta: Option<u64>,
 }
 
@@ -87,10 +87,14 @@ fn package_status(pkg: &Package, downloads: &[Download]) -> PackageStatus {
     }
 }
 
+/// Without the files that load no more (failed, or offline when the package was started): their
+/// size is often unknown, and nobody waits for them.
 fn seconds_left(downloads: &[Download], speed: u64) -> Option<u64> {
     let left = downloads
         .iter()
-        .filter(|d| d.status != status::FINISHED)
+        .filter(|d| {
+            ![status::FINISHED, status::FAILED, status::COLLECTED].contains(&d.status.as_str())
+        })
         .map(|d| Some(d.size?.saturating_sub(d.bytes_done).max(0) as u64))
         .sum::<Option<u64>>()?;
     (speed > 0).then(|| left.div_ceil(speed))
