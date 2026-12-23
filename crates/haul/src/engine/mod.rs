@@ -1218,8 +1218,8 @@ impl Engine {
     }
 
     /// Starts only the checked downloads of a Linksammler package. They move into a new package
-    /// with the same name, folder and archive passwords; the unchecked ones stay behind in the
-    /// Linksammler. All of them checked (or a package already started): the whole package.
+    /// with the same name, folder, archive passwords and proxy; the unchecked ones stay behind in
+    /// the Linksammler. All of them checked (or a package already started): the whole package.
     /// Returns the package that was started.
     pub async fn start_selected(&self, id: i64, only: &[i64]) -> Result<i64> {
         let pkg = db::get_package(&self.db, id)
@@ -1236,9 +1236,9 @@ impl Engine {
         }
         let mut tx = self.db.begin().await?;
         let new_id = sqlx::query(
-            "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector,
+            "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, proxy_id,
              auto_extract, delete_archives, remove_archive_downloads, ask_archive_password, created_at)
-             SELECT name, target_dir, source, source_page, passwords, 0,
+             SELECT name, target_dir, source, source_page, passwords, 0, proxy_id,
              auto_extract, delete_archives, remove_archive_downloads, ask_archive_password, ?
              FROM packages WHERE id = ?",
         )
