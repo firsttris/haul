@@ -110,6 +110,9 @@
   "captchaSolve": {
     "message": "Captcha lösen"
   },
+  "captchaNotLoaded": {
+    "message": "Das Captcha wurde nicht geladen. Vielleicht blockiert ein Werbeblocker, eine Datenschutz-Erweiterung oder ein DNS-Filter die Adresse $1. Erlaube sie und drücke dann in Haul noch einmal „Lösen“."
+  },
   "captchaSending": {
     "message": "Wird an Haul geschickt …"
   },

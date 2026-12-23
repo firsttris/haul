@@ -89,4 +89,14 @@ describe('manifest', () => {
       expect(script).toEqual({ matches: ['http://*/*', 'https://*/*'], js: ['captcha-page.js'], run_at: 'document_start' });
     }
   });
+
+  // Chrome refuses the widget's script when the extension's world adds it (its own CSP).
+  it("loads the widget in the page's world, before the page is stopped", () => {
+    for (const browser of ['chrome', 'firefox']) {
+      const scripts = manifest(browser, '1.0.0').content_scripts;
+      const widgetAt = scripts.findIndex((c) => c.js.includes('captcha-widget.js'));
+      expect(scripts[widgetAt]).toMatchObject({ run_at: 'document_start', world: 'MAIN' });
+      expect(widgetAt).toBeLessThan(scripts.findIndex((c) => c.js.includes('captcha-page.js')));
+    }
+  });
 });

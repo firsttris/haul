@@ -11,6 +11,11 @@ export const RELEASE = 'haul-captcha-release';
 /** Set on Haul's own pages, so Settings → Captchas can tell the extension is there. */
 export const PRESENT = 'data-haul-extension';
 
+/** Fired on `document` for `captcha-widget.js`, in the page's world: load the widget's script now. */
+export const LOAD = 'haul-captcha-load';
+/** Its answer when the script could not be loaded (blocked, no connection). */
+export const LOAD_FAILED = 'haul-captcha-load-failed';
+
 type Kind = 'recaptcha' | 'hcaptcha' | 'turnstile';
 
 export interface Task {

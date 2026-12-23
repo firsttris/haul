@@ -110,6 +110,9 @@
   "captchaSolve": {
     "message": "处理验证码"
   },
+  "captchaNotLoaded": {
+    "message": "验证码未能加载。可能是广告拦截器、隐私扩展或 DNS 过滤器拦截了 $1：请允许它，然后在 Haul 中再次点击“处理验证码”。"
+  },
   "captchaSending": {
     "message": "正在发送到 Haul …"
   },

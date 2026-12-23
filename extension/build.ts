@@ -17,7 +17,7 @@ for (const browser of ['chrome', 'firefox']) {
   mkdirSync(out, { recursive: true });
   // One build per script: Bun.build bundles the modules shared by several entry points whole
   // into each, while one at a time it leaves out what that script does not use.
-  for (const name of ['background', 'popup', 'options', 'cnl-page', 'cnl-relay', 'captcha-page']) {
+  for (const name of ['background', 'popup', 'options', 'cnl-page', 'cnl-relay', 'captcha-widget', 'captcha-page']) {
     const result = await Bun.build({
       entrypoints: [join(root, 'src', `${name}.ts`)],
       outdir: out,
