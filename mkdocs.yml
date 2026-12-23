@@ -33,6 +33,7 @@ nav:
       - Browser extension: browser-extension.md
       - Privacy of the extension: extension-privacy.md
       - "Click'n'Load": click-n-load.md
+      - "iPhone, iPad and Mac": shortcut.md
   - For developers:
       - Architecture: architecture.md
       - Plugins: plugins.md

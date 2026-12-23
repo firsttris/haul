@@ -80,6 +80,8 @@ navigation and in the search.
     How links from link sites reach your server, and `haul-cnl` for the desktop when you do not want the
     extension.
 
+    [Send links from iPhone, iPad and Mac](shortcut.md)
+
 </div>
 
 ## Build on it
