@@ -23,6 +23,8 @@ mod script_captcha_tests;
 #[cfg(test)]
 mod script_extract_tests;
 #[cfg(test)]
+mod script_order_tests;
+#[cfg(test)]
 mod script_queue_tests;
 #[cfg(test)]
 mod script_tests;

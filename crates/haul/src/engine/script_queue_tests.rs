@@ -12,7 +12,7 @@ use crate::db::status;
 use crate::plugins::PluginManager;
 
 /// Appends the event, and for the queue's events what the script saw: the files in the done folder.
-const LOG: &str = r#"echo "$HAUL_EVENT" >> "$OUT/events"
+pub(super) const LOG: &str = r#"echo "$HAUL_EVENT" >> "$OUT/events"
 case "$HAUL_EVENT" in queue.*) cat > "$OUT/$HAUL_EVENT.json"; env | grep '^HAUL_' | sort > "$OUT/$HAUL_EVENT.env"; find . -type f | sort > "$OUT/$HAUL_EVENT.files"; touch "$OUT/$HAUL_EVENT.done";; esac"#;
 
 fn count(out: &Path, event: &str) -> usize {
@@ -23,7 +23,7 @@ fn count(out: &Path, event: &str) -> usize {
         .count()
 }
 
-async fn add(e: &Arc<Engine>, base: &str, name: &str, files: &[&str]) -> i64 {
+pub(super) async fn add(e: &Arc<Engine>, base: &str, name: &str, files: &[&str]) -> i64 {
     let links: Vec<String> = files.iter().map(|f| format!("{base}/{f}")).collect();
     let pkg = e
         .add_links(AddLinks {
@@ -220,35 +220,6 @@ case "$HAUL_EVENT" in queue.finished) touch "$OUT/done";; esac"#,
     assert!(
         first("download.started") < first("download.finished"),
         "{order}"
-    );
-    e.shutdown().await;
-}
-
-/// The file saved first can be the one told last: the package waits for it all the same.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_package_is_finished_only_after_all_its_files_are_told() {
-    let _path = crate::engine::extract::PATH_LOCK.lock().await;
-    let base = range_server(data(), Arc::new(AtomicU64::new(0))).await;
-    let dir = tempfile::tempdir().unwrap();
-    let out = dir.path().join("out");
-    std::fs::create_dir_all(&out).unwrap();
-    script(dir.path(), &out, "log.sh", LOG);
-    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
-    let events = "download.finished,package.finished,queue.finished";
-    choose(&e, "log.sh", true, events).await;
-    *e.script_state.stall.lock().unwrap() = Some(Duration::from_secs(1));
-    add(&e, &base, "Two", &["file.bin?a=1", "file.bin?a=2"]).await;
-    appears(out.join("queue.finished.done")).await;
-    settle().await;
-    let order = std::fs::read_to_string(out.join("events")).unwrap();
-    assert_eq!(
-        order.lines().collect::<Vec<_>>(),
-        [
-            "download.finished",
-            "download.finished",
-            "package.finished",
-            "queue.finished"
-        ]
     );
     e.shutdown().await;
 }
