@@ -310,7 +310,7 @@ async fn the_api_enables_and_tests_only_scripts_that_exist() {
     assert_eq!(names, ["mine.sh", "plain.sh"]);
     assert_eq!(list["scripts"][0]["enabled"], false);
     assert_eq!(list["scripts"][1]["executable"], false);
-    assert_eq!(list["events"].as_array().unwrap().len(), 9);
+    assert_eq!(list["events"].as_array().unwrap().len(), 10);
 
     let choose = |name: &str, body: &str| call(Method::PUT, &format!("/api/scripts/{name}"), body);
     let on = r#"{"enabled": true, "events": ["package.finished", "extract.failed"]}"#;

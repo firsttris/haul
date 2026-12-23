@@ -9,6 +9,7 @@ const EVENT_TEXT: Record<ScriptEvent, () => string> = {
   'download.started': m.scripts_eventDownloadStarted,
   'download.finished': m.scripts_eventDownloadFinished,
   'download.failed': m.scripts_eventDownloadFailed,
+  'captcha.waiting': m.scripts_eventCaptchaWaiting,
   'extract.started': m.scripts_eventExtractStarted,
   'extract.failed': m.scripts_eventExtractFailed,
   'package.finished': m.scripts_eventPackageFinished,

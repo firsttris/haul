@@ -167,6 +167,7 @@ export type ScriptEvent =
   | 'download.started'
   | 'download.finished'
   | 'download.failed'
+  | 'captcha.waiting'
   | 'extract.started'
   | 'extract.failed'
   | 'package.finished'
