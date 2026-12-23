@@ -10,6 +10,8 @@ mod multihoster;
 mod multihoster_tests;
 #[cfg(test)]
 mod proxy_tests;
+#[cfg(test)]
+mod queue_tests;
 mod resolve;
 #[cfg(test)]
 mod script_captcha_tests;
@@ -393,8 +395,8 @@ impl Engine {
         if running >= max {
             return Ok(());
         }
-        let ids: Vec<i64> = sqlx::query_scalar(
-            "SELECT d.id FROM downloads d JOIN packages p ON p.id = d.package_id
+        let queued: Vec<(i64, Option<String>)> = sqlx::query_as(
+            "SELECT d.id, d.plugin_id FROM downloads d JOIN packages p ON p.id = d.package_id
              WHERE d.status = ? AND (d.retry_at IS NULL OR d.retry_at <= ?)
              ORDER BY p.id, d.id LIMIT ?",
         )
@@ -403,16 +405,33 @@ impl Engine {
         .bind((max - running + 8) as i64)
         .fetch_all(&self.db)
         .await?;
-        let mut started = 0;
-        for id in ids {
-            if running + started >= max {
+        self.start_queued(&queued);
+        Ok(())
+    }
+
+    /// Starts the downloads (with their plugin) while there are free slots. Slots and hoster
+    /// limits count as they are now: both can change while the queue is read, by the settings
+    /// or by a download that just ran into its hoster's limit.
+    fn start_queued(self: &Arc<Self>, queued: &[(i64, Option<String>)]) {
+        for (id, plugin) in queued {
+            // In this order: a worker reports its hoster's limit before it gives up its slot.
+            if self.active_count() >= self.settings().max_parallel as usize {
                 break;
             }
-            if self.start_worker(id) {
-                started += 1;
+            if plugin.as_deref().is_some_and(|p| self.hoster_waits_for(p)) {
+                continue;
             }
+            self.start_worker(*id);
         }
-        Ok(())
+    }
+
+    /// Whether the hoster's limit still holds (`set_hoster_wait`).
+    fn hoster_waits_for(&self, plugin: &str) -> bool {
+        self.hoster_waits
+            .lock()
+            .unwrap()
+            .get(plugin)
+            .is_some_and(|(until, _)| *until > now_ms())
     }
 
     fn start_worker(self: &Arc<Self>, id: i64) -> bool {

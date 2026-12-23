@@ -210,9 +210,7 @@ pub(super) async fn run(
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| d.name.clone());
             let size = tokio::fs::metadata(&file).await?.len();
-            finish_file(engine, d, pkg, &file, name, size).await?;
-            let _ = tokio::fs::remove_dir_all(&dir).await;
-            Ok(())
+            finish_file(engine, d, pkg, &file, name, size).await
         }
         _ => Err(failure(&errors)),
     }

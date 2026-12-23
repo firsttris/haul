@@ -39,10 +39,12 @@ pub fn resolve_entry(root: &Path, rel: &str) -> Result<PathBuf> {
     Ok(full)
 }
 
-/// `a/b/c` relative to `root`, with `/` separators.
+/// `a/b/c` relative to `root`, with `/` separators. `full` may be written with the real path of
+/// `root` or as `root` is configured, for instance through a symlink.
 pub fn relative(root: &Path, full: &Path) -> String {
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    full.strip_prefix(&root)
+    let real = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    full.strip_prefix(&real)
+        .or_else(|_| full.strip_prefix(root))
         .map(|p| {
             p.components()
                 .map(|c| c.as_os_str().to_string_lossy())
@@ -295,6 +297,24 @@ mod tests {
         for bad in ["", " ", ".", "..", "a/b", "a\\b"] {
             assert!(valid_name(bad).is_err(), "{bad:?}");
         }
+    }
+
+    /// A done folder behind a symlink: the engine names its folders by the configured path, the
+    /// Done view by the real one. Both are the same folder.
+    #[test]
+    fn relative_paths_survive_a_symlinked_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("volume");
+        std::fs::create_dir_all(real.join("Pkg/CD1")).unwrap();
+        let root = tmp.path().join("done");
+        std::os::unix::fs::symlink(&real, &root).unwrap();
+        assert_eq!(relative(&root, &root.join("Pkg/CD1")), "Pkg/CD1");
+        assert_eq!(
+            relative(&root, &resolve(&root, "Pkg/CD1").unwrap()),
+            "Pkg/CD1"
+        );
+        assert_eq!(relative(&root, &root), "");
+        assert_eq!(relative(&root, tmp.path()), "");
     }
 
     #[test]
