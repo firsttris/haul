@@ -90,10 +90,11 @@
     script.src = w.src;
     script.async = true;
     // A blocked script would leave the page empty without a word.
+    var blocked = T.blocked + new URL(w.src).host;
     var notLoaded = function () {
       if (document.getElementsByName(w.field).length) return;
       status.style.color = '#f07a6a';
-      status.textContent = T.blocked + new URL(w.src).host;
+      status.textContent = blocked;
     };
     script.onerror = notLoaded;
     setTimeout(notLoaded, 15000);
@@ -144,6 +145,11 @@
     var sent = false;
     var timer = setInterval(function () {
       var fields = document.getElementsByName(w.field);
+      // Only slow, not blocked: the widget is there after all.
+      if (fields.length && status.textContent === blocked) {
+        status.style.color = '#f0a43a';
+        status.textContent = '';
+      }
       for (var i = 0; i < fields.length; i++) {
         if (!sent && fields[i].value) {
           sent = true;

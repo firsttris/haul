@@ -12,12 +12,13 @@
  * mark. When the extension is not set up after all, it lets go (`RELEASE`) and the userscript takes
  * over. On Haul's own pages it leaves a mark (`PRESENT`), so Settings → Captchas knows it is there.
  */
-import { CLAIM, isHaulPage, LOAD, LOAD_FAILED, PRESENT, parseTask, RELEASE, sameServer, type Task, type Widget, widget } from './captcha-task';
+import { CLAIM, isHaulPage, LOAD, LOAD_FAILED, PRESENT, parseTask, RELEASE, sameServer, type Task, widget } from './captcha-task';
 import { t } from './i18n';
 import { loadSettings } from './settings';
 
 const task = window.top === window ? parseTask(location.hash) : null;
 const root = document.documentElement;
+const NOTE_COLOR = '#f0a43a';
 
 if (task && root && !root.hasAttribute(CLAIM)) {
   root.setAttribute(CLAIM, 'extension');
@@ -70,7 +71,7 @@ function page(note: string) {
   const slot = box.appendChild(document.createElement('div'));
   slot.setAttribute('style', 'display:inline-block');
   const status = box.appendChild(document.createElement('p'));
-  status.setAttribute('style', 'margin:18px 0 0;color:#f0a43a');
+  status.setAttribute('style', `margin:18px 0 0;color:${NOTE_COLOR}`);
   status.textContent = note;
   return { slot, status };
 }
@@ -79,9 +80,9 @@ function page(note: string) {
 const LOAD_MS = 15_000;
 
 /** Says when the widget's script is blocked or shows nothing: the page would just stay empty. */
-function watchLoading({ src, field }: Widget, say: (text: string) => void) {
+function watchLoading(field: string, say: () => void) {
   const failed = () => {
-    if (document.getElementsByName(field).length === 0) say(t('captchaNotLoaded', new URL(src).host));
+    if (document.getElementsByName(field).length === 0) say();
   };
   document.addEventListener(LOAD_FAILED, failed);
   setTimeout(failed, LOAD_MS);
@@ -91,23 +92,30 @@ function watchLoading({ src, field }: Widget, say: (text: string) => void) {
 function show(task: Task, server: string) {
   const de = (task.lang || navigator.language).toLowerCase().startsWith('de');
   const w = widget(task, de);
-  const { slot, status } = page('');
+  const note = task.server && !sameServer(task.server, server) ? t('captchaOtherServer', server) : '';
+  const { slot, status } = page(note);
   const el = slot.appendChild(document.createElement('div'));
   el.className = w.cls;
   el.setAttribute('data-sitekey', task.sitekey);
-  if (task.server && !sameServer(task.server, server)) status.textContent = t('captchaOtherServer', server);
   const setStatus = (ok: boolean, text: string) => {
     status.style.color = ok ? '#6fcf97' : '#f07a6a';
     status.textContent = text;
   };
-  watchLoading(w, (text) => setStatus(false, text));
+  const notLoaded = t('captchaNotLoaded', new URL(w.src).host);
+  watchLoading(w.field, () => setStatus(false, notLoaded));
   // `captcha-widget.js` adds the widget's script: from this world Chrome does not let it load.
   document.dispatchEvent(new CustomEvent(LOAD));
 
   // The widget writes its answer into a form field: watched here, since a callback from the
   // extension's world cannot be handed to the widget in the page's world (Chrome and Firefox).
   const timer = setInterval(() => {
-    const answer = [...document.getElementsByName(w.field)].map((f) => (f as HTMLTextAreaElement).value).find(Boolean);
+    const fields = [...document.getElementsByName(w.field)];
+    // Only slow, not blocked: the widget is there after all.
+    if (fields.length > 0 && status.textContent === notLoaded) {
+      status.style.color = NOTE_COLOR;
+      status.textContent = note;
+    }
+    const answer = fields.map((f) => (f as HTMLTextAreaElement).value).find(Boolean);
     if (!answer) return;
     clearInterval(timer);
     status.textContent = t('captchaSending');
