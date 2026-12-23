@@ -22,9 +22,23 @@ pub struct State {
     completing: AtomicUsize,
     /// Packages that told `package.started`, until they are finished.
     started_packages: Mutex<HashSet<i64>>,
+    /// Read while a file is saved as finished until `download.finished` is told, written while a
+    /// package is looked at: whoever sees all its files finished finds them all told.
+    pub(crate) telling: tokio::sync::RwLock<()>,
+    /// Tests: how long the next finished file takes from being saved to telling it.
+    #[cfg(test)]
+    pub(crate) stall: Mutex<Option<std::time::Duration>>,
 }
 
 impl State {
+    #[cfg(test)]
+    pub(crate) async fn stall(&self) {
+        let time = self.stall.lock().unwrap().take();
+        if let Some(time) = time {
+            tokio::time::sleep(time).await;
+        }
+    }
+
     /// A finished download hands over to `on_download_finished`; the queue is not done before
     /// `end_completing`. Counted before the task starts, or the worker could end first.
     pub fn begin_completing(&self) {
@@ -110,6 +124,7 @@ impl Engine {
     /// run by the finish time of the package's newest file, so two downloads that end together
     /// do not tell it twice, and a file added and finished later does.
     pub(crate) async fn package_finished_script_event(&self, package_id: i64) {
+        let _telling = self.script_state.telling.write().await;
         let Ok(Some(package)) = db::get_package(&self.db, package_id).await else {
             return;
         };

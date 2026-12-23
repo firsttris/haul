@@ -12,7 +12,7 @@ use crate::db::status;
 use crate::plugins::PluginManager;
 
 /// Appends the event, and for the queue's events what the script saw: the files in the done folder.
-const LOG: &str = r#"echo "$HAUL_EVENT" >> "$OUT/events"
+pub(super) const LOG: &str = r#"echo "$HAUL_EVENT" >> "$OUT/events"
 case "$HAUL_EVENT" in queue.*) cat > "$OUT/$HAUL_EVENT.json"; env | grep '^HAUL_' | sort > "$OUT/$HAUL_EVENT.env"; find . -type f | sort > "$OUT/$HAUL_EVENT.files"; touch "$OUT/$HAUL_EVENT.done";; esac"#;
 
 fn count(out: &Path, event: &str) -> usize {
@@ -23,7 +23,7 @@ fn count(out: &Path, event: &str) -> usize {
         .count()
 }
 
-async fn add(e: &Arc<Engine>, base: &str, name: &str, files: &[&str]) -> i64 {
+pub(super) async fn add(e: &Arc<Engine>, base: &str, name: &str, files: &[&str]) -> i64 {
     let links: Vec<String> = files.iter().map(|f| format!("{base}/{f}")).collect();
     let pkg = e
         .add_links(AddLinks {
