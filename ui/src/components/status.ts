@@ -64,3 +64,9 @@ export function describe(d: Download, waiting?: Map<string, Waiting>, live?: Liv
 
 export const isActive = (d: Download) => d.status === 'downloading' || d.status === 'resolving';
 export const isWaiting = (d: Download) => d.status === 'queued' || d.status === 'paused' || d.status === 'crawling';
+
+/** Why downloads wait for room on a disk, if any does: it holds up the queue until someone makes some. */
+export function diskFull(downloads: Download[]): string | null {
+  const d = downloads.find((x) => x.status === 'queued' && /"server_download_(noRoom|diskFull)"/.test(x.error ?? ''));
+  return localize(d?.error);
+}

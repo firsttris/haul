@@ -12,6 +12,7 @@ mod config;
 mod crypto;
 mod db;
 mod desktop;
+mod disk;
 mod engine;
 mod events;
 mod files;

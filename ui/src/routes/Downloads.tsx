@@ -19,7 +19,7 @@ import { ANY_ORIGIN, hasOrigin, originLabel, originOptions } from '../components
 import { useProxyName } from '../components/ProxyPicker';
 import { Select } from '../components/Select';
 import { StatCards } from '../components/StatCards';
-import { describe, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
+import { describe, diskFull, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { VirtualRows } from '../components/VirtualRows';
 import { bytes, duration, percent, speed } from '../format';
 import { localize, pickMsg } from '../i18n';
@@ -241,6 +241,7 @@ export function DownloadsPage() {
   });
 
   const active = all.filter(isActive).length;
+  const noRoom = diskFull(all);
   const waiting = all.filter((d) => d.status === 'queued').length;
   const failed = all.filter((d) => d.status === 'failed').length;
   const anyRunning = all.some((d) => isActive(d) || d.status === 'queued');
@@ -287,6 +288,11 @@ export function DownloadsPage() {
         {remove.error && (
           <div className="notice" role="alert">
             {remove.error.message}
+          </div>
+        )}
+        {noRoom && (
+          <div className="notice" role="status">
+            {noRoom}
           </div>
         )}
         {settings?.autoExtract && settings.extractors.length === 0 && (
