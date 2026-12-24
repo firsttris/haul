@@ -38,11 +38,15 @@ describe('k2s', () => {
       `http://keep2share.cc/file/${ID}`,
       `https://k2share.cc/file/${ID}`,
       `https://keep2s.cc/file/info/${ID}`,
+      `https://fileboom.me/file/${ID}`,
+      `https://fboom.me/file/${ID}`,
+      `https://tezfiles.com/file/${ID}`,
+      `https://publish2.me/file/${ID}`,
     ]) {
       expect(re.test(url), url).toBe(true);
     }
-    // Folders, other hosters on the same API and foreign sites.
-    for (const url of [`https://k2s.cc/folder/${ID}`, `https://fileboom.me/file/${ID}`, `https://tezfiles.com/file/${ID}`, `https://example.com/file/${ID}`]) {
+    // Folders and foreign sites.
+    for (const url of [`https://k2s.cc/folder/${ID}`, `https://tezfiles.com/folder/${ID}`, `https://example.com/file/${ID}`]) {
       expect(re.test(url), url).toBe(false);
     }
   });
@@ -50,6 +54,24 @@ describe('k2s', () => {
   it('is a plugin for free downloads, one at a time', () => {
     expect(plugin.accountRequired).toBe(false);
     expect(plugin.serial).toBe(true);
+  });
+});
+
+describe('k2s sister sites', () => {
+  it.each([
+    ['fboom.me', 'https://fboom.me'],
+    ['fileboom.me', 'https://fileboom.me'],
+    ['tezfiles.com', 'https://tezfiles.com'],
+    ['publish2.me', 'https://tezfiles.com'],
+  ])('asks the API of %s at %s', async (domain, site) => {
+    const answers = [error(30, 'captcha required'), json({ status: 'success', code: 200, url: DIRECT })];
+    const ctx = fakeCtx({
+      [`POST ${site}/api/v2/getFilesInfo`]: info(),
+      [`POST ${site}/api/v2/requestCaptcha`]: json({ status: 'success', code: 200, challenge: 'c1', captcha_url: `${site}/api/v2/captcha.html?id=c1` }),
+      [`POST ${site}/api/v2/getUrl`]: () => answers.shift()!,
+    });
+    expect((await plugin.resolve(`https://${domain}/file/${ID}`, ctx)).url).toBe(DIRECT);
+    expect(ctx.captchas[0]).toMatchObject({ pageUrl: `${site}/file/${ID}` });
   });
 });
 

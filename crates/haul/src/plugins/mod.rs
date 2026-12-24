@@ -980,6 +980,34 @@ mod replace_tests {
         for (link, id) in [
             ("https://fileq.net/abcdefghijkl/Film.rar.html", "fileq"),
             ("https://filekeeper.net/abcdefghijkl", "filekeeper"),
+            ("https://hitfile.net/aBc12De", "hitfile"),
+            (
+                "https://nitroflare.com/view/ABC123DEF456/a.rar",
+                "nitroflare",
+            ),
+            (
+                "https://nitroflare.com/folder/12/L2ZvbGRlcg==",
+                "nitroflare",
+            ),
+            ("https://katfile.com/abcdefghijkl/a.rar.html", "katfile"),
+            ("https://alfafile.net/file/AbC1", "alfafile"),
+            ("https://ironfiles.net/file/download/id/123", "ironfiles"),
+            ("https://akirabox.to/AbCdEf123456/folder", "akirabox"),
+            ("https://buzzheavier.com/abcdefghijkl", "buzzheavier"),
+            ("https://clickndownload.org/abcdefghijkl", "clicknupload"),
+            (
+                "https://krakenfiles.com/view/AbCdE12345/file.html",
+                "krakenfiles",
+            ),
+            ("https://down.mdiaload.com/abcdefghijkl", "mdiaload"),
+            (
+                "https://multiup.io/en/mirror/0123456789abcdef0123456789abcdef",
+                "multiup",
+            ),
+            ("https://rapidrar.com/abcdefghijkl", "rapidrar"),
+            ("https://frdl.my/abcdefghijkl", "frdl"),
+            ("https://tezfiles.com/file/abc123", "k2s"),
+            ("https://turbobit.net/abc123.html", "turbobit"),
         ] {
             assert_eq!(
                 pm.find_for(link).map(|p| p.id.clone()).as_deref(),

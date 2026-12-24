@@ -57,6 +57,8 @@ export interface XfsConfig {
   offlinePatterns?: RegExp[];
   namePatterns?: RegExp[];
   sizePatterns?: RegExp[];
+  /** The file name in a script of the page (katfile: `var FNAME`); goes before `namePatterns`. */
+  scriptNamePattern?: RegExp;
   /** A SHA-256 shown on the file page (JD SendNow: "SHA-256 : </b> …"), checked after the download. */
   sha256Pattern?: RegExp;
   directLinkPatterns?: RegExp[];
@@ -109,8 +111,8 @@ export interface FreeHooks {
   captcha?: (ctx: Ctx, page: HttpResponse, step: FreeStep, fields: Record<string, string>) => Promise<boolean>;
 }
 
-/** JD's isOffline (XFileSharingProBasic, mirror 2026-09-28) plus a few older variants. */
-const DEFAULT_OFFLINE = [
+/** JD's isOffline (XFileSharingProBasic, mirror 2026-09-28) plus a few older variants; a site's own go next to them. */
+export const DEFAULT_OFFLINE = [
   />\s*(?:[*-]\s*)?File Not Found\s*</i,
   />\s*This file was banned by copyright/i,
   />\s*(?:[*-]\s*)?File Deleted\s*</i,
@@ -346,10 +348,21 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
   /** The page without scripts, styles and comments (like JD's `correctBR`): XFS templates carry
    * texts for free users and commented-out buttons that are not shown to premium users. */
   function visible(html: string): string {
-    return html
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/<style[\s\S]*?<\/style>/gi, '')
-      .replace(/<!--[\s\S]*?-->/g, '');
+    // In one pass, so that whichever starts first ends first: a commented-out script
+    // (`<!--<script src="…"></script-->`, freedl.ink) must not run on to the next `</script>`.
+    return html.replace(/<!--[\s\S]*?-->|<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '');
+  }
+
+  /** The file name on a page: a pattern, else the `fname` field of a form. */
+  function nameOf(body: string): string | undefined {
+    const html = visible(body);
+    return (
+      (cfg.scriptNamePattern && match(body, cfg.scriptNamePattern)) ||
+      match(html, ...names) ||
+      parseForms(html)
+        .map((f) => f.fields.fname)
+        .find((name) => !!name && name.trim().length > 0)
+    );
   }
 
   /** JD's `isLoggedin`: a visible logout link or a link to the own account page. */
@@ -765,11 +778,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     let fileHash: FileHash | undefined;
     const scan = (page: HttpResponse) => {
       const html = visible(page.body);
-      fileName ??=
-        match(html, ...names) ??
-        parseForms(html)
-          .map((f) => f.fields.fname)
-          .find((x) => !!x && x.trim().length > 0);
+      fileName ??= nameOf(page.body);
       fileSize ??= parseSize(match(html, ...sizes));
       fileHash ??= sha256Of(html);
     };
@@ -928,17 +937,12 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
       const html = visible(res.body);
       if (gone(res, html)) return { online: false };
       if (outage404(res)) throw outageError();
-      const name =
-        match(html, ...names) ??
-        parseForms(html)
-          .map((f) => f.fields.fname)
-          .find((n) => !!n && n.trim().length > 0);
+      const name = nameOf(res.body);
       if (!name)
         ctx.log.warn(`${cfg.name}: kein Dateiname auf der Dateiseite gefunden (HTTP ${res.status}, ${match(res.body, /<title>\s*([^<]*)</i) ?? 'ohne Titel'})`);
       return { online: true, name, size: parseSize(match(html, ...sizes)), hash: sha256Of(html) };
     },
 
-    // biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
     async resolve(link, ctx): Promise<Resolved> {
       link = await longLink(ctx, link);
       if (cfg.free && !ctx.account.get()) return resolveFree(link, ctx);
@@ -968,11 +972,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
       let fileHash: FileHash | undefined;
       const scan = (page: HttpResponse) => {
         const html = visible(page.body);
-        fileName ??=
-          match(html, ...names) ??
-          parseForms(html)
-            .map((f) => f.fields.fname)
-            .find((n) => !!n && n.trim().length > 0);
+        fileName ??= nameOf(page.body);
         fileSize ??= parseSize(match(html, ...sizes));
         fileHash ??= sha256Of(html);
       };
