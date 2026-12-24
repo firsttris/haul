@@ -760,6 +760,9 @@ pub(super) async fn finish_file(
     written: u64,
 ) -> Result<(), Failure> {
     let id = d.id;
+    // Read again: name and folder may have changed since the download started.
+    let folders = engine.folders.read().await;
+    let pkg = db::get_package(&engine.db, pkg.id).await?.unwrap_or(pkg);
     let dir = engine.download_dir(&pkg, d);
     tokio::fs::create_dir_all(&dir).await?;
     let dest = unique_path(&dir, &name).await;
@@ -787,6 +790,7 @@ pub(super) async fn finish_file(
     let auto_extract = engine.settings().auto_extract;
     super::extract::expect_extraction(&mut tx, pkg.id, auto_extract).await?;
     tx.commit().await?;
+    drop(folders);
     #[cfg(test)]
     engine.script_state.stall().await;
     crate::stats::count_finished(&engine.db, now_ms(), written as i64).await?;
@@ -1075,7 +1079,7 @@ async fn unique_path(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// Rename, or copy + delete when tmp and target are on different file systems.
-async fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(super) async fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
     if tokio::fs::rename(from, to).await.is_ok() {
         return Ok(());
     }

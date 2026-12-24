@@ -1,9 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearch } from '@tanstack/react-router';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { api, type FileEntry, type FolderView, post } from '../api';
 import { IconArchive, IconChevron, IconFolder, IconPlus, IconTrash } from '../components/icons';
 import { PageHeader, useStats } from '../components/Layout';
+import { Modal } from '../components/Modal';
 import { doneDisk } from '../components/storage';
 import { VirtualRows } from '../components/VirtualRows';
 import { bytes, date } from '../format';
@@ -50,22 +51,6 @@ function Breadcrumbs({ path }: { path: string }) {
         );
       })}
     </nav>
-  );
-}
-
-/** A modal <dialog> that opens while `open` is true. */
-function Modal({ open, onClose, labelledBy, children }: { open: boolean; onClose: () => void; labelledBy: string; children: React.ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-  return (
-    <dialog ref={ref} className="dialog" onClose={onClose} aria-labelledby={labelledBy}>
-      {open && children}
-    </dialog>
   );
 }
 

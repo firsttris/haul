@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import type { Download, Package } from '../api';
 import { bytes, percent } from '../format';
 import { localize } from '../i18n';
 import { type LiveProgress, useLive } from '../live';
 import * as m from '../paraglide/messages';
+import { EditPackage } from './EditPackage';
 import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconTrash } from './icons';
 import { Menu, type MenuItem } from './Menu';
 import { originLabel } from './origin';
@@ -67,6 +69,7 @@ export function PackageRow({
           ? m.pkg_extractFailed()
           : null;
   const n = pkg.downloads.length;
+  const [editing, setEditing] = useState(false);
   return (
     <>
       <div className="pkg-row" role="row" aria-rowindex={rowIndex}>
@@ -125,7 +128,11 @@ export function PackageRow({
             >
               {running ? <IconPause size={16} /> : <IconPlay size={16} />}
             </button>
-            <Menu label={m.pkg_more({ name: pkg.name })} items={queueMoves(place, (to) => onAction(`/packages/${pkg.id}/move`, { to }))} />
+            <Menu
+              label={m.pkg_more({ name: pkg.name })}
+              items={[...queueMoves(place, (to) => onAction(`/packages/${pkg.id}/move`, { to })), { label: m.pkg_edit(), onPick: () => setEditing(true) }]}
+            />
+            <EditPackage pkg={pkg} open={editing} onClose={() => setEditing(false)} />
             <button
               type="button"
               className="icon-btn"

@@ -15,6 +15,9 @@ mod direct_link_tests;
 #[cfg(test)]
 mod engine_tests;
 pub mod extract;
+mod folder;
+#[cfg(test)]
+mod folder_tests;
 pub mod hash;
 #[cfg(test)]
 mod hoster_tests;
@@ -167,6 +170,8 @@ pub struct Engine {
     wake: Arc<Notify>,
     limiter: Limiter,
     shutdown: CancellationToken,
+    /// Written to while a package changes its folder; read while a file goes into one.
+    folders: tokio::sync::RwLock<()>,
     /// Extraction progress per folder (relative to the done folder) and its package.
     extracting: Mutex<HashMap<String, (Option<i64>, u8)>>,
     /// Last extraction error of folders without a package (Fertig view).
@@ -246,6 +251,7 @@ impl Engine {
             wake: Arc::default(),
             limiter,
             shutdown: CancellationToken::new(),
+            folders: tokio::sync::RwLock::default(),
             extracting: Mutex::new(HashMap::new()),
             folder_errors: Mutex::new(HashMap::new()),
             hoster_waits: Mutex::new(HashMap::new()),

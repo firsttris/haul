@@ -15,7 +15,7 @@ use crate::engine::package_state::PackageState;
 use crate::engine::{AddLinks, Engine, MoveTo};
 use crate::events::Topic;
 use crate::plugins::{LoadError, Plugin};
-use crate::util::{self, now_ms};
+use crate::util::now_ms;
 
 pub struct App {
     pub engine: Arc<Engine>,
@@ -242,16 +242,13 @@ async fn update_package(
     db::get_package(db, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    // First: it can fail, and then nothing is changed.
+    if let Some(dir) = u.target_dir {
+        app.engine.change_folder(id, &dir).await.map_err(bad)?;
+    }
     if let Some(name) = u.name.filter(|n| !n.trim().is_empty()) {
         sqlx::query("UPDATE packages SET name = ? WHERE id = ?")
             .bind(name.trim())
-            .bind(id)
-            .execute(db)
-            .await?;
-    }
-    if let Some(dir) = u.target_dir {
-        sqlx::query("UPDATE packages SET target_dir = ? WHERE id = ?")
-            .bind(util::sanitize_rel_dir(&dir))
             .bind(id)
             .execute(db)
             .await?;

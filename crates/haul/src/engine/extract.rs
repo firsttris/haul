@@ -990,6 +990,8 @@ impl Engine {
     /// Extracts the package's archives in its folder (see `package_sets`) and records the
     /// result on the package.
     pub async fn extract_package(&self, package_id: i64) -> Result<Extraction> {
+        // Until it counts as running: from then on the folder cannot change.
+        let folders = self.folders.read().await;
         let pkg = db::get_package(&self.db, package_id)
             .await?
             .ok_or_else(|| anyhow!(crate::msg!("server_package_notFound")))?;
@@ -1007,6 +1009,7 @@ impl Engine {
         if claimed.rows_affected() == 0 {
             return Ok(Extraction::Busy);
         }
+        drop(folders);
         self.events.changed(Topic::Downloads);
         self.package_script_event(Event::ExtractStarted, &pkg, None);
         let passwords = package_passwords(Some(&pkg));
