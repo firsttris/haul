@@ -941,6 +941,8 @@ a {
   border: 1px solid var(--err-line);
   color: var(--err-text);
   font-size: 13px;
+  /* paths */
+  overflow-wrap: anywhere;
 }
 .notice.info {
   background: var(--info-bg);

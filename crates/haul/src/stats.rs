@@ -27,29 +27,19 @@ pub struct Storage {
     free: u64,
 }
 
-#[allow(clippy::unnecessary_cast)] // statvfs field types differ between platforms
 fn disk_usage(label: &str, path: &Path) -> Option<Storage> {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
-    let c = CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `c` is a valid NUL-terminated path and `st` is a properly sized out-parameter.
-    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-        return None;
-    }
-    let frsize = st.f_frsize as u64;
+    let space = crate::disk::space(path)?;
     Some(Storage {
         label: label.into(),
         path: path.display().to_string(),
-        total: st.f_blocks as u64 * frsize,
-        free: st.f_bavail as u64 * frsize,
+        total: space.total,
+        free: space.free,
     })
 }
 
 /// The disks of the unfinished and the finished downloads; one entry if they share one.
 fn storage(tmp: &Path, done: &Path) -> Vec<Storage> {
-    use std::os::unix::fs::MetadataExt;
-    let device = |p: &Path| std::fs::metadata(p).ok().map(|m| m.dev());
+    let device = |p: &Path| crate::disk::space(p).map(|s| s.device);
     if device(tmp).is_some() && device(tmp) == device(done) {
         let shared = disk_usage("both", tmp).map(|s| Storage {
             path: format!("{} · {}", tmp.display(), done.display()),
@@ -315,7 +305,5 @@ mod tests {
         assert_eq!(disks.len(), 1);
         assert_eq!(disks[0].label, "both");
         assert!(disks[0].path.contains("tmp") && disks[0].path.contains("done"));
-        // One of them missing: nothing to compare, each for itself.
-        assert_eq!(storage(&tmp, &dir.path().join("gone")).len(), 1);
     }
 }

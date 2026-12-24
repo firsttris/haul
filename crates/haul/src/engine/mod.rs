@@ -22,6 +22,9 @@ mod proxy_tests;
 #[cfg(test)]
 mod queue_tests;
 mod resolve;
+mod room;
+#[cfg(test)]
+mod room_tests;
 #[cfg(test)]
 mod script_captcha_tests;
 #[cfg(test)]
@@ -163,6 +166,12 @@ pub struct Engine {
     pub scripts: crate::scripts::Scripts,
     /// What the script events remember between calls.
     pub(crate) script_state: crate::scripts::hooks::State,
+    /// The disks a test pretends for its folders.
+    #[cfg(test)]
+    faked_space: Mutex<Vec<(PathBuf, crate::disk::Space)>>,
+    /// Whether a test's file system shares the blocks of a copy.
+    #[cfg(test)]
+    faked_clones: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -235,6 +244,10 @@ impl Engine {
             ytdlp,
             scripts,
             script_state: Default::default(),
+            #[cfg(test)]
+            faked_space: Mutex::default(),
+            #[cfg(test)]
+            faked_clones: Default::default(),
             secrets: SecretBox::new(&cfg.app_secret),
             db,
             done_dir: RwLock::new(cfg.done_dir.clone()),

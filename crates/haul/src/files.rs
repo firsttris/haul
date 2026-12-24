@@ -121,8 +121,8 @@ pub fn list(root: &Path, dir: &Path) -> Result<Vec<Entry>> {
         if is_dir && name.starts_with(".haul-extract-") {
             continue;
         }
-        // A finished download still being copied in (worker::move_file).
-        if !is_dir && name.starts_with(".haul-move-") {
+        // A finished download still being copied in (worker::move_file), or a trial (disk::clones).
+        if !is_dir && (name.starts_with(".haul-move-") || name.starts_with(".haul-clone-")) {
             continue;
         }
         entries.push(Entry {
@@ -246,6 +246,17 @@ pub fn all_folders(root: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hauls_own_files_are_not_listed() {
+        let tmp = tempfile::tempdir().unwrap();
+        for name in [".haul-clone-123", ".haul-move-a.mkv", "a.mkv"] {
+            std::fs::write(tmp.path().join(name), "x").unwrap();
+        }
+        let entries = list(tmp.path(), tmp.path()).unwrap();
+        let names: Vec<_> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["a.mkv"]);
+    }
 
     #[test]
     fn stays_inside_the_done_folder() {

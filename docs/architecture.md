@@ -110,7 +110,8 @@ stateDiagram-v2
 4. **Resolving**: the worker calls the plugin's `resolve` with an account of that hoster, if one is
    enabled. The plugin returns the direct URL, and optionally headers, a file name, a checksum, a key to
    decrypt the file and a connection limit.
-5. **Downloading**: the worker probes the URL, plans the segments and streams them into
+5. **Downloading**: the worker probes the URL, looks whether the file fits on the disks (`engine/room.rs`; if not, it
+   waits and looks again every minute without resolving the link), plans the segments and streams them into
    `<tmp>/<id>.part`.
 6. **Finished**: the checksum is verified if there is one, the file moves to `<done>/<package folder>/` under a free
    name, and the package is extracted once all its downloads are done.

@@ -18,6 +18,7 @@ use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
+use super::room::DISK_FULL_SECS;
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
 use crate::events::Topic;
@@ -53,6 +54,10 @@ pub enum Failure {
 
 impl From<std::io::Error> for Failure {
     fn from(e: std::io::Error) -> Self {
+        // Although there was room (`Engine::room_for`): wait, that is no failed attempt.
+        if e.kind() == std::io::ErrorKind::StorageFull {
+            return Failure::Wait(crate::msg!("server_download_diskFull"), DISK_FULL_SECS);
+        }
         Failure::Retry(crate::msg!("server_download_fileError", error = e))
     }
 }
@@ -375,6 +380,9 @@ async fn execute(
     let pkg = db::get_package(&engine.db, d.package_id)
         .await?
         .ok_or(Failure::Cancelled)?;
+    if cancellable(cancel, engine.still_no_room(&d, progress)).await?? {
+        return Err(Failure::Cancelled);
+    }
     let marked =
         sqlx::query("UPDATE downloads SET status = ?, error = NULL WHERE id = ? AND status = ?")
             .bind(status::RESOLVING)
@@ -520,6 +528,15 @@ async fn execute(
     let file_len = tokio::fs::metadata(&path).await.map(|m| m.len()).ok();
     let reuse =
         ranges && !existing.is_empty() && d.size.map(|s| s as u64) == total && file_len == total;
+    if let Some(size) = total {
+        // Known from now on, so the next look for room needs no link.
+        sqlx::query("UPDATE downloads SET size = ? WHERE id = ?")
+            .bind(size as i64)
+            .bind(id)
+            .execute(&engine.db)
+            .await?;
+        cancellable(cancel, engine.room_for(id, progress, size)).await??;
+    }
     let segs: Vec<Arc<Seg>> = if reuse {
         existing
             .into_iter()
@@ -856,6 +873,17 @@ struct SegCtx {
     decrypt: Option<Arc<super::crypt::Decrypt>>,
 }
 
+impl SegCtx {
+    /// A write failed. It may be an earlier one, whose bytes are counted already: only those up
+    /// to the last flush are in the file, and the segment goes on from there.
+    fn lost(&self, e: std::io::Error) -> Failure {
+        let safe = self.seg.safe.load(Ordering::Relaxed);
+        let done = self.seg.done.swap(safe, Ordering::Relaxed);
+        self.progress.done.fetch_sub(done - safe, Ordering::Relaxed);
+        e.into()
+    }
+}
+
 /// Counts a segment as transferring while it lives.
 struct Transferring(Arc<Progress>);
 
@@ -942,7 +970,7 @@ async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Fai
                 let busy = Transferring::new(&ctx.progress);
                 let result = pump(&ctx, resp, &mut file).await;
                 drop(busy);
-                file.flush().await?;
+                file.flush().await.map_err(|e| ctx.lost(e))?;
                 seg.safe
                     .store(seg.done.load(Ordering::Relaxed), Ordering::Relaxed);
                 match result {
@@ -1003,16 +1031,16 @@ async fn pump(ctx: &SegCtx, resp: Response, file: &mut tokio::fs::File) -> Resul
         if let Some(d) = &ctx.decrypt {
             let mut plain = data.to_vec();
             d.apply(seg.start + seg.done.load(Ordering::Relaxed), &mut plain);
-            file.write_all(&plain).await?;
+            file.write_all(&plain).await.map_err(|e| ctx.lost(e))?;
         } else {
-            file.write_all(data).await?;
+            file.write_all(data).await.map_err(|e| ctx.lost(e))?;
         }
         let n = data.len() as u64;
         seg.done.fetch_add(n, Ordering::Relaxed);
         ctx.progress.done.fetch_add(n, Ordering::Relaxed);
         unflushed += n;
         if unflushed >= FLUSH_BYTES || last_flush.elapsed() > Duration::from_secs(2) {
-            file.flush().await?;
+            file.flush().await.map_err(|e| ctx.lost(e))?;
             seg.safe
                 .store(seg.done.load(Ordering::Relaxed), Ordering::Relaxed);
             unflushed = 0;
@@ -1121,6 +1149,56 @@ mod tests {
         copy_contents(&from, &to).await.unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), b"content");
         assert_eq!(mode(&to), mode(&fresh));
+    }
+
+    /// The write that fails is told by the next one or by the flush: its bytes are not there.
+    #[tokio::test]
+    async fn bytes_a_full_disk_refused_are_not_counted() {
+        use axum::routing::get;
+        let dir = tempfile::tempdir().unwrap();
+        let plugins = crate::plugins::PluginManager::new(vec![], None);
+        let engine = super::super::engine_tests::engine_with(dir.path(), plugins).await;
+        let app = axum::Router::new().route("/f", get(|| async { vec![7u8; 1_000_000] }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/f", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let progress = Arc::new(Progress::default());
+        let seg = Arc::new(Seg {
+            idx: 0,
+            start: 0,
+            end: Some(1_000_000),
+            done: AtomicU64::new(0),
+            safe: AtomicU64::new(0),
+        });
+        let first = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .get(&url)
+            .send()
+            .await
+            .unwrap();
+        let ctx = SegCtx {
+            engine,
+            source: Arc::new(Source {
+                client: Client::new(),
+                proxy: None,
+                url,
+                headers: HeaderMap::new(),
+                no_ranges: false,
+            }),
+            path: "/dev/full".into(),
+            seg: seg.clone(),
+            progress: progress.clone(),
+            cancel: CancellationToken::new(),
+            ranges: true,
+            decrypt: None,
+        };
+        let failure = run_segment(ctx, Some(first)).await.unwrap_err();
+        assert!(matches!(failure, Failure::Wait(..)), "{failure:?}");
+        assert_eq!(seg.safe.load(Ordering::Relaxed), 0);
+        assert_eq!(seg.done.load(Ordering::Relaxed), 0);
+        assert_eq!(progress.done.load(Ordering::Relaxed), 0);
     }
 
     #[test]

@@ -12,6 +12,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::{Child, Command};
 use tokio_util::sync::CancellationToken;
 
+use super::room::DISK_FULL_SECS;
 use super::worker::{cancellable, finish_file, Failure};
 use super::{Engine, Progress};
 use crate::db::{self, Download, KIND_FILE, KIND_VIDEO};
@@ -261,6 +262,9 @@ pub(super) fn failure(stderr: &[String]) -> Failure {
     let Some(line) = line else {
         return Failure::Retry(crate::msg!("server_video_noFile"));
     };
+    if line.contains("No space left on device") {
+        return Failure::Wait(crate::msg!("server_download_diskFull"), DISK_FULL_SECS);
+    }
     let message = crate::msg!("server_video_failed", detail = line);
     if is_offline(&line) {
         Failure::Offline(message)
@@ -325,6 +329,10 @@ mod tests {
             "WARNING: later",
         ]));
         assert!(matches!(f, Failure::Retry(m) if m.contains("Sign in")));
+        let f = failure(&lines(&[
+            "ERROR: unable to write data: [Errno 28] No space left on device",
+        ]));
+        assert!(matches!(f, Failure::Wait(m, _) if m.contains("server_download_diskFull")));
         assert!(matches!(failure(&[]), Failure::Retry(m) if m.contains("server_video_noFile")));
     }
 }
