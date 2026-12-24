@@ -49,7 +49,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Part | Where | Choice |
 |---|---|---|
 | HTTP server and API | `crates/haul/src/api.rs`, `auth.rs` | Rust, tokio, axum, gzip and brotli for the UI and JSON |
-| Queue and scheduler | `crates/haul/src/engine/mod.rs` | one task that fills free slots every 2 seconds or when woken |
+| Queue and scheduler | `crates/haul/src/engine/scheduler.rs`; the other tasks of the engine have a file each next to it | one task that fills free slots every 2 seconds or when woken |
 | Download workers | `crates/haul/src/engine/worker.rs` | reqwest with a cookie jar per account, range segments |
 | Plugin host | `crates/haul/src/plugins/` | TypeScript bundled with esbuild, run in rquickjs |
 | Captchas and questions | `crates/haul/src/captcha.rs`, `solver/` | challenges the UI answers, the userscript for token captchas, an optional solving service first |
