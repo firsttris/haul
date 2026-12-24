@@ -60,6 +60,29 @@ with Haul. It needs a few hundred MB of memory; without it, delete the service a
 Point the two download volumes wherever your disks are, for example `/mnt/cache/downloads:/downloads/tmp`
 and `/mnt/disk1/downloads:/downloads/done`.
 
+### Without root in the container
+
+By default Haul runs as root inside the container. It does not need that: with `user:`, it runs as your
+own user, and new files belong to you. Get your numbers with `id -u` and `id -g`, then add to the `haul` service:
+
+```yaml
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+```
+
+The folders behind the volumes must belong to that user, or Haul stops with `Permission denied`.
+For an existing installation, stop Haul and hand them over once:
+
+```bash
+docker compose down
+sudo chown -R 1000:1000 config downloads
+docker compose up -d
+```
+
+If your downloads are elsewhere, use those paths. With `docker run`, the options are
+`--user 1000:1000 --cap-drop ALL --security-opt no-new-privileges`.
+
 ## Podman Quadlet
 
 For Podman with systemd, [`docker/`](https://github.com/firsttris/haul/tree/main/docker) has a Quadlet unit and network:
@@ -77,6 +100,10 @@ systemctl --user start haul byparr
 
 For a start at boot without a login, install the files into `/etc/containers/systemd/` and use
 `systemctl` without `--user` (or run `loginctl enable-linger $USER` for the user unit).
+
+Started with `systemctl --user`, Podman is rootless: root in the container is only your own user on
+the host, and new files belong to you. Leave out `User=` in the unit then. From `/etc/containers/systemd/`
+the container runs as the real root.
 
 The unit sets `AutoUpdate=registry`, so `podman auto-update` pulls new releases.
 Logs: `journalctl --user -u haul` or `podman logs haul`.

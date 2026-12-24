@@ -7,6 +7,11 @@ services:
       dockerfile: docker/Dockerfile
     container_name: haul
     restart: unless-stopped
+    # Optional: run as your own user (id -u, id -g) instead of root. The folders under "volumes"
+    # must belong to it: https://firsttris.github.io/haul/installation.html
+    # user: "1000:1000"
+    # cap_drop: [ALL]
+    # security_opt: ["no-new-privileges:true"]
     ports:
       - "8080:8080"
       # Click'n'Load, only on the host's loopback: haul-cnl or an SSH tunnel forwards to it.
