@@ -82,8 +82,8 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-haul.xml https://raw.gi
 2. Check the folder for the finished downloads, then **Apply**. Unraid creates the folders.
 3. Get the [setup code](#the-setup-code), then click the `haul` icon and **WebUI**.
 
-Haul runs as `nobody:users` (99:100), like most containers on Unraid, so you can move and delete the files
-over the network. A folder that already belongs to someone else gives `Permission denied` in the log; hand it
+Haul runs as `nobody:users` (99:100), like most containers on Unraid, and lets the group `users` write
+(`umask 002` under **Post Arguments**), so you can move and delete the files over the network. A folder that already belongs to someone else gives `Permission denied` in the log; hand it
 over in the terminal with `chown -R 99:100 <folder>`.
 
 **Update:** **Docker › Check for Updates**, then **apply update**.

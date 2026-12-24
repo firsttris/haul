@@ -1,7 +1,8 @@
 // The templates for NAS systems (docker/{synology,truenas,unraid}, docs/nas.md) are copied by users
 // as they are: they must fit the image and the documented variables.
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const read = (path: string) => readFileSync(join(import.meta.dir, '..', path), 'utf8');
@@ -55,4 +56,19 @@ test('unraid: the template starts the published image as nobody:users', async ()
   for (const name of targets('Variable')) expect(documented).toContain(name);
   // Nothing a user would have to fill in before the first start
   expect(configs.filter((c) => c.required === 'true' && !c.default)).toEqual([]);
+});
+
+// Unraid's users reach the shares as members of the group "users" (100): without write permission for
+// the group they cannot move or delete what Haul (99:100) downloaded.
+test('unraid: Haul runs with a umask that lets the group write', () => {
+  const template = read('docker/unraid/haul.xml');
+  const args = (/<PostArgs>(.*)<\/PostArgs>/.exec(template)?.[1] ?? 'haul').replaceAll('&amp;', '&');
+  // Unraid appends the arguments to `docker create … <image>` in a shell; "haul" here prints its umask
+  const dir = mkdtempSync(join(tmpdir(), 'haul-unraid-'));
+  writeFileSync(join(dir, 'haul'), '#!/bin/sh\numask\n', { mode: 0o755 });
+  const { stdout } = Bun.spawnSync(['sh', '-c', `umask 022; env ${args}`], {
+    env: { PATH: `${dir}:${process.env.PATH}` },
+  });
+  rmSync(dir, { recursive: true });
+  expect(stdout.toString().trim()).toBe('0002');
 });
