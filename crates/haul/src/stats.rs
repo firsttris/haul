@@ -74,7 +74,9 @@ pub struct Stats {
     finished_today_bytes: i64,
     /// The last `DAYS` days, oldest first, today last; days without downloads count 0.
     finished_days: Vec<FinishedDay>,
+    /// The limit that holds now, and whether it is the slow one.
     speed_limit_kib: u32,
+    slow: bool,
     storage: Vec<Storage>,
     premium: Vec<PremiumSummary>,
 }
@@ -147,6 +149,7 @@ pub async fn stats(
 ) -> ApiResult<Json<Stats>> {
     let db = &app.engine.db;
     let settings = app.engine.settings();
+    let (slow, speed_limit_kib) = app.engine.speed_now();
     let (queued, queued_bytes): (i64, i64) = sqlx::query_as(
         "SELECT COUNT(*), COALESCE(SUM(size - bytes_done), 0) FROM downloads WHERE status = ?",
     )
@@ -176,7 +179,8 @@ pub async fn stats(
         finished_today: today.0,
         finished_today_bytes: today.1,
         finished_days,
-        speed_limit_kib: settings.speed_limit_kib,
+        speed_limit_kib,
+        slow,
         storage,
         premium: premium
             .into_iter()

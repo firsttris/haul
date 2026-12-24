@@ -66,6 +66,9 @@ mod slot;
 mod slot_hold_tests;
 #[cfg(test)]
 mod slot_tests;
+mod speed;
+#[cfg(test)]
+mod speed_tests;
 #[cfg(test)]
 mod transfer_tests;
 mod video;
@@ -172,6 +175,8 @@ pub struct Engine {
     speeds: Mutex<HashMap<i64, u64>>,
     wake: Arc<Notify>,
     limiter: Limiter,
+    /// Whether downloads run slowly now, and why.
+    speed: Mutex<speed::Speed>,
     shutdown: CancellationToken,
     folders: folder::Folders,
     /// Extraction progress per folder (relative to the done folder) and its package.
@@ -216,7 +221,7 @@ impl Engine {
             let secrets = SecretBox::new(&cfg.app_secret);
             crate::solver::settings::apply(&c.solver, &db, &secrets, &cfg.captcha_solver).await;
         }
-        let limiter = Limiter::new(settings.speed_limit_kib);
+        let speed = speed::Speed::load(&db).await?;
         // Anything that was running when the process stopped goes back to the queue;
         // segment progress in the database makes it resume where it left off.
         sqlx::query("UPDATE downloads SET status = ? WHERE status IN (?, ?)")
@@ -251,7 +256,8 @@ impl Engine {
             active: Mutex::new(HashMap::new()),
             speeds: Mutex::new(HashMap::new()),
             wake: Arc::default(),
-            limiter,
+            limiter: Limiter::new(0),
+            speed: Mutex::new(speed),
             shutdown: CancellationToken::new(),
             folders: folder::Folders::default(),
             extracting: Mutex::new(HashMap::new()),
@@ -261,6 +267,7 @@ impl Engine {
             archive_passwords: tokio::sync::Mutex::new(()),
             hash_checks: tokio::sync::Semaphore::new(1),
         });
+        engine.apply_speed(jiff::Timestamp::now());
         if let Some(c) = engine.plugins.captchas() {
             // Weak: the engine owns the plugins, and they the captchas.
             let weak = Arc::downgrade(&engine);
@@ -280,9 +287,9 @@ impl Engine {
     pub async fn update_settings(&self, s: Settings) -> Result<Settings> {
         let s = s.clamp();
         s.save(&self.db).await?;
-        self.limiter.set_limit(s.speed_limit_kib);
         crate::cloudflare::configure(&s.cloudflare_solver, self.cfg.cf_solver.as_deref());
         *self.settings.write().unwrap() = s.clone();
+        self.apply_speed(jiff::Timestamp::now());
         self.events.changed(Topic::Settings);
         self.wake.notify_one();
         Ok(s)

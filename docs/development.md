@@ -184,6 +184,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `PATCH` / `DELETE` | `/packages/{id}` | `{ name?, targetDir?, passwords?, proxy? }`; with a new folder the finished files move along, unless something of the package is already extracted or a file of that name is there (`400`) / delete |
 | `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those; the rest stays in the link grabber |
 | `POST` | `/packages/{id}/move` | `{ to: "first" \| "up" \| "down" }`: its place in the queue |
+| `POST` | `/speed` | `{ slow }`: download slowly or not from now on, until the times in the settings change it |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
 | `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | |
 | `GET` | `/events` | SSE: `changed` and `progress` |

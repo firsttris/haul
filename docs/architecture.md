@@ -203,7 +203,9 @@ A segment that fails is retried up to 3 times on its own. If the hoster refuses 
 (429 or 503) while another segment is loading, the refused one waits and asks again later, so the
 download continues with fewer connections. A link without a plugin that is refused while another
 download loads from the same host goes back to the queue for 15 seconds, without using up an
-attempt. All downloads share one *Bandwidth limit*.
+attempt. All downloads share one *Bandwidth limit*, or the *Slow limit* while they run slowly:
+every day at the times in the settings, or switched by hand until those times would change it
+(`engine/speed.rs`). A video that is loading keeps the limit it started with.
 
 MEGA stores files encrypted with AES-128-CTR. CTR can decrypt at any offset, so every segment
 decrypts its own bytes, also after a resume.

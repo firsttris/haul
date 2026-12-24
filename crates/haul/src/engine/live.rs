@@ -54,6 +54,7 @@ impl Engine {
         let mut interval = tokio::time::interval(Duration::from_secs(1));
         loop {
             interval.tick().await;
+            self.apply_speed(jiff::Timestamp::now());
             let snapshot: Vec<(i64, u64, i64, u8)> = {
                 let active = self.active.lock().unwrap();
                 active

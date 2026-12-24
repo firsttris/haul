@@ -109,6 +109,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/plugins", get(list_plugins))
         .route("/plugins/reload", post(reload_plugins))
         .route("/settings", get(get_settings).put(put_settings))
+        .route("/speed", post(switch_speed))
         .route("/settings/api-token", post(auth::rotate_token))
         .route("/settings/cloudflare-test", post(test_cloudflare_solver))
         .route("/ytdlp", get(ytdlp_state))
@@ -920,6 +921,19 @@ async fn put_settings(
         .await
         .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
     Ok(Json(app.engine.update_settings(s).await?))
+}
+
+#[derive(Deserialize)]
+struct SpeedSwitch {
+    slow: bool,
+}
+
+async fn switch_speed(
+    State(app): State<Arc<App>>,
+    Json(b): Json<SpeedSwitch>,
+) -> ApiResult<StatusCode> {
+    app.engine.switch_speed(b.slow).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

@@ -19,6 +19,7 @@ import { PageHeader, usePackages, useSettings, useStats } from '../components/La
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
 import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
 import { Select } from '../components/Select';
+import { SpeedTotal } from '../components/SpeedTotal';
 import { StatCards } from '../components/StatCards';
 import { describe, diskFull, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { VirtualRows } from '../components/VirtualRows';
@@ -246,14 +247,7 @@ export function DownloadsPage() {
   return (
     <>
       <PageHeader title={m.downloads_title()} subtitle={m.downloads_subtitle({ active, queued: waiting, failed })}>
-        <div className="speed-total">
-          <div className="value">
-            {speed(live.totalSpeed).replace('/s', '')} <small>/s</small>
-          </div>
-          <div className="hint">
-            {m.downloads_total()} · {stats?.speedLimitKib ? m.downloads_limit({ value: `${bytes(stats.speedLimitKib * 1024)}/s` }) : m.downloads_noLimit()}
-          </div>
-        </div>
+        <SpeedTotal />
         <button
           type="button"
           className="btn"

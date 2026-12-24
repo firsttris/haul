@@ -343,6 +343,12 @@ a {
   color: var(--dim);
 }
 
+/* On: downloads run at the slow limit */
+.slow-switch[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .content {
   padding: 24px 40px 40px;
   display: flex;

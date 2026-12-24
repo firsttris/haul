@@ -86,7 +86,9 @@ export interface Stats {
   finishedTodayBytes: number;
   /** The last 14 days of the viewer, oldest first, today last */
   finishedDays: { day: number; files: number; bytes: number }[];
+  /** The limit that holds now (0: none), and whether it is the slow one. */
   speedLimitKib: number;
+  slow: boolean;
   storage: { label: string; path: string; total: number; free: number }[];
   premium: { pluginId: string; trafficLeft: number | null; validUntil: number | null }[];
 }
@@ -158,6 +160,12 @@ export interface Settings {
   maxParallel: number;
   connectionsPerFile: number;
   speedLimitKib: number;
+  slowLimitKib: number;
+  /** Slow every day between these minutes after midnight in `timeZone`. */
+  slowDaily: boolean;
+  slowFrom: number;
+  slowTo: number;
+  timeZone: string;
   maxRetries: number;
   autoExtract: boolean;
   deleteArchives: boolean;
