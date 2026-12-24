@@ -4,11 +4,13 @@
 
 mod content;
 #[cfg(test)]
+mod restore_tests;
+#[cfg(test)]
 mod tests;
 
 use std::sync::Arc;
 
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::routing::post;
 use axum::{Json, Router};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
@@ -22,11 +24,14 @@ use content::{Content, Restored};
 
 /// Raised when an older Haul could not read the file any more.
 const FORMAT: u32 = 1;
+/// Whatever was saved can be restored: a long list of archive passwords is more than axum takes.
+const MAX_FILE: usize = 64 * 1024 * 1024;
 
 pub fn routes() -> Router<Arc<App>> {
-    Router::new()
-        .route("/backup", post(save))
-        .route("/backup/restore", post(restore))
+    Router::new().route("/backup", post(save)).route(
+        "/backup/restore",
+        post(restore).layer(DefaultBodyLimit::max(MAX_FILE)),
+    )
 }
 
 #[derive(Serialize, Deserialize)]
@@ -38,7 +43,7 @@ struct File {
     data: String,
 }
 
-async fn secrets(password: String, salt: Vec<u8>) -> ApiResult<SecretBox> {
+async fn secrets(password: String, salt: [u8; 16]) -> ApiResult<SecretBox> {
     // As much memory as a login takes, so also one after the other.
     let permit = auth::hash_permit().await;
     let secrets = tokio::task::spawn_blocking(move || {
@@ -77,7 +82,7 @@ async fn save(
     let (content, unreadable) = Content::collect(&app.engine).await?;
     let mut salt = [0u8; 16];
     rand::rng().fill_bytes(&mut salt);
-    let secrets = secrets(input.password, salt.to_vec()).await?;
+    let secrets = secrets(input.password, salt).await?;
     let file = File {
         haul: env!("CARGO_PKG_VERSION").into(),
         format: FORMAT,
@@ -107,6 +112,7 @@ async fn restore(
         return Err(ApiError::bad_request(message));
     }
     let salt = B64.decode(&file.salt).map_err(|_| not_one())?;
+    let salt = salt.try_into().map_err(|_| not_one())?;
     let secrets = secrets(input.password, salt).await?;
     let data = secrets
         .decrypt(&file.data)

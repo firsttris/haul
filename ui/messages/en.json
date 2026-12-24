@@ -918,8 +918,11 @@
   "server_backup_notOne": "This is not a backup from Haul",
   "server_backup_newer": "The backup is from a newer version ({version}). Update Haul first",
   "server_backup_wrongPassword": "The password does not fit this backup",
+  "server_backup_proxyMissing": "The backup's default proxy \"{name}\" is not in it, as its password could not be read. Create a proxy with this name first, otherwise new downloads would run without it",
+  "server_backup_captchaService": "Captcha service",
+  "server_backup_notifications": "Notifications",
   "backup_title": "Backup",
-  "backup_intro": "Settings, accounts, proxies and archive passwords in one encrypted file. Downloads, scripts and Haul's login are not in it.",
+  "backup_intro": "Settings, accounts, proxies, archive passwords, captcha service and notifications in one encrypted file. Downloads, scripts and Haul's login are not in it.",
   "backup_password": "Your Haul password",
   "backup_passwordHelp": "The file opens later only with this very password, even if you change it in Haul.",
   "backup_newPassword": "Password for the file",
@@ -928,10 +931,11 @@
   "backup_saved": "Backup saved",
   "backup_unreadable": "Not in it because unreadable (another APP_SECRET?): {names}",
   "backup_restoreTitle": "Restore a backup",
-  "backup_restoreIntro": "Replaces the settings. Accounts and proxies are added or updated, nothing is deleted.",
+  "backup_restoreIntro": "Replaces the settings. Accounts, proxies and archive passwords are added or updated, none is deleted.",
+  "backup_restoreConfirm": "The settings here are replaced by those of the backup. Continue?",
   "backup_file": "File",
   "backup_filePassword": "Password of the backup",
   "backup_filePasswordHelp": "The password you downloaded it with",
   "backup_restore": "Restore",
-  "backup_restored": "Restored. Accounts: {accounts}, proxies: {proxies}"
+  "backup_restored": "Settings replaced. Accounts: {accounts}, proxies: {proxies}"
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { post } from '../api';
+import { localize } from '../i18n';
 import * as m from '../paraglide/messages';
 
 function download(file: unknown) {
@@ -68,7 +69,7 @@ function SaveBackup({ own }: { own: boolean }) {
       {save.data && (
         <div className={save.data.unreadable.length ? 'notice' : 'notice info'} role="status">
           {m.backup_saved()}
-          {save.data.unreadable.length > 0 && <> · {m.backup_unreadable({ names: save.data.unreadable.join(', ') })}</>}
+          {save.data.unreadable.length > 0 && <> · {m.backup_unreadable({ names: save.data.unreadable.map((name) => localize(name)).join(', ') })}</>}
         </div>
       )}
       <div className="toolbar">
@@ -97,7 +98,7 @@ function RestoreBackup() {
   });
   function submit(e: FormEvent) {
     e.preventDefault();
-    restore.mutate();
+    if (confirm(m.backup_restoreConfirm())) restore.mutate();
   }
   return (
     <form className="card" onSubmit={submit} aria-labelledby="restore-title">

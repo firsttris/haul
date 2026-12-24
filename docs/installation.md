@@ -352,7 +352,8 @@ file opens later only with that same password, also after you changed it in Haul
 sign-on and in the desktop mode you choose a password for the file.
 
 **Restore a backup** on the same page puts it back, also on another server with another
-`APP_SECRET`. Settings are replaced; accounts and proxies are added or updated, never deleted.
+`APP_SECRET`. Settings, the captcha service and the notifications are replaced; accounts, proxies and
+archive passwords are added or updated, never deleted.
 
 Not in the file: the downloads and their list, Haul's login and API tokens, and your own plugins and scripts.
 To keep those too, back up `/config` as a whole. An API token cannot fetch or restore a backup.

@@ -886,8 +886,11 @@
   "server_backup_notOne": "这不是 Haul 的备份文件",
   "server_backup_newer": "该备份来自较新的版本（{version}）。请先更新 Haul",
   "server_backup_wrongPassword": "密码与此备份不匹配",
+  "server_backup_proxyMissing": "备份中缺少其默认代理“{name}”，因为当时无法读取它的密码。请先创建同名代理，否则新的下载将不经过代理",
+  "server_backup_captchaService": "验证码服务",
+  "server_backup_notifications": "通知",
   "backup_title": "备份",
-  "backup_intro": "将设置、账户、代理和解压密码保存到一个加密文件中。不包含下载、脚本和 Haul 的登录信息。",
+  "backup_intro": "将设置、账户、代理、解压密码、验证码服务和通知保存到一个加密文件中。不包含下载、脚本和 Haul 的登录信息。",
   "backup_password": "你的 Haul 密码",
   "backup_passwordHelp": "以后只能用这个密码打开该文件，即使你在 Haul 中更改了密码。",
   "backup_newPassword": "文件密码",
@@ -896,10 +899,11 @@
   "backup_saved": "备份已保存",
   "backup_unreadable": "因无法读取而未包含（APP_SECRET 不同？）：{names}",
   "backup_restoreTitle": "恢复备份",
-  "backup_restoreIntro": "将替换设置。账户和代理会被添加或更新，不会删除任何内容。",
+  "backup_restoreIntro": "将替换设置。账户、代理和解压密码会被添加或更新，不会被删除。",
+  "backup_restoreConfirm": "此处的设置将被备份中的设置替换。是否继续？",
   "backup_file": "文件",
   "backup_filePassword": "备份的密码",
   "backup_filePasswordHelp": "下载该备份时使用的密码",
   "backup_restore": "恢复",
-  "backup_restored": "已恢复。账户：{accounts}，代理：{proxies}"
+  "backup_restored": "设置已替换。账户：{accounts}，代理：{proxies}"
 }

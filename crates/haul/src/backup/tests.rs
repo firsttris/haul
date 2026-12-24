@@ -10,16 +10,16 @@ use super::*;
 use crate::auth::tests::app_from;
 use crate::db;
 
-const PASSWORD: &str = "old-password";
+pub const PASSWORD: &str = "old-password";
 
-struct Haul {
-    app: Arc<App>,
+pub struct Haul {
+    pub app: Arc<App>,
     router: Router,
     cookie: String,
 }
 
 impl Haul {
-    async fn start(dir: &std::path::Path, secret: &str, password: &str) -> Self {
+    pub async fn start(dir: &std::path::Path, secret: &str, password: &str) -> Self {
         let app = app_from(dir, |cfg| {
             cfg.app_secret = secret.into();
             cfg.initial_user = Some(("admin".into(), password.into()));
@@ -37,7 +37,7 @@ impl Haul {
         haul
     }
 
-    async fn request(
+    pub async fn request(
         &self,
         method: &str,
         path: &str,
@@ -56,17 +56,17 @@ impl Haul {
         (status, headers, body)
     }
 
-    async fn post(&self, path: &str, body: Value) -> (StatusCode, Value) {
+    pub async fn post(&self, path: &str, body: Value) -> (StatusCode, Value) {
         let (status, _, body) = self.request("POST", path, body).await;
         (status, body)
     }
 
-    async fn restore(&self, password: &str, file: &Value) -> (StatusCode, Value) {
+    pub async fn restore(&self, password: &str, file: &Value) -> (StatusCode, Value) {
         let body = json!({ "password": password, "file": file });
         self.post("/backup/restore", body).await
     }
 
-    async fn add_account(&self, plugin: &str, user: &str, secret: &str) {
+    pub async fn add_account(&self, plugin: &str, user: &str, secret: &str) {
         sqlx::query("INSERT INTO accounts(plugin_id, user, secret, session, created_at) VALUES(?, ?, ?, 'x', 0)")
             .bind(plugin)
             .bind(user)
@@ -77,7 +77,7 @@ impl Haul {
     }
 
     /// Plugin, user, secret in plain text, session.
-    async fn accounts(&self) -> Vec<(String, String, String, Option<String>)> {
+    pub async fn accounts(&self) -> Vec<(String, String, String, Option<String>)> {
         let rows: Vec<(String, String, String, Option<String>)> =
             sqlx::query_as("SELECT plugin_id, user, secret, session FROM accounts ORDER BY id")
                 .fetch_all(&self.app.engine.db)
@@ -89,7 +89,7 @@ impl Haul {
             .collect()
     }
 
-    async fn fill(&self) {
+    pub async fn fill(&self) {
         let proxy = json!({ "name": "VPN", "url": "http://gluetun:8888", "username": "u", "password": "PROXYPW" });
         let (_, proxy) = self.post("/proxies", proxy).await;
         let mut settings = self.app.engine.settings();
@@ -241,6 +241,11 @@ async fn what_does_not_open_changes_nothing() {
         ("new-password", file.clone(), "server_backup_wrongPassword"),
         (PASSWORD, json!({ "some": "json" }), "server_backup_notOne"),
         (PASSWORD, with("salt", json!("?")), "server_backup_notOne"),
+        (
+            PASSWORD,
+            with("salt", json!("AAAA")),
+            "server_backup_notOne",
+        ),
         (PASSWORD, with("format", json!(2)), "server_backup_newer"),
         (
             PASSWORD,

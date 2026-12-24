@@ -147,6 +147,8 @@ mod tests {
                  VALUES('p', 'http://p:1', 'u', 'encrypted', 0)",
             "INSERT INTO settings(key, value)
                  VALUES('captcha_solver', '{\"provider\":\"2captcha\",\"key\":\"encrypted\"}')",
+            "INSERT INTO settings(key, value)
+                 VALUES('notifications', '{\"service\":\"telegram\",\"key\":\"encrypted\"}')",
         ] {
             let dir = tempfile::tempdir().unwrap();
             let (db, _) = start(dir.path(), "0123456789abcdef").await;
