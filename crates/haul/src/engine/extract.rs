@@ -756,6 +756,25 @@ fn candidates(package: &[String], archive_file: &str, list: &[String]) -> Vec<St
     out
 }
 
+fn package_passwords(package: Option<&db::Package>) -> Vec<String> {
+    package
+        .and_then(|p| p.passwords.as_deref())
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+// Only reuse a successful password from this extraction run. Keep every fallback.
+fn prefer_success(known: &mut Vec<String>, previous: Option<&str>) {
+    if let Some(pw) = previous.filter(|s| !s.is_empty()) {
+        known.retain(|candidate| candidate != pw);
+        known.insert(0, pw.to_owned());
+    }
+}
+
 /// A list as the user typed it: without empty lines and duplicates, order kept.
 fn clean_passwords(list: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -990,20 +1009,20 @@ impl Engine {
         }
         self.events.changed(Topic::Downloads);
         self.package_script_event(Event::ExtractStarted, &pkg, None);
-        let passwords: Vec<String> = pkg
-            .passwords
-            .as_deref()
-            .unwrap_or("")
-            .lines()
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .collect();
+        let passwords = package_passwords(Some(&pkg));
         let mut errors = Vec::new();
+        let mut last_success = None;
         for (dir, sets) in groups {
             let rel = files::relative(&self.done_dir(), &dir);
             if let Err(e) = self
-                .extract_dir(&dir, &rel, Some(&pkg), &passwords, Some(sets))
+                .extract_dir(
+                    &dir,
+                    &rel,
+                    Some(&pkg),
+                    &passwords,
+                    Some(sets),
+                    &mut last_success,
+                )
                 .await
             {
                 errors.push(format!("{e:#}"));
@@ -1039,6 +1058,7 @@ impl Engine {
         package: Option<&db::Package>,
         passwords: &[String],
         only: Option<Vec<ArchiveSet>>,
+        last_success: &mut Option<String>,
     ) -> Result<()> {
         let package_id = package.map(|p| p.id);
         let sets: Vec<ArchiveSet> = match only {
@@ -1090,7 +1110,7 @@ impl Engine {
                 );
             };
             if let Err(e) = self
-                .extract_archive(dir, a, package, passwords, &mut report)
+                .extract_archive(dir, a, package, passwords, last_success, &mut report)
                 .await
             {
                 result = Err(anyhow!("{a}: {e:#}"));
@@ -1196,13 +1216,18 @@ impl Engine {
         file: &str,
         package: Option<&db::Package>,
         package_passwords: &[String],
+        last_success: &mut Option<String>,
         on_progress: &mut (dyn FnMut(u8) + Send),
     ) -> Result<()> {
         let archive = dir.join(file);
-        let known = candidates(package_passwords, file, &self.archive_passwords().await);
+        let mut known = candidates(package_passwords, file, &self.archive_passwords().await);
+        prefer_success(&mut known, last_success.as_deref());
         let mut failed = match extract_one(&archive, dir, &known, on_progress).await {
             Ok(pw) => {
                 self.remember_archive_password(&pw).await;
+                if !pw.is_empty() {
+                    *last_success = Some(pw);
+                }
                 return Ok(());
             }
             Err(f) => f,
@@ -1223,6 +1248,9 @@ impl Engine {
             match extract_one(&archive, dir, std::slice::from_ref(&pw), on_progress).await {
                 Ok(pw) => {
                     self.remember_archive_password(&pw).await;
+                    if !pw.is_empty() {
+                        *last_success = Some(pw);
+                    }
                     return Ok(());
                 }
                 Err(f) => {
@@ -1347,18 +1375,17 @@ impl Engine {
                             Some(id) => db::get_package(&this.db, id).await.ok().flatten(),
                             None => None,
                         };
-                        let passwords: Vec<String> = package
-                            .as_ref()
-                            .and_then(|p| p.passwords.as_deref())
-                            .unwrap_or_default()
-                            .lines()
-                            .map(str::trim)
-                            .filter(|l| !l.is_empty())
-                            .map(str::to_string)
-                            .collect();
+                        let passwords = package_passwords(package.as_ref());
                         let only = set.map(|s| vec![s]);
-                        this.extract_dir(&dir, &folder, package.as_ref(), &passwords, only)
-                            .await
+                        this.extract_dir(
+                            &dir,
+                            &folder,
+                            package.as_ref(),
+                            &passwords,
+                            only,
+                            &mut None,
+                        )
+                        .await
                     }
                 };
                 let mut errors = this.folder_errors.lock().unwrap();
@@ -1582,6 +1609,19 @@ mod tests {
             ]),
             [" a", "b"]
         );
+    }
+
+    #[test]
+    fn prefer_success_is_local_and_preserves_fallbacks() {
+        let mut known = candidates(&["pkg".into()], "a.rar", &["saved".into()]);
+        prefer_success(&mut known, None);
+        assert_eq!(known, ["", "pkg", "a", "saved"]);
+        prefer_success(&mut known, Some("saved"));
+        assert_eq!(known, ["saved", "", "pkg", "a"]);
+        prefer_success(&mut known, Some("pkg"));
+        assert_eq!(known, ["pkg", "saved", "", "a"]);
+        prefer_success(&mut known, Some("new"));
+        assert_eq!(known, ["new", "pkg", "saved", "", "a"]);
     }
 
     #[test]
