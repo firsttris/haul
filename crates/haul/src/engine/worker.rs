@@ -1193,7 +1193,6 @@ mod tests {
             cancel: CancellationToken::new(),
             ranges: true,
             decrypt: None,
-            transferring: Arc::default(),
         };
         let failure = run_segment(ctx, Some(first)).await.unwrap_err();
         assert!(matches!(failure, Failure::Wait(..)), "{failure:?}");
