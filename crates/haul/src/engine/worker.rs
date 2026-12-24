@@ -18,7 +18,7 @@ use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
-use super::room::ASK_AGAIN_SECS;
+use super::room::DISK_FULL_SECS;
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
 use crate::events::Topic;
@@ -49,9 +49,9 @@ pub enum Failure {
 
 impl From<std::io::Error> for Failure {
     fn from(e: std::io::Error) -> Self {
-        // Full since the last look (`Engine::room_for`): wait for room, that is no failed attempt.
+        // Although there was room (`Engine::room_for`): wait, that is no failed attempt.
         if e.kind() == std::io::ErrorKind::StorageFull {
-            return Failure::Wait(crate::msg!("server_download_diskFull"), ASK_AGAIN_SECS);
+            return Failure::Wait(crate::msg!("server_download_diskFull"), DISK_FULL_SECS);
         }
         Failure::Retry(crate::msg!("server_download_fileError", error = e))
     }
@@ -363,6 +363,9 @@ async fn execute(
     let pkg = db::get_package(&engine.db, d.package_id)
         .await?
         .ok_or(Failure::Cancelled)?;
+    if cancellable(cancel, engine.still_no_room(&d, progress)).await?? {
+        return Err(Failure::Cancelled);
+    }
     let marked =
         sqlx::query("UPDATE downloads SET status = ?, error = NULL WHERE id = ? AND status = ?")
             .bind(status::RESOLVING)
@@ -375,12 +378,6 @@ async fn execute(
     }
     engine.started_script_events(&pkg, &d);
     engine.events.changed(Topic::Downloads);
-
-    if let Some(size) = d.size {
-        engine
-            .room_for(progress, size.max(0) as u64, d.bytes_done.max(0) as u64)
-            .await?;
-    }
 
     // The package's route: every request of this download goes through it.
     let proxy = engine
@@ -515,16 +512,13 @@ async fn execute(
     let reuse =
         ranges && !existing.is_empty() && d.size.map(|s| s as u64) == total && file_len == total;
     if let Some(size) = total {
-        // Known from now on, so the next look for room comes before the link is resolved.
+        // Known from now on, so the next look for room needs no link.
         sqlx::query("UPDATE downloads SET size = ? WHERE id = ?")
             .bind(size as i64)
             .bind(id)
             .execute(&engine.db)
             .await?;
-        let loaded: i64 = existing.iter().filter(|_| reuse).map(|s| s.done).sum();
-        engine
-            .room_for(progress, size, loaded.max(0) as u64)
-            .await?;
+        cancellable(cancel, engine.room_for(id, progress, size)).await??;
     }
     let segs: Vec<Arc<Seg>> = if reuse {
         existing

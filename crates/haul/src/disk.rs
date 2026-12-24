@@ -11,6 +11,9 @@ pub struct Space {
     pub free: u64,
     /// Tells file systems apart: two paths with the same one share their space.
     pub device: u64,
+    /// Tells mounts apart: only within one can a file be renamed instead of copied. Two volumes
+    /// of a container are two mounts, also when they are folders of one disk.
+    pub mount: u64,
 }
 
 /// The space at `path`, or at the closest folder above that exists. `None` where the file
@@ -31,7 +34,35 @@ pub fn space(path: &Path) -> Option<Space> {
         total: blocks * frsize,
         free: available * frsize,
         device: meta.dev(),
+        mount: mount_id(&c).unwrap_or(meta.dev()),
     })
+}
+
+#[cfg(target_os = "linux")]
+fn mount_id(path: &std::ffi::CStr) -> Option<u64> {
+    let mut st: libc::statx = unsafe { std::mem::zeroed() };
+    // SAFETY: `path` is NUL-terminated and `st` is a properly sized out-parameter.
+    let ok = unsafe {
+        libc::statx(
+            libc::AT_FDCWD,
+            path.as_ptr(),
+            0,
+            libc::STATX_MNT_ID,
+            &mut st,
+        ) == 0
+    };
+    // Kernels before 5.8 do not fill it in.
+    (ok && st.stx_mask & libc::STATX_MNT_ID != 0).then_some(st.stx_mnt_id)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mount_id(_: &std::ffi::CStr) -> Option<u64> {
+    None
+}
+
+/// What a file takes on its disk, 0 if there is none: a file being loaded has holes.
+pub fn occupied(path: &Path) -> u64 {
+    std::fs::metadata(path).map_or(0, |m| m.blocks() * 512)
 }
 
 /// `7.2 GB`, in the units of the UI (1 KB = 1024 bytes).
@@ -55,7 +86,7 @@ mod tests {
         let here = space(dir.path()).unwrap();
         assert!(here.total > 0 && here.free <= here.total);
         let missing = space(&dir.path().join("not/yet/there")).unwrap();
-        assert_eq!(missing.device, here.device);
+        assert_eq!((missing.device, missing.mount), (here.device, here.mount));
     }
 
     #[test]

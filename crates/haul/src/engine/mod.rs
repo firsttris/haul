@@ -156,9 +156,9 @@ pub struct Engine {
     pub scripts: crate::scripts::Scripts,
     /// What the script events remember between calls.
     pub(crate) script_state: crate::scripts::hooks::State,
-    /// The free bytes a test pretends for a folder.
+    /// The disks a test pretends for its folders.
     #[cfg(test)]
-    free_space: Mutex<Vec<(PathBuf, u64)>>,
+    faked_space: Mutex<Vec<(PathBuf, crate::disk::Space)>>,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -232,7 +232,7 @@ impl Engine {
             scripts,
             script_state: Default::default(),
             #[cfg(test)]
-            free_space: Mutex::default(),
+            faked_space: Mutex::default(),
             secrets: SecretBox::new(&cfg.app_secret),
             db,
             done_dir: RwLock::new(cfg.done_dir.clone()),
