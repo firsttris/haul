@@ -5,6 +5,7 @@ import { api, fetcherOf, type Package, post } from '../api';
 import { partialArchives } from '../components/archive';
 import { IconPlay, IconRefresh, IconTrash } from '../components/icons';
 import { PageHeader, usePackages } from '../components/Layout';
+import { sourceName } from '../components/origin';
 import { ProxyPicker } from '../components/ProxyPicker';
 import { describe, toneColor } from '../components/status';
 import { loadUnchecked, pruneUnchecked, saveUnchecked, type Unchecked } from '../components/unchecked';
@@ -180,13 +181,8 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
       </div>
       <ProxyPicker id={`proxy-${pkg.id}`} value={pkg.proxyId ?? 0} onChange={(proxy) => save.mutate({ proxy })} />
       <div className="subtitle" style={{ fontSize: 13 }}>
-        {pkg.source === 'cnl'
-          ? "Click'n'Load"
-          : pkg.source === 'extension'
-            ? m.collector_extension()
-            : pkg.source === 'clipboard'
-              ? m.collector_clipboard()
-              : m.collector_manual()}
+        {sourceName(pkg.source)}
+        {pkg.category && ` · ${pkg.category}`}
         {pkg.sourcePage && (
           <>
             {' '}

@@ -179,7 +179,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 
 | Method | Path | |
 |---|---|---|
-| `POST` | `/links` | `{ links, packageName?, targetDir?, password?, start? }`; `links` is text with one link per line; `start` defaults to `false` (link grabber); `password` is the download and first archive password, or separately `downloadPassword?`, `passwords?`; also `source?`, `sourcePage?`; `autoExtract?`, `deleteArchives?`, `removeArchiveDownloads?`, `askArchivePassword?` replace the setting of the same name for this package alone. Answers `{ packageId }`. |
+| `POST` | `/links` | `{ links, packageName?, targetDir?, password?, start? }`; `links` is text with one link per line; `start` defaults to `false` (link grabber); `password` is the download and first archive password, or separately `downloadPassword?`, `passwords?`; also `source?`, `category?`, `externalId?` (see below), `sourcePage?`; `autoExtract?`, `deleteArchives?`, `removeArchiveDownloads?`, `askArchivePassword?` replace the setting of the same name for this package alone. Answers `{ packageId }`. |
 | `GET` | `/packages?view=queue\|collector` | packages with their downloads; per package also `status`, `folder`, `speed` and `eta`, see below |
 | `PATCH` / `DELETE` | `/packages/{id}` | rename, target folder, passwords / delete |
 | `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those; the rest stays in the link grabber |
@@ -222,6 +222,26 @@ downloads:
 `folder` is the package folder on the server, `speed` is in bytes per second. `eta` is the seconds until
 all files are loaded, without failed and offline ones; it is `null` while nothing loads or a size is
 unknown.
+
+### Packages of a program
+
+A program that adds packages on its own says so, and the user can then look at them apart from the
+links added by hand:
+
+| Field | |
+|---|---|
+| `source` | the program's name in lower case, always the same: `quasarr`. Without it the package counts as added by hand, as do Haul's own `manual`, `cnl`, `extension` and `clipboard` |
+| `category` | optional, up to 64 characters: how the program sorts its packages, such as `movies` or `tv` |
+| `externalId` | optional, up to 200 characters: the program's own id for the package |
+
+`GET /packages` returns all three, `null` for a `category` or `externalId` that was not given. They are set
+when the package is added and stay. **Downloads** offers a filter by program and category as soon as there
+is something to tell apart.
+
+Haul does not act on them: a category changes neither the folder nor the settings, and an `externalId` may
+occur more than once. When only some files of a package are started, they move to a new package with the
+same three values, so `id` stays the way to address one package. Versions before these fields ignore them
+when a package is added and leave them out of the list.
 
 Without login:
 

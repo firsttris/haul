@@ -722,6 +722,13 @@ a {
   height: 36px;
   font-size: 13px;
 }
+.toolbar .origin {
+  max-width: 100%;
+}
+.toolbar .origin .select {
+  height: 36px;
+  font-size: 13px;
+}
 
 /* ---- download table ---- */
 

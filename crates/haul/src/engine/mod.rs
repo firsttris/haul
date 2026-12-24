@@ -10,6 +10,8 @@ mod multihoster;
 mod multihoster_tests;
 #[cfg(test)]
 mod package_extraction_tests;
+#[cfg(test)]
+mod package_label_tests;
 pub mod package_state;
 #[cfg(test)]
 mod package_state_tests;
@@ -135,8 +137,14 @@ pub struct AddLinks {
     pub target_dir: Option<String>,
     /// Queue immediately instead of keeping the links in the Linksammler.
     pub start: bool,
+    /// Who adds the links: the name of a program (`quasarr`), or one of Haul's own (`manual`,
+    /// `cnl`, `extension`, `clipboard`); none is `manual`.
     pub source: Option<String>,
     pub source_page: Option<String>,
+    /// The program's category for the package, to tell its packages apart by.
+    pub category: Option<String>,
+    /// The program's own id for the package. Haul returns it and does not check for duplicates.
+    pub external_id: Option<String>,
     /// Archive passwords, one per line.
     pub passwords: Option<String>,
     /// Password of protected files or folders (JD's Linkgrabber "Download password"); plugins
@@ -790,6 +798,8 @@ impl Engine {
             .iter()
             .map(|l| util::filename_from_url(l).unwrap_or_else(|| "download".into()))
             .collect();
+        let category = label(req.category, MAX_CATEGORY)?;
+        let external_id = label(req.external_id, MAX_EXTERNAL_ID)?;
         let given_name = req.package_name.filter(|n| !n.trim().is_empty());
         let named_by_user = given_name.is_some();
         let name = given_name.unwrap_or_else(|| guess_package_name(&names));
@@ -808,8 +818,9 @@ impl Engine {
         let mut tx = self.db.begin().await?;
         let pkg_id: i64 = sqlx::query_scalar(
             "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, proxy_id,
-             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password, created_at)
-             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password,
+             category, external_id, created_at)
+             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(&name)
         .bind(&target_dir)
@@ -822,6 +833,8 @@ impl Engine {
         .bind(req.delete_archives)
         .bind(req.remove_archive_downloads)
         .bind(req.ask_archive_password)
+        .bind(category)
+        .bind(external_id)
         .bind(now)
         .fetch_one(&mut *tx)
         .await?;
@@ -1239,9 +1252,11 @@ impl Engine {
         let mut tx = self.db.begin().await?;
         let new_id = sqlx::query(
             "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, proxy_id,
-             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password, created_at)
+             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password,
+             category, external_id, created_at)
              SELECT name, target_dir, source, source_page, passwords, 0, proxy_id,
-             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password, ?
+             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password,
+             category, external_id, ?
              FROM packages WHERE id = ?",
         )
         .bind(now_ms())
@@ -1381,6 +1396,19 @@ impl NewLink {
             subdir: d.subdir.clone(),
         }
     }
+}
+
+const MAX_CATEGORY: usize = 64;
+const MAX_EXTERNAL_ID: usize = 200;
+
+/// A label a program gives its package, trimmed; an empty one is none.
+fn label(value: Option<String>, max: usize) -> Result<Option<String>> {
+    let Some(value) = value else { return Ok(None) };
+    let value = value.trim();
+    if value.chars().count() > max || value.chars().any(char::is_control) {
+        return Err(anyhow!(crate::msg!("server_links_labelInvalid", max = max)));
+    }
+    Ok(Some(value.to_string()).filter(|v| !v.is_empty()))
 }
 
 /// Which package names `crawl_package` may replace with the folder name: the ones it set itself.

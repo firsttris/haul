@@ -43,6 +43,9 @@ pub struct Package {
     pub target_dir: String,
     pub source: String,
     pub source_page: Option<String>,
+    /// Given by the program in `source`: its category (`movies`) and its own id of the package.
+    pub category: Option<String>,
+    pub external_id: Option<String>,
     #[serde(skip_serializing)]
     pub passwords: Option<String>,
     pub collector: bool,
