@@ -40,6 +40,7 @@ nav:
       - Plugins: plugins.md
       - Plugins with Claude Code: plugins-with-claude.md
       - Development: development.md
+      - Contributing: contributing.md
 
 theme:
   name: material

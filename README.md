@@ -184,6 +184,9 @@ The repository comes with skills for Claude Code and other agents that read skil
 | [`hoster-plugin`](.claude/skills/hoster-plugin/SKILL.md) | Writes a new plugin or repairs a broken one: picks the closest existing plugin, reads JDownloader's and pyLoad's plugin for the hoster, writes plugin and tests, proves it with `haul probe` on the real hoster, updates the docs |
 | [`browser-profile`](.claude/skills/browser-profile/SKILL.md) | Starts a **developer browser profile** (Brave, Chrome, Chromium, Edge, Vivaldi; native, Flatpak or macOS) with debugging port 9225 for the Playwright MCP from [`.mcp.json`](.mcp.json). You log in to the hoster there yourself, once |
 | [`design-review`](.claude/skills/design-review/SKILL.md) | Reviews the UI's design: a whole area, or a pull request that changes the look |
+| [`contribution-check`](.claude/skills/contribution-check/SKILL.md), [`tdd-review`](.claude/skills/tdd-review/SKILL.md), [`security-check`](.claude/skills/security-check/SKILL.md) | Check a pull request: wanted, built from the sources and simple; free of bugs and of holes, each proven by a failing test |
+| [`narrow-down-bug`](.claude/skills/narrow-down-bug/SKILL.md) | Finds the cause of a bug that is not obvious |
+| [`release`](.claude/skills/release/SKILL.md) | Publishes a new version, for the maintainer |
 
 This is how it goes:
 
@@ -323,7 +326,8 @@ Rules for agents in [`CLAUDE.md`](CLAUDE.md).
 
 Bugs and ideas are welcome as an [issue](https://github.com/firsttris/haul/issues/new). The most helpful contribution
 is a **plugin** for a hoster you use, or a fix for one that broke: skill `hoster-plugin` or [by hand](#by-hand).
-Before a pull request, run the checks from [Development](https://firsttris.github.io/haul/development.html#checks).
+What belongs in a pull request and which checks it needs is in
+[Contributing](https://firsttris.github.io/haul/contributing.html).
 
 ---
 

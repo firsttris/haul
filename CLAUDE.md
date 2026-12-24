@@ -2,7 +2,7 @@
 
 Self-hosted download manager: Rust server (`crates/haul`), React UI (`ui`), hoster plugins in
 TypeScript (`plugins/*`, SDK in `packages/plugin-sdk`). Docs for developers: `docs/architecture.md`,
-`docs/plugins.md`, `docs/development.md`.
+`docs/plugins.md`, `docs/development.md`, `docs/contributing.md`.
 
 - Hoster plugins (new hoster, broken plugin, custom plugin for `/config/plugins`): follow the
   `hoster-plugin` skill in `.claude/skills/hoster-plugin/SKILL.md`. For a browser (login, captcha,
@@ -22,5 +22,10 @@ TypeScript (`plugins/*`, SDK in `packages/plugin-sdk`). Docs for developers: `do
   no `let`; Knip: no unused files, exports or dependencies).
 - Reviewing the UI's design (a whole area or a pull request that changes the look): follow the
   `design-review` skill in `.claude/skills/design-review/SKILL.md`.
+- Every pull request, your own or someone else's: the rules and the table of the checks it needs are in
+  `docs/contributing.md`. Start with the skill `contribution-check`, then the ones from the table (`tdd-review`,
+  `security-check`, `design-review`, `hoster-plugin`), and post the result as an English comment.
+- Merge only when the maintainer asked for it, the checks are done and CI is green.
+- A bug whose cause is not obvious: `narrow-down-bug`. A new version: `release`, only on the maintainer's OK.
 - Texts the user sees are always German and English (`ui/messages/{de,en}.json`, `bilingual()`
   in plugins).
