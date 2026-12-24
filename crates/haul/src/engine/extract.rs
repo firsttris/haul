@@ -756,6 +756,17 @@ fn candidates(package: &[String], archive_file: &str, list: &[String]) -> Vec<St
     out
 }
 
+fn package_passwords(package: Option<&db::Package>) -> Vec<String> {
+    package
+        .and_then(|p| p.passwords.as_deref())
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 // Only reuse a successful password from this extraction run. Keep every fallback.
 fn prefer_success(known: &mut Vec<String>, previous: Option<&str>) {
     if let Some(pw) = previous.filter(|s| !s.is_empty()) {
@@ -998,15 +1009,7 @@ impl Engine {
         }
         self.events.changed(Topic::Downloads);
         self.package_script_event(Event::ExtractStarted, &pkg, None);
-        let passwords: Vec<String> = pkg
-            .passwords
-            .as_deref()
-            .unwrap_or("")
-            .lines()
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-            .map(str::to_string)
-            .collect();
+        let passwords = package_passwords(Some(&pkg));
         let mut errors = Vec::new();
         let mut last_success = None;
         for (dir, sets) in groups {
@@ -1372,15 +1375,7 @@ impl Engine {
                             Some(id) => db::get_package(&this.db, id).await.ok().flatten(),
                             None => None,
                         };
-                        let passwords: Vec<String> = package
-                            .as_ref()
-                            .and_then(|p| p.passwords.as_deref())
-                            .unwrap_or_default()
-                            .lines()
-                            .map(str::trim)
-                            .filter(|l| !l.is_empty())
-                            .map(str::to_string)
-                            .collect();
+                        let passwords = package_passwords(package.as_ref());
                         let only = set.map(|s| vec![s]);
                         this.extract_dir(
                             &dir,
