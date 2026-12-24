@@ -60,9 +60,17 @@ impl ForwardAuth {
 }
 
 fn parse_net(text: &str) -> Result<IpNet> {
-    text.parse::<IpNet>()
+    let net = text
+        .parse::<IpNet>()
         .or_else(|_| text.parse::<IpAddr>().map(IpNet::from))
-        .with_context(|| format!("HAUL_AUTH_TRUSTED_PROXIES: {text:?} is no address or network"))
+        .with_context(|| format!("HAUL_AUTH_TRUSTED_PROXIES: {text:?} is no address or network"))?;
+    // ::ffff:a.b.c.d is IPv4, as for the peer it is compared with
+    Ok(match (net.addr().to_canonical(), net.prefix_len()) {
+        (addr @ IpAddr::V4(_), len) if net.addr().is_ipv6() && len >= 96 => {
+            IpNet::new(addr, len - 96)?
+        }
+        _ => net,
+    })
 }
 
 /// The user a trusted proxy has logged in, if this request comes from one.
