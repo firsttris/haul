@@ -60,4 +60,14 @@ mod tests {
             .unwrap()
             .contains("frame-ancestors 'none'"));
     }
+
+    /// Settings → Integration asks `http://127.0.0.1:9666/jdcheck.js` from the browser.
+    #[test]
+    fn the_click_n_load_check_may_connect() {
+        let connect = CSP
+            .split(';')
+            .find(|d| d.trim().starts_with("connect-src"))
+            .unwrap();
+        assert!(connect.contains("http://127.0.0.1:9666"), "{connect}");
+    }
 }

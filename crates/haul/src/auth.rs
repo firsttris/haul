@@ -151,7 +151,7 @@ async fn new_session(app: &App, jar: CookieJar, secure: bool) -> ApiResult<Cooki
 }
 
 /// Argon2 uses ~19 MiB per run: run at most two at once, and off the tokio worker threads.
-static HASH_GATE: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
+pub(crate) static HASH_GATE: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
     std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(2)));
 
 async fn hash_permit() -> tokio::sync::OwnedSemaphorePermit {

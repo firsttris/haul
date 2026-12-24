@@ -1018,3 +1018,6 @@ async fn captcha_userscript() -> impl IntoResponse {
         include_str!("captcha.user.js"),
     )
 }
+
+#[cfg(test)]
+mod error_tests;

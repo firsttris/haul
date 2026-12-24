@@ -180,3 +180,63 @@ async fn too_many_wrong_passwords_lock_the_login() {
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     engine.shutdown().await;
 }
+
+/// Guesses sent all at once must not slip past the lock while they wait for the hash gate.
+#[tokio::test(flavor = "multi_thread")]
+async fn parallel_guesses_are_limited_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    let wrong = json!({ "user": "admin", "password": "wrong-password" });
+    let answers = futures::future::join_all((0..20).map(|_| {
+        send(
+            &r,
+            Method::POST,
+            "/auth/login",
+            Some(wrong.clone()),
+            HeaderMap::new(),
+        )
+    }))
+    .await;
+    let checked = answers
+        .iter()
+        .filter(|(status, _)| *status == StatusCode::UNAUTHORIZED)
+        .count();
+    // Five lock it; one more may already be hashing next to the fifth.
+    assert!(checked <= 6, "{checked} guesses were checked");
+    engine.shutdown().await;
+}
+
+/// The browser gives up during setup: no user may stay behind without a password, or neither
+/// the setup nor the login works any more.
+#[tokio::test]
+async fn an_aborted_setup_can_be_repeated() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    sqlx::query("DELETE FROM settings WHERE key LIKE 'auth.%'")
+        .execute(&engine.db)
+        .await
+        .unwrap();
+    let setup = json!({ "user": "admin", "password": "a-long-password" });
+    {
+        let _busy = crate::auth::HASH_GATE.clone().acquire_many_owned(2).await;
+        let request = send(
+            &r,
+            Method::POST,
+            "/auth/setup",
+            Some(setup.clone()),
+            HeaderMap::new(),
+        );
+        let aborted = tokio::time::timeout(std::time::Duration::from_millis(300), request).await;
+        assert!(aborted.is_err(), "setup waits for the hash gate");
+    }
+    let (status, _) = send(
+        &r,
+        Method::POST,
+        "/auth/setup",
+        Some(setup),
+        HeaderMap::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    engine.shutdown().await;
+}
