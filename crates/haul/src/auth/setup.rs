@@ -42,15 +42,23 @@ impl SetupCode {
         code
     }
 
-    /// Case, spaces and dashes do not matter. Compared as hashes in constant time.
-    fn matches(&self, given: &str) -> bool {
-        let hash = |code: &str| {
-            let letters: String = code.chars().filter(char::is_ascii_alphanumeric).collect();
-            sha256_hex(&letters.to_ascii_uppercase())
-        };
+    /// Checks a code and counts a wrong one, one request at a time: guesses sent all at once
+    /// cannot slip past the lock.
+    fn check(&self, app: &App, given: &str) -> ApiResult<bool> {
         let code = self.0.lock().unwrap();
-        code.as_deref()
-            .is_some_and(|c| constant_time_eq(hash(c).as_bytes(), hash(given).as_bytes()))
+        if let Some(locked) = locked(app) {
+            return Err(locked);
+        }
+        let ok = fits(code.as_deref(), given);
+        if !ok {
+            app.login_limiter.record_failure();
+        }
+        Ok(ok)
+    }
+
+    #[cfg(test)]
+    fn matches(&self, given: &str) -> bool {
+        fits(self.0.lock().unwrap().as_deref(), given)
     }
 
     fn clear(&self) {
@@ -61,6 +69,15 @@ impl SetupCode {
     pub fn current(&self) -> Option<String> {
         self.0.lock().unwrap().clone()
     }
+}
+
+/// Case, spaces and dashes do not matter. Compared as hashes in constant time.
+fn fits(code: Option<&str>, given: &str) -> bool {
+    let hash = |code: &str| {
+        let letters: String = code.chars().filter(char::is_ascii_alphanumeric).collect();
+        sha256_hex(&letters.to_ascii_uppercase())
+    };
+    code.is_some_and(|c| constant_time_eq(hash(c).as_bytes(), hash(given).as_bytes()))
 }
 
 /// At the start: a new code in the log while there is no user.
@@ -132,8 +149,7 @@ pub async fn setup(
     {
         return Err(user_exists());
     }
-    if !app.setup_code.matches(&new.code) {
-        app.login_limiter.record_failure();
+    if !app.setup_code.check(&app, &new.code)? {
         tokio::time::sleep(WRONG_LOGIN_DELAY).await;
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
