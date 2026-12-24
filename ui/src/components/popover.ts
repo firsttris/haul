@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 /** Below or above the button, at least as wide as it, never past the window's edge; `end`: the
  *  right edges line up instead of the left ones. */
@@ -50,5 +50,9 @@ export function usePopover(
       window.removeEventListener('resize', close);
     };
   }, [trigger, list, end]);
+  // Moved in the page while it is open, the browser closes it without telling.
+  useLayoutEffect(() => {
+    if (open && !list.current?.matches(':popover-open')) setOpen(false);
+  });
   return open;
 }

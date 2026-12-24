@@ -25,13 +25,21 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
   const list = useRef<HTMLDivElement>(null);
   const open = usePopover(trigger, list, { end: true });
 
-  // An action that moves the row takes the focus from the button: give it back once.
+  // An action that moves the row takes the focus from the button: give it back once. In a long
+  // list the row may no longer be drawn: then the list around it gets the focus.
   const picked = useRef(false);
   useLayoutEffect(() => {
     if (!picked.current || document.activeElement === trigger.current) return;
     picked.current = false;
     if (document.activeElement === document.body) trigger.current?.focus({ preventScroll: true });
   });
+
+  useLayoutEffect(() => {
+    const around = trigger.current?.parentElement?.closest<HTMLElement>('[tabindex="0"]');
+    return () => {
+      if (picked.current) around?.focus({ preventScroll: true });
+    };
+  }, []);
 
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Tab') return list.current?.hidePopover();

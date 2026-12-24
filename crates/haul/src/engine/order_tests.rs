@@ -60,6 +60,24 @@ async fn packages_start_in_the_order_they_were_moved_to() {
     assert_eq!(order(&e).await, [b, a, c, d, new]);
 }
 
+/// The link grabber's packages have a place already, the one they get when they are started.
+#[tokio::test]
+async fn first_is_before_a_package_that_is_started_later() {
+    for moved in 0..2 {
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+        e.shutdown.cancel();
+        let collected = add(&e, false).await;
+        let ids = [add(&e, true).await, add(&e, true).await];
+        let (first, other) = (ids[moved], ids[1 - moved]);
+        assert!(e.move_package(first, MoveTo::First).await.unwrap());
+        e.start_package(collected).await.unwrap();
+        assert_eq!(order(&e).await, [first, collected, other]);
+        assert!(e.move_package(collected, MoveTo::Up).await.unwrap());
+        assert_eq!(order(&e).await, [collected, first, other]);
+    }
+}
+
 /// Every place and direction, from an order nobody has touched.
 #[tokio::test]
 async fn neighbours_swap_their_places() {

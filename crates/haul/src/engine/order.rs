@@ -30,6 +30,10 @@ impl Engine {
             return Ok(false);
         };
         let own = queue[at].1;
+        // Of all packages: one in the link grabber keeps its place when it is started.
+        let lowest: i64 = sqlx::query_scalar("SELECT MIN(COALESCE(position, id)) FROM packages")
+            .fetch_one(&mut *tx)
+            .await?;
         let other = match to {
             MoveTo::First => None,
             MoveTo::Up => at.checked_sub(1),
@@ -37,7 +41,8 @@ impl Engine {
         }
         .and_then(|at| queue.get(at));
         let places = match (to, other) {
-            (MoveTo::First, _) => vec![(id, queue[0].1 - i64::from(at > 0))],
+            (MoveTo::First, _) if own == lowest => vec![],
+            (MoveTo::First, _) => vec![(id, lowest - 1)],
             (_, Some(&(other, place))) => vec![(id, place), (other, own)],
             (_, None) => vec![],
         };
