@@ -195,7 +195,7 @@ browser. `HAUL_BROWSER=/path/to/chrome` picks the browser. There is nothing to s
 | Finished downloads | `~/Downloads/Haul` (your download folder, `xdg-user-dir DOWNLOAD`); changed under **Settings → Downloads → Storage** | `/downloads/done` |
 | Downloads in progress | `~/.local/share/haul/tmp` | `/downloads/tmp` |
 | Address | `http://127.0.0.1:8080`, only on this computer; if the port is taken, the next free one | `0.0.0.0:8080` |
-| Login | none: the window logs in by itself | created on the first visit |
+| Login | none: the window logs in by itself | created on the first visit, with the [setup code](#first-start) from the log |
 | `APP_SECRET` | made on the first start, in `~/.local/share/haul/secret` | required |
 | Extractors | 7-Zip and unrar inside the AppImage (unrar on x86_64 only, 7-Zip extracts RAR too) | in the image |
 | Copied links | taken from the clipboard into the link grabber | none: a server has no clipboard |
@@ -246,10 +246,23 @@ To remove it: delete the AppImage, `~/.local/share/haul` and, if you turned on t
 
 ## First start
 
-Open `http://<server>:8080`. On the first visit Haul asks you to create the login. To create it without
-the UI, set `HAUL_USER` and `HAUL_PASSWORD` for the first start.
+Open `http://<server>:8080`. On the first visit Haul asks you to create the login, with a **setup code**
+from its log, so that nobody else who reaches the port can do it before you:
 
-After 5 failed sign-ins within 10 minutes the login is locked for a minute, for everyone. Browsers that
+| Installation | Command |
+|---|---|
+| Docker Compose | `docker compose logs haul` |
+| docker run | `docker logs haul` |
+| Podman | `podman logs haul` |
+| Without Docker | `sudo journalctl -u haul` |
+
+The line reads `no login yet: open the web UI and create it with the setup code K7QM-2XRD-94TB`. Every
+start without a login makes a new code, so take the last one; once the login exists there is none.
+`RUST_LOG=error` hides the line.
+
+To create the login without the UI and the code, set `HAUL_USER` and `HAUL_PASSWORD` for the first start.
+
+After 5 failed sign-ins (or wrong setup codes) within 10 minutes the login is locked for a minute, for everyone. Browsers that
 are signed in stay so. Changing the password signs every browser out.
 
 Then:

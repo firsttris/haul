@@ -139,7 +139,7 @@ Pick the way that suits your server, or take the [AppImage](#on-your-desktop-app
   `curl -fsSL https://raw.githubusercontent.com/firsttris/haul/main/scripts/install.sh | sudo sh`
   ([Without Docker](https://firsttris.github.io/haul/installation.html#without-docker)).
 
-Then open **http://localhost:8080**, create your login and add your hoster accounts under *Accounts & plugins*.
+Then open **http://localhost:8080**, create your login with the setup code from the log (`docker compose logs haul`) and add your hoster accounts under *Accounts & plugins*.
 
 | Volume | Content |
 |---|---|

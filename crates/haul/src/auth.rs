@@ -10,8 +10,10 @@ use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 
 mod hashing;
+mod setup;
 
 use hashing::{hash_off_thread, hash_permit, verify_off_thread};
+pub use setup::{setup, SetupCode};
 
 use crate::api::{ApiError, ApiResult, App};
 use crate::crypto::{constant_time_eq, hash_password, random_token, sha256_hex, verify_password};
@@ -27,6 +29,7 @@ const WRONG_LOGIN_DELAY: Duration = if cfg!(test) {
     Duration::from_millis(700)
 };
 
+/// The user of `HAUL_USER`/`HAUL_PASSWORD`; without them, the code to create one in the web UI.
 pub async fn ensure_initial_user(app: &App) -> anyhow::Result<()> {
     if let Some((user, pass)) = &app.engine.cfg.initial_user {
         if db::get_setting(&app.engine.db, "auth.user")
@@ -38,7 +41,7 @@ pub async fn ensure_initial_user(app: &App) -> anyhow::Result<()> {
             tracing::info!("created user {user} from HAUL_USER/HAUL_PASSWORD");
         }
     }
-    Ok(())
+    setup::announce_code(app).await
 }
 
 async fn session_valid(app: &App, token: &str) -> bool {
@@ -191,76 +194,6 @@ fn locked(app: &App) -> Option<ApiError> {
 
 fn time_days(days: i64) -> time::Duration {
     time::Duration::days(days)
-}
-
-/// Stores user and password together: a request that ends in between must not leave a user
-/// without a password. `false` if another request created the user meanwhile.
-async fn create_user(app: &App, user: &str, hash: &str) -> ApiResult<bool> {
-    let mut tx = app.engine.db.begin().await?;
-    let created = sqlx::query(
-        "INSERT INTO settings(key, value) VALUES('auth.user', ?) ON CONFLICT(key) DO NOTHING",
-    )
-    .bind(user)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected()
-        == 1;
-    if created {
-        sqlx::query(
-            "INSERT INTO settings(key, value) VALUES('auth.password', ?)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        )
-        .bind(hash)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-    }
-    Ok(created)
-}
-
-pub async fn setup(
-    State(app): State<Arc<App>>,
-    jar: CookieJar,
-    headers: HeaderMap,
-    Json(c): Json<Credentials>,
-) -> ApiResult<(CookieJar, StatusCode)> {
-    if let Some(locked) = locked(&app) {
-        return Err(locked);
-    }
-    if app.engine.cfg.desktop_token.is_some() {
-        return Err(ApiError::new(
-            StatusCode::FORBIDDEN,
-            crate::msg!("server_auth_desktopNoUser"),
-        ));
-    }
-    if db::get_setting(&app.engine.db, "auth.user")
-        .await?
-        .is_some()
-    {
-        return Err(ApiError::new(
-            StatusCode::CONFLICT,
-            crate::msg!("server_auth_userExists"),
-        ));
-    }
-    if c.user.trim().is_empty() || c.password.len() < 8 {
-        app.login_limiter.record_failure();
-        return Err(ApiError::bad_request(crate::msg!(
-            "server_auth_credentialsRequired"
-        )));
-    }
-    let hash = hash_off_thread(c.password).await?;
-    if !create_user(&app, c.user.trim(), &hash).await? {
-        return Err(ApiError::new(
-            StatusCode::CONFLICT,
-            crate::msg!("server_auth_userExists"),
-        ));
-    }
-    app.login_limiter.record_success();
-    let secure = cookie_secure(&app, &headers);
-    Ok((
-        new_session(&app, jar, secure).await?,
-        StatusCode::NO_CONTENT,
-    ))
 }
 
 pub async fn login(

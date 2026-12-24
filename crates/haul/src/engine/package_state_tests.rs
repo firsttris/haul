@@ -143,6 +143,7 @@ async fn the_api_tells_status_folder_speed_and_time_left() {
         engine: e.clone(),
         captchas,
         login_limiter: Default::default(),
+        setup_code: Default::default(),
     });
     let router = crate::api::router(app);
     let read = || async {

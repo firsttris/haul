@@ -13,6 +13,16 @@ use crate::events::Events;
 use crate::plugins::PluginManager;
 
 async fn app(dir: &std::path::Path) -> (Router, Arc<Engine>) {
+    let app = app_with(dir, Some(("admin", "initial-password")), None).await;
+    let engine = app.engine.clone();
+    (crate::api::router(app), engine)
+}
+
+pub(super) async fn app_with(
+    dir: &std::path::Path,
+    user: Option<(&str, &str)>,
+    desktop_token: Option<&str>,
+) -> Arc<App> {
     let mut cfg = Config::from_env_with(Defaults {
         config_dir: dir.join("config"),
         tmp_dir: dir.join("tmp"),
@@ -23,7 +33,8 @@ async fn app(dir: &std::path::Path) -> (Router, Arc<Engine>) {
     .unwrap();
     cfg.config_dir = dir.join("config");
     cfg.cnl_listen = None;
-    cfg.initial_user = Some(("admin".into(), "initial-password".into()));
+    cfg.initial_user = user.map(|(name, password)| (name.into(), password.into()));
+    cfg.desktop_token = desktop_token.map(str::to_string);
     std::fs::create_dir_all(&cfg.config_dir).unwrap();
     let db = crate::db::connect(&cfg.db_path()).await.unwrap();
     let events = Events::new();
@@ -31,15 +42,16 @@ async fn app(dir: &std::path::Path) -> (Router, Arc<Engine>) {
     let plugins = Arc::new(PluginManager::new(vec![], None));
     let engine = Engine::new(db, cfg, plugins, events).await.unwrap();
     let app = Arc::new(App {
-        engine: engine.clone(),
+        engine,
         captchas,
         login_limiter: Default::default(),
+        setup_code: Default::default(),
     });
     crate::auth::ensure_initial_user(&app).await.unwrap();
-    (crate::api::router(app), engine)
+    app
 }
 
-async fn send(
+pub(super) async fn send(
     r: &Router,
     method: Method,
     uri: &str,
@@ -211,12 +223,10 @@ async fn parallel_guesses_are_limited_too() {
 #[tokio::test]
 async fn an_aborted_setup_can_be_repeated() {
     let dir = tempfile::tempdir().unwrap();
-    let (r, engine) = app(dir.path()).await;
-    sqlx::query("DELETE FROM settings WHERE key LIKE 'auth.%'")
-        .execute(&engine.db)
-        .await
-        .unwrap();
-    let setup = json!({ "user": "admin", "password": "a-long-password" });
+    let app = app_with(dir.path(), None, None).await;
+    let (r, engine) = (crate::api::router(app.clone()), app.engine.clone());
+    let code = app.setup_code.current();
+    let setup = json!({ "user": "admin", "password": "a-long-password", "code": code });
     {
         let _busy = crate::auth::hashing::HASH_GATE
             .clone()

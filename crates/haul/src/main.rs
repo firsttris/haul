@@ -110,6 +110,7 @@ async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
         engine: engine.clone(),
         captchas,
         login_limiter: crate::login_limit::LoginLimiter::new(),
+        setup_code: Default::default(),
     });
     auth::ensure_initial_user(&app).await?;
     if cfg.desktop_token.is_some() {

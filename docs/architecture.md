@@ -323,6 +323,9 @@ Everything lives in `/config/haul.db`:
   not reveal passwords or API keys, and a different `APP_SECRET` cannot read them.
 - **Logins** are checked against an Argon2 hash. A session cookie lasts 30 days, and only its hash is
   stored.
+- **The first login** is created with `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code
+  that only the log shows (`auth/setup.rs`). The code is kept in memory, new at every start until
+  there is a user; wrong ones count towards the login lock.
 - **Desktop mode** (`haul desktop`, the AppImage) has no user: it listens on 127.0.0.1 only and
   makes a token per run, kept in `instance.json` (0600) next to the database and handed to the
   window in the address fragment. `POST /api/auth/desktop` trades it for the same session cookie
