@@ -199,3 +199,20 @@ async fn the_original_host_is_the_first_of_several() {
     }
     app.engine.shutdown().await;
 }
+
+/// On a dual-stack socket Haul sees an IPv4 proxy as `::ffff:a.b.c.d`; written that way in the
+/// list, it is the same address.
+#[test]
+fn a_trusted_proxy_may_be_written_as_a_mapped_address() {
+    for (trusted, stranger) in [
+        ("::ffff:10.42.0.7", "::ffff:10.42.0.8"),
+        ("::ffff:10.42.0.0/112", "::ffff:10.43.0.7"),
+    ] {
+        let auth = ForwardAuth::parse(Some("X-Auth-User"), Some(trusted));
+        let auth = auth.unwrap().unwrap();
+        for peer in ["::ffff:10.42.0.7", "10.42.0.7"] {
+            assert!(auth.trusts(peer.parse().unwrap()), "{trusted}: {peer}");
+        }
+        assert!(!auth.trusts(stranger.parse().unwrap()), "{trusted}");
+    }
+}
