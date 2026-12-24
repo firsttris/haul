@@ -16,6 +16,7 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 pub use api::routes;
+pub use settings::SETTING;
 
 use crate::crypto::SecretBox;
 use crate::db::Db;

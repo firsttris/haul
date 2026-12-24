@@ -30,7 +30,7 @@ pub(super) async fn app_with(
     .await
 }
 
-pub(super) async fn app_from(dir: &std::path::Path, change: impl FnOnce(&mut Config)) -> Arc<App> {
+pub(crate) async fn app_from(dir: &std::path::Path, change: impl FnOnce(&mut Config)) -> Arc<App> {
     let mut cfg = Config::from_env_with(Defaults {
         config_dir: dir.join("config"),
         tmp_dir: dir.join("tmp"),

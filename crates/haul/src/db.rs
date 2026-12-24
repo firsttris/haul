@@ -285,7 +285,7 @@ impl Settings {
 
     /// The stored settings. A value that does not fit (an older or hand-edited row) falls back
     /// to its default alone instead of taking all the others with it.
-    fn parse(json: &str) -> Self {
+    pub fn parse(json: &str) -> Self {
         let err = match serde_json::from_str(json) {
             Ok(s) => return s,
             Err(e) => e,

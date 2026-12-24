@@ -5,6 +5,7 @@ mod api;
 mod api_tokens;
 mod app_secret;
 mod auth;
+mod backup;
 mod captcha;
 mod cloudflare;
 mod cnl;

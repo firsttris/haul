@@ -24,6 +24,17 @@ impl SecretBox {
         }
     }
 
+    /// With a key made from a password, slowly, as nothing else protects a file someone copies.
+    pub fn from_password(password: &str, salt: &[u8]) -> Result<Self> {
+        let mut key = [0u8; 32];
+        Argon2::default()
+            .hash_password_into(password.as_bytes(), salt, &mut key)
+            .map_err(|e| anyhow!("{e}"))?;
+        Ok(Self {
+            cipher: Aes256Gcm::new_from_slice(&key).expect("32 byte key"),
+        })
+    }
+
     pub fn encrypt(&self, plain: &str) -> Result<String> {
         let mut nonce = [0u8; 12];
         rand::rng().fill_bytes(&mut nonce);

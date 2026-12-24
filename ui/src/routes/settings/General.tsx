@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { post, type SettingsView } from '../../api';
+import { Backup } from '../../components/Backup';
 import { DesktopSettings } from '../../components/DesktopSettings';
 import { useAuth } from '../../components/Layout';
 import { Select } from '../../components/Select';
@@ -132,6 +133,7 @@ export function GeneralSection({ data }: { data: SettingsView }) {
       <Language />
       {data.autostart !== null && <DesktopSettings autostart={data.autostart} clipboard={data.clipboard} />}
       {data.autostart === null && !proxy && <Password />}
+      <Backup own={data.autostart === null && !proxy} />
       <About data={data} />
     </>
   );

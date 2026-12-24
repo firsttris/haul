@@ -9,7 +9,7 @@ use crate::crypto::{hash_password, verify_password};
 pub(super) static HASH_GATE: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
     std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(2)));
 
-pub(super) async fn hash_permit() -> tokio::sync::OwnedSemaphorePermit {
+pub async fn hash_permit() -> tokio::sync::OwnedSemaphorePermit {
     HASH_GATE
         .clone()
         .acquire_owned()

@@ -124,6 +124,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::api_tokens::routes())
         .merge(crate::solver::api::routes())
         .merge(crate::notify::routes())
+        .merge(crate::backup::routes())
         .merge(crate::proxy::routes())
         .merge(crate::desktop::routes())
         .merge(crate::scripts::routes())
@@ -549,7 +550,7 @@ async fn check_account(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiR
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn spawn_account_check(app: &App, id: i64) {
+pub fn spawn_account_check(app: &App, id: i64) {
     let engine = app.engine.clone();
     tokio::spawn(async move {
         if let Err(e) = engine.check_account(id).await {

@@ -344,6 +344,19 @@ and extractors Haul found, and:
 - **Login**: change your password, or log out. In the [desktop mode](#desktop-appimage) the
   section **Desktop** takes its place: start at login, watch the clipboard for links, and quit Haul.
 
+## Backup
+
+**Settings → General → Backup** downloads the settings, accounts, proxies, archive passwords, the
+captcha service and the notifications as one encrypted file. It asks for your Haul password, and the
+file opens later only with that same password, also after you changed it in Haul. Behind single
+sign-on and in the desktop mode you choose a password for the file.
+
+**Restore a backup** on the same page puts it back, also on another server with another
+`APP_SECRET`. Settings are replaced; accounts and proxies are added or updated, never deleted.
+
+Not in the file: the downloads and their list, Haul's login and API tokens, and your own plugins and scripts.
+To keep those too, back up `/config` as a whole. An API token cannot fetch or restore a backup.
+
 ## Health check
 
 `GET /api/health` answers `{"status":"ok"}` without a login. The image uses it as its Docker

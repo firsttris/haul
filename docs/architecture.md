@@ -333,6 +333,9 @@ Everything lives in `/config/haul.db`:
   the first start and keeps in `/config/secret` (0600, `app_secret.rs`). The database alone does not
   reveal passwords or API keys, a copy of the whole `/config` with that file does. A database in use
   never gets a new key: Haul stops instead, as it could not read the accounts.
+- **The backup** (`backup.rs`) is the only way stored logins leave Haul: encrypted with a key made by Argon2
+  from the password the user types, and only for a person logged in to the UI, never for an API token
+  (`auth/confirm.rs`). Wrong passwords count towards the login's lock.
 - **Logins** are checked against an Argon2 hash. A session cookie lasts 30 days, and only its hash is
   stored.
 - **The first login** is created with `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code

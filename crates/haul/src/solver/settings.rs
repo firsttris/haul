@@ -12,7 +12,7 @@ use crate::crypto::SecretBox;
 use crate::db::{self, Db};
 
 /// Settings key of the stored row.
-const SETTING: &str = "captcha_solver";
+pub const SETTING: &str = "captcha_solver";
 
 /// OhMyCaptcha had an entry of its own until v0.1.23 and did not solve Turnstile (issue #97). Who
 /// set it up keeps it as "another service with the same API", with the kinds it had: its image

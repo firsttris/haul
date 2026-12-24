@@ -10,7 +10,7 @@ use crate::crypto::SecretBox;
 use crate::db::{self, Db};
 
 /// Settings key of the stored row.
-const SETTING: &str = "notifications";
+pub const SETTING: &str = "notifications";
 
 /// As stored; `key` encrypted.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
