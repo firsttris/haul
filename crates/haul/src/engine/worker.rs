@@ -3,7 +3,7 @@
 
 use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,8 @@ const MIN_SEGMENT: u64 = 4 * 1024 * 1024;
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const FLUSH_BYTES: u64 = 8 * 1024 * 1024;
 const SEGMENT_RETRIES: u32 = 3;
+/// How long a download waits for a server that is busy with another one of Haul's.
+const SERVER_BUSY_SECS: u64 = 15;
 
 #[derive(Debug)]
 pub enum Failure {
@@ -36,6 +38,9 @@ pub enum Failure {
     Cancelled,
     /// Transient; the download goes back to the queue with backoff.
     Retry(String),
+    /// The server refused the connection (429/503): `Wait` while it serves another download,
+    /// else `Retry`.
+    Busy(String),
     /// The hoster said when to try again (e.g. a free download limit): queued until then,
     /// without using up an attempt.
     Wait(String, u64),
@@ -87,7 +92,7 @@ fn http_failure(code: StatusCode) -> Failure {
             status = code.as_u16()
         )),
         403 => Failure::Retry(crate::msg!("server_download_forbidden")),
-        429 | 503 => Failure::Retry(crate::msg!("server_download_busy", status = code.as_u16())),
+        429 | 503 => Failure::Busy(crate::msg!("server_download_busy", status = code.as_u16())),
         _ => Failure::Retry(format!("HTTP {}", code.as_u16())),
     }
 }
@@ -222,13 +227,25 @@ pub async fn run(
     }
 }
 
+/// Turns `Busy` into what it means for `d`: its turn comes once the server is done with another
+/// download of Haul's, however long that takes. With none loading there, the attempts count.
+async fn settle_busy(engine: &Engine, d: &Download, f: Failure) -> Failure {
+    match f {
+        Failure::Busy(m) if engine.server_serves_another(d).await.unwrap_or(false) => {
+            Failure::Wait(m, SERVER_BUSY_SECS)
+        }
+        Failure::Busy(m) => Failure::Retry(m),
+        f => f,
+    }
+}
+
 async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
     let Some(d) = db::get_download(&engine.db, id).await? else {
         return Ok(());
     };
     let max = engine.settings().max_retries as i64;
     let running = [status::RESOLVING, status::DOWNLOADING];
-    let (new_status, online, retry_at, attempts, msg) = match f {
+    let (new_status, online, retry_at, attempts, msg) = match settle_busy(engine, &d, f).await {
         Failure::Offline(m) => (status::FAILED, "offline", None, d.attempts, m),
         Failure::Fail(m) => (status::FAILED, d.online.as_str(), None, d.attempts, m),
         Failure::Retry(m) if d.attempts + 1 > max => (
@@ -271,7 +288,7 @@ async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
                 m,
             )
         }
-        Failure::Cancelled => return Ok(()),
+        Failure::Busy(_) | Failure::Cancelled => return Ok(()),
     };
     tracing::warn!(
         id,
@@ -594,7 +611,6 @@ async fn execute(
         drop(resp);
         None
     };
-    let transferring = Arc::new(AtomicUsize::new(0));
     let seg_cancel = cancel.child_token();
     let mut set = JoinSet::new();
     for seg in &segs {
@@ -613,7 +629,6 @@ async fn execute(
             cancel: seg_cancel.clone(),
             ranges,
             decrypt: decrypt.clone(),
-            transferring: transferring.clone(),
         };
         let first = first.take();
         set.spawn(async move { run_segment(ctx, first).await });
@@ -839,23 +854,21 @@ struct SegCtx {
     ranges: bool,
     /// Encrypted by the hoster (mega.nz): decrypted at each byte's position in the file.
     decrypt: Option<Arc<super::crypt::Decrypt>>,
-    /// Segments of this download receiving bytes right now.
-    transferring: Arc<AtomicUsize>,
 }
 
 /// Counts a segment as transferring while it lives.
-struct Transferring(Arc<AtomicUsize>);
+struct Transferring(Arc<Progress>);
 
 impl Transferring {
-    fn new(n: &Arc<AtomicUsize>) -> Self {
-        n.fetch_add(1, Ordering::SeqCst);
-        Self(n.clone())
+    fn new(progress: &Arc<Progress>) -> Self {
+        progress.transferring.fetch_add(1, Ordering::SeqCst);
+        Self(progress.clone())
     }
 }
 
 impl Drop for Transferring {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        self.0.transferring.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -867,11 +880,11 @@ const BUSY_GRACE: Duration = Duration::from_millis(500);
 
 /// Whether another segment of this download loads, asked after the server refused one (429/503).
 async fn other_segment_loads(ctx: &SegCtx) -> Result<bool, Failure> {
-    if ctx.transferring.load(Ordering::SeqCst) > 0 {
+    if ctx.progress.loads() {
         return Ok(true);
     }
     cancellable(&ctx.cancel, tokio::time::sleep(BUSY_GRACE)).await?;
-    Ok(ctx.transferring.load(Ordering::SeqCst) > 0)
+    Ok(ctx.progress.loads())
 }
 
 async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Failure> {
@@ -926,7 +939,7 @@ async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Fai
             Err(e) => e,
             Ok(resp) => {
                 file.seek(SeekFrom::Start(pos)).await?;
-                let busy = Transferring::new(&ctx.transferring);
+                let busy = Transferring::new(&ctx.progress);
                 let result = pump(&ctx, resp, &mut file).await;
                 drop(busy);
                 file.flush().await?;
@@ -945,7 +958,7 @@ async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Fai
             }
         };
         match err {
-            Failure::Retry(msg) if ctx.ranges && attempt < SEGMENT_RETRIES => {
+            Failure::Retry(msg) | Failure::Busy(msg) if ctx.ranges && attempt < SEGMENT_RETRIES => {
                 attempt += 1;
                 tracing::debug!(seg = seg.idx, attempt, "segment retry: {msg}");
                 // Staggered by segment, so refused segments do not ask again all at once
