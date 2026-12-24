@@ -28,7 +28,7 @@ take.
 | the look of the UI | Design and accessibility | `design-review` |
 | a hoster | Compare with JDownloader and pyLoad | `hoster-plugin` |
 
-The skills are in [`.claude/skills`](https://github.com/firsttris/haul/tree/main/.claude/skills) and can be read by
+The skills are in [`.agents/skills`](https://github.com/firsttris/haul/tree/main/.agents/skills) and can be read by
 people and other agents too. `contribution-check` comes first, the others can run side by side. Reviews are done by
 someone who did not write the code, or by a fresh agent that has not seen how it came about. The results are posted
 as a comment on the pull request. A change to the docs alone needs only `contribution-check`.
