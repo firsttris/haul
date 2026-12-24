@@ -64,10 +64,14 @@ fn is_placeholder(secret: &str) -> bool {
     )
 }
 
+/// A login, or anything encrypted with the key: behind a proxy with single sign-on there is no login.
 async fn in_use(db: &Db) -> Result<bool> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM settings WHERE key = 'auth.user')
-             OR EXISTS(SELECT 1 FROM accounts)",
+             OR EXISTS(SELECT 1 FROM accounts)
+             OR EXISTS(SELECT 1 FROM proxies WHERE password IS NOT NULL)
+             OR EXISTS(SELECT 1 FROM settings WHERE key = 'captcha_solver'
+                 AND CASE WHEN json_valid(value) THEN json_extract(value, '$.key') <> '' END)",
     )
     .fetch_one(db)
     .await?)
@@ -130,6 +134,26 @@ mod tests {
         let error = start(dir.path(), "").await.1.unwrap_err().to_string();
         assert!(error.contains("APP_SECRET is not set"), "{error}");
         assert!(!dir.path().join(FILE).exists());
+    }
+
+    /// Behind a proxy with single sign-on there is no login of Haul's own, and no account is needed.
+    #[tokio::test]
+    async fn stored_proxy_and_captcha_keys_count_as_in_use_too() {
+        let mut new_key_made = Vec::new();
+        for stored in [
+            "INSERT INTO proxies(name, url, username, password, created_at)
+                 VALUES('p', 'http://p:1', 'u', 'encrypted', 0)",
+            "INSERT INTO settings(key, value)
+                 VALUES('captcha_solver', '{\"provider\":\"2captcha\",\"key\":\"encrypted\"}')",
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let (db, _) = start(dir.path(), "0123456789abcdef").await;
+            sqlx::query(stored).execute(&db).await.unwrap();
+            if start(dir.path(), "").await.1.is_ok() || dir.path().join(FILE).exists() {
+                new_key_made.push(stored);
+            }
+        }
+        assert!(new_key_made.is_empty(), "{new_key_made:#?}");
     }
 
     #[tokio::test]
