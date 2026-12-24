@@ -95,8 +95,10 @@ pub fn watch(tx: &Sink, ready: &dyn Fn()) -> Result<(), String> {
         atoms.clipboard,
         SelectionEventMask::SET_SELECTION_OWNER,
     )
+    .map_err(|e| err(&e))?
+    // Wait until the server has it: a copy made before that sends no event
+    .check()
     .map_err(|e| err(&e))?;
-    conn.flush().map_err(|e| err(&e))?;
     ready();
     let mut asked = Asked::Nothing;
     loop {
