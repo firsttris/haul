@@ -317,6 +317,8 @@ a {
 .subtitle {
   font-size: 14px;
   color: var(--muted-2);
+  /* The path of a deep folder has no spaces: it breaks instead of widening the page on a phone */
+  overflow-wrap: anywhere;
 }
 .speed-total {
   display: flex;
@@ -359,6 +361,8 @@ a {
   color: var(--dim);
   font-family: var(--mono);
   flex-wrap: wrap;
+  /* Long folder paths break instead of widening the page on a phone */
+  overflow-wrap: anywhere;
 }
 .footer .right {
   margin-left: auto;
@@ -1817,5 +1821,15 @@ pre.code {
 @media (pointer: coarse) {
   .settings-nav a {
     min-height: 44px;
+  }
+}
+
+/* iOS zooms the page into a focused field with text under 16px and stays zoomed in afterwards */
+@media (pointer: coarse) {
+  .input,
+  .input.small,
+  .textarea,
+  .toolbar .search {
+    font-size: 16px;
   }
 }
