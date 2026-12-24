@@ -9,6 +9,10 @@ use axum::Json;
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 
+mod hashing;
+
+use hashing::{hash_off_thread, hash_permit, verify_off_thread};
+
 use crate::api::{ApiError, ApiResult, App};
 use crate::crypto::{constant_time_eq, hash_password, random_token, sha256_hex, verify_password};
 use crate::db;
@@ -150,28 +154,30 @@ async fn new_session(app: &App, jar: CookieJar, secure: bool) -> ApiResult<Cooki
     Ok(jar.add(cookie))
 }
 
-/// Argon2 uses ~19 MiB per run: run at most two at once, and off the tokio worker threads.
-pub(crate) static HASH_GATE: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
-    std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(2)));
-
-async fn hash_permit() -> tokio::sync::OwnedSemaphorePermit {
-    HASH_GATE
-        .clone()
-        .acquire_owned()
-        .await
-        .expect("the hash gate stays open")
-}
-
-async fn verify_off_thread(password: String, hash: String) -> bool {
-    let _permit = hash_permit().await;
-    tokio::task::spawn_blocking(move || verify_password(&password, &hash))
-        .await
-        .unwrap_or(false)
-}
-
-async fn hash_off_thread(password: String) -> ApiResult<String> {
-    let _permit = hash_permit().await;
-    Ok(tokio::task::spawn_blocking(move || hash_password(&password)).await??)
+/// Checks a sign-in and counts a wrong one while it holds the permit: guesses sent all at once
+/// wait for it, and those behind the lock are refused without hashing.
+async fn login_ok(
+    app: &Arc<App>,
+    user_ok: bool,
+    password: String,
+    hash: Option<String>,
+) -> ApiResult<bool> {
+    let permit = hash_permit().await;
+    if let Some(locked) = locked(app) {
+        return Err(locked);
+    }
+    let app = app.clone();
+    // All of it in the task: it runs to its end also when the client hangs up.
+    let ok = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let ok = hash.is_some_and(|h| verify_password(&password, &h)) && user_ok;
+        if !ok {
+            app.login_limiter.record_failure();
+        }
+        ok
+    })
+    .await?;
+    Ok(ok)
 }
 
 fn locked(app: &App) -> Option<ApiError> {
@@ -185,6 +191,31 @@ fn locked(app: &App) -> Option<ApiError> {
 
 fn time_days(days: i64) -> time::Duration {
     time::Duration::days(days)
+}
+
+/// Stores user and password together: a request that ends in between must not leave a user
+/// without a password. `false` if another request created the user meanwhile.
+async fn create_user(app: &App, user: &str, hash: &str) -> ApiResult<bool> {
+    let mut tx = app.engine.db.begin().await?;
+    let created = sqlx::query(
+        "INSERT INTO settings(key, value) VALUES('auth.user', ?) ON CONFLICT(key) DO NOTHING",
+    )
+    .bind(user)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        == 1;
+    if created {
+        sqlx::query(
+            "INSERT INTO settings(key, value) VALUES('auth.password', ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(hash)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+    }
+    Ok(created)
 }
 
 pub async fn setup(
@@ -217,9 +248,13 @@ pub async fn setup(
             "server_auth_credentialsRequired"
         )));
     }
-    db::set_setting(&app.engine.db, "auth.user", c.user.trim()).await?;
     let hash = hash_off_thread(c.password).await?;
-    db::set_setting(&app.engine.db, "auth.password", &hash).await?;
+    if !create_user(&app, c.user.trim(), &hash).await? {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            crate::msg!("server_auth_userExists"),
+        ));
+    }
     app.login_limiter.record_success();
     let secure = cookie_secure(&app, &headers);
     Ok((
@@ -243,12 +278,7 @@ pub async fn login(
     let user_ok = user
         .as_deref()
         .is_some_and(|u| constant_time_eq(u.as_bytes(), c.user.trim().as_bytes()));
-    let pass_ok = match hash {
-        Some(h) => verify_off_thread(c.password.clone(), h).await,
-        None => false,
-    };
-    if !(user_ok && pass_ok) {
-        app.login_limiter.record_failure();
+    if !login_ok(&app, user_ok, c.password, hash).await? {
         tokio::time::sleep(WRONG_LOGIN_DELAY).await;
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,

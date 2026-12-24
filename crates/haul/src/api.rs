@@ -55,10 +55,12 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
         let e = e.into();
         tracing::error!("api: {e:#}");
         // Internal errors stay in the log: paths and parser details are nothing for clients.
-        Self::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            crate::msg!("server_api_internalError"),
-        )
+        // Messages written for the user are sent, without the text around them.
+        let message = e
+            .chain()
+            .find_map(|cause| crate::i18n::first_message(&cause.to_string()))
+            .unwrap_or_else(|| crate::msg!("server_api_internalError"));
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, message)
     }
 }
 

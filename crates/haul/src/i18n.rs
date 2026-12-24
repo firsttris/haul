@@ -35,6 +35,13 @@ macro_rules! msg {
     };
 }
 
+/// The first message inside a longer text, without the text around it.
+pub fn first_message(text: &str) -> Option<String> {
+    let rest = &text[text.find(START)?..];
+    let end = rest.find(END)? + END.len_utf8();
+    Some(rest[..end].to_string())
+}
+
 /// Readable text for logs and tests: a message as `key {inputs}`, with messages inside its
 /// inputs written the same way; older entries in English.
 pub fn plain(text: &str) -> String {

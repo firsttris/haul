@@ -35,7 +35,7 @@ mod video;
 mod video_tests;
 mod worker;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -113,6 +113,8 @@ pub struct Engine {
     /// Hosters whose limit holds for all their downloads (`HosterLimitError`, JD:
     /// ERROR_IP_BLOCKED): until when, and the hoster's message.
     hoster_waits: Mutex<HashMap<String, (i64, String)>>,
+    /// Folder links being read right now, by download id: a second Check or Start leaves them.
+    crawling: Mutex<HashSet<i64>>,
     /// Multihoster accounts that cannot take a hoster's links for now: (account, domain) →
     /// until, and the service's message.
     multihoster_skips: Mutex<HashMap<(i64, String), (i64, String)>>,
@@ -208,6 +210,7 @@ impl Engine {
             extracting: Mutex::new(HashMap::new()),
             folder_errors: Mutex::new(HashMap::new()),
             hoster_waits: Mutex::new(HashMap::new()),
+            crawling: Mutex::new(HashSet::new()),
             multihoster_skips: Mutex::new(HashMap::new()),
             archive_passwords: tokio::sync::Mutex::new(()),
             hash_checks: tokio::sync::Semaphore::new(1),
@@ -904,6 +907,9 @@ impl Engine {
         let mut folder_name = None;
         let proxy = self.package_proxy(pkg_id).await;
         for d in links {
+            let Some(_claim) = CrawlClaim::new(self, d.id) else {
+                continue;
+            };
             let password = crate::captcha::Password::new(d.password.clone());
             let job = crate::plugins::Job {
                 name: None,
@@ -1113,10 +1119,7 @@ impl Engine {
     /// Online check for all downloads of a package: plugin `check` or an HTTP probe. Deferred
     /// folder links (Click'n'Load) are expanded first, as the user asked for this package.
     pub async fn check_package(self: &Arc<Self>, package_id: i64) -> Result<()> {
-        let rename = Rename {
-            name: None,
-            dir: None,
-        };
+        let rename = self.deferred_rename(package_id).await?;
         self.crawl_package(package_id, rename).await?;
         self.check_downloads(package_id, false, true).await
     }
@@ -1219,6 +1222,29 @@ impl Engine {
         Ok(())
     }
 
+    /// What the crawl of a deferred Click'n'Load package may rename: the name and the folder
+    /// `add_links` made up, as long as the user has not changed them since.
+    async fn deferred_rename(&self, package_id: i64) -> Result<Rename> {
+        let pkg = db::get_package(&self.db, package_id)
+            .await?
+            .filter(|p| p.source == "cnl");
+        let Some(pkg) = pkg else {
+            return Ok(Rename {
+                name: None,
+                dir: None,
+            });
+        };
+        let names: Vec<String> = db::package_downloads(&self.db, package_id)
+            .await?
+            .iter()
+            .map(|d| util::filename_from_url(&d.url).unwrap_or_else(|| "download".into()))
+            .collect();
+        Ok(Rename {
+            dir: (pkg.target_dir == util::sanitize_filename(&pkg.name)).then_some(pkg.target_dir),
+            name: (pkg.name == guess_package_name(&names)).then_some(pkg.name),
+        })
+    }
+
     /// Whether the package still has folder links waiting to be expanded.
     async fn has_crawling(&self, package_id: i64) -> Result<bool> {
         let count: i64 = sqlx::query_scalar(
@@ -1236,11 +1262,11 @@ impl Engine {
     fn crawl_later(self: &Arc<Self>, package_id: i64) {
         let this = self.clone();
         tokio::spawn(async move {
-            let rename = Rename {
-                name: None,
-                dir: None,
+            let crawled = match this.deferred_rename(package_id).await {
+                Ok(rename) => this.crawl_package(package_id, rename).await,
+                Err(e) => Err(e),
             };
-            if let Err(e) = this.crawl_package(package_id, rename).await {
+            if let Err(e) = crawled {
                 tracing::warn!(package_id, "crawl: {e:#}");
             }
             this.queue_finished_script_event().await;
@@ -1431,6 +1457,23 @@ impl NewLink {
             hash: d.hash.clone(),
             subdir: d.subdir.clone(),
         }
+    }
+}
+
+/// A folder link while it is read; dropped, it may be read again.
+struct CrawlClaim<'a>(&'a Engine, i64);
+
+impl<'a> CrawlClaim<'a> {
+    /// `None` if another crawl reads the link already.
+    fn new(engine: &'a Engine, id: i64) -> Option<Self> {
+        let free = engine.crawling.lock().unwrap().insert(id);
+        free.then_some(Self(engine, id))
+    }
+}
+
+impl Drop for CrawlClaim<'_> {
+    fn drop(&mut self) {
+        self.0.crawling.lock().unwrap().remove(&self.1);
     }
 }
 

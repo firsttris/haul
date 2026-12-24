@@ -7,9 +7,10 @@ use axum::middleware::Next;
 use axum::response::Response;
 
 /// The UI's inline theme boot script and React's style attributes need `'unsafe-inline'`; the
-/// policy still locks down frames, plugins, base URLs and where data may be loaded from.
+/// policy still locks down frames, plugins, base URLs and where data may be loaded from. The
+/// Click'n'Load check in the settings asks this browser's own port 9666.
 const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; \
-img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; \
+img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http://127.0.0.1:9666; object-src 'none'; base-uri 'self'; \
 frame-ancestors 'none'";
 
 const HEADERS: [(&str, &str); 5] = [

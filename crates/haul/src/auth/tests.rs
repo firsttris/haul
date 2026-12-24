@@ -218,7 +218,10 @@ async fn an_aborted_setup_can_be_repeated() {
         .unwrap();
     let setup = json!({ "user": "admin", "password": "a-long-password" });
     {
-        let _busy = crate::auth::HASH_GATE.clone().acquire_many_owned(2).await;
+        let _busy = crate::auth::hashing::HASH_GATE
+            .clone()
+            .acquire_many_owned(2)
+            .await;
         let request = send(
             &r,
             Method::POST,
