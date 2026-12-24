@@ -659,6 +659,7 @@ a {
   border-radius: 999px;
 }
 .chart-shares span.empty {
+  padding: 0;
   flex-grow: 1;
   border: 1px solid var(--line-2);
 }
