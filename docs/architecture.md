@@ -56,6 +56,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Extraction | `crates/haul/src/engine/extract.rs` | `unrar` for RAR, `7z` for everything else and as fallback |
 | yt-dlp | `crates/haul/src/ytdlp/` | finds, installs and updates yt-dlp for [video sites](videos.md) |
 | Checksums and decryption | `engine/hash.rs`, `engine/crypt.rs` | MD5, SHA-1, SHA-256, MEGA MAC; AES-CTR for MEGA |
+| Notifications | `crates/haul/src/notify/` | messages through ntfy or a Telegram bot, from the same events as the scripts', what happens within 15 seconds as one |
 | Scripts | `crates/haul/src/scripts/` | executable files in `/config/scripts`, started in the background on download and package events, runs kept in SQLite |
 | Done view | `crates/haul/src/files.rs` | browse, move, delete inside the done folder only |
 | Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |

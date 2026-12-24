@@ -123,6 +123,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/captchas/{id}/cancel", post(cancel_captcha))
         .merge(crate::api_tokens::routes())
         .merge(crate::solver::api::routes())
+        .merge(crate::notify::routes())
         .merge(crate::proxy::routes())
         .merge(crate::desktop::routes())
         .merge(crate::scripts::routes())

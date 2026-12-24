@@ -51,9 +51,10 @@ impl State {
 }
 
 impl Engine {
-    /// An event for the scripts, started in the background. A script that fails, or never
-    /// starts, changes nothing about the download.
+    /// An event for the scripts and the notifications, both in the background. A script that
+    /// fails, or never starts, changes nothing about the download.
     pub(crate) fn script_event(&self, payload: Payload) {
+        self.notifier.event(&payload);
         self.scripts
             .dispatch(payload, self.settings().script_timeout());
     }

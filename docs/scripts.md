@@ -2,7 +2,8 @@
 
 After a download or a package ends, Haul can start a script of yours: move the files into a media
 library, rename them, tell a chat or a media server. A script is an executable file in a folder; the
-web interface only switches it on and chooses its events.
+web interface only switches it on and chooses its events. For messages to your phone you need no
+script: see [Notifications](notifications.md).
 
 - [Setting it up](#setting-it-up)
 - [Events](#events)

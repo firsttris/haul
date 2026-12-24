@@ -199,6 +199,7 @@ pub struct Engine {
     pub ytdlp: Arc<crate::ytdlp::Ytdlp>,
     /// Post-processing scripts started on download and package events.
     pub scripts: crate::scripts::Scripts,
+    pub notifier: crate::notify::Notifier,
     /// What the script events remember between calls.
     pub(crate) script_state: crate::scripts::hooks::State,
     /// The disks a test pretends for its folders.
@@ -238,10 +239,16 @@ impl Engine {
             &cfg,
             plugins.direct_clients(None).follow,
         ));
+        let notifier = crate::notify::Notifier::new(
+            db.clone(),
+            SecretBox::new(&cfg.app_secret),
+            plugins.direct_clients(None).follow,
+        );
         let scripts = crate::scripts::Scripts::new(db.clone(), events.clone(), cfg.scripts_dir());
         let engine = Arc::new(Self {
             ytdlp,
             scripts,
+            notifier,
             script_state: Default::default(),
             #[cfg(test)]
             faked_space: Mutex::default(),

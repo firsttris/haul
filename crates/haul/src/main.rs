@@ -19,6 +19,7 @@ mod files;
 mod headers;
 mod i18n;
 mod login_limit;
+mod notify;
 mod plugins;
 mod probe;
 mod proxy;

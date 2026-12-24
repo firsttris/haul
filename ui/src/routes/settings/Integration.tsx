@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { post, type SettingsView } from '../../api';
 import { ApiTokens } from '../../components/ApiTokens';
+import { NotifySettings } from '../../components/NotifySettings';
 import { ScriptSettings } from '../../components/ScriptSettings';
 import * as m from '../../paraglide/messages';
 import { useSettingsForm } from './form';
@@ -95,6 +96,7 @@ export function IntegrationSection({ data }: { data: SettingsView }) {
     <>
       <ClickAndLoad isSet={data.apiTokenSet} />
       <ApiTokens />
+      <NotifySettings />
       <Scripts />
     </>
   );

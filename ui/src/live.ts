@@ -53,7 +53,7 @@ const topicKeys: Record<string, string[][]> = {
   downloads: [['packages'], ['stats']],
   accounts: [['accounts'], ['stats']],
   plugins: [['plugins']],
-  settings: [['settings'], ['stats'], ['captcha-solver']],
+  settings: [['settings'], ['stats'], ['captcha-solver'], ['notifications']],
   files: [['files']],
   captchas: [['captchas']],
   scripts: [['scripts']],
