@@ -146,14 +146,7 @@ async fn refused_link_waits_while_another_loads_from_the_server() {
     let base = one_connection_only(rest.clone()).await;
     let dir = tempfile::tempdir().unwrap();
     let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
-    let big = queue(&e, format!("{base}/big.bin")).await;
-    let loads = || {
-        let active = e.active.lock().unwrap();
-        active.get(&big).is_some_and(|a| a.progress.loads())
-    };
-    while !loads() {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    let big = load_big(&e, format!("{base}/big.bin")).await;
 
     // Its turn comes once the other one is done, however long that takes: no attempt is used up.
     let small = queue(&e, format!("{base}/small.bin")).await;
@@ -184,5 +177,56 @@ async fn refused_link_uses_up_attempts_while_none_loads() {
     let d = refused(&e, small).await;
     assert_eq!((d.status.as_str(), d.attempts), (status::QUEUED, 1));
     drop(other);
+    e.shutdown().await;
+}
+
+/// Starts `big.bin` and waits until it loads.
+async fn load_big(e: &Arc<Engine>, link: String) -> i64 {
+    let big = queue(e, link).await;
+    let loads = || {
+        let active = e.active.lock().unwrap();
+        active.get(&big).is_some_and(|a| a.progress.loads())
+    };
+    while !loads() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    big
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_from_another_server_does_not_save_attempts() {
+    let busy = one_connection_only(Arc::new(Semaphore::new(0))).await;
+    // Somebody else has the busy server's only connection.
+    let other = reqwest::get(format!("{busy}/big.bin")).await.unwrap();
+    let elsewhere = one_connection_only(Arc::new(Semaphore::new(0))).await;
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let elsewhere = elsewhere.replace("127.0.0.1", "localhost");
+    load_big(&e, format!("{elsewhere}/big.bin")).await;
+
+    let small = queue(&e, format!("{busy}/small.bin")).await;
+    let d = refused(&e, small).await;
+    assert_eq!((d.status.as_str(), d.attempts), (status::QUEUED, 1));
+    drop(other);
+    e.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_link_with_a_plugin_uses_up_attempts() {
+    let base = one_connection_only(Arc::new(Semaphore::new(0))).await;
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugins).unwrap();
+    let plugin = r#"var __plugin = { default: { id: "t", name: "T", version: 1,
+        matches: [/small\.bin/], async resolve(link) { return { url: link }; } } };"#;
+    std::fs::write(plugins.join("t.js"), plugin).unwrap();
+    let pm = PluginManager::new(vec![(plugins, false)], None);
+    pm.reload().await;
+    let e = engine_with(dir.path(), pm).await;
+    load_big(&e, format!("{base}/big.bin")).await;
+
+    let small = queue(&e, format!("{base}/small.bin")).await;
+    let d = refused(&e, small).await;
+    assert_eq!((d.status.as_str(), d.attempts), (status::QUEUED, 1));
     e.shutdown().await;
 }
