@@ -23,8 +23,25 @@ struct Server {
     data: Arc<Vec<u8>>,
     /// The ranges asked for, in MiB; the first is the look at the file.
     asked: Arc<Mutex<Vec<(usize, usize)>>>,
-    /// Answers only so many requests.
-    limit: usize,
+    odd: Odd,
+}
+
+/// What the server does with the request for the rest, its fourth. All others are answered.
+#[derive(Clone, Copy, PartialEq)]
+enum Odd {
+    Nothing,
+    /// Refuses it.
+    Refuses,
+    /// Never answers it.
+    Hangs,
+    /// Breaks off before the first byte and refuses all that follow.
+    BreaksOff,
+    /// Breaks off after a while and refuses the next.
+    BreaksOffLater,
+    /// Sends other bytes, and says so.
+    OtherRange,
+    /// Refuses the second connection at first; the one that loads is even slower.
+    OnlyOne,
 }
 
 async fn serve(State(s): State<Server>, headers: HeaderMap) -> Response {
@@ -37,17 +54,41 @@ async fn serve(State(s): State<Server>, headers: HeaderMap) -> Response {
         asked.push((start / MIB, end.div_ceil(MIB)));
         asked.len()
     };
-    if count > s.limit {
-        let refused = Response::builder().status(StatusCode::FORBIDDEN);
-        return refused.body(Body::empty()).unwrap();
+    let refuse = |status: StatusCode| {
+        let refused = Response::builder().status(status);
+        refused.body(Body::empty()).unwrap()
+    };
+    match (s.odd, count) {
+        (Odd::Refuses, 4) | (Odd::BreaksOff, 5..) | (Odd::BreaksOffLater, 5) => {
+            return refuse(StatusCode::FORBIDDEN)
+        }
+        (Odd::OnlyOne, 2 | 3) if start > 0 => return refuse(StatusCode::TOO_MANY_REQUESTS),
+        (Odd::Hangs, 4) => std::future::pending().await,
+        _ => {}
     }
-    let pause = Duration::from_millis(if start == 0 { 15 } else { 0 });
+    let breaks_at = match (s.odd, count) {
+        (Odd::BreaksOff, 4) => start,
+        (Odd::BreaksOffLater, 4) => start + 2 * MIB,
+        _ => usize::MAX,
+    };
+    let start = match (s.odd, count) {
+        (Odd::OtherRange, 4) => start + MIB,
+        _ => start,
+    };
+    let pause = Duration::from_millis(match start {
+        0 if s.odd == Odd::OnlyOne => 40,
+        0 => 15,
+        _ => 0,
+    });
     let chunks = (start..end).step_by(64 * 1024);
     let stream = futures::stream::iter(chunks).then(move |at| {
         let chunk = s.data[at..(at + 64 * 1024).min(end)].to_vec();
         async move {
             tokio::time::sleep(pause).await;
-            Ok::<_, std::io::Error>(chunk)
+            match at >= breaks_at {
+                true => Err(std::io::Error::other("broken")),
+                false => Ok(chunk),
+            }
         }
     });
     Response::builder()
@@ -62,13 +103,13 @@ async fn serve(State(s): State<Server>, headers: HeaderMap) -> Response {
 }
 
 impl Server {
-    async fn start(limit: usize) -> (Self, String) {
+    async fn start(odd: Odd) -> (Self, String) {
         // Every position is different, so a byte in the wrong place is noticed.
         let data = (0..SIZE / 4).flat_map(|i| (i as u32).to_le_bytes());
         let server = Self {
             data: Arc::new(data.collect()),
             asked: Arc::default(),
-            limit,
+            odd,
         };
         let app = axum::Router::new()
             .fallback(serve)
@@ -110,7 +151,7 @@ async fn download(e: &Arc<Engine>, url: String) -> Download {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_free_connection_takes_half_of_the_slow_rest() {
     let dir = tempfile::tempdir().unwrap();
-    let (server, url) = Server::start(usize::MAX).await;
+    let (server, url) = Server::start(Odd::Nothing).await;
     let e = engine(dir.path()).await;
     let d = download(&e, url).await;
     let d = wait_for(&e, d.id, status::FINISHED).await;
@@ -128,23 +169,35 @@ async fn a_free_connection_takes_half_of_the_slow_rest() {
     e.shutdown().await;
 }
 
+/// Whatever the server makes of the additional request, the download goes on as without it.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_refusal_does_not_harm_the_running_download() {
-    let dir = tempfile::tempdir().unwrap();
-    let (server, url) = Server::start(3).await;
-    let e = engine(dir.path()).await;
-    let d = download(&e, url).await;
-    let d = wait_for(&e, d.id, status::FINISHED).await;
-    server.assert_complete(dir.path());
-    assert_eq!(d.attempts, 0);
-    assert_eq!(server.asked().len(), 4, "asked once and not again");
-    e.shutdown().await;
+async fn an_odd_answer_does_not_harm_the_running_download() {
+    for (odd, requests) in [
+        (Odd::Refuses, 4),
+        (Odd::Hangs, 4),
+        (Odd::BreaksOff, 4),
+        (Odd::OtherRange, 4),
+        (Odd::BreaksOffLater, 6),
+        (Odd::OnlyOne, 4),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (server, url) = Server::start(odd).await;
+        let e = engine(dir.path()).await;
+        let d = download(&e, url).await;
+        let started = std::time::Instant::now();
+        let d = wait_for(&e, d.id, status::FINISHED).await;
+        server.assert_complete(dir.path());
+        assert_eq!(d.attempts, 0);
+        assert!(started.elapsed() < Duration::from_secs(15), "it waited");
+        assert_eq!(server.asked().len(), requests, "asked once and not again");
+        e.shutdown().await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn after_a_restart_it_goes_on_with_the_new_ranges() {
     let dir = tempfile::tempdir().unwrap();
-    let (server, url) = Server::start(usize::MAX).await;
+    let (server, url) = Server::start(Odd::Nothing).await;
     let e = engine(dir.path()).await;
     let d = download(&e, url).await;
     let ranges = async |e: &Engine| -> Vec<(i64, i64, i64)> {
@@ -153,12 +206,17 @@ async fn after_a_restart_it_goes_on_with_the_new_ranges() {
             .await
             .unwrap()
     };
+    let mut split = Vec::new();
     for _ in 0..500 {
-        if ranges(&e).await.len() == 3 {
+        split = ranges(&e).await;
+        if split.len() == 3 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
+    // Otherwise a crash right now would bring it back as one connection more.
+    let half = SIZE as i64 / 2;
+    assert_eq!(split[2], (half, SIZE as i64, half), "the finished one");
     e.shutdown().await;
     let saved = ranges(&e).await;
     assert_eq!(saved.len(), 3);

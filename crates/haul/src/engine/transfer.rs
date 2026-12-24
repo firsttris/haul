@@ -8,20 +8,20 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
+use reqwest::header::CONTENT_RANGE;
 use reqwest::{Response, StatusCode};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
-use super::segments::{self, Seg};
+use super::segments::Seg;
+use super::take_over::{Answer, Queue};
 use super::worker::{cancellable, http_failure, net_failure, Failure, Source};
 use super::{Engine, Progress};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const FLUSH_BYTES: u64 = 8 * 1024 * 1024;
 const SEGMENT_RETRIES: u32 = 3;
-/// How long a connection that takes over waits for the server's answer.
-const TAKE_OVER_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// What the connections of a download share.
 pub struct Transfer {
@@ -30,6 +30,9 @@ pub struct Transfer {
     pub source: Arc<Source>,
     pub path: PathBuf,
     pub segs: Mutex<Vec<Arc<Seg>>>,
+    /// No more connections than this at once.
+    pub conns: usize,
+    pub queue: Queue,
     /// One connection takes over at a time, so two do not ask for the same bytes.
     pub taking: tokio::sync::Mutex<()>,
     /// Nothing is taken over any more: the server has refused a connection.
@@ -42,7 +45,7 @@ pub struct Transfer {
 }
 
 impl Transfer {
-    fn segs(&self) -> Vec<Arc<Seg>> {
+    pub fn segs(&self) -> Vec<Arc<Seg>> {
         self.segs.lock().unwrap().clone()
     }
 
@@ -58,8 +61,10 @@ impl Transfer {
         mut first: Option<Response>,
     ) -> Result<Option<Failure>, Failure> {
         let mut set = JoinSet::new();
-        for seg in self.segs().into_iter().filter(|s| !s.is_done()) {
-            let (transfer, first) = (self.clone(), first.take());
+        let missing = self.segs().into_iter().filter(|s| !s.is_done());
+        // After a crash there can be more of them than connections.
+        for seg in self.queue.start(missing.collect(), self.conns) {
+            let (transfer, first) = (self.clone(), first.take().map(Answer::from));
             set.spawn(async move { transfer.connection(seg, first).await });
         }
         let mut failure: Option<Failure> = None;
@@ -89,63 +94,7 @@ impl Transfer {
         Ok(failure)
     }
 
-    /// One connection: its own segment, then what it can take over from others.
-    async fn connection(
-        self: Arc<Self>,
-        mut seg: Arc<Seg>,
-        mut first: Option<Response>,
-    ) -> Result<(), Failure> {
-        loop {
-            run_segment(&self, &seg, first.take()).await?;
-            let Some((next, answer)) = self.take_over().await? else {
-                return Ok(());
-            };
-            (seg, first) = (next, Some(answer));
-        }
-    }
-
-    /// The second half of the segment with the most left. It is taken only once the server has
-    /// answered for it: a refusal must not harm a download that runs.
-    async fn take_over(&self) -> Result<Option<(Arc<Seg>, Response)>, Failure> {
-        let _alone = cancellable(&self.cancel, self.taking.lock()).await?;
-        while !self.fixed.load(Ordering::Relaxed) {
-            let rests = self.segs().into_iter().filter_map(|s| Some((s.rest()?, s)));
-            let Some((rest, from)) = rests.max_by_key(|(rest, _)| rest.end - rest.start) else {
-                return Ok(None);
-            };
-            let mid = rest.start + (rest.end - rest.start) / 2;
-            let ask = self.source.get(mid, Some(rest.end)).send();
-            let answer = tokio::time::timeout(TAKE_OVER_TIMEOUT, ask);
-            let answer = match cancellable(&self.cancel, answer).await? {
-                Ok(Ok(answer)) if answer.status() == StatusCode::PARTIAL_CONTENT => answer,
-                _ => {
-                    tracing::debug!(self.id, "no other connection for the rest");
-                    self.fixed.store(true, Ordering::Relaxed);
-                    break;
-                }
-            };
-            if !from.give_away(mid) {
-                continue;
-            }
-            let idx = self.segs.lock().unwrap().len() as i64;
-            let seg = Arc::new(Seg::new(idx, mid, Some(rest.end), 0));
-            self.segs.lock().unwrap().push(seg.clone());
-            let mut tx = self.engine.db.begin().await?;
-            sqlx::query("UPDATE segments SET \"end\" = ? WHERE download_id = ? AND idx = ?")
-                .bind(mid as i64)
-                .bind(self.id)
-                .bind(from.idx)
-                .execute(&mut *tx)
-                .await?;
-            segments::insert(&mut tx, self.id, &seg, Some(rest.end)).await?;
-            tx.commit().await?;
-            tracing::debug!(self.id, from = from.idx, seg = idx, "takes over the rest");
-            return Ok(Some((seg, answer)));
-        }
-        Ok(None)
-    }
-
-    async fn persist(&self) -> Result<(), Failure> {
+    pub async fn persist(&self) -> Result<(), Failure> {
         let mut tx = self.engine.db.begin().await?;
         let mut sum = 0u64;
         for s in self.segs() {
@@ -208,10 +157,10 @@ async fn other_segment_loads(ctx: &Transfer) -> Result<bool, Failure> {
     Ok(ctx.progress.loads())
 }
 
-async fn run_segment(
+pub async fn run_segment(
     ctx: &Transfer,
     seg: &Seg,
-    mut first: Option<Response>,
+    mut first: Option<Answer>,
 ) -> Result<(), Failure> {
     let mut file = tokio::fs::OpenOptions::new()
         .write(true)
@@ -230,7 +179,7 @@ async fn run_segment(
                     .await?
                     .map_err(|e| net_failure(e, ctx.source.proxy.as_deref()));
                 match r {
-                    Ok(r) if r.status() == StatusCode::PARTIAL_CONTENT => Ok(r),
+                    Ok(r) if is_range_from(&r, pos) => Ok(r.into()),
                     // Too many connections (429/503) while another segment loads: the server
                     // allows fewer than planned (free downloads often one). Wait for a free
                     // slot instead of failing the download, whose direct link may have cost a
@@ -294,13 +243,23 @@ async fn run_segment(
     }
 }
 
+/// Whether it answers with the bytes from `pos`. Those of another place would make a broken file of
+/// the right size.
+pub fn is_range_from(answer: &Response, pos: u64) -> bool {
+    let range = answer.headers().get(CONTENT_RANGE);
+    let range = range.and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let start = range.trim().strip_prefix("bytes").map(str::trim_start);
+    let start = start.and_then(|r| r.split_once('-')?.0.parse().ok());
+    answer.status() == StatusCode::PARTIAL_CONTENT && start.is_none_or(|start: u64| start == pos)
+}
+
 async fn pump(
     ctx: &Transfer,
     seg: &Seg,
-    resp: Response,
+    answer: Answer,
     file: &mut tokio::fs::File,
 ) -> Result<(), Failure> {
-    let mut stream = resp.bytes_stream();
+    let mut stream = answer.stream();
     let mut unflushed = 0u64;
     let mut last_flush = Instant::now();
     loop {
@@ -381,6 +340,8 @@ mod tests {
             }),
             path: "/dev/full".into(),
             segs: Mutex::new(vec![seg.clone()]),
+            conns: 1,
+            queue: Default::default(),
             taking: Default::default(),
             fixed: AtomicBool::new(true),
             progress: progress.clone(),
@@ -388,7 +349,9 @@ mod tests {
             ranges: true,
             decrypt: None,
         };
-        let failure = run_segment(&ctx, &seg, Some(first)).await.unwrap_err();
+        let failure = run_segment(&ctx, &seg, Some(first.into()))
+            .await
+            .unwrap_err();
         assert!(matches!(failure, Failure::Wait(..)), "{failure:?}");
         assert_eq!(seg.safe.load(Ordering::Relaxed), 0);
         assert_eq!(seg.done.load(Ordering::Relaxed), 0);

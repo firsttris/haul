@@ -1,8 +1,9 @@
 //! The ranges of one download: planned, saved for a resume, and shortened when another
-//! connection takes over the rest (`transfer.rs`).
+//! connection takes over the rest (`take_over.rs`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use super::worker::Failure;
 use super::Engine;
@@ -80,6 +81,13 @@ impl Seg {
         let range = self.range.lock().unwrap();
         let end = range.end?;
         (end.saturating_sub(range.claimed) >= 2 * MIN_SEGMENT).then_some(range.claimed..end)
+    }
+
+    /// Returns once it has come as far as `mid`.
+    pub async fn reached(&self, mid: u64) {
+        while self.range.lock().unwrap().claimed <= mid {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
     }
 
     /// Ends the segment at `mid`, unless it has come that far meanwhile.

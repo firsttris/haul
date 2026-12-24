@@ -70,6 +70,7 @@ mod slot_tests;
 mod speed;
 #[cfg(test)]
 mod speed_tests;
+mod take_over;
 #[cfg(test)]
 mod take_over_tests;
 mod transfer;

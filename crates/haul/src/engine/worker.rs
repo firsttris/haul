@@ -526,14 +526,14 @@ async fn execute(
             .await?;
         cancellable(cancel, engine.room_for(id, progress, size)).await??;
     }
+    let conns = engine
+        .settings()
+        .connections_per_file
+        .min(max_conns.unwrap_or(u32::MAX))
+        .max(1);
     let segs: Vec<Arc<Seg>> = if reuse {
         existing.iter().map(|s| Arc::new(Seg::stored(s))).collect()
     } else {
-        let conns = engine
-            .settings()
-            .connections_per_file
-            .min(max_conns.unwrap_or(u32::MAX))
-            .max(1) as u64;
         let file = tokio::fs::OpenOptions::new()
             .create(true)
             .write(true)
@@ -543,7 +543,7 @@ async fn execute(
         if let Some(t) = total {
             file.set_len(t).await?;
         }
-        segments::plan(engine, id, total, ranges, conns).await?
+        segments::plan(engine, id, total, ranges, conns.into()).await?
     };
 
     let already: u64 = segs.iter().map(|s| s.done.load(Ordering::Relaxed)).sum();
@@ -584,6 +584,8 @@ async fn execute(
         source: source.clone(),
         path: path.clone(),
         segs: Mutex::new(segs),
+        conns: conns as usize,
+        queue: Default::default(),
         taking: Default::default(),
         fixed: AtomicBool::new(!ranges),
         progress: progress.clone(),
