@@ -159,7 +159,6 @@ pub async fn main(args: &[String]) -> Result<()> {
     };
     running.write(&data)?;
     cfg.desktop_token = Some(running.token.clone());
-    cfg.forward_auth = None;
     if !args.hidden {
         window::open(&running.url(), &data);
     }

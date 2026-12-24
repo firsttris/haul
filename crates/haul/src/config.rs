@@ -71,7 +71,15 @@ impl Defaults {
 
 impl Config {
     pub fn from_env() -> Result<Self> {
-        Self::from_env_with(Defaults::server())
+        let var = |k: &str| std::env::var(k).ok();
+        Ok(Self {
+            // Only on a server: the desktop's window logs in by itself
+            forward_auth: crate::auth::ForwardAuth::parse(
+                var("HAUL_AUTH_PROXY_HEADER").as_deref(),
+                var("HAUL_AUTH_TRUSTED_PROXIES").as_deref(),
+            )?,
+            ..Self::from_env_with(Defaults::server())?
+        })
     }
 
     pub fn from_env_with(d: Defaults) -> Result<Self> {
@@ -119,10 +127,7 @@ impl Config {
             },
             desktop_token: None,
             cookie_secure: parse_flag(var("HAUL_COOKIE_SECURE").as_deref()),
-            forward_auth: crate::auth::ForwardAuth::parse(
-                var("HAUL_AUTH_PROXY_HEADER").as_deref(),
-                var("HAUL_AUTH_TRUSTED_PROXIES").as_deref(),
-            )?,
+            forward_auth: None,
         })
     }
 }

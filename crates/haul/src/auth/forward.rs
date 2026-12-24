@@ -36,7 +36,7 @@ impl ForwardAuth {
         if trusted.is_empty() {
             bail!(
                 "HAUL_AUTH_PROXY_HEADER needs HAUL_AUTH_TRUSTED_PROXIES, the addresses of the \
-                 reverse proxy (e.g. 172.18.0.0/16): anyone who reaches Haul could set the header"
+                 reverse proxy (e.g. 172.18.0.10): anyone who reaches Haul could set the header"
             );
         }
         Ok(Some(Self { header, trusted }))
