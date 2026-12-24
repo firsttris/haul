@@ -38,6 +38,7 @@ fn ytdlp(
 ) -> Ytdlp {
     let cfg = Config {
         cookie_secure: false,
+        forward_auth: None,
         listen: "127.0.0.1:0".parse().unwrap(),
         cnl_listen: None,
         config_dir: dir.join("config"),

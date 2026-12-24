@@ -547,6 +547,7 @@
   "done_emptyRoot": "已完成的下载会显示在这里，每个任务包对应一个文件夹。",
   "collector_add": "添加链接",
   "server_auth_notLoggedIn": "未登录",
+  "server_auth_otherWebsite": "此请求来自其他网站。Haul 不接受通过反向代理登录发出的此类请求。",
   "server_auth_userExists": "用户已存在",
   "server_auth_credentialsRequired": "请输入用户名和至少包含 8 个字符的密码",
   "server_auth_wrongCredentials": "用户名或密码错误",

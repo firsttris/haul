@@ -294,6 +294,8 @@ Then:
 | `HAUL_LISTEN` | `0.0.0.0:8080` | Web UI and API; in the [desktop mode](#desktop-appimage) only its port counts, Haul stays on 127.0.0.1 |
 | `HAUL_CNL_LISTEN` | `0.0.0.0:9666` in the image, else `127.0.0.1:9666` | Click'n'Load; `off` turns it off. Publish it only on `127.0.0.1`. |
 | `HAUL_COOKIE_SECURE` | `false` | Marks the session cookie `Secure` when Haul itself runs HTTP behind a TLS reverse proxy that does not set `X-Forwarded-Proto: https` |
+| `HAUL_AUTH_PROXY_HEADER` | – | [Single sign-on at the reverse proxy](#single-sign-on-at-the-proxy): the header with the user it logged in, e.g. `X-Auth-User` |
+| `HAUL_AUTH_TRUSTED_PROXIES` | – (required with the header) | The proxy's addresses or networks, separated by commas, e.g. `172.18.0.0/16`; the header only counts from there |
 | `HAUL_BUILTIN_PLUGINS` | `/app/plugins` in the image, else unset | Folder with the plugins that come with Haul; unset means the ones built into the binary |
 | `HAUL_USER_AGENT` | a desktop browser | User-Agent sent to hosters |
 | `HAUL_CF_SOLVER` | – | [Cloudflare solver](cloudflare.md) (Byparr or FlareSolverr), e.g. `http://byparr:8191`; the address under **Settings** takes precedence |
@@ -366,3 +368,34 @@ location / {
 ```
 
 Caddy and Traefik need no extra settings for SSE.
+
+### Single sign-on at the proxy
+
+If the proxy already logs you in (Authelia, Authentik, oauth2-proxy, Traefik with an OIDC middleware, …),
+Haul can take over that login instead of asking for its own. The proxy names the user in a header;
+tell Haul which one, and where the proxy is:
+
+```yaml
+    environment:
+      - HAUL_AUTH_PROXY_HEADER=X-Auth-User
+      - HAUL_AUTH_TRUSTED_PROXIES=172.18.0.0/16
+```
+
+Everyone the proxy lets through uses the same Haul, with all rights: restrict there who may. No login
+in Haul is needed then; the setup code in the log only matters to someone who opens Haul without the
+proxy. Logging out and the password are the proxy's business, so the UI shows neither.
+
+- **`HAUL_AUTH_TRUSTED_PROXIES`** is the address Haul sees the proxy connect from, usually in the network
+  both containers share (`docker network inspect <network>`). Everything in that range can log in by
+  setting the header, so keep it small, best the proxy's own address. Without it Haul does not start.
+- **The proxy must set the header itself** and drop one the browser sends, on every route to Haul, also on
+  those without single sign-on. Haul refuses a request that carries the header twice.
+- **The browser extension, `haul-cnl` and other programs** cannot log in at the proxy. Let `/api/` through
+  without single sign-on for requests with an `Authorization: Bearer` header; Haul checks their API
+  token. The header must be dropped there as well.
+- Requests that change something are only accepted from Haul's own pages: another website must not use
+  your login at the proxy. For this Haul needs the original `Host` or `X-Forwarded-Host` if it is
+  opened over plain HTTP.
+- Haul's own login keeps working next to it, for example directly on port 8080.
+
+If Haul still asks for a login, the header does not arrive, or it comes from another address than you set.
