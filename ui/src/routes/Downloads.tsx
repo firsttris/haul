@@ -15,7 +15,9 @@ import { useCaptchas } from '../components/Captchas';
 import { HashBadge } from '../components/HashBadge';
 import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconPlus, IconTrash, IconX } from '../components/icons';
 import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
+import { ANY_ORIGIN, hasOrigin, originLabel, originOptions } from '../components/origin';
 import { useProxyName } from '../components/ProxyPicker';
+import { Select } from '../components/Select';
 import { StatCards } from '../components/StatCards';
 import { describe, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { bytes, duration, percent, speed } from '../format';
@@ -59,18 +61,29 @@ export function DownloadsPage() {
   const live = useLive();
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
+  const [origin, setOrigin] = useState(ANY_ORIGIN);
   const [expanded, setExpanded] = useState<ExpandedState>(true);
 
   const action = useMutation({ mutationFn: (path: string) => post(path) });
   const remove = useMutation({ mutationFn: (path: string) => api(path, { method: 'DELETE' }) });
+  // Only what the filter shows: the finished packages of a program are not cleared with one's own.
+  const clear = useMutation({
+    mutationFn: async () => {
+      if (origin === ANY_ORIGIN) return post('/downloads/clear-finished');
+      for (const d of shown) if (d.status === 'finished') await api(`/downloads/${d.id}`, { method: 'DELETE' });
+    },
+  });
 
   const all = packages.flatMap((p) => p.downloads);
-  const counts = Object.fromEntries(filters.map((f) => [f.id, all.filter(f.test).length])) as Record<Filter, number>;
+  const shown = packages.filter((p) => hasOrigin(p, origin)).flatMap((p) => p.downloads);
+  const counts = Object.fromEntries(filters.map((f) => [f.id, shown.filter(f.test).length])) as Record<Filter, number>;
+  const origins = originOptions(packages, origin);
 
   const rows = useMemo<Row[]>(() => {
     const test = filters.find((f) => f.id === filter)!.test;
     const q = search.trim().toLowerCase();
     return packages
+      .filter((pkg) => hasOrigin(pkg, origin))
       .map((pkg) => ({
         kind: 'pkg' as const,
         pkg,
@@ -79,7 +92,7 @@ export function DownloadsPage() {
           .map((d) => ({ kind: 'dl' as const, d })),
       }))
       .filter((r) => r.children.length > 0);
-  }, [packages, filter, search]);
+  }, [packages, filter, search, origin]);
 
   const columns = useMemo(
     // biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
@@ -224,9 +237,9 @@ export function DownloadsPage() {
     getRowId: (r) => (r.kind === 'pkg' ? `p${r.pkg.id}` : `d${r.d.id}`),
   });
 
-  const active = counts.active;
+  const active = all.filter(isActive).length;
   const waiting = all.filter((d) => d.status === 'queued').length;
-  const failed = counts.failed;
+  const failed = all.filter((d) => d.status === 'failed').length;
   const anyRunning = all.some((d) => isActive(d) || d.status === 'queued');
 
   return (
@@ -254,6 +267,11 @@ export function DownloadsPage() {
         {action.error && (
           <div className="notice" role="alert">
             {action.error.message}
+          </div>
+        )}
+        {clear.error && (
+          <div className="notice" role="alert">
+            {clear.error.message}
           </div>
         )}
         {remove.error && (
@@ -287,9 +305,17 @@ export function DownloadsPage() {
               {pickMsg(msgGroup.downloads_filters, f.id)} {counts[f.id]}
             </button>
           ))}
+          {origins.length > 0 && (
+            <div className="origin">
+              <span id="origin-label" className="sr-only">
+                {m.downloads_originAria()}
+              </span>
+              <Select value={origin} onChange={setOrigin} options={origins} aria-labelledby="origin-label" />
+            </div>
+          )}
           <div className="spacer" />
           {counts.finished > 0 && (
-            <button type="button" className="btn small" onClick={() => action.mutate('/downloads/clear-finished')}>
+            <button type="button" className="btn small" disabled={clear.isPending} onClick={() => clear.mutate()}>
               {m.downloads_clearFinished()}
             </button>
           )}
@@ -399,6 +425,7 @@ function PackageRow({
   const resumable = pkg.downloads.some((d) => d.status === 'paused' || d.status === 'failed');
   const extractPercent = useLive().extract.get(pkg.id);
   const proxyName = useProxyName(pkg.proxyId);
+  const from = originLabel(pkg);
   const extract =
     pkg.extract === 'running'
       ? extractPercent !== undefined
@@ -422,6 +449,7 @@ function PackageRow({
             {pkg.name}
           </div>
           <div className="meta">
+            {from && `${from} · `}
             {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %{proxyName && ` · ${m.proxy_via({ name: proxyName })}`}
             {extract && (
               <span style={{ color: pkg.extract === 'failed' ? 'var(--err)' : undefined }} title={localize(pkg.extractError) ?? undefined}>

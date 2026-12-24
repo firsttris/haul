@@ -36,8 +36,12 @@ export interface Package {
   id: number;
   name: string;
   targetDir: string;
+  /** `manual`, `cnl`, `extension`, `clipboard`, or the program that sent the package. */
   source: string;
   sourcePage: string | null;
+  /** From the program in `source`: its category and its own id for the package. */
+  category: string | null;
+  externalId: string | null;
   collector: boolean;
   extract: 'pending' | 'running' | 'done' | 'failed' | null;
   extractError: string | null;

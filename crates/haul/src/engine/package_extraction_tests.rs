@@ -194,6 +194,9 @@ async fn a_package_started_in_parts_keeps_its_options() {
         delete_archives: Some(true),
         remove_archive_downloads: Some(false),
         ask_archive_password: Some(false),
+        source: Some("quasarr".into()),
+        category: Some("movies".into()),
+        external_id: Some("Quasarr_movies_1".into()),
         ..Default::default()
     };
     let pkg = e.add_links(req).await.unwrap();
@@ -208,6 +211,14 @@ async fn a_package_started_in_parts_keeps_its_options() {
     assert_eq!(
         (p.remove_archive_downloads, p.ask_archive_password),
         (Some(false), Some(false))
+    );
+    assert_eq!(
+        (p.source, p.category, p.external_id),
+        (
+            "quasarr".into(),
+            Some("movies".into()),
+            Some("Quasarr_movies_1".into())
+        )
     );
     e.shutdown().await;
 }
