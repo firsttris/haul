@@ -3,16 +3,23 @@
  *
  * Reference: JD BuzzheavierCom $Revision: 52799 $ and BuzzheavierComFolder $Revision: 52823 $
  * (mirror 2026-12). The site is behind Cloudflare's browser check, which a Cloudflare solver
- * passes. Nothing here is tested live: without a solver only the check itself was seen.
+ * passes. Checked live on 2026-12-24 with FlareSolverr: a missing file. Online files, folders and
+ * downloads are not tested.
  *
  * - Files and folders have the same links; a folder's page has a table with its files.
  * - The page shows name (`<meta name="title">`), size and often a SHA-1.
  * - `/<id>/download`, called as the site's htmx does, names the file's URL in `Hx-Redirect`.
+ * - Cloudflare checked Haul's own requests again although they had the solver's clearance, so every
+ *   page came from the solver. FlareSolverr 3.5.2 sends no HX headers and returns no response
+ *   headers, so `Hx-Redirect` would be missing: a download may only work where the check is off.
  */
 import type { CrawledFile, Ctx, HttpResponse } from '@haul/plugin-sdk';
 import { checkCloudflare, decodeHtml, definePlugin, match, OfflineError, PluginError, parseSize, resolveUrl, TemporaryError } from '@haul/plugin-sdk';
 
-const SITE = 'https://buzzheavier.com';
+/** The site's current address (its pages say BZZHR); a solver passes the check here more reliably. */
+const SITE = 'https://bzzhr.co';
+/** A solver reports a missing file's page with status 200, so its text counts (seen 2026-12-24; the last one is JD's). */
+const GONE = /<title>\s*Not Found\s*<\/title>|Whatever lived here has returned to the void|>\s*File Not Found Or Deleted/i;
 const LINK = /^https?:\/\/(?:www\.)?(?:buzzheavier\.com|bzzhr\.(?:co|to))\/([a-z0-9]{12})(?:[/?#]|$)/i;
 const MAX_DEPTH = 8;
 
@@ -24,7 +31,7 @@ async function page(ctx: Ctx, link: string): Promise<HttpResponse | null> {
   if (!id) throw new PluginError('fatal', { de: 'kein BuzzHeavier-Link', en: 'not a BuzzHeavier link' });
   const res = await ctx.http.get(`${SITE}/${id}`);
   checkCloudflare(res, 'BuzzHeavier');
-  if (res.status === 404 || /\/notfound$/i.test(res.url) || />\s*File Not Found Or Deleted/i.test(res.body)) return null;
+  if (res.status === 404 || /\/notfound$/i.test(res.url) || GONE.test(res.body)) return null;
   if (!res.ok()) throw new TemporaryError(`BuzzHeavier: HTTP ${res.status}`, 5 * 60);
   return res;
 }
@@ -65,7 +72,7 @@ export default definePlugin({
   id: 'buzzheavier',
   name: 'BuzzHeavier',
   version: 1,
-  domains: ['buzzheavier.com', 'bzzhr.co', 'bzzhr.to'],
+  domains: ['bzzhr.co', 'buzzheavier.com', 'bzzhr.to'],
   matches: [LINK],
   accountRequired: false,
 

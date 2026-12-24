@@ -18,7 +18,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | AkiraBox | ✅ Turnstile in the browser, download not tested | – | ✅ |
 | Alfafile | ✅ countdown, captcha in the browser, not tested | premium login (e-mail and password), not tested | ✅ |
 | AllDebrid ([multihoster](#multihosters)) | – | API key: the hosters AllDebrid supports | – |
-| BuzzHeavier | ✅ [Cloudflare solver](cloudflare.md), not tested | – | ✅ |
+| BuzzHeavier | link check with a [Cloudflare solver](cloudflare.md); download not tested, may fail | – | ✅ |
 | ClicknUpload | ✅ countdown, captcha, download not tested | premium login (or `xfss` cookie), not tested | – |
 | Datanodes | ✅ Turnstile in the browser | account login | – |
 | Debrid-Link ([multihoster](#multihosters)) | – | API key: the hosters Debrid-Link supports | – |
@@ -55,7 +55,7 @@ The plugins also recognise the other domains of these hosters:
 |---|---|
 | 1fichier | 1fichier.com, alterupload.com, cjoint.net, desfichiers.com, desfichiers.net, dfichiers.com, dl4free.com, megadl.fr, mesfichiers.org, piecejointe.net, pjointe.com, tenvoi.com |
 | AkiraBox | akirabox.to, akirabox.com |
-| BuzzHeavier | buzzheavier.com, bzzhr.co, bzzhr.to |
+| BuzzHeavier | bzzhr.co, buzzheavier.com, bzzhr.to |
 | ClicknUpload | clicknupload and clickndownload with their changing endings (.click, .to, .cc, .co, .org, …) |
 | ddownload | ddownload.com, ddl.to, ddl.ch |
 | DepositFiles | depositfiles.com, depositfiles.org, dfiles.com, dfiles.eu, dfiles.ru |
@@ -154,7 +154,8 @@ service's error at the download.
   premium accounts are not supported yet. The sister sites FileBoom, TezFiles and Publish2 work the
   same way.
 - **BuzzHeavier**: the whole site is behind Cloudflare's browser check, so it needs a
-  [Cloudflare solver](cloudflare.md).
+  [Cloudflare solver](cloudflare.md). The link check works with one. Downloads are not tested and may
+  fail: the site names the file in a response header, which FlareSolverr does not pass on.
 - **MultiUp**: a MultiUp link is one file at several hosters. Haul adds a link for every mirror that
   is not known to be dead and whose hoster it supports, so the link grabber shows the same file more
   than once: keep one mirror and remove the others. Quasarr does that by itself.

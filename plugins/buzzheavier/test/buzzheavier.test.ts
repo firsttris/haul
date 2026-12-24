@@ -2,7 +2,7 @@ import { fakeCtx } from '@haul/plugin-sdk/testing';
 import { describe, expect, it } from 'vitest';
 import plugin from '../src/index';
 
-const SITE = 'https://buzzheavier.com';
+const SITE = 'https://bzzhr.co';
 const LINK = `${SITE}/abcdefghijkl`;
 const CDN = 'https://s1.example/archive.zip';
 const SHA1 = 'da39a3ee5e6b4b0d3255bfef95601890afd80709';
@@ -19,7 +19,7 @@ describe('BuzzHeavier', () => {
 
   it('reads name, size and checksum', async () => {
     const ctx = fakeCtx({ [`GET ${LINK}`]: { body: PAGE } });
-    expect(await plugin.check!('https://bzzhr.co/abcdefghijkl', ctx)).toEqual({
+    expect(await plugin.check!('https://buzzheavier.com/abcdefghijkl', ctx)).toEqual({
       online: true,
       name: 'archive.zip',
       size: 1.5 * 1024 ** 3,
@@ -27,9 +27,12 @@ describe('BuzzHeavier', () => {
     });
   });
 
-  it.each([{ status: 404 }, { url: `${SITE}/notfound` }, { body: '<h1>File Not Found Or Deleted</h1>' }])('knows a missing file by %o', async (route) => {
-    expect(await plugin.check!(LINK, fakeCtx({ [`GET ${LINK}`]: route }))).toEqual({ online: false });
-  });
+  it.each([{ status: 404 }, { url: `${SITE}/notfound` }, { body: '<h1>File Not Found Or Deleted</h1>' }, { body: '<title>Not Found</title>' }])(
+    'knows a missing file by %o',
+    async (route) => {
+      expect(await plugin.check!(LINK, fakeCtx({ [`GET ${LINK}`]: route }))).toEqual({ online: false });
+    },
+  );
 
   it('does not take the Cloudflare check for a missing file', async () => {
     const ctx = fakeCtx({ [`GET ${LINK}`]: { status: 403, headers: { 'cf-mitigated': 'challenge' } } });
