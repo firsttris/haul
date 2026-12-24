@@ -13,12 +13,8 @@ attribution "Haul by Tristan Teufel" together with a link to
 https://github.com/firsttris/haul in the Appropriate Legal Notices they
 display, at least wherever the original shows its author and source code link.
 
-Commercial license
-------------------
-
-To use Haul without the obligations of the AGPL, for example in a
-closed-source product or service, ask for a commercial license:
-https://teufel-it.de
+Hoster plugins
+--------------
 
 The hoster plugins in plugins/ are based in part on JDownloader's code and
 stay under the GNU General Public License, version 3 or later
