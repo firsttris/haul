@@ -1,11 +1,10 @@
 //! One download from start to finish: resolve via plugin, probe, split into range segments,
 //! stream the bytes into `<tmp>/<id>.part`, persist progress and move the file when done.
 
-use std::io::SeekFrom;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use anyhow::Result;
 use futures::StreamExt;
@@ -14,12 +13,12 @@ use reqwest::header::{
     CONTENT_TYPE, COOKIE, RANGE, USER_AGENT,
 };
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
-use tokio::io::{AsyncSeekExt, AsyncWriteExt};
-use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use super::place::Taken;
 use super::room::DISK_FULL_SECS;
+use super::segments::{self, Seg};
+use super::transfer::Transfer;
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
 use crate::events::Topic;
@@ -27,10 +26,6 @@ use crate::plugins::{ErrorKind, PluginError};
 use crate::scripts::Event;
 use crate::util::{self, now_ms};
 
-const MIN_SEGMENT: u64 = 4 * 1024 * 1024;
-const READ_TIMEOUT: Duration = Duration::from_secs(60);
-const FLUSH_BYTES: u64 = 8 * 1024 * 1024;
-const SEGMENT_RETRIES: u32 = 3;
 /// How long a download waits for a server that is busy with another one of Haul's.
 const SERVER_BUSY_SECS: u64 = 15;
 
@@ -91,7 +86,7 @@ impl From<PluginError> for Failure {
     }
 }
 
-fn http_failure(code: StatusCode) -> Failure {
+pub(super) fn http_failure(code: StatusCode) -> Failure {
     match code.as_u16() {
         404 | 410 => Failure::Offline(crate::msg!(
             "server_download_offline",
@@ -105,7 +100,7 @@ fn http_failure(code: StatusCode) -> Failure {
 
 /// `proxy`: the name of the profile the request went through. A proxy that cannot be reached
 /// is no failure of the download: it waits and tries again, on the same profile.
-fn net_failure(e: reqwest::Error, proxy: Option<&str>) -> Failure {
+pub(super) fn net_failure(e: reqwest::Error, proxy: Option<&str>) -> Failure {
     match proxy {
         Some(proxy) if crate::proxy::is_down(&e) => Failure::Wait(
             crate::msg!("server_proxy_unreachable", proxy = proxy),
@@ -116,18 +111,18 @@ fn net_failure(e: reqwest::Error, proxy: Option<&str>) -> Failure {
 }
 
 /// Where the bytes come from, after the plugin resolved the link.
-struct Source {
-    client: Client,
+pub(super) struct Source {
+    pub(super) client: Client,
     /// Name of the proxy profile the client goes through.
-    proxy: Option<String>,
-    url: String,
-    headers: HeaderMap,
+    pub(super) proxy: Option<String>,
+    pub(super) url: String,
+    pub(super) headers: HeaderMap,
     /// The plugin said the server refuses Range requests: none is sent.
-    no_ranges: bool,
+    pub(super) no_ranges: bool,
 }
 
 impl Source {
-    fn get(&self, from: u64, to_exclusive: Option<u64>) -> RequestBuilder {
+    pub(super) fn get(&self, from: u64, to_exclusive: Option<u64>) -> RequestBuilder {
         let req = self
             .client
             .get(&self.url)
@@ -143,17 +138,6 @@ impl Source {
         };
         req.header(RANGE, range)
     }
-}
-
-struct Seg {
-    idx: i64,
-    start: u64,
-    /// Exclusive; `None` when the size is unknown.
-    end: Option<u64>,
-    /// Bytes written (live, for the UI).
-    done: AtomicU64,
-    /// Bytes flushed to the OS; this is what gets persisted for resume.
-    safe: AtomicU64,
 }
 
 pub struct Probe {
@@ -539,25 +523,13 @@ async fn execute(
         cancellable(cancel, engine.room_for(id, progress, size)).await??;
     }
     let segs: Vec<Arc<Seg>> = if reuse {
-        existing
-            .into_iter()
-            .map(|s| {
-                Arc::new(Seg {
-                    idx: s.idx,
-                    start: s.start as u64,
-                    end: s.end.map(|e| e as u64),
-                    done: AtomicU64::new(s.done as u64),
-                    safe: AtomicU64::new(s.done as u64),
-                })
-            })
-            .collect()
+        existing.iter().map(|s| Arc::new(Seg::stored(s))).collect()
     } else {
         let conns = engine
             .settings()
             .connections_per_file
             .min(max_conns.unwrap_or(u32::MAX))
             .max(1) as u64;
-        let plan = plan_segments(total, ranges, conns);
         let file = tokio::fs::OpenOptions::new()
             .create(true)
             .write(true)
@@ -567,33 +539,7 @@ async fn execute(
         if let Some(t) = total {
             file.set_len(t).await?;
         }
-        let mut tx = engine.db.begin().await?;
-        sqlx::query("DELETE FROM segments WHERE download_id = ?")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-        for (i, (start, end)) in plan.iter().enumerate() {
-            sqlx::query("INSERT INTO segments(download_id, idx, start, \"end\", done) VALUES(?, ?, ?, ?, 0)")
-                .bind(id)
-                .bind(i as i64)
-                .bind(*start as i64)
-                .bind(end.map(|e| e as i64))
-                .execute(&mut *tx)
-                .await?;
-        }
-        tx.commit().await?;
-        plan.into_iter()
-            .enumerate()
-            .map(|(i, (start, end))| {
-                Arc::new(Seg {
-                    idx: i as i64,
-                    start,
-                    end,
-                    done: AtomicU64::new(0),
-                    safe: AtomicU64::new(0),
-                })
-            })
-            .collect()
+        segments::plan(engine, id, total, ranges, conns).await?
     };
 
     let already: u64 = segs.iter().map(|s| s.done.load(Ordering::Relaxed)).sum();
@@ -619,9 +565,8 @@ async fn execute(
     // The probe asked for `bytes=0-`: without range support, or when a fresh download uses a
     // single connection, it already is the whole transfer. Some hosters (ddownload) allow only
     // one connection per file, so a second request would be refused.
-    let fresh_single =
-        segs.len() == 1 && segs[0].start == 0 && segs[0].done.load(Ordering::Relaxed) == 0;
-    let mut first = if !ranges || fresh_single {
+    let fresh_single = segs.len() == 1 && segs[0].pos() == 0;
+    let first = if !ranges || fresh_single {
         Some(resp)
     } else {
         // Closed before the segments connect: kept open, it would be one connection more than
@@ -629,60 +574,27 @@ async fn execute(
         drop(resp);
         None
     };
-    let seg_cancel = cancel.child_token();
-    let mut set = JoinSet::new();
-    for seg in &segs {
-        if seg
-            .end
-            .is_some_and(|e| seg.start + seg.done.load(Ordering::Relaxed) >= e)
-        {
-            continue;
-        }
-        let ctx = SegCtx {
-            engine: engine.clone(),
-            source: source.clone(),
-            path: path.clone(),
-            seg: seg.clone(),
-            progress: progress.clone(),
-            cancel: seg_cancel.clone(),
-            ranges,
-            decrypt: decrypt.clone(),
-        };
-        let first = first.take();
-        set.spawn(async move { run_segment(ctx, first).await });
-    }
-
-    let mut failure: Option<Failure> = None;
-    let mut persist = tokio::time::interval(Duration::from_secs(3));
-    loop {
-        tokio::select! {
-            joined = set.join_next() => match joined {
-                None => break,
-                Some(Ok(Ok(()))) => {}
-                Some(Ok(Err(f))) => {
-                    seg_cancel.cancel();
-                    if failure.is_none() || matches!(failure, Some(Failure::Cancelled)) {
-                        failure = Some(f);
-                    }
-                }
-                Some(Err(e)) => {
-                    seg_cancel.cancel();
-                    failure.get_or_insert(Failure::Retry(crate::msg!("server_download_internalError", error = e)));
-                }
-            },
-            _ = persist.tick() => {
-                let _ = persist_segments(engine, id, &segs).await;
-            }
-        }
-    }
-    persist_segments(engine, id, &segs).await?;
+    let transfer = Arc::new(Transfer {
+        id,
+        engine: engine.clone(),
+        source: source.clone(),
+        path: path.clone(),
+        segs: Mutex::new(segs),
+        taking: Default::default(),
+        fixed: AtomicBool::new(!ranges),
+        progress: progress.clone(),
+        cancel: cancel.child_token(),
+        ranges,
+        decrypt: decrypt.clone(),
+    });
+    let failure = transfer.run(first).await?;
     if cancel.is_cancelled() {
         return Err(Failure::Cancelled);
     }
     if let Some(f) = failure {
         return Err(f);
     }
-    let written: u64 = segs.iter().map(|s| s.done.load(Ordering::Relaxed)).sum();
+    let written = transfer.written();
     if let Some(t) = total {
         if written != t {
             return Err(Failure::Retry(crate::msg!(
@@ -829,293 +741,9 @@ fn has_extension(name: &str) -> bool {
     })
 }
 
-/// Splits `total` bytes into up to `conns` ranges of at least `MIN_SEGMENT`.
-fn plan_segments(total: Option<u64>, ranges: bool, conns: u64) -> Vec<(u64, Option<u64>)> {
-    match total {
-        Some(t) if ranges && t > 0 => {
-            let n = conns.min(t / MIN_SEGMENT).max(1);
-            let size = t / n;
-            (0..n)
-                .map(|i| {
-                    let start = i * size;
-                    let end = if i == n - 1 { t } else { start + size };
-                    (start, Some(end))
-                })
-                .collect()
-        }
-        _ => vec![(0, total)],
-    }
-}
-
-async fn persist_segments(engine: &Engine, id: i64, segs: &[Arc<Seg>]) -> Result<(), Failure> {
-    let mut tx = engine.db.begin().await?;
-    let mut sum = 0u64;
-    for s in segs {
-        let safe = s.safe.load(Ordering::Relaxed);
-        sum += safe;
-        sqlx::query("UPDATE segments SET done = ? WHERE download_id = ? AND idx = ?")
-            .bind(safe as i64)
-            .bind(id)
-            .bind(s.idx)
-            .execute(&mut *tx)
-            .await?;
-    }
-    sqlx::query("UPDATE downloads SET bytes_done = ? WHERE id = ?")
-        .bind(sum as i64)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok(())
-}
-
-struct SegCtx {
-    engine: Arc<Engine>,
-    source: Arc<Source>,
-    path: PathBuf,
-    seg: Arc<Seg>,
-    progress: Arc<Progress>,
-    cancel: CancellationToken,
-    ranges: bool,
-    /// Encrypted by the hoster (mega.nz): decrypted at each byte's position in the file.
-    decrypt: Option<Arc<super::crypt::Decrypt>>,
-}
-
-impl SegCtx {
-    /// A write failed. It may be an earlier one, whose bytes are counted already: only those up
-    /// to the last flush are in the file, and the segment goes on from there.
-    fn lost(&self, e: std::io::Error) -> Failure {
-        let safe = self.seg.safe.load(Ordering::Relaxed);
-        let done = self.seg.done.swap(safe, Ordering::Relaxed);
-        self.progress.done.fetch_sub(done - safe, Ordering::Relaxed);
-        e.into()
-    }
-}
-
-/// Counts a segment as transferring while it lives.
-struct Transferring(Arc<Progress>);
-
-impl Transferring {
-    fn new(progress: &Arc<Progress>) -> Self {
-        progress.transferring.fetch_add(1, Ordering::SeqCst);
-        Self(progress.clone())
-    }
-}
-
-impl Drop for Transferring {
-    fn drop(&mut self) {
-        self.0.transferring.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-/// How long a segment the server refused waits before asking again, while another one loads.
-const BUSY_WAIT: Duration = Duration::from_secs(3);
-/// How long a refused segment waits for the answer of the connection the server serves: the
-/// refusal often arrives first, and that segment only counts as loading once its answer is there.
-const BUSY_GRACE: Duration = Duration::from_millis(500);
-
-/// Whether another segment of this download loads, asked after the server refused one (429/503).
-async fn other_segment_loads(ctx: &SegCtx) -> Result<bool, Failure> {
-    if ctx.progress.loads() {
-        return Ok(true);
-    }
-    cancellable(&ctx.cancel, tokio::time::sleep(BUSY_GRACE)).await?;
-    Ok(ctx.progress.loads())
-}
-
-async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Failure> {
-    let seg = &ctx.seg;
-    let mut file = tokio::fs::OpenOptions::new()
-        .write(true)
-        .open(&ctx.path)
-        .await?;
-    let mut attempt = 0;
-    loop {
-        let pos = seg.start + seg.done.load(Ordering::Relaxed);
-        if seg.end.is_some_and(|e| pos >= e) {
-            return Ok(());
-        }
-        let resp = match first.take() {
-            Some(r) => Ok(r),
-            None => {
-                let r = cancellable(&ctx.cancel, ctx.source.get(pos, seg.end).send())
-                    .await?
-                    .map_err(|e| net_failure(e, ctx.source.proxy.as_deref()));
-                match r {
-                    Ok(r) if r.status() == StatusCode::PARTIAL_CONTENT => Ok(r),
-                    // Too many connections (429/503) while another segment loads: the server
-                    // allows fewer than planned (free downloads often one). Wait for a free
-                    // slot instead of failing the download, whose direct link may have cost a
-                    // captcha; the segments then load one after the other. Refused while none
-                    // loads: the segment retry below.
-                    Ok(r) if matches!(r.status().as_u16(), 429 | 503) => {
-                        let status = r.status();
-                        drop(r);
-                        if other_segment_loads(&ctx).await? {
-                            tracing::debug!(
-                                seg = seg.idx,
-                                "server refused another connection, waiting for a free one"
-                            );
-                            cancellable(&ctx.cancel, tokio::time::sleep(BUSY_WAIT)).await?;
-                            continue;
-                        }
-                        Err(http_failure(status))
-                    }
-                    Ok(r) if r.status().is_success() => {
-                        Err(Failure::Retry(crate::msg!("server_download_rangeIgnored")))
-                    }
-                    // A network error: the segment retry below. Anything else (403: link
-                    // expired, 404) ends the download now.
-                    Ok(r) => return Err(http_failure(r.status())),
-                    Err(e) => Err(e),
-                }
-            }
-        };
-        let err = match resp {
-            Err(e) => e,
-            Ok(resp) => {
-                file.seek(SeekFrom::Start(pos)).await?;
-                let busy = Transferring::new(&ctx.progress);
-                let result = pump(&ctx, resp, &mut file).await;
-                drop(busy);
-                file.flush().await.map_err(|e| ctx.lost(e))?;
-                seg.safe
-                    .store(seg.done.load(Ordering::Relaxed), Ordering::Relaxed);
-                match result {
-                    Ok(()) => match seg.end {
-                        None => return Ok(()),
-                        Some(e) if seg.start + seg.done.load(Ordering::Relaxed) >= e => {
-                            return Ok(())
-                        }
-                        Some(_) => Failure::Retry(crate::msg!("server_download_closedEarly")),
-                    },
-                    Err(e) => e,
-                }
-            }
-        };
-        match err {
-            Failure::Retry(msg) | Failure::Busy(msg) if ctx.ranges && attempt < SEGMENT_RETRIES => {
-                attempt += 1;
-                tracing::debug!(seg = seg.idx, attempt, "segment retry: {msg}");
-                // Staggered by segment, so refused segments do not ask again all at once
-                let stagger = Duration::from_millis(250 * seg.idx.unsigned_abs());
-                cancellable(
-                    &ctx.cancel,
-                    tokio::time::sleep(Duration::from_secs(2 * attempt as u64) + stagger),
-                )
-                .await?;
-            }
-            other => return Err(other),
-        }
-    }
-}
-
-async fn pump(ctx: &SegCtx, resp: Response, file: &mut tokio::fs::File) -> Result<(), Failure> {
-    let seg = &ctx.seg;
-    let mut stream = resp.bytes_stream();
-    let mut unflushed = 0u64;
-    let mut last_flush = Instant::now();
-    loop {
-        let next = cancellable(
-            &ctx.cancel,
-            tokio::time::timeout(READ_TIMEOUT, stream.next()),
-        )
-        .await?;
-        let chunk = match next {
-            Err(_) => return Err(Failure::Retry(crate::msg!("server_download_readTimeout"))),
-            Ok(None) => return Ok(()),
-            Ok(Some(Err(e))) => return Err(net_failure(e, ctx.source.proxy.as_deref())),
-            Ok(Some(Ok(c))) => c,
-        };
-        let mut data = &chunk[..];
-        if let Some(end) = seg.end {
-            let remaining = end.saturating_sub(seg.start + seg.done.load(Ordering::Relaxed));
-            if remaining == 0 {
-                return Ok(());
-            }
-            data = &data[..data.len().min(remaining as usize)];
-        }
-        cancellable(&ctx.cancel, ctx.engine.limiter.consume(data.len())).await?;
-        if let Some(d) = &ctx.decrypt {
-            let mut plain = data.to_vec();
-            d.apply(seg.start + seg.done.load(Ordering::Relaxed), &mut plain);
-            file.write_all(&plain).await.map_err(|e| ctx.lost(e))?;
-        } else {
-            file.write_all(data).await.map_err(|e| ctx.lost(e))?;
-        }
-        let n = data.len() as u64;
-        seg.done.fetch_add(n, Ordering::Relaxed);
-        ctx.progress.done.fetch_add(n, Ordering::Relaxed);
-        unflushed += n;
-        if unflushed >= FLUSH_BYTES || last_flush.elapsed() > Duration::from_secs(2) {
-            file.flush().await.map_err(|e| ctx.lost(e))?;
-            seg.safe
-                .store(seg.done.load(Ordering::Relaxed), Ordering::Relaxed);
-            unflushed = 0;
-            last_flush = Instant::now();
-        }
-        if seg
-            .end
-            .is_some_and(|e| seg.start + seg.done.load(Ordering::Relaxed) >= e)
-        {
-            return Ok(());
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The write that fails is told by the next one or by the flush: its bytes are not there.
-    #[tokio::test]
-    async fn bytes_a_full_disk_refused_are_not_counted() {
-        use axum::routing::get;
-        let dir = tempfile::tempdir().unwrap();
-        let plugins = crate::plugins::PluginManager::new(vec![], None);
-        let engine = super::super::engine_tests::engine_with(dir.path(), plugins).await;
-        let app = axum::Router::new().route("/f", get(|| async { vec![7u8; 1_000_000] }));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/f", listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let progress = Arc::new(Progress::default());
-        let seg = Arc::new(Seg {
-            idx: 0,
-            start: 0,
-            end: Some(1_000_000),
-            done: AtomicU64::new(0),
-            safe: AtomicU64::new(0),
-        });
-        let first = reqwest::Client::builder()
-            .no_proxy()
-            .build()
-            .unwrap()
-            .get(&url)
-            .send()
-            .await
-            .unwrap();
-        let ctx = SegCtx {
-            engine,
-            source: Arc::new(Source {
-                client: Client::new(),
-                proxy: None,
-                url,
-                headers: HeaderMap::new(),
-                no_ranges: false,
-            }),
-            path: "/dev/full".into(),
-            seg: seg.clone(),
-            progress: progress.clone(),
-            cancel: CancellationToken::new(),
-            ranges: true,
-            decrypt: None,
-        };
-        let failure = run_segment(ctx, Some(first)).await.unwrap_err();
-        assert!(matches!(failure, Failure::Wait(..)), "{failure:?}");
-        assert_eq!(seg.safe.load(Ordering::Relaxed), 0);
-        assert_eq!(seg.done.load(Ordering::Relaxed), 0);
-        assert_eq!(progress.done.load(Ordering::Relaxed), 0);
-    }
 
     #[test]
     fn extensions() {
@@ -1124,18 +752,5 @@ mod tests {
         assert!(!has_extension("ry772kx58yfh"));
         assert!(!has_extension(".hidden"));
         assert!(!has_extension("name.with space"));
-    }
-
-    #[test]
-    fn plans() {
-        assert_eq!(plan_segments(None, false, 4), vec![(0, None)]);
-        assert_eq!(plan_segments(Some(1000), true, 4), vec![(0, Some(1000))]);
-        let p = plan_segments(Some(40 * 1024 * 1024 + 3), true, 4);
-        assert_eq!(p.len(), 4);
-        assert_eq!(p[0].0, 0);
-        assert_eq!(p[3].1, Some(40 * 1024 * 1024 + 3));
-        for w in p.windows(2) {
-            assert_eq!(w[0].1, Some(w[1].0));
-        }
     }
 }

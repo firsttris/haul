@@ -61,6 +61,7 @@ mod script_order_tests;
 mod script_queue_tests;
 #[cfg(test)]
 mod script_tests;
+mod segments;
 mod slot;
 #[cfg(test)]
 mod slot_hold_tests;
@@ -69,6 +70,9 @@ mod slot_tests;
 mod speed;
 #[cfg(test)]
 mod speed_tests;
+#[cfg(test)]
+mod take_over_tests;
+mod transfer;
 #[cfg(test)]
 mod transfer_tests;
 mod video;

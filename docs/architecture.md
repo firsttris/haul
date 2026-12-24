@@ -50,7 +50,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 |---|---|---|
 | HTTP server and API | `crates/haul/src/api.rs`, `auth.rs` | Rust, tokio, axum, gzip and brotli for the UI and JSON |
 | Queue and scheduler | `crates/haul/src/engine/scheduler.rs`; the other tasks of the engine have a file each next to it | one task that fills free slots every 2 seconds or when woken |
-| Download workers | `crates/haul/src/engine/worker.rs` | reqwest with a cookie jar per account, range segments |
+| Download workers | `crates/haul/src/engine/worker.rs`, `transfer.rs`, `segments.rs` | reqwest with a cookie jar per account, range segments |
 | Plugin host | `crates/haul/src/plugins/` | TypeScript bundled with esbuild, run in rquickjs |
 | Captchas and questions | `crates/haul/src/captcha.rs`, `solver/` | challenges the UI answers, the userscript for token captchas, an optional solving service first |
 | Extraction | `crates/haul/src/engine/extract.rs` | `unrar` for RAR, `7z` for everything else and as fallback |
@@ -200,6 +200,10 @@ least 4 MiB. Their number is the setting *Connections per file*, capped by the p
 that hoster. Each segment writes at its own offset into the same `.part` file. Progress is flushed
 every 8 MiB and saved in the `segments` table, so a pause, a restart or a crash loses at most that
 much.
+
+A connection that is done with its segment takes over the second half of the one with the most left, if
+that is at least 8 MiB (`engine/transfer.rs`). It asks the server first and splits the segment only
+once the bytes come: a hoster that refuses costs the running download nothing, and is not asked again.
 
 A segment that fails is retried up to 3 times on its own. If the hoster refuses extra connections
 (429 or 503) while another segment is loading, the refused one waits and asks again later, so the
