@@ -326,6 +326,11 @@ Everything lives in `/config/haul.db`:
 - **The first login** is created with `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code
   that only the log shows (`auth/setup.rs`). The code is kept in memory, new at every start until
   there is a user; wrong ones count towards the login lock.
+- **Forward auth** (`auth/forward.rs`, off by default): a reverse proxy in
+  `HAUL_AUTH_TRUSTED_PROXIES` names the user it logged in, in the header `HAUL_AUTH_PROXY_HEADER`.
+  Only the TCP peer counts, never `X-Forwarded-For`. No session is made: each request is checked.
+  Writing requests must come from Haul's own pages (`Sec-Fetch-Site`, else `Origin`), since the
+  proxy's cookie may not be `SameSite`.
 - **Desktop mode** (`haul desktop`, the AppImage) has no user: it listens on 127.0.0.1 only and
   makes a token per run, kept in `instance.json` (0600) next to the database and handed to the
   window in the address fragment. `POST /api/auth/desktop` trades it for the same session cookie

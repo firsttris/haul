@@ -548,6 +548,7 @@
   "done_emptyRoot": "Fertige Downloads landen hier, ein Ordner pro Paket.",
   "collector_add": "Links hinzufügen",
   "server_auth_notLoggedIn": "nicht angemeldet",
+  "server_auth_otherWebsite": "Diese Anfrage kommt von einer anderen Website. Haul nimmt sie über die Anmeldung des Reverse-Proxys nicht an.",
   "server_auth_userExists": "Benutzer existiert bereits",
   "server_auth_credentialsRequired": "Benutzername und ein Passwort mit mindestens 8 Zeichen angeben",
   "server_auth_wrongCredentials": "Benutzername oder Passwort falsch",

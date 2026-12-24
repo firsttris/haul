@@ -149,6 +149,8 @@ async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
 
     let scheduler = tokio::spawn(engine.clone().run());
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    // With the peer's address, which decides whether a proxy is trusted (auth/forward.rs)
+    let router = router.into_make_service_with_connect_info::<std::net::SocketAddr>();
     let server = axum::serve(listener, router)
         .with_graceful_shutdown(async {
             let _ = stopped.await;

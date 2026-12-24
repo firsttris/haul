@@ -548,6 +548,7 @@
   "done_emptyRoot": "Finished downloads land here, one folder per package.",
   "collector_add": "Add links",
   "server_auth_notLoggedIn": "not logged in",
+  "server_auth_otherWebsite": "This request comes from another website. Haul does not accept it with the reverse proxy's login.",
   "server_auth_userExists": "The user already exists",
   "server_auth_credentialsRequired": "Enter a user name and a password with at least 8 characters",
   "server_auth_wrongCredentials": "Wrong user name or password",

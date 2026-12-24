@@ -339,6 +339,8 @@ export interface AuthState {
   /** Desktop mode (`haul desktop`, the AppImage): no login, the window logs in by itself. */
   desktop: boolean;
   loggedIn: boolean;
+  /** Logged in by the reverse proxy (single sign-on): no logout and no password in Haul. */
+  proxy: boolean;
   user: string | null;
 }
 

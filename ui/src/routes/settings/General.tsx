@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { post, type SettingsView } from '../../api';
 import { DesktopSettings } from '../../components/DesktopSettings';
+import { useAuth } from '../../components/Layout';
 import { Select } from '../../components/Select';
 import { LANGS, type Lang, setLang, useLang } from '../../i18n';
 import * as m from '../../paraglide/messages';
@@ -116,10 +117,12 @@ function About({ data }: { data: SettingsView }) {
 }
 
 export function GeneralSection({ data }: { data: SettingsView }) {
+  const proxy = useAuth().data?.proxy;
   return (
     <>
       <Language />
-      {data.autostart === null ? <Password /> : <DesktopSettings autostart={data.autostart} clipboard={data.clipboard} />}
+      {data.autostart !== null && <DesktopSettings autostart={data.autostart} clipboard={data.clipboard} />}
+      {data.autostart === null && !proxy && <Password />}
       <About data={data} />
     </>
   );

@@ -23,6 +23,14 @@ pub(super) async fn app_with(
     user: Option<(&str, &str)>,
     desktop_token: Option<&str>,
 ) -> Arc<App> {
+    app_from(dir, |cfg| {
+        cfg.initial_user = user.map(|(name, password)| (name.into(), password.into()));
+        cfg.desktop_token = desktop_token.map(str::to_string);
+    })
+    .await
+}
+
+pub(super) async fn app_from(dir: &std::path::Path, change: impl FnOnce(&mut Config)) -> Arc<App> {
     let mut cfg = Config::from_env_with(Defaults {
         config_dir: dir.join("config"),
         tmp_dir: dir.join("tmp"),
@@ -33,8 +41,7 @@ pub(super) async fn app_with(
     .unwrap();
     cfg.config_dir = dir.join("config");
     cfg.cnl_listen = None;
-    cfg.initial_user = user.map(|(name, password)| (name.into(), password.into()));
-    cfg.desktop_token = desktop_token.map(str::to_string);
+    change(&mut cfg);
     std::fs::create_dir_all(&cfg.config_dir).unwrap();
     let db = crate::db::connect(&cfg.db_path()).await.unwrap();
     let events = Events::new();

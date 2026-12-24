@@ -16,6 +16,10 @@ export function useStats() {
   return useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/stats'), refetchInterval: 30_000 });
 }
 
+export function useAuth() {
+  return useQuery({ queryKey: ['auth'], queryFn: () => api<AuthState>('/auth/state'), staleTime: Infinity });
+}
+
 export function useSettings() {
   return useQuery({ queryKey: ['settings'], queryFn: () => api<SettingsView>('/settings') });
 }
@@ -88,10 +92,10 @@ export function Switches({ className = 'switches' }: { className?: string }) {
 
 const releaseUrl = (version: string) => `https://github.com/firsttris/haul/releases/tag/v${version}`;
 
-/** Server, host, version and logout, as in namarr. No logout in desktop mode: the window signs in by itself. */
+/** Server, host, version and logout, as in namarr. No logout where Haul has no login of its own: the desktop's window signs in by itself, a reverse proxy signs in for Haul. */
 function StatusCard({ connected }: { connected: boolean }) {
   const settings = useSettings();
-  const auth = useQuery({ queryKey: ['auth'], queryFn: () => api<AuthState>('/auth/state'), staleTime: Infinity });
+  const auth = useAuth();
   const qc = useQueryClient();
   const logout = useMutation({ mutationFn: () => post('/auth/logout'), onSuccess: () => qc.invalidateQueries() });
   const version = settings.data?.version;
@@ -109,7 +113,7 @@ function StatusCard({ connected }: { connected: boolean }) {
       ) : (
         <span className="status-version">{m.nav_version({ version: '…' })}</span>
       )}
-      {auth.data && !auth.data.desktop && (
+      {auth.data && !auth.data.desktop && !auth.data.proxy && (
         <button type="button" className="status-logout" onClick={() => logout.mutate()} disabled={logout.isPending}>
           {m.nav_logout()}
         </button>

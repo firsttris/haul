@@ -1,4 +1,4 @@
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet, RouterProvider, redirect } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -7,8 +7,8 @@ import '@firsttris/design/fonts.css';
 import '@firsttris/design/tokens.css';
 import '@firsttris/design/base.css';
 import './styles.css';
-import { ApiError, type AuthState, api, post } from './api';
-import { Layout } from './components/Layout';
+import { ApiError, post } from './api';
+import { Layout, useAuth } from './components/Layout';
 import { useLang } from './i18n';
 import './theme';
 import { useLiveEvents } from './live';
@@ -37,7 +37,7 @@ const queryClient = new QueryClient({
 });
 
 function Root() {
-  const auth = useQuery({ queryKey: ['auth'], queryFn: () => api<AuthState>('/auth/state'), staleTime: Infinity });
+  const auth = useAuth();
   const loggedIn = !!auth.data?.loggedIn;
   // Remounting on a language change re-renders every text, also those only formatted (numbers, dates).
   const lang = useLang();

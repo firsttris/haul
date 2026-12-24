@@ -9,9 +9,11 @@ use axum::Json;
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 
+mod forward;
 mod hashing;
 mod setup;
 
+pub use forward::ForwardAuth;
 use hashing::{hash_off_thread, hash_permit, verify_off_thread};
 pub use setup::{setup, SetupCode};
 
@@ -62,7 +64,8 @@ pub async fn token_valid(app: &App, token: &str) -> bool {
     }
 }
 
-/// Accepts a session cookie (browser) or `Authorization: Bearer <api token>` (haul-cnl, scripts).
+/// Accepts a session cookie (browser), `Authorization: Bearer <api token>` (haul-cnl, scripts) or
+/// the user a trusted reverse proxy has logged in (`auth/forward.rs`).
 pub async fn require_auth(
     State(app): State<Arc<App>>,
     jar: CookieJar,
@@ -85,11 +88,18 @@ pub async fn require_auth(
             return next.run(req).await;
         }
     }
-    (
+    if forward::proxy_user(&app, &req).is_some() {
+        if forward::from_own_page(&req) {
+            return next.run(req).await;
+        }
+        let message = crate::msg!("server_auth_otherWebsite");
+        return ApiError::new(StatusCode::FORBIDDEN, message).into_response();
+    }
+    ApiError::new(
         StatusCode::UNAUTHORIZED,
-        Json(serde_json::json!({ "error": crate::msg!("server_auth_notLoggedIn") })),
+        crate::msg!("server_auth_notLoggedIn"),
     )
-        .into_response()
+    .into_response()
 }
 
 #[derive(Serialize)]
@@ -99,10 +109,25 @@ pub struct AuthState {
     /// Desktop mode: no login to create, the window logs in by itself.
     desktop: bool,
     logged_in: bool,
+    /// Logged in by the reverse proxy: no logout and no password in Haul.
+    proxy: bool,
     user: Option<String>,
 }
 
-pub async fn state(State(app): State<Arc<App>>, jar: CookieJar) -> ApiResult<Json<AuthState>> {
+pub async fn state(
+    State(app): State<Arc<App>>,
+    jar: CookieJar,
+    req: Request,
+) -> ApiResult<Json<AuthState>> {
+    if let Some(user) = forward::proxy_user(&app, &req) {
+        return Ok(Json(AuthState {
+            setup_required: false,
+            desktop: false,
+            logged_in: true,
+            proxy: true,
+            user: Some(user),
+        }));
+    }
     let user = db::get_setting(&app.engine.db, "auth.user").await?;
     let logged_in = match jar.get(SESSION_COOKIE) {
         Some(c) => session_valid(&app, c.value()).await,
@@ -113,6 +138,7 @@ pub async fn state(State(app): State<Arc<App>>, jar: CookieJar) -> ApiResult<Jso
         setup_required: user.is_none() && !desktop,
         desktop,
         logged_in,
+        proxy: false,
         user: logged_in.then_some(user).flatten(),
     }))
 }
