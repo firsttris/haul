@@ -106,7 +106,11 @@ pub(super) fn net_failure(e: reqwest::Error, proxy: Option<&str>) -> Failure {
             crate::msg!("server_proxy_unreachable", proxy = proxy),
             crate::plugins::PROXY_RETRY_SECS,
         ),
-        _ => Failure::Retry(crate::msg!("server_download_networkError", error = e)),
+        // Without the address: a direct link can hold a token, and the text is shown and sent on.
+        _ => Failure::Retry(crate::msg!(
+            "server_download_networkError",
+            error = e.without_url()
+        )),
     }
 }
 

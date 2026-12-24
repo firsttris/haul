@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use reqwest::Client;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 pub use api::routes;
@@ -31,6 +31,10 @@ const WINDOW: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
 const CAPTCHA_PAUSE: Duration = Duration::from_secs(60);
 /// Names listed in one message.
 const LINES: usize = 5;
+/// Characters of a line: Telegram takes 4096 in a message, ntfy as many bytes.
+const LINE_LENGTH: usize = 200;
+/// How long a stop waits for what is not sent yet.
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -105,7 +109,7 @@ impl Message {
         let mut text: Vec<String> = lines
             .iter()
             .take(LINES)
-            .map(|line| i18n::render(line, lang))
+            .map(|line| short(&i18n::render(line, lang)))
             .collect();
         if lines.len() > LINES {
             let more = crate::msg!("server_notify_more", n = lines.len() - LINES);
@@ -118,6 +122,37 @@ impl Message {
     }
 }
 
+/// The first line of `text`, of limited length and without links: a direct link can hold a token.
+fn short(text: &str) -> String {
+    let words = text.lines().next().unwrap_or_default().split(' ');
+    let words: Vec<_> = words.map(without_link).collect();
+    let line = words.join(" ");
+    match line.char_indices().nth(LINE_LENGTH) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line,
+    }
+}
+
+/// `(https://host/path?token=1)` → `(https://host/…`
+fn without_link(word: &str) -> String {
+    let Some(host) = word.find("://").map(|at| at + 3) else {
+        return word.to_string();
+    };
+    // A login stands before the host.
+    let end = word[host..].find(['/', '?', '#']).map(|at| host + at);
+    let login = word[host..end.unwrap_or(word.len())].rfind('@');
+    let start = login.map_or(host, |at| host + at + 1);
+    let rest = if end.is_some() { "/…" } else { "" };
+    let end = end.unwrap_or(word.len());
+    format!("{}{}{rest}", &word[..host], &word[start..end])
+}
+
+enum Item {
+    Note(Note),
+    /// Send what waits now and answer.
+    Flush(oneshot::Sender<()>),
+}
+
 pub struct Notifier(Arc<Inner>);
 
 struct Inner {
@@ -126,13 +161,19 @@ struct Inner {
     client: Client,
     /// Telegram's Bot API; a test puts its own server here.
     telegram: String,
-    queue: mpsc::UnboundedSender<Note>,
+    queue: mpsc::UnboundedSender<Item>,
     /// Why the last message could not be sent, for the settings page.
     error: Mutex<Option<String>>,
 }
 
 impl Notifier {
-    pub fn new(db: Db, secrets: SecretBox, client: Client) -> Self {
+    pub fn new(db: Db, secrets: SecretBox) -> Self {
+        // A redirect would turn the message into a plain look at another page, whose answer
+        // counts as "sent", and tell that server the bot's token.
+        let client = crate::release::own_client_builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("HTTP client");
         Self::with_telegram(db, secrets, client, send::TELEGRAM.into())
     }
 
@@ -152,58 +193,77 @@ impl Notifier {
 
     pub fn event(&self, payload: &Payload) {
         if let Some(note) = Note::new(payload) {
-            let _ = self.0.queue.send(note);
+            let _ = self.0.queue.send(Item::Note(note));
         }
+    }
+
+    /// Sends what still waits for its window, before Haul stops.
+    pub async fn flush(&self) {
+        let (done, wait) = oneshot::channel();
+        let _ = self.0.queue.send(Item::Flush(done));
+        let _ = tokio::time::timeout(FLUSH_TIMEOUT, wait).await;
     }
 }
 
 /// Collects what happens at about the same time and sends it. Ends with the `Notifier`.
-async fn collect(inner: Weak<Inner>, mut notes: mpsc::UnboundedReceiver<Note>) {
+async fn collect(inner: Weak<Inner>, mut items: mpsc::UnboundedReceiver<Item>) {
     let mut waiting: Vec<Note> = Vec::new();
     let mut due = Instant::now();
     let mut last_captcha: Option<Instant> = None;
     loop {
-        let note = tokio::select! {
-            note = notes.recv() => match note {
-                Some(note) => note,
+        let item = tokio::select! {
+            item = items.recv() => match item {
+                Some(item) => Some(item),
                 None => return,
             },
-            () = tokio::time::sleep_until(due), if !waiting.is_empty() => {
-                let Some(inner) = inner.upgrade() else { return };
-                for kind in [Kind::Finished, Kind::Failed] {
-                    let lines: Vec<&str> =
-                        waiting.iter().filter(|n| n.kind == kind).map(|n| n.line.as_str()).collect();
-                    inner.tell(kind, &lines).await;
-                }
-                waiting.clear();
-                continue;
-            }
+            () = tokio::time::sleep_until(due), if !waiting.is_empty() => None,
         };
-        if note.kind != Kind::Captcha {
-            if waiting.is_empty() {
-                due = Instant::now() + WINDOW;
+        let Some(inner) = inner.upgrade() else { return };
+        match item {
+            None => inner.tell_all(std::mem::take(&mut waiting)).await,
+            Some(Item::Flush(done)) => {
+                inner.tell_all(std::mem::take(&mut waiting)).await;
+                let _ = done.send(());
             }
-            waiting.push(note);
-        } else if last_captcha.is_none_or(|at| at.elapsed() > CAPTCHA_PAUSE) {
-            let Some(inner) = inner.upgrade() else { return };
-            last_captcha = Some(Instant::now());
-            inner.tell(Kind::Captcha, &[&note.line]).await;
+            Some(Item::Note(note)) if note.kind != Kind::Captcha => {
+                if waiting.is_empty() {
+                    due = Instant::now() + WINDOW;
+                }
+                waiting.push(note);
+            }
+            Some(Item::Note(note)) => {
+                let pause = last_captcha.is_some_and(|at| at.elapsed() <= CAPTCHA_PAUSE);
+                if !pause && inner.tell(Kind::Captcha, &[&note.line]).await {
+                    last_captcha = Some(Instant::now());
+                }
+            }
         }
     }
 }
 
 impl Inner {
-    async fn tell(&self, kind: Kind, lines: &[&str]) {
-        if lines.is_empty() {
-            return;
+    async fn tell_all(&self, notes: Vec<Note>) {
+        for kind in [Kind::Finished, Kind::Failed] {
+            let notes = notes.iter().filter(|n| n.kind == kind);
+            let lines: Vec<&str> = notes.map(|n| n.line.as_str()).collect();
+            if !lines.is_empty() {
+                self.tell(kind, &lines).await;
+            }
         }
+    }
+
+    /// Whether the message was sent.
+    async fn tell(&self, kind: Kind, lines: &[&str]) -> bool {
         let config = match settings::load(&self.db, &self.secrets).await {
             Ok(Some(config)) if config.wants(kind) => config,
-            Ok(_) => return,
-            Err(e) => return tracing::warn!("notification settings unreadable: {e:#}"),
+            Ok(_) => return false,
+            Err(e) => {
+                tracing::warn!("notification settings unreadable: {e:#}");
+                return false;
+            }
         };
         let message = Message::new(kind, lines, &config.lang);
-        let _ = self.send(&config, &message).await;
+        self.send(&config, &message).await.is_ok()
     }
 
     /// Sends it, a second time if the first try fails, and remembers why it could not be sent.

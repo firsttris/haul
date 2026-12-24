@@ -5,7 +5,7 @@ waits for you. It sends them through [ntfy](https://ntfy.sh) or a Telegram bot, 
 to be open. **Settings → Integration → Notifications**.
 
 > [!NOTE]
-> The names of packages and files, and error messages, go to the service you choose. With an ntfy
+> The names of packages and files, and error messages (links in them shortened to the host), go to the service you choose. With an ntfy
 > server of your own they stay with you.
 
 ## ntfy
@@ -31,7 +31,7 @@ to be open. **Settings → Integration → Notifications**.
 | Failed downloads and extractions | a download has used up its retries, or an archive could not be extracted |
 | Waiting captchas | at once, at most one per minute |
 
-What finishes or fails within 15 seconds comes as one message, with up to five names. The messages are
+What finishes or fails within 15 seconds comes as one message, with up to five names; when Haul stops, what still waits is sent at once. The messages are
 in the language Haul had in the browser that saved the settings.
 
 **Haul's address** opens when you tap the notification. Enter it the way your phone reaches Haul,

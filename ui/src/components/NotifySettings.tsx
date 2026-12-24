@@ -11,16 +11,21 @@ const KINDS: NotifyKind[] = ['finished', 'failed', 'captcha'];
 
 const kindName = (k: NotifyKind) => ({ finished: m.notify_kindFinished(), failed: m.notify_kindFailed(), captcha: m.notify_kindCaptcha() })[k];
 
-type Form = Pick<Notify, 'service' | 'address' | 'chat' | 'kinds' | 'link'> & { key: string };
+type Form = Pick<Notify, 'service' | 'address' | 'chat' | 'kinds' | 'link'> & { key: string; dropKey: boolean };
 
-// Everything is ticked and Haul's address is this one until something else was saved.
+// Everything is ticked and Haul's address is this one until something else was saved; switched off, the choice stays.
+const isNew = (d: Notify) => !d.service && d.kinds.length === 0;
+
+const originOf = (address: string) => (URL.canParse(address) ? new URL(address).origin : '');
+
 const formOf = (d: Notify): Form => ({
   service: d.service,
   address: d.address,
   chat: d.chat,
-  kinds: d.service ? d.kinds : KINDS,
-  link: d.service ? d.link : location.origin,
+  kinds: isNew(d) ? KINDS : d.kinds,
+  link: isNew(d) ? location.origin : d.link,
   key: '',
+  dropKey: false,
 });
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> & {
@@ -51,7 +56,11 @@ function Field({ id, label, help, onChange, ...input }: FieldProps) {
   );
 }
 
-function ServiceFields({ form, keySaved, onChange }: { form: Form; keySaved: boolean; onChange: (patch: Partial<Form>) => void }) {
+function ServiceFields({ form, saved, onChange }: { form: Form; saved: Notify; onChange: (patch: Partial<Form>) => void }) {
+  const hasKey = saved.keySet && form.service === saved.service && !form.dropKey;
+  // The server keeps a token only for the ntfy server it was entered for.
+  const moved = hasKey && form.service === 'ntfy' && originOf(form.address) !== originOf(saved.address);
+  const keySaved = hasKey && !moved;
   const secret = { type: 'password', value: form.key, placeholder: keySaved ? m.notify_keySaved() : '', onChange: (key: string) => onChange({ key }) };
   return (
     <>
@@ -67,7 +76,12 @@ function ServiceFields({ form, keySaved, onChange }: { form: Form; keySaved: boo
             placeholder="https://ntfy.sh/…"
             onChange={(address) => onChange({ address })}
           />
-          <Field id="notify-key" label={m.notify_token()} help={m.notify_tokenHelp()} {...secret} />
+          <Field id="notify-key" label={m.notify_token()} help={moved && !form.key ? m.notify_tokenAgain() : m.notify_tokenHelp()} {...secret} />
+          {keySaved && (
+            <button type="button" className="btn small" style={{ justifySelf: 'start' }} onClick={() => onChange({ key: '', dropKey: true })}>
+              {m.notify_removeToken()}
+            </button>
+          )}
         </>
       )}
       {form.service === 'telegram' && (
@@ -92,7 +106,7 @@ function Footer({ data, changed, saving }: { data: Notify; changed: boolean; sav
   return (
     <div className="toolbar">
       <span className="subtitle" style={{ fontSize: 13 }} role="status">
-        {!test.isPending && (error || (test.data?.ok && m.notify_testSent()))}
+        {test.isPending ? m.notify_testing() : error || (test.data?.ok && m.notify_testSent())}
       </span>
       <div className="spacer" />
       {data.service && (
@@ -116,8 +130,11 @@ export function NotifySettings() {
     if (data && !form) setForm(formOf(data));
   }, [data, form]);
   const save = useMutation({
-    mutationFn: ({ key, ...rest }: Form) =>
-      api<Notify>('/settings/notifications', { method: 'PUT', body: { ...rest, lang: getLocale(), key: key.trim() ? key : undefined } }),
+    mutationFn: ({ key, dropKey, ...rest }: Form) =>
+      api<Notify>('/settings/notifications', {
+        method: 'PUT',
+        body: { ...rest, lang: getLocale(), key: key.trim() || (dropKey ? '' : undefined) },
+      }),
     onSuccess: (v) => {
       qc.setQueryData(KEY, v);
       setForm(formOf(v));
@@ -140,7 +157,7 @@ export function NotifySettings() {
           <Select
             id="notify-service"
             value={form.service}
-            onChange={(service) => change({ service, key: '' })}
+            onChange={(service) => change({ service, key: '', dropKey: false })}
             options={[
               { value: '', label: m.notify_off() },
               { value: 'ntfy', label: 'ntfy' },
@@ -148,7 +165,7 @@ export function NotifySettings() {
             ]}
           />
         </div>
-        {form.service && <ServiceFields form={form} keySaved={data.keySet && form.service === data.service} onChange={change} />}
+        {form.service && <ServiceFields form={form} saved={data} onChange={change} />}
       </div>
       {form.service && (
         <fieldset className="checks" style={{ border: 0, padding: 0, margin: 0 }}>
@@ -166,7 +183,8 @@ export function NotifySettings() {
           {save.error.message}
         </div>
       )}
-      <Footer data={data} changed={JSON.stringify(form) !== JSON.stringify(formOf(data))} saving={save.isPending} />
+      {/* What a test said is about the settings it ran with. */}
+      <Footer key={save.submittedAt} data={data} changed={JSON.stringify(form) !== JSON.stringify(formOf(data))} saving={save.isPending} />
     </form>
   );
 }

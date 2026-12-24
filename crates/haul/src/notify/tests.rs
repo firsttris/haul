@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::Router;
 use serde_json::{json, Value};
 
@@ -15,26 +16,28 @@ use crate::db;
 /// Path, `Authorization` and body of a request.
 type Sent = (String, Option<String>, Value);
 
-/// Remembers each request. The path `/broken...` answers 403.
+/// Remembers each request. The path `/broken...` answers 403, `/moved...` leads elsewhere.
 #[derive(Clone, Default)]
 struct Service(Arc<Mutex<Vec<Sent>>>);
 
-async fn receive(State(service): State<Service>, req: Request) -> (StatusCode, String) {
+async fn receive(State(service): State<Service>, req: Request) -> Response {
     let path = req.uri().path().to_string();
     let token = req.headers().get("authorization");
     let token = token.map(|v| v.to_str().unwrap().to_string());
     let body = axum::body::to_bytes(req.into_body(), 1 << 20)
         .await
         .unwrap();
-    let body = serde_json::from_slice(&body).unwrap();
+    let body = serde_json::from_slice(&body).unwrap_or_default();
     let broken = path.contains("broken");
+    let moved = path.starts_with("/moved");
     service.0.lock().unwrap().push((path, token, body));
     match broken {
-        true => (
-            StatusCode::FORBIDDEN,
-            json!({ "description": "chat not found" }).to_string(),
-        ),
-        false => (StatusCode::OK, String::new()),
+        true => {
+            let reason = json!({ "description": "chat not found" }).to_string();
+            (StatusCode::FORBIDDEN, reason).into_response()
+        }
+        false if moved => (StatusCode::FOUND, [("location", "/login")]).into_response(),
+        false => StatusCode::OK.into_response(),
     }
 }
 
@@ -233,6 +236,11 @@ async fn a_saved_token_stays_with_its_server() {
     let other_topic = input("ntfy", "https://ntfy.example/two".into());
     assert_eq!(key_after(other_topic).await, "TOKEN");
     let other_server = input("ntfy", "https://evil.example/two".into());
+    assert_eq!(key_after(other_server.clone()).await, "");
+    // A bot's token is not for ntfy, even with the same address.
+    let mut bot = input("telegram", other_server.address.clone());
+    (bot.chat, bot.key) = ("42".into(), Some("1:SECRET".into()));
+    assert_eq!(key_after(bot).await, "1:SECRET");
     assert_eq!(key_after(other_server).await, "");
 }
 
@@ -245,6 +253,7 @@ async fn wrong_settings_are_refused() {
         "ntfy.sh/topic",
         "https://ntfy.sh/",
         "file:///etc/passwd",
+        "https://user:password@ntfy.sh/topic",
     ] {
         let error = save(&n, input("ntfy", address.into())).await.unwrap_err();
         assert_eq!(error, "server_notify_address", "{address}");
@@ -252,6 +261,9 @@ async fn wrong_settings_are_refused() {
     let mut link = input("ntfy", "https://ntfy.sh/t".into());
     link.link = "javascript:alert(1)".into();
     assert_eq!(save(&n, link).await.unwrap_err(), "server_notify_link");
+    let mut none = input("ntfy", "https://ntfy.sh/t".into());
+    none.kinds.clear();
+    assert_eq!(save(&n, none).await.unwrap_err(), "server_notify_kinds");
     save(&n, input("carrier-pigeon", String::new()))
         .await
         .unwrap_err();
@@ -270,4 +282,56 @@ async fn the_engine_tells_its_events() {
     let sent = service.wait().await;
     assert_eq!(sent[0].2["title"], "Haul: Fehlgeschlagen");
     e.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_message_led_elsewhere_is_not_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    let (service, base) = Service::start().await;
+    let db = db::connect(&dir.path().join("haul.db")).await.unwrap();
+    let n = Notifier::new(db, SecretBox::new("s3cret"));
+    save(&n, input("ntfy", format!("{base}/moved/t")))
+        .await
+        .unwrap();
+    n.event(&payload(Event::CaptchaWaiting, "a.bin"));
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let error = n.0.error.lock().unwrap().clone().unwrap();
+    assert!(error.contains("HTTP 302"), "{error}");
+    let paths: Vec<_> = service.take().into_iter().map(|sent| sent.0).collect();
+    assert_eq!(paths, ["/moved/", "/moved/"], "tried twice, not followed");
+
+    // It was not told, so the next one does not wait.
+    save(&n, input("ntfy", format!("{base}/t"))).await.unwrap();
+    n.event(&payload(Event::CaptchaWaiting, "b.bin"));
+    assert_eq!(service.wait().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_stop_sends_what_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let (service, base) = Service::start().await;
+    let plugins = crate::plugins::PluginManager::new(vec![], None);
+    let e = crate::engine::engine_tests::engine_with(dir.path(), plugins).await;
+    let set = input("ntfy", format!("{base}/t"));
+    save(&e.notifier, set).await.unwrap();
+    e.script_event(payload(Event::PackageFinished, "Paket"));
+    e.shutdown().await;
+    assert_eq!(service.take().len(), 1);
+}
+
+#[test]
+fn a_line_is_short_and_has_no_link() {
+    let error =
+        "a.bin: Network error (https://u:pw@cdn.example:8443/f?token=PRIVATE): refused\nmore";
+    assert_eq!(
+        short(error),
+        "a.bin: Network error (https://cdn.example:8443/… refused"
+    );
+    assert_eq!(short("http://h.example?t=1 x"), "http://h.example/… x");
+    assert_eq!(short("a  b://"), "a  b://");
+    let lines = ["验".repeat(5000), "ü".repeat(200)];
+    assert_eq!(short(&lines[0]).chars().count(), LINE_LENGTH + 1);
+    assert_eq!(short(&lines[1]), lines[1]);
+    let many = vec![lines[0].as_str(); 9];
+    assert!(Message::new(Kind::Failed, &many, "de").text.len() < 4096);
 }

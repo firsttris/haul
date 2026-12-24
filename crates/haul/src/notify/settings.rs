@@ -82,6 +82,10 @@ fn ntfy(address: &str) -> Option<Service> {
     if !matches!(url.scheme(), "http" | "https") {
         return None;
     }
+    // It is stored readable: a login belongs into the token.
+    if !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
     let (path, topic) = url.path().rsplit_once('/')?;
     let topic = topic.to_string();
     let path = format!("{path}/");
@@ -176,6 +180,8 @@ pub async fn save(db: &Db, secrets: &SecretBox, input: Input) -> Result<()> {
         None | Some("") => String::new(),
         Some(key) => secrets.encrypt(key)?,
     };
-    service(&new)?;
+    if service(&new)?.is_some() && new.kinds.is_empty() {
+        bail!(crate::msg!("server_notify_kinds"));
+    }
     db::set_setting(db, SETTING, &serde_json::to_string(&new)?).await
 }

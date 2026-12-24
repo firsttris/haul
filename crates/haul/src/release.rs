@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use reqwest::Client;
+use reqwest::{Client, ClientBuilder};
 
 use crate::engine::Engine;
 use crate::events::Topic;
@@ -44,10 +44,11 @@ pub async fn watch(engine: Arc<Engine>) {
 /// For what Haul asks on its own behalf. It keeps no cookies, unlike the client of the downloads:
 /// GitHub's would tell this installation from others for a year.
 pub fn own_client() -> Client {
-    Client::builder()
-        .user_agent(concat!("Haul/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .expect("HTTP client")
+    own_client_builder().build().expect("HTTP client")
+}
+
+pub fn own_client_builder() -> ClientBuilder {
+    Client::builder().user_agent(concat!("Haul/", env!("CARGO_PKG_VERSION")))
 }
 
 /// Asks once; returns how long to wait for the next time.

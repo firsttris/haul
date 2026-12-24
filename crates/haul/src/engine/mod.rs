@@ -243,11 +243,7 @@ impl Engine {
             &cfg,
             plugins.direct_clients(None).follow,
         ));
-        let notifier = crate::notify::Notifier::new(
-            db.clone(),
-            SecretBox::new(&cfg.app_secret),
-            crate::release::own_client(),
-        );
+        let notifier = crate::notify::Notifier::new(db.clone(), SecretBox::new(&cfg.app_secret));
         let scripts = crate::scripts::Scripts::new(db.clone(), events.clone(), cfg.scripts_dir());
         let engine = Arc::new(Self {
             ytdlp,
@@ -387,5 +383,6 @@ impl Engine {
         for mut w in waits {
             let _ = tokio::time::timeout(Duration::from_secs(10), w.wait_for(|x| *x)).await;
         }
+        self.notifier.flush().await;
     }
 }
