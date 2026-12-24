@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { PluginList } from '../api';
 import { searchPlugins } from './plugin-search';
 
-const plugin = (id: string, name: string, domains?: string[]) => ({ id, name, domains }) as PluginList['plugins'][number];
+const plugin = (id: string, name: string, domains?: string[]) =>
+  ({ id, name, domains, matches: [] as { source: string; flags: string }[] }) as PluginList['plugins'][number];
 const plugins = [plugin('k2s', 'Keep2Share', ['k2s.cc', 'keep2share.cc']), plugin('mega', 'MEGA', ['mega.nz']), plugin('generic', 'Direct links')];
 const found = (text: string) => searchPlugins(plugins, text).map((p) => p.id);
 
@@ -16,5 +17,12 @@ describe('the search in the plugin list', () => {
   it('finds the hoster of a pasted link', () => {
     expect(found('https://www.mega.nz/file/abc')).toEqual(['mega']);
     expect(found('https://notmega.nz/file/abc')).toEqual([]);
+  });
+  it('finds the hoster by a pattern whose domain is not listed', () => {
+    const drive = {
+      ...plugin('gdrive', 'Google Drive', ['drive.google.com']),
+      matches: [{ source: '^https?://drive\\.usercontent\\.google\\.com/', flags: 'i' }],
+    };
+    expect(searchPlugins([...plugins, drive], 'https://drive.usercontent.google.com/download?id=X').map((p) => p.id)).toEqual(['gdrive']);
   });
 });

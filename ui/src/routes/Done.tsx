@@ -4,6 +4,7 @@ import { type FormEvent, Fragment, useEffect, useMemo, useRef, useState } from '
 import { api, type FileEntry, type FolderView, post } from '../api';
 import { IconArchive, IconChevron, IconFolder, IconPlus, IconTrash } from '../components/icons';
 import { PageHeader, useStats } from '../components/Layout';
+import { doneDisk } from '../components/storage';
 import { bytes, date } from '../format';
 import { localize } from '../i18n';
 import { useLive } from '../live';
@@ -260,7 +261,7 @@ export function DonePage() {
   const allSelected = entries.length > 0 && chosen.length === entries.length;
   const canExtract = chosen.some((e) => (e.dir ? e.archives > 0 : e.kind === 'archive')) && !chosen.some(busy);
   const canDeleteArchives = chosen.some((e) => e.dir && e.archives > 0) && !chosen.some(busy);
-  const doneDisk = stats?.storage.find((s) => s.label === 'fertig');
+  const disk = doneDisk(stats?.storage ?? []);
   const total = entries.reduce((n, e) => n + e.size, 0);
 
   return (
@@ -271,7 +272,7 @@ export function DonePage() {
           <>
             <span className="mono">{data ? [data.root.replace(/\/$/, ''), path].filter(Boolean).join('/') : ''}</span>
             {data && ` · ${m.done_entries({ n: entries.length })} · ${bytes(total)}`}
-            {doneDisk && ` · ${m.done_free({ amount: bytes(doneDisk.free) })}`}
+            {disk && ` · ${m.done_free({ amount: bytes(disk.free) })}`}
           </>
         }
       />

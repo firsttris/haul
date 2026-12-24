@@ -243,7 +243,8 @@ export function DownloadsPage() {
   const waiting = all.filter((d) => d.status === 'queued').length;
   const failed = all.filter((d) => d.status === 'failed').length;
   const anyRunning = all.some((d) => isActive(d) || d.status === 'queued');
-  const resumable = all.some((d) => d.status === 'paused' || d.status === 'failed');
+  // Failed ones are retried one by one or per package.
+  const resumable = all.some((d) => d.status === 'paused');
 
   return (
     <>

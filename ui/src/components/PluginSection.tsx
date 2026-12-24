@@ -87,6 +87,11 @@ export function PluginSection() {
           <span className="mono">{e.file}</span>: {localize(e.error)}
         </div>
       ))}
+      {plugins.length > 0 && !text.trim() && (
+        <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? m.accounts_pluginHide() : m.accounts_pluginShow({ n: plugins.length })}
+        </button>
+      )}
       {found.length > 0 && (
         <div className="list">
           {found.map((p) => (
@@ -96,11 +101,6 @@ export function PluginSection() {
       )}
       {data && plugins.length === 0 && <div className="subtitle">{m.accounts_noPlugins()}</div>}
       {plugins.length > 0 && !folded && found.length === 0 && <div className="subtitle">{m.accounts_pluginNone()}</div>}
-      {plugins.length > 0 && folded && (
-        <button type="button" className="btn small" style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}>
-          {m.accounts_pluginShow({ n: plugins.length })}
-        </button>
-      )}
     </section>
   );
 }

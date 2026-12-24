@@ -372,6 +372,7 @@
   "accounts_pluginSearchPlaceholder": "Name or domain …",
   "accounts_pluginNone": "No plugin matches.",
   "accounts_pluginShow": "Show {n} plugins",
+  "accounts_pluginHide": "Hide plugins",
   "accounts_reload": "Reload",
   "accounts_builtin": "Included in Haul",
   "accounts_custom": "Custom file",

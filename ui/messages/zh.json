@@ -341,6 +341,7 @@
   "accounts_pluginSearchPlaceholder": "名称或域名…",
   "accounts_pluginNone": "没有匹配的插件。",
   "accounts_pluginShow": "显示 {n} 个插件",
+  "accounts_pluginHide": "隐藏插件",
   "accounts_reload": "重新加载",
   "accounts_builtin": "Haul 内置",
   "accounts_custom": "自定义文件",

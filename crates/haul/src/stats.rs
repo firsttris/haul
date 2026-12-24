@@ -98,7 +98,7 @@ pub struct PremiumSummary {
 }
 
 /// Counts a finished download. The column is called `day` because rows from before the slots
-/// hold a whole UTC day.
+/// hold a whole UTC day, at its noon (`0014_finished_slots.sql`).
 pub async fn count_finished(db: &Db, at: i64, bytes: i64) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO finished_days(day, files, bytes) VALUES (?, 1, ?)
@@ -112,7 +112,8 @@ pub async fn count_finished(db: &Db, at: i64, bytes: i64) -> sqlx::Result<()> {
 }
 
 /// The last `DAYS` days up to the day of `now`, oldest first, with 0 for days without downloads.
-/// `offset`: how far the viewer's clock is ahead of UTC, in ms.
+/// `offset`: how far the viewer's clock is ahead of UTC now, in ms. Around a clock change, what
+/// finished within an hour of midnight can count for the neighbouring day: good enough for bars.
 pub async fn finished_days(db: &Db, now: i64, offset: i64) -> sqlx::Result<Vec<FinishedDay>> {
     let local = now + offset;
     let today = local - local.rem_euclid(DAY_MS);
@@ -280,6 +281,28 @@ mod tests {
         let new_york = finished_days(&db, at, -5 * HOUR).await.unwrap();
         assert_eq!(new_york[13].day, 100 * DAY_MS);
         assert_eq!(new_york[13].files, 2);
+    }
+
+    #[tokio::test]
+    async fn rows_from_before_the_slots_stay_on_their_date() {
+        let (_dir, db) = db().await;
+        const HOUR: i64 = 3_600_000;
+        // The version before counted per UTC day.
+        sqlx::query("INSERT INTO finished_days(day, files, bytes) VALUES (?, 3, 30)")
+            .bind(100 * DAY_MS)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0014_finished_slots.sql"))
+            .execute(&db)
+            .await
+            .unwrap();
+        for offset in [-11, -5, 0, 2, 11] {
+            let now = 100 * DAY_MS + 12 * HOUR;
+            let days = finished_days(&db, now, offset * HOUR).await.unwrap();
+            assert_eq!(days[13].day, 100 * DAY_MS);
+            assert_eq!(days[13].files, 3, "{offset} h");
+        }
     }
 
     #[test]
