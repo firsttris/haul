@@ -1017,7 +1017,7 @@ dependencies = [
 
 [[package]]
 name = "haul"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -1072,7 +1072,7 @@ dependencies = [
 
 [[package]]
 name = "haul-cnl"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "anyhow",
  "axum",
