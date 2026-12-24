@@ -66,6 +66,21 @@ async fn guessing_the_code_is_locked() {
     app.engine.shutdown().await;
 }
 
+/// Codes sent all at once must not slip past the lock while they wait for the database.
+#[tokio::test(flavor = "multi_thread")]
+async fn parallel_guesses_of_the_code_are_limited_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app_with(dir.path(), None, None).await;
+    let guesses = (0..20).map(|_| setup(&app, Some("guess")));
+    let answers = futures::future::join_all(guesses).await;
+    let checked = answers
+        .iter()
+        .filter(|status| **status == StatusCode::FORBIDDEN)
+        .count();
+    assert_eq!(checked, 5, "guesses that were checked");
+    app.engine.shutdown().await;
+}
+
 #[tokio::test]
 async fn no_code_with_a_user_or_on_the_desktop() {
     let dir = tempfile::tempdir().unwrap();
