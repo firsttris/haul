@@ -170,20 +170,22 @@ copy.
 
 ## Running plugins outside Haul
 
-`POST /api/export` with `{"password": "…"}` (Haul's own password, on top of the session or API token)
-returns what a client needs to resolve links while the server is off or out of reach:
+`GET /api/plugins/export` returns what a client needs to resolve links while the server is off or out of
+reach. The session or API token is enough, like for the other routes:
 
 | Field | Content |
 | --- | --- |
 | `format` | Version of the contract on this page. A client refuses a number it does not know. |
 | `userAgent` | The User-Agent the plugins' requests go out with |
 | `prelude` | `prelude.js`, evaluated before the plugin |
-| `plugins` | `id`, `name`, `version`, `matches`, `domains`, flags such as `hasCheck` or `multihoster`, and the `code` |
-| `accounts` | Active accounts whose plugin is loaded: `id`, `pluginId`, `user`, `secret`, `premium`, `hosts` |
-| `unreadable` | Accounts whose login the server cannot decrypt any more: `id`, `pluginId`, `user` |
+| `plugins` | `id`, `name`, `version`, `matches`, `domains`, `account` (the sign-in form), flags such as `hasCheck` or `multihoster`, and the `code` |
 
-Proxy profiles are not part of it: the client uses the accounts from its own IP address. Treat the answer
-like the passwords it contains.
+It contains no logins, Haul never hands them out. `GET /api/accounts` says which accounts exist. A client
+that wants to use one asks for the login itself and checks it with `checkAccount`. Proxy profiles are not
+part of the export either: the client uses its own IP address.
+
+Plugins from `/config/plugins` go out as they are. Do not write a key or password into the code of one,
+everybody with an API token can read it there.
 
 For each call the client starts a fresh JavaScript context, sets the functions below, evaluates `prelude`
 and the plugin's `code`, and calls `__haul_invoke(method, args, env)`. All three are strings: the name

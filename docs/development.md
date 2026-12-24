@@ -193,6 +193,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `GET` | `/files`, `/files/folders` | the done folder; every folder in it as move targets |
 | `POST` | `/files/delete\|delete-archives\|extract\|move\|mkdir` | Done view actions, paths relative to the done folder |
 | `GET` / `POST` | `/plugins`, `/plugins/reload` | |
+| `GET` | `/plugins/export` | The plugins' code for clients that run them themselves, see [plugins.md](plugins.md#running-plugins-outside-haul) |
 | `GET` / `PUT` | `/settings` | |
 | `GET` / `PUT` | `/settings/archive-passwords` | the archive password list |
 | `PUT` | `/desktop/autostart` | desktop mode: `{ enabled }`, start at login on or off; 404 on a server |
