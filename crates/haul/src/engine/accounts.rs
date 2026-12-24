@@ -1,0 +1,173 @@
+//! Accounts for the plugins: picking one, its session, checking it.
+
+use anyhow::Result;
+
+use super::{multihoster, Engine};
+use crate::db::{self};
+use crate::events::Topic;
+use crate::plugins::{AccountCreds, ErrorKind, PluginError};
+use crate::proxy::ProxyProfile;
+use crate::util::now_ms;
+
+impl Engine {
+    pub async fn pick_account(
+        &self,
+        plugin_id: &str,
+        proxy: Option<&ProxyProfile>,
+    ) -> Result<Option<AccountCreds>> {
+        let acc: Option<db::Account> = sqlx::query_as(
+            "SELECT * FROM accounts WHERE plugin_id = ? AND enabled = 1 AND status != 'invalid'
+             ORDER BY traffic_left IS NULL, traffic_left DESC, id LIMIT 1",
+        )
+        .bind(plugin_id)
+        .fetch_optional(&self.db)
+        .await?;
+        match acc {
+            Some(a) => Ok(Some(self.account_creds(&a, proxy).await?)),
+            None => Ok(None),
+        }
+    }
+
+    /// Decrypts an account for a plugin call and brings back its saved session, so a login
+    /// survives restarts (like JD's saved account cookies).
+    /// The session is the one of `proxy`: logins through another exit IP are kept apart.
+    pub async fn account_creds(
+        &self,
+        a: &db::Account,
+        proxy: Option<&ProxyProfile>,
+    ) -> Result<AccountCreds> {
+        if !self.plugins.has_session(&a.plugin_id, a.id, proxy) {
+            let stored = match proxy {
+                None => a.session.clone(),
+                Some(p) => crate::proxy::stored_session(&self.db, a.id, p.id).await?,
+            };
+            if let Some(stored) = &stored {
+                let restored = self.secrets.decrypt(stored).and_then(|json| {
+                    self.plugins
+                        .restore_session(&a.plugin_id, a.id, proxy, &json)
+                });
+                if let Err(e) = restored {
+                    tracing::warn!(account = a.id, "saved session not usable: {e:#}");
+                }
+            }
+        }
+        let secret = self.secrets.decrypt(&a.secret)?;
+        Ok(AccountCreds::from_account(a, secret))
+    }
+
+    /// Persists an account's cookies after a plugin call.
+    /// Keeps the download password a plugin call got from the user, or forgets a wrong one.
+    pub async fn save_password(&self, id: i64, password: Option<&str>) -> Result<()> {
+        sqlx::query("UPDATE downloads SET password = ? WHERE id = ?")
+            .bind(password)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn save_session(&self, plugin_id: &str, account: i64, proxy: Option<&ProxyProfile>) {
+        let Some(json) = self.plugins.session_json(plugin_id, account, proxy) else {
+            return;
+        };
+        let saved = match self.secrets.encrypt(&json) {
+            Ok(enc) => match proxy {
+                None => sqlx::query("UPDATE accounts SET session = ? WHERE id = ?")
+                    .bind(enc)
+                    .bind(account)
+                    .execute(&self.db)
+                    .await
+                    .map(|_| ()),
+                Some(p) => crate::proxy::store_session(&self.db, account, p.id, &enc).await,
+            },
+            Err(e) => {
+                tracing::warn!(account, "cannot encrypt session: {e:#}");
+                return;
+            }
+        };
+        if let Err(e) = saved {
+            tracing::warn!(account, "cannot save session: {e:#}");
+        }
+    }
+
+    /// An account the hoster rejected during a download or crawl is checked again: the check
+    /// marks it invalid if the login really fails, and `pick_account` skips it from then on.
+    /// Plugins also use `AccountError` for passing limits, which the check leaves valid.
+    pub async fn recheck_rejected_account(&self, account: i64, error: &PluginError) {
+        if error.kind != ErrorKind::Account {
+            return;
+        }
+        if let Err(e) = self.check_account(account).await {
+            tracing::warn!(account, "account check: {e:#}");
+        }
+    }
+
+    /// Logs in with an account through its plugin and stores what the hoster says about it.
+    pub async fn check_account(&self, id: i64) -> Result<()> {
+        let db = &self.db;
+        let Some(acc) = db::get_account(db, id).await? else {
+            return Ok(());
+        };
+        let Some(plugin) = self.plugins.get(&acc.plugin_id) else {
+            anyhow::bail!(crate::msg!(
+                "server_api_pluginNotLoaded",
+                plugin = acc.plugin_id
+            ));
+        };
+        if !plugin.has_check_account {
+            return Ok(());
+        }
+        sqlx::query("UPDATE accounts SET status = 'checking' WHERE id = ?")
+            .bind(id)
+            .execute(db)
+            .await?;
+        self.events.changed(Topic::Accounts);
+        let creds = self.account_creds(&acc, None).await?;
+        let result = self.plugins.check_account(&plugin, &creds).await;
+        self.save_session(&plugin.id, acc.id, None).await;
+        // A multihoster's list of hosters, kept as it was when the check says nothing about it.
+        let hosts = match &result {
+            Ok(i) if i.valid && plugin.multihoster => i
+                .hosts
+                .as_deref()
+                .map(|h| serde_json::to_string(&multihoster::normalize_hosts(h)))
+                .transpose()?,
+            _ => None,
+        };
+        let (status, premium, traffic, until, error) = match result {
+            Ok(i) if i.valid => ("valid", i.premium, i.traffic_left, i.valid_until, i.message),
+            Ok(i) => (
+                "invalid",
+                i.premium,
+                None,
+                None,
+                Some(
+                    i.message
+                        .unwrap_or_else(|| crate::msg!("server_api_loginFailed")),
+                ),
+            ),
+            Err(e) if e.kind == ErrorKind::Account => {
+                ("invalid", None, None, None, Some(e.message))
+            }
+            Err(e) => ("error", None, None, None, Some(e.message)),
+        };
+        sqlx::query(
+            "UPDATE accounts SET status = ?, premium = ?, traffic_left = ?, valid_until = ?, error = ?, checked_at = ?,
+             hosts = COALESCE(?, hosts) WHERE id = ?",
+        )
+        .bind(status)
+        .bind(premium)
+        .bind(traffic)
+        .bind(until)
+        .bind(error)
+        .bind(now_ms())
+        .bind(hosts)
+        .bind(id)
+        .execute(db)
+        .await?;
+        self.events.changed(Topic::Accounts);
+        Ok(())
+    }
+
+    // ---- operations used by the API ------------------------------------------------
+}
