@@ -39,6 +39,7 @@
   "nav_disconnected": "连接已断开",
   "nav_logout": "退出登录",
   "nav_version": "Haul v{version}",
+  "nav_newVersion": "新版本 {version} 已发布",
   "nav_releaseNotes": "此版本的新内容",
   "nav_language": "语言",
   "nav_theme": "外观",
@@ -841,5 +842,6 @@
   "settings_folderOpen": "打开文件夹",
   "settings_folderReset": "恢复默认",
   "settings_aboutTitle": "关于 Haul",
+  "settings_checkVersion": "每天在 GitHub 检查一次是否有新版本",
   "settings_version": "版本"
 }

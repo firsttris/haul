@@ -13,7 +13,7 @@ pub mod crypt;
 #[cfg(test)]
 mod direct_link_tests;
 #[cfg(test)]
-mod engine_tests;
+pub(crate) mod engine_tests;
 pub mod extract;
 mod folder;
 #[cfg(test)]
@@ -175,6 +175,7 @@ pub struct Engine {
     speeds: Mutex<HashMap<i64, u64>>,
     wake: Arc<Notify>,
     limiter: Limiter,
+    pub newer: crate::release::Newer,
     /// Whether downloads run slowly now, and why.
     speed: Mutex<speed::Speed>,
     shutdown: CancellationToken,
@@ -257,6 +258,7 @@ impl Engine {
             speeds: Mutex::new(HashMap::new()),
             wake: Arc::default(),
             limiter: Limiter::new(0),
+            newer: Default::default(),
             speed: Mutex::new(speed),
             shutdown: CancellationToken::new(),
             folders: folder::Folders::default(),

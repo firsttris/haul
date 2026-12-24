@@ -258,6 +258,9 @@ a {
   align-items: center;
   min-height: 24px;
 }
+.status-version.new {
+  color: var(--accent);
+}
 .status-version:hover {
   color: var(--text);
 }

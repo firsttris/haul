@@ -359,6 +359,10 @@ With Podman: `podman auto-update`, or `systemctl --user restart haul` after `pod
 Without Docker: run the [install script](#without-docker) again; it keeps `/etc/haul/haul.env`.
 Downloads in progress resume after the restart.
 
+Haul looks at the project's releases on GitHub once a day and shows a newer version in the sidebar,
+with a link to what is new. It installs nothing by itself and sends nothing but the request with its
+own version in the `User-Agent`. **Settings → General** switches it off.
+
 Tags: `latest` is the latest release, `1.2.3` and `1.2` pin a version.
 
 ## Behind a reverse proxy

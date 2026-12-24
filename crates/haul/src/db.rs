@@ -239,6 +239,8 @@ pub struct Settings {
     pub default_proxy: Option<i64>,
     /// Seconds a post-processing script may run before it is killed with everything it started.
     pub script_timeout_secs: u32,
+    /// Ask GitHub once a day whether there is a newer version of Haul (`release.rs`).
+    pub check_version: bool,
 }
 
 /// Settings key of the archive password list (JD ExtractionConfig `getPasswordList`): tried on
@@ -268,6 +270,7 @@ impl Default for Settings {
             video_sponsorblock: crate::ytdlp::args::SponsorBlock::default(),
             default_proxy: None,
             script_timeout_secs: 300,
+            check_version: true,
         }
     }
 }

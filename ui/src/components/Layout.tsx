@@ -99,6 +99,7 @@ function StatusCard({ connected }: { connected: boolean }) {
   const qc = useQueryClient();
   const logout = useMutation({ mutationFn: () => post('/auth/logout'), onSuccess: () => qc.invalidateQueries() });
   const version = settings.data?.version;
+  const newVersion = settings.data?.newVersion;
   return (
     <div className="status-card">
       <div className="conn">
@@ -112,6 +113,11 @@ function StatusCard({ connected }: { connected: boolean }) {
         </a>
       ) : (
         <span className="status-version">{m.nav_version({ version: '…' })}</span>
+      )}
+      {newVersion && (
+        <a className="status-version new" href={releaseUrl(newVersion)} target="_blank" rel="noreferrer">
+          {m.nav_newVersion({ version: newVersion })}
+        </a>
       )}
       {auth.data && !auth.data.desktop && !auth.data.proxy && (
         <button type="button" className="status-logout" onClick={() => logout.mutate()} disabled={logout.isPending}>

@@ -6,6 +6,8 @@ import { useAuth } from '../../components/Layout';
 import { Select } from '../../components/Select';
 import { LANGS, type Lang, setLang, useLang } from '../../i18n';
 import * as m from '../../paraglide/messages';
+import { useSettingsForm } from './form';
+import { SaveBar, SettingCheck } from './SaveBar';
 
 function Password() {
   const qc = useQueryClient();
@@ -96,8 +98,13 @@ function Language() {
 }
 
 function About({ data }: { data: SettingsView }) {
+  const form = useSettingsForm();
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    form.save();
+  }
   return (
-    <section className="card" aria-labelledby="about-title">
+    <form className="card" onSubmit={submit} aria-labelledby="about-title">
       <h2 id="about-title">{m.settings_aboutTitle()}</h2>
       <div className="list">
         {[
@@ -112,7 +119,9 @@ function About({ data }: { data: SettingsView }) {
           </div>
         ))}
       </div>
-    </section>
+      <SettingCheck form={form} name="checkVersion" label={m.settings_checkVersion()} />
+      <SaveBar form={form} />
+    </form>
   );
 }
 

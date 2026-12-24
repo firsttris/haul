@@ -877,6 +877,8 @@ struct SettingsView {
     plugin_dir: String,
     api_token_set: bool,
     version: &'static str,
+    /// A newer version, if there is one and the check is on.
+    new_version: Option<String>,
     /// Installed extractors (7-Zip, unrar, unar), best first.
     extractors: Vec<String>,
     /// The solver address from `HAUL_CF_SOLVER`, used while the setting is empty.
@@ -900,6 +902,11 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
             .await?
             .is_some(),
         version: env!("CARGO_PKG_VERSION"),
+        new_version: app
+            .engine
+            .newer
+            .get()
+            .filter(|_| app.engine.settings().check_version),
         extractors: crate::engine::extract::available_tools()
             .iter()
             .map(|t| t.describe())

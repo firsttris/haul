@@ -185,6 +185,7 @@ export interface Settings {
   defaultProxy: number | null;
   /** Seconds a post-processing script may run before it is stopped. */
   scriptTimeoutSecs: number;
+  checkVersion: boolean;
 }
 
 /** An API token of a program (`GET /api/tokens`); the token itself is shown once, on creation. */
@@ -246,6 +247,8 @@ export interface SettingsView extends Settings {
   pluginDir: string;
   apiTokenSet: boolean;
   version: string;
+  /** A newer version of Haul, if there is one and the check is on. */
+  newVersion: string | null;
   extractors: string[];
   /** The solver address from `HAUL_CF_SOLVER`, used while the setting is empty. */
   cloudflareSolverEnv: string | null;
