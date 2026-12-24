@@ -1,5 +1,14 @@
+use std::convert::Infallible;
+use std::time::Duration;
+
+use axum::http::{header, HeaderName};
+use axum::response::sse::{self, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use tokio::sync::broadcast;
+use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
+use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::StreamExt;
 
 /// Everything the UI needs to stay current. Sent as Server-Sent Events.
 #[derive(Debug, Clone, Serialize)]
@@ -80,5 +89,64 @@ impl Events {
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
         self.tx.subscribe()
+    }
+}
+
+/// Size of the comment that opens the stream, more than the usual 1 KiB a proxy collects before
+/// it decides about compression.
+const OPENING_BYTES: usize = 2048;
+
+/// The events as Server-Sent Events. A reverse proxy may hold the response back until its first
+/// bytes; with nothing to report that was the first keep-alive after 15 s, and the UI said
+/// "disconnected" until then. So the stream opens with a comment, which clients ignore.
+pub fn stream(rx: broadcast::Receiver<Event>) -> Response {
+    let opening = sse::Event::default().comment(" ".repeat(OPENING_BYTES));
+    let events = BroadcastStream::new(rx).map(|msg| match msg {
+        Ok(e) => sse::Event::default().json_data(&e).unwrap_or_default(),
+        // A slow client missed events: tell it to refetch everything.
+        Err(BroadcastStreamRecvError::Lagged(_)) => {
+            sse::Event::default().data(r#"{"type":"changed","topic":"downloads"}"#)
+        }
+    });
+    let all = tokio_stream::once(opening)
+        .chain(events)
+        .map(Ok::<_, Infallible>);
+    (
+        // For the proxies on the way: do not compress or collect the events
+        [
+            (header::CACHE_CONTROL, "no-cache, no-transform"),
+            (HeaderName::from_static("x-accel-buffering"), "no"),
+        ],
+        Sse::new(all).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))),
+    )
+        .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without an event, long before the first keep-alive.
+    #[tokio::test]
+    async fn the_stream_opens_at_once() {
+        let events = Events::new();
+        let resp = stream(events.subscribe());
+        assert_eq!(resp.headers()["content-type"], "text/event-stream");
+        assert_eq!(resp.headers()["cache-control"], "no-cache, no-transform");
+        assert_eq!(resp.headers()["x-accel-buffering"], "no");
+
+        let mut body = resp.into_body().into_data_stream();
+        let wait = Duration::from_secs(2);
+        let first = tokio::time::timeout(wait, body.next()).await;
+        let first = first.expect("nothing sent").unwrap().unwrap();
+        assert!(first.starts_with(b":") && first.len() > OPENING_BYTES);
+
+        events.changed(Topic::Downloads);
+        let next = tokio::time::timeout(wait, body.next()).await;
+        let next = next.expect("no event").unwrap().unwrap();
+        assert_eq!(
+            &next[..],
+            b"data: {\"type\":\"changed\",\"topic\":\"downloads\"}\n\n"
+        );
     }
 }
