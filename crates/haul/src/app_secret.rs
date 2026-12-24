@@ -33,8 +33,10 @@ pub async fn at_start(cfg: &Config, db: &Db) -> Result<String> {
     if secret.is_empty() {
         if stored(&cfg.config_dir)?.is_none() && in_use(db).await? {
             bail!(
-                "APP_SECRET is not set, but this installation was made with one. Set the same \
-                 value again: it encrypts the stored account passwords"
+                "APP_SECRET is not set and {} is missing, but this installation was made with one \
+                 of them. Set the same value again, or restore the file: the key encrypts the \
+                 stored account passwords",
+                cfg.config_dir.join(FILE).display()
             );
         }
         return stored_or_new(&cfg.config_dir);
@@ -154,6 +156,18 @@ mod tests {
             }
         }
         assert!(new_key_made.is_empty(), "{new_key_made:#?}");
+    }
+
+    /// For example from a backup of the database alone: there never was an `APP_SECRET`.
+    #[tokio::test]
+    async fn a_lost_key_file_is_named_in_the_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, _) = start(dir.path(), "").await;
+        use_it(&db).await;
+        let file = dir.path().join(FILE);
+        std::fs::remove_file(&file).unwrap();
+        let error = start(dir.path(), "").await.1.unwrap_err().to_string();
+        assert!(error.contains(file.to_str().unwrap()), "{error}");
     }
 
     #[tokio::test]
