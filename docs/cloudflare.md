@@ -14,8 +14,8 @@ next to Haul. Sonarr, Radarr and Prowlarr use them the same way.
 ## Which hosters need it
 
 - **MegaUp**: its download page (`download.megaup.net`) is always behind the check.
-- **BuzzHeavier**: every page is behind the check. The link check works with a solver; downloads are
-  not tested and may fail ([Hosters](hosters.md#hoster-notes)).
+- **BuzzHeavier**: every page is behind the check. The link check works with a solver; the
+  download fails with FlareSolverr, Byparr is not tested ([Hosters](hosters.md#hoster-notes)).
 - Sites of the XFileSharing family (Send, ddownload, …) when Cloudflare turns its check on for them.
 
 Without a solver, such a download waits and says so: "Cloudflare check. A Cloudflare solver

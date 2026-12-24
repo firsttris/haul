@@ -18,7 +18,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | AkiraBox | ✅ Turnstile in the browser, download not tested | – | ✅ |
 | Alfafile | ✅ countdown, captcha in the browser, not tested | premium login (e-mail and password), not tested | ✅ |
 | AllDebrid ([multihoster](#multihosters)) | – | API key: the hosters AllDebrid supports | – |
-| BuzzHeavier | link check with a [Cloudflare solver](cloudflare.md); download not tested, may fail | – | ✅ |
+| BuzzHeavier | link check only, with a [Cloudflare solver](cloudflare.md); the download fails with FlareSolverr | – | ✅ |
 | ClicknUpload | ✅ countdown, captcha, download not tested | premium login (or `xfss` cookie), not tested | – |
 | Datanodes | ✅ Turnstile in the browser | account login | – |
 | Debrid-Link ([multihoster](#multihosters)) | – | API key: the hosters Debrid-Link supports | – |
@@ -37,7 +37,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Keep2Share, FileBoom, TezFiles, Publish2 | ✅ image captcha when asked, countdown | – | – |
 | KrakenFiles | ✅ Turnstile in the browser, download not tested | premium login (e-mail and password), not tested | – |
 | LinkSnappy ([multihoster](#multihosters)) | – | Elite account: the hosters LinkSnappy supports, download not tested | – |
-| MdiaLoad | ✅ download not tested | premium login (or `xfss` cookie), not tested | – |
+| MdiaLoad | ✅ countdown, Turnstile in the browser, download after it not tested | premium login (or `xfss` cookie), not tested | – |
 | MEGA | ✅ free transfer quota | Pro account (no 2FA yet) | ✅ |
 | Mediafire | ✅ | e-mail and password | ✅ |
 | MegaUp | ✅ countdown, [Cloudflare solver](cloudflare.md) | – | – |
@@ -154,8 +154,9 @@ service's error at the download.
   premium accounts are not supported yet. The sister sites FileBoom, TezFiles and Publish2 work the
   same way.
 - **BuzzHeavier**: the whole site is behind Cloudflare's browser check, so it needs a
-  [Cloudflare solver](cloudflare.md). The link check works with one. Downloads are not tested and may
-  fail: the site names the file in a response header, which FlareSolverr does not pass on.
+  [Cloudflare solver](cloudflare.md). The link check works with one. The download failed
+  with FlareSolverr (tested 2026-12-24), Byparr is not tested: Haul then says so, and you download the
+  file in the browser.
 - **MultiUp**: a MultiUp link is one file at several hosters. Haul adds a link for every mirror that
   is not known to be dead and whose hoster it supports, so the link grabber shows the same file more
   than once: keep one mirror and remove the others. Quasarr does that by itself.
@@ -206,7 +207,7 @@ Datanodes, FileQ, Filekeeper, FreeDlink, Katfile, MdiaLoad, RapidRAR).
 
 ## Checksums
 
-Where the hoster publishes a checksum, Haul verifies the file after the download: Google Drive (SHA-256/MD5), Gofile (MD5), Mediafire (MD5, SHA-1 or SHA-256), RapidGator (MD5, with a premium account), Filer.net (MD5), Turbobit and Hitfile (MD5), NitroFlare (MD5), Alfafile (MD5, with a premium account), BuzzHeavier (SHA-1), Send (SHA-256) and MEGA (the
+Where the hoster publishes a checksum, Haul verifies the file after the download: Google Drive (SHA-256/MD5), Gofile (MD5), Mediafire (MD5, SHA-1 or SHA-256), RapidGator (MD5, with a premium account), Filer.net (MD5), Turbobit and Hitfile (MD5), NitroFlare (MD5), Alfafile (MD5, with a premium account), BuzzHeavier (SHA-256, SHA-1 or MD5), Send (SHA-256) and MEGA (the
 MAC in the key). A match shows "verified" next to the file. A mismatch downloads the file once
 more and then reports "checksum wrong". One check runs at a time; checks can be turned off under
 **Settings → Verify the checksum** (on by default).

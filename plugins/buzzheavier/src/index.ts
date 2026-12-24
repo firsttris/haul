@@ -3,17 +3,17 @@
  *
  * Reference: JD BuzzheavierCom $Revision: 52799 $ and BuzzheavierComFolder $Revision: 52823 $
  * (mirror 2026-12). The site is behind Cloudflare's browser check, which a Cloudflare solver
- * passes. Checked live on 2026-12-24 with FlareSolverr: a missing file. Online files, folders and
- * downloads are not tested.
+ * passes. Checked live on 2026-12-24 with FlareSolverr: an own test file and a missing one. Folders
+ * are not tested.
  *
  * - Files and folders have the same links; a folder's page has a table with its files.
- * - The page shows name (`<meta name="title">`), size and often a SHA-1.
+ * - The page shows name (`<meta name="title">`), size, MD5 and SHA-256 (JD's version: a SHA-1).
  * - `/<id>/download`, called as the site's htmx does, names the file's URL in `Hx-Redirect`.
  * - Cloudflare checked Haul's own requests again although they had the solver's clearance, so every
  *   page came from the solver. FlareSolverr 3.5.2 sends no HX headers and returns no response
- *   headers, so `Hx-Redirect` would be missing: a download may only work where the check is off.
+ *   headers, and it fails itself on the download's address: downloads only work where the check is off.
  */
-import type { CrawledFile, Ctx, HttpResponse } from '@haul/plugin-sdk';
+import type { CrawledFile, Ctx, FileHash, HttpResponse } from '@haul/plugin-sdk';
 import { checkCloudflare, decodeHtml, definePlugin, match, OfflineError, PluginError, parseSize, resolveUrl, TemporaryError } from '@haul/plugin-sdk';
 
 /** The site's current address (its pages say BZZHR); a solver passes the check here more reliably. */
@@ -38,14 +38,24 @@ async function page(ctx: Ctx, link: string): Promise<HttpResponse | null> {
 
 const titleOf = (html: string) => match(html, /<meta[^>]+name="title"[^>]+content="([^"]+)"/i);
 
-function metadata(html: string) {
-  const sha1 = match(html, /SHA-1:?\s*<\/strong>\s*<code>\s*([a-f0-9]{40})/i);
-  return {
-    name: titleOf(html),
-    size: parseSize(match(html, /Size - ([^<|]+?)\s*\|/i)),
-    hash: sha1 ? { type: 'sha1' as const, value: sha1.toLowerCase() } : undefined,
-  };
+/** The checksum of the page: SHA-256 and MD5 now, SHA-1 in JD's version of it. */
+function hashOf(html: string): FileHash | undefined {
+  const kinds: Array<[FileHash['type'], string, number]> = [
+    ['sha256', 'SHA-256', 64],
+    ['sha1', 'SHA-1', 40],
+    ['md5', 'MD5', 32],
+  ];
+  return kinds.flatMap(([type, label, length]) => {
+    const value = match(html, new RegExp(`${label}:?\\s*</strong>\\s*<code[^>]*>\\s*([a-f0-9]{${length}})\\b`, 'i'));
+    return value ? [{ type, value: value.toLowerCase() }] : [];
+  })[0];
 }
+
+const metadata = (html: string) => ({
+  name: titleOf(html),
+  size: parseSize(match(html, /<span class="size">([^<]+)</i, /Size - ([^<|]+?)\s*\|/i)),
+  hash: hashOf(html),
+});
 
 /** The rows of a folder's table; none on a file's page. */
 function rows(html: string): Array<{ url: string; name: string; size?: number }> {
@@ -66,6 +76,22 @@ async function walk(ctx: Ctx, items: ReturnType<typeof rows>, path: string[]): P
     else files.push({ ...item, path: path.join('/') || undefined });
   }
   return files;
+}
+
+/**
+ * The answer that names the file. The core hands it to the solver when Cloudflare checks it, which
+ * then fails: there is no page to show. Trying again would not change that.
+ */
+async function downloadPage(ctx: Ctx, url: string, headers: Record<string, string>): Promise<HttpResponse> {
+  try {
+    return await ctx.http.get(url, { headers, followRedirects: false });
+  } catch (error) {
+    if (!/Cloudflare/i.test(String(error))) throw error;
+    throw new PluginError('fatal', {
+      de: 'BuzzHeavier: Cloudflare sperrt den Download, auch der Solver kam nicht durch. Lade die Datei im Browser.',
+      en: 'BuzzHeavier: Cloudflare blocks the download, the solver did not get through either. Download the file in the browser.',
+    });
+  }
 }
 
 export default definePlugin({
@@ -97,7 +123,7 @@ export default definePlugin({
       match(res.body, /hx-get\s*=\s*"([^"]*download[^"]*)"/i) ?? `${res.url.replace(/[?#].*$/, '').replace(/\/$/, '')}/download`,
     );
     const headers = { 'HX-Request': 'true', 'HX-Current-URL': res.url, Referer: res.url };
-    const answer = await ctx.http.get(start, { headers, followRedirects: false });
+    const answer = await downloadPage(ctx, start, headers);
     checkCloudflare(answer, 'BuzzHeavier');
     const location = answer.header('hx-redirect') ?? (answer.status >= 300 && answer.status < 400 ? answer.header('location') : null);
     if (!location && !answer.file) {

@@ -6,14 +6,18 @@
  *   cookie. So the site's own link checker (`?op=check_files`) tells whether a file is online: a
  *   table row per link, with "Not found!" or the size in the third cell.
  * - mdiaload.com itself is another site now; only the `down` host still has the files.
- * The download is the XFS base's and not tested: no online file was at hand.
+ * - The landing page leads to the usual download1 and download2 forms. The latter has a Turnstile,
+ *   a countdown of 30 seconds and two random numbers (`dons`, `ddon1`) a script fills in.
+ * Checked with an own test file up to the captcha.
  */
 import type { CheckResult, Ctx } from '@haul/plugin-sdk';
 import { definePlugin, match, OfflineError, parseSize, TemporaryError } from '@haul/plugin-sdk';
-import { createXfsPlugin } from '@haul/plugin-sdk/xfs';
+import { createXfsPlugin, DEFAULT_NAMES } from '@haul/plugin-sdk/xfs';
 
 const SITE = 'https://down.mdiaload.com';
 const LINK = /^https?:\/\/down\.mdiaload\.com\/([a-z0-9]{12})(?:\/([^/?#]+))?/i;
+
+const randomUpTo = (max: number) => String(Math.floor(Math.random() * max) + 1);
 
 const base = createXfsPlugin({
   id: 'mdiaload',
@@ -22,6 +26,10 @@ const base = createXfsPlugin({
   domains: ['down.mdiaload.com'],
   accountRequired: false,
   free: true,
+  namePatterns: [/class="url-red">([^<]+)</i, /<h2>\s*Download File ([^<]+)</i, ...DEFAULT_NAMES],
+  freeHooks: {
+    download2: (_page, _fileId, found) => found && { ...found, fields: { ...found.fields, dons: randomUpTo(1_000_000), ddon1: randomUpTo(2_041_414) } },
+  },
 });
 
 /** The file name a link ends with, `/<id>/name.zip.html`. */

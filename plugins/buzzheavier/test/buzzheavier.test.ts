@@ -27,6 +27,23 @@ describe('BuzzHeavier', () => {
     });
   });
 
+  it('reads the page as it is since 2026-12: size on the button, SHA-256 before MD5', async () => {
+    const page = `<meta name="title" content="archive.zip"><a class="download-btn" hx-get="/abcdefghijkl/download?t=1">Download File <span class="size">1.0MB</span></a>
+      <p><strong>MD5:</strong><code class="break-all">${'a'.repeat(32)}</code></p><p><strong>SHA-256:</strong><code class="break-all">${'b'.repeat(64)}</code></p>`;
+    const ctx = fakeCtx({ [`GET ${LINK}`]: { body: page } });
+    expect(await plugin.check!(LINK, ctx)).toEqual({ online: true, name: 'archive.zip', size: 1048576, hash: { type: 'sha256', value: 'b'.repeat(64) } });
+  });
+
+  it('says when Cloudflare blocks the download itself', async () => {
+    const ctx = fakeCtx({
+      [`GET ${LINK}`]: { body: PAGE },
+      [`GET ${LINK}/download`]: () => {
+        throw new Error('Cloudflare solver: Error solving the challenge');
+      },
+    });
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'fatal' });
+  });
+
   it.each([{ status: 404 }, { url: `${SITE}/notfound` }, { body: '<h1>File Not Found Or Deleted</h1>' }, { body: '<title>Not Found</title>' }])(
     'knows a missing file by %o',
     async (route) => {

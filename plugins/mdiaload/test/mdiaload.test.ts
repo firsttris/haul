@@ -34,7 +34,8 @@ describe('MdiaLoad', () => {
 
   it('follows the redirect of a file link to its form', async () => {
     const landing = `${SITE}/download5304022`;
-    const form = '<form name="F1" method="POST"><input type="hidden" name="op" value="download2"><input type="hidden" name="method_free" value="1"></form>';
+    const form =
+      '<span class="url-red">archive one.zip</span><form name="F1" method="POST"><input type="hidden" name="op" value="download2"><input type="hidden" name="method_free" value="1"></form>';
     const ctx = fakeCtx({
       [CHECK]: ONLINE,
       [`GET ${SITE}/abcdefghijkl`]: { status: 302, headers: { location: landing } },
@@ -42,6 +43,7 @@ describe('MdiaLoad', () => {
       [`POST ${landing}`]: { status: 302, headers: { location: CDN } },
     });
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: CDN, name: 'archive one.zip' });
+    expect(ctx.requests.at(-1)?.form).toMatchObject({ dons: expect.stringMatching(/^\d+$/), ddon1: expect.stringMatching(/^\d+$/) });
     await expect(plugin.resolve(LINK, fakeCtx({ [CHECK]: GONE }))).rejects.toMatchObject({ haulKind: 'offline' });
   });
 });
