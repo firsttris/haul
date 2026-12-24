@@ -49,6 +49,7 @@
   "nav_themeDark": "Dark",
   "disks_tmp": "tmp",
   "disks_fertig": "done",
+  "disks_both": "tmp + done",
   "status_finished": "Finished",
   "status_downloading": "Downloading",
   "status_resolving": "Connecting …",
@@ -216,8 +217,39 @@
   "downloads_queuePartQueued": "{n} queued",
   "downloads_queuePartPaused": "{n} paused",
   "downloads_queuePartFailed": "{n} failed",
-  "downloads_dayFinished": "{day}: {files} files · {size}",
-  "downloads_lastDays": "Last {days} days: {files} files",
+  "downloads_dayFinished": [
+    {
+      "declarations": [
+        "input day",
+        "input files",
+        "input size",
+        "local filesPlural = files: plural"
+      ],
+      "selectors": [
+        "filesPlural"
+      ],
+      "match": {
+        "filesPlural=one": "{day}: {files} file · {size}",
+        "filesPlural=other": "{day}: {files} files · {size}"
+      }
+    }
+  ],
+  "downloads_lastDays": [
+    {
+      "declarations": [
+        "input days",
+        "input files",
+        "local filesPlural = files: plural"
+      ],
+      "selectors": [
+        "filesPlural"
+      ],
+      "match": {
+        "filesPlural=one": "Last {days} days: {files} file",
+        "filesPlural=other": "Last {days} days: {files} files"
+      }
+    }
+  ],
   "downloads_premium": "Premium",
   "downloads_left": "{unit} left",
   "downloads_trafficUnknown": "Traffic unknown",
@@ -317,7 +349,7 @@
   "accounts_status_error": "Error",
   "accounts_add": "Add account",
   "accounts_defaultHelp": "User name and password of the hoster account.",
-  "accounts_encrypted": "Stored encrypted with",
+  "accounts_encrypted": "Logins are stored encrypted.",
   "accounts_hoster": "Host",
   "accounts_newSecret": "New: {label}",
   "accounts_saveAndCheck": "Save and check",
@@ -336,6 +368,10 @@
   "accounts_check": "Check",
   "accounts_deleteAria": "Delete the account {name}",
   "accounts_plugins": "Plugins",
+  "accounts_pluginSearch": "Search plugins",
+  "accounts_pluginSearchPlaceholder": "Name or domain …",
+  "accounts_pluginNone": "No plugin matches.",
+  "accounts_pluginShow": "Show {n} plugins",
   "accounts_reload": "Reload",
   "accounts_builtin": "Included in Haul",
   "accounts_custom": "Custom file",

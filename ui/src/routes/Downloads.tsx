@@ -175,10 +175,12 @@ export function DownloadsPage() {
         cell: ({ row }) => {
           if (row.original.kind !== 'dl') return null;
           const s = describe(row.original.d, captchaLinks, live.items.get(row.original.d.id));
+          // Its reason has a line of its own below
+          const label = row.original.d.status === 'failed' ? m.status_error() : s.label;
           return (
             <div className="status" style={{ color: toneColor[s.tone].color }} title={localize(row.original.d.error) ?? s.label}>
               <span className="dot" style={{ background: toneColor[s.tone].color }} />
-              <span>{s.label}</span>
+              <span>{label}</span>
             </div>
           );
         },
@@ -241,6 +243,7 @@ export function DownloadsPage() {
   const waiting = all.filter((d) => d.status === 'queued').length;
   const failed = all.filter((d) => d.status === 'failed').length;
   const anyRunning = all.some((d) => isActive(d) || d.status === 'queued');
+  const resumable = all.some((d) => d.status === 'paused' || d.status === 'failed');
 
   return (
     <>
@@ -253,7 +256,12 @@ export function DownloadsPage() {
             {m.downloads_total()} · {stats?.speedLimitKib ? m.downloads_limit({ value: `${bytes(stats.speedLimitKib * 1024)}/s` }) : m.downloads_noLimit()}
           </div>
         </div>
-        <button type="button" className="btn" onClick={() => action.mutate(anyRunning ? '/downloads/pause-all' : '/downloads/resume-all')}>
+        <button
+          type="button"
+          className="btn"
+          disabled={!anyRunning && !resumable}
+          onClick={() => action.mutate(anyRunning ? '/downloads/pause-all' : '/downloads/resume-all')}
+        >
           {anyRunning ? <IconPause size={16} /> : <IconPlay size={16} />}
           {anyRunning ? m.downloads_pauseAll() : m.downloads_resumeAll()}
         </button>
