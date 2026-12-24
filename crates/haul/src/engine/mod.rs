@@ -32,6 +32,11 @@ mod script_order_tests;
 mod script_queue_tests;
 #[cfg(test)]
 mod script_tests;
+mod slot;
+#[cfg(test)]
+mod slot_hold_tests;
+#[cfg(test)]
+mod slot_tests;
 mod video;
 #[cfg(test)]
 mod video_tests;
@@ -57,6 +62,7 @@ use crate::proxy::ProxyProfile;
 use crate::util::{self, now_ms};
 
 pub use limiter::Limiter;
+pub use slot::{Holds, Slot, Turns};
 
 /// Live counters of a running download, shared between worker and progress ticker.
 #[derive(Default)]
@@ -68,6 +74,8 @@ pub struct Progress {
     pub phase: AtomicU8,
     /// Segments receiving bytes right now.
     pub transferring: AtomicUsize,
+    /// What the download blocks for the others.
+    pub slot: Slot,
 }
 
 impl Progress {
@@ -92,7 +100,25 @@ fn phase_name(phase: u8) -> Option<&'static str> {
     }
 }
 
+/// A download the scheduler may start.
+#[derive(Clone, sqlx::FromRow)]
+struct Queued {
+    id: i64,
+    plugin_id: Option<String>,
+    /// Hoster and proxy profile: another exit IP is another guest for the hoster.
+    #[sqlx(flatten)]
+    route: HosterRoute,
+}
+
+#[derive(Clone, PartialEq, sqlx::FromRow, serde::Serialize)]
+struct HosterRoute {
+    /// The plugin's id, or the link's host for one no plugin knows (a multihoster may load it).
+    hoster: String,
+    proxy_id: Option<i64>,
+}
+
 struct Active {
+    route: HosterRoute,
     cancel: CancellationToken,
     progress: Arc<Progress>,
     /// Flips to true when the worker task has exited.
@@ -113,7 +139,7 @@ pub struct Engine {
     active: Mutex<HashMap<i64, Active>>,
     /// Bytes per second of the running downloads, from the last progress tick.
     speeds: Mutex<HashMap<i64, u64>>,
-    wake: Notify,
+    wake: Arc<Notify>,
     limiter: Limiter,
     shutdown: CancellationToken,
     /// Extraction progress per folder (relative to the done folder) and its package.
@@ -218,7 +244,7 @@ impl Engine {
             settings: RwLock::new(settings),
             active: Mutex::new(HashMap::new()),
             speeds: Mutex::new(HashMap::new()),
-            wake: Notify::new(),
+            wake: Arc::default(),
             limiter,
             shutdown: CancellationToken::new(),
             extracting: Mutex::new(HashMap::new()),
@@ -300,6 +326,39 @@ impl Engine {
 
     pub fn active_count(&self) -> usize {
         self.active.lock().unwrap().len()
+    }
+
+    /// The parallel slots in use: a download waiting for a person's answer takes none.
+    pub fn busy_slots(&self) -> usize {
+        let active = self.active.lock().unwrap();
+        active.values().filter(|a| a.progress.slot.taken()).count()
+    }
+
+    /// Gives free slots back to started downloads that wait for one (they come before the queue);
+    /// returns how many are left.
+    fn free_after_grants(&self) -> usize {
+        let max = self.settings().max_parallel as usize;
+        let active = self.active.lock().unwrap();
+        let busy = |a: &&Active| a.progress.slot.taken();
+        let mut free = max.saturating_sub(active.values().filter(busy).count());
+        let mut ids: Vec<_> = active.keys().collect();
+        ids.sort();
+        for id in ids {
+            if free > 0 && active[id].progress.slot.grant() {
+                free -= 1;
+            }
+        }
+        free
+    }
+
+    /// The hosters whose next downloads wait for one that is running (`Slot::holds_hoster`).
+    fn held_hosters(&self) -> Vec<HosterRoute> {
+        let active = self.active.lock().unwrap();
+        active
+            .values()
+            .filter(|a| a.progress.slot.holds_hoster())
+            .map(|a| a.route.clone())
+            .collect()
     }
 
     pub fn tmp_path(&self, id: i64) -> PathBuf {
@@ -424,39 +483,62 @@ impl Engine {
             return Ok(());
         }
         self.apply_hoster_waits().await?;
-        let max = self.settings().max_parallel as usize;
-        let running = self.active_count();
-        if running >= max {
-            return Ok(());
+        // Again as long as something starts: the first links may be all of one hoster that serves
+        // one at a time, and leave slots to those behind them.
+        loop {
+            let free = self.free_after_grants();
+            if free == 0
+                || self.shutdown.is_cancelled()
+                || !self.start_queued(&self.next_queued(free + 8).await?)
+            {
+                return Ok(());
+            }
         }
-        let queued: Vec<(i64, Option<String>)> = sqlx::query_as(
-            "SELECT d.id, d.plugin_id FROM downloads d JOIN packages p ON p.id = d.package_id
+    }
+
+    /// The next downloads in the queue's order, without those of the hosters that have to wait.
+    async fn next_queued(&self, limit: usize) -> Result<Vec<Queued>> {
+        let queued = sqlx::query_as(
+            "WITH queue AS (
+                 SELECT d.*, p.proxy_id, COALESCE(d.plugin_id, SUBSTR(after, 1, INSTR(after, '/') - 1)) AS hoster
+                 FROM (SELECT *, SUBSTR(url, INSTR(url, '://') + 3) || '/' AS after FROM downloads) d
+                 JOIN packages p ON p.id = d.package_id
+             )
+             SELECT d.id, d.plugin_id, d.hoster, d.proxy_id FROM queue d
              WHERE d.status = ? AND (d.retry_at IS NULL OR d.retry_at <= ?)
-             ORDER BY p.id, d.id LIMIT ?",
+               AND NOT EXISTS (SELECT 1 FROM json_each(?) held
+                               WHERE held.value ->> 'hoster' = d.hoster
+                                 AND held.value ->> 'proxy_id' IS d.proxy_id)
+             ORDER BY d.package_id, d.id LIMIT ?",
         )
         .bind(status::QUEUED)
         .bind(now_ms())
-        .bind((max - running + 8) as i64)
+        .bind(serde_json::to_string(&self.held_hosters())?)
+        .bind(limit as i64)
         .fetch_all(&self.db)
         .await?;
-        self.start_queued(&queued);
-        Ok(())
+        Ok(queued)
     }
 
-    /// Starts the downloads (with their plugin) while there are free slots. Slots and hoster
-    /// limits count as they are now: both can change while the queue is read, by the settings
-    /// or by a download that just ran into its hoster's limit.
-    fn start_queued(self: &Arc<Self>, queued: &[(i64, Option<String>)]) {
-        for (id, plugin) in queued {
+    /// Starts the downloads while there are free slots. Slots and hoster limits count as they are
+    /// now: both can change while the queue is read, by the settings or by a download that just
+    /// ran into its hoster's limit. Returns whether any started.
+    fn start_queued(self: &Arc<Self>, queued: &[Queued]) -> bool {
+        let mut started = false;
+        for next in queued {
             // In this order: a worker reports its hoster's limit before it gives up its slot.
-            if self.active_count() >= self.settings().max_parallel as usize {
+            if self.busy_slots() >= self.settings().max_parallel as usize {
                 break;
             }
-            if plugin.as_deref().is_some_and(|p| self.hoster_waits_for(p)) {
+            let plugin = next.plugin_id.as_deref();
+            if plugin.is_some_and(|p| self.hoster_waits_for(p))
+                || self.held_hosters().contains(&next.route)
+            {
                 continue;
             }
-            self.start_worker(*id);
+            started |= self.start_worker(next);
         }
+        started
     }
 
     /// Whether the hoster's limit still holds (`set_hoster_wait`).
@@ -491,7 +573,14 @@ impl Engine {
         Ok(false)
     }
 
-    fn start_worker(self: &Arc<Self>, id: i64) -> bool {
+    fn start_worker(self: &Arc<Self>, next: &Queued) -> bool {
+        let id = next.id;
+        let route = next.route.clone();
+        let serial = next
+            .plugin_id
+            .as_deref()
+            .and_then(|p| self.plugins.get(p))
+            .is_some_and(|p| p.serial);
         let mut active = self.active.lock().unwrap();
         if active.contains_key(&id) {
             return false;
@@ -502,6 +591,7 @@ impl Engine {
             size: AtomicI64::new(-1),
             phase: AtomicU8::new(PHASE_DOWNLOAD),
             transferring: AtomicUsize::new(0),
+            slot: Slot::new(self.wake.clone(), serial),
         });
         let (tx, rx) = watch::channel(false);
         let this = self.clone();
@@ -518,6 +608,7 @@ impl Engine {
         active.insert(
             id,
             Active {
+                route,
                 cancel,
                 progress,
                 exited: rx,
@@ -947,6 +1038,7 @@ impl Engine {
             let job = crate::plugins::Job {
                 name: None,
                 password: &password,
+                slot: None,
             };
             let result = match self.plugins.find_for(&d.url).filter(|p| p.has_crawl) {
                 // The profile of the package is gone: no request goes out without it.

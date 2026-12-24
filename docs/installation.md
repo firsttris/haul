@@ -323,7 +323,7 @@ Everything else is under **Settings** in the web UI and stored in the database.
 
 | Setting | Default | Range |
 |---|---|---|
-| Parallel downloads | 3 | 1–20 |
+| Parallel downloads | 3 | 1–20; one that waits for a captcha does not count |
 | Connections per file | 4 | 1–16, hosters may allow fewer |
 | Bandwidth limit (KiB/s) | 0, no limit | over all downloads |
 | Retries | 5 | 0–50 |

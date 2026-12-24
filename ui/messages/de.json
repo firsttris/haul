@@ -49,6 +49,7 @@
   "nav_themeDark": "Dunkel",
   "disks_tmp": "tmp",
   "disks_fertig": "fertig",
+  "disks_both": "tmp + fertig",
   "status_finished": "Fertig",
   "status_downloading": "Lädt",
   "status_resolving": "Verbinde …",
@@ -216,8 +217,39 @@
   "downloads_queuePartQueued": "{n} wartend",
   "downloads_queuePartPaused": "{n} pausiert",
   "downloads_queuePartFailed": "{n} fehlgeschlagen",
-  "downloads_dayFinished": "{day}: {files} Dateien · {size}",
-  "downloads_lastDays": "Letzte {days} Tage: {files} Dateien",
+  "downloads_dayFinished": [
+    {
+      "declarations": [
+        "input day",
+        "input files",
+        "input size",
+        "local filesPlural = files: plural"
+      ],
+      "selectors": [
+        "filesPlural"
+      ],
+      "match": {
+        "filesPlural=one": "{day}: {files} Datei · {size}",
+        "filesPlural=other": "{day}: {files} Dateien · {size}"
+      }
+    }
+  ],
+  "downloads_lastDays": [
+    {
+      "declarations": [
+        "input days",
+        "input files",
+        "local filesPlural = files: plural"
+      ],
+      "selectors": [
+        "filesPlural"
+      ],
+      "match": {
+        "filesPlural=one": "Letzte {days} Tage: {files} Datei",
+        "filesPlural=other": "Letzte {days} Tage: {files} Dateien"
+      }
+    }
+  ],
   "downloads_premium": "Premium",
   "downloads_left": "{unit} übrig",
   "downloads_trafficUnknown": "Traffic unbekannt",
@@ -317,7 +349,7 @@
   "accounts_status_error": "Fehler",
   "accounts_add": "Account hinzufügen",
   "accounts_defaultHelp": "Benutzer und Passwort des Hoster-Accounts.",
-  "accounts_encrypted": "Gespeichert wird verschlüsselt mit",
+  "accounts_encrypted": "Zugangsdaten werden verschlüsselt gespeichert.",
   "accounts_hoster": "Hoster",
   "accounts_newSecret": "Neu: {label}",
   "accounts_saveAndCheck": "Speichern und prüfen",
@@ -336,6 +368,11 @@
   "accounts_check": "Prüfen",
   "accounts_deleteAria": "Account {name} löschen",
   "accounts_plugins": "Plugins",
+  "accounts_pluginSearch": "Plugins durchsuchen",
+  "accounts_pluginSearchPlaceholder": "Name oder Domain …",
+  "accounts_pluginNone": "Kein Plugin passt dazu.",
+  "accounts_pluginShow": "{n} Plugins anzeigen",
+  "accounts_pluginHide": "Plugins ausblenden",
   "accounts_reload": "Neu laden",
   "accounts_builtin": "In Haul enthalten",
   "accounts_custom": "Eigene Datei",
