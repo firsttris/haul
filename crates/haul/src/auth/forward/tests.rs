@@ -180,3 +180,22 @@ fn the_header_needs_trusted_proxies() {
         assert_eq!(auth.trusts(peer.parse().unwrap()), trusted, "{peer}");
     }
 }
+
+/// Two proxies in a row, each adding the host it was asked for (as Apache does): the browser's is
+/// the first, like the scheme in `X-Forwarded-Proto`.
+#[tokio::test]
+async fn the_original_host_is_the_first_of_several() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(dir.path()).await;
+    let inner = ("host", "haul:8080");
+    let forwarded = ("x-forwarded-host", "haul.example.com, inner.lan");
+    for (origin, allowed) in [
+        ("http://haul.example.com", true),
+        ("http://evil.example", false),
+    ] {
+        let headers = [USER, inner, forwarded, ("origin", origin)];
+        let (status, _) = call(&app, PROXY, Method::POST, "/plugins/reload", &headers).await;
+        assert_eq!(status != StatusCode::FORBIDDEN, allowed, "{origin}");
+    }
+    app.engine.shutdown().await;
+}
