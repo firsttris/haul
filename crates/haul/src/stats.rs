@@ -143,7 +143,7 @@ pub async fn stats(State(app): State<Arc<App>>) -> ApiResult<Json<Stats>> {
     })
     .await?;
     Ok(Json(Stats {
-        active: app.engine.active_count(),
+        active: app.engine.busy_slots(),
         slots: settings.max_parallel,
         connections_per_file: settings.connections_per_file,
         queued,

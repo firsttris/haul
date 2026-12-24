@@ -106,6 +106,7 @@ async fn a_captcha_of_a_login_has_no_package() {
         link: None,
         name: None,
         password: None,
+        slot: None,
     };
     let req: CaptchaRequest = serde_json::from_value(serde_json::json!({
         "kind": "turnstile", "siteKey": "KEY", "pageUrl": "https://cap.test/login"

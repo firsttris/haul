@@ -613,6 +613,7 @@ impl PluginManager {
             link: args.get(0).and_then(|v| v.as_str()).map(str::to_string),
             name: job.and_then(|j| j.name.map(str::to_string)),
             password: job.map(|j| j.password.clone()),
+            slot: job.and_then(|j| j.slot.cloned()),
         });
         let solved = asker.as_ref().map(|a| {
             (
@@ -728,6 +729,8 @@ impl PluginManager {
 pub struct Job<'a> {
     pub name: Option<&'a str>,
     pub password: &'a crate::captcha::Password,
+    /// The slot a running download gives away while a person is asked.
+    pub slot: Option<&'a crate::engine::Slot>,
 }
 
 async fn load_plugin(code: String, file: &Path, builtin: bool) -> Result<Plugin> {
@@ -1064,6 +1067,7 @@ mod cookie_login_tests {
         let job = Job {
             name: None,
             password: &password,
+            slot: None,
         };
         let crawled = pm
             .crawl(&plugin, "https://ck.test/a", Some(&acc), None, &job)
