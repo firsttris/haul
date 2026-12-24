@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearch } from '@tanstack/react-router';
-import { type FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type FileEntry, type FolderView, post } from '../api';
 import { IconArchive, IconChevron, IconFolder, IconPlus, IconTrash } from '../components/icons';
 import { PageHeader, useStats } from '../components/Layout';
 import { doneDisk } from '../components/storage';
+import { VirtualRows } from '../components/VirtualRows';
 import { bytes, date } from '../format';
 import { localize } from '../i18n';
 import { useLive } from '../live';
@@ -377,77 +378,82 @@ export function DonePage() {
                   <div role="cell" />
                 </div>
               )}
-              {entries.map((e) => {
-                const state = folderState(e, path === '');
-                const progress = live.extractPaths.get(e.path) ?? e.extracting ?? undefined;
-                const error = localize(e.error ?? e.package?.extractError ?? null);
-                return (
-                  <Fragment key={e.path}>
-                    <div className={`frow${selected.has(e.path) ? ' selected' : ''}`} role="row">
-                      <div role="cell">
-                        <input
-                          id={`pick-${e.path}`}
-                          type="checkbox"
-                          className="row-check"
-                          aria-label={m.done_select({ name: e.name })}
-                          checked={selected.has(e.path)}
-                          onChange={() => toggle(e.path)}
-                        />
-                      </div>
-                      <div className="fname" role="cell">
-                        {e.dir ? (
-                          <Link to="/fertig" search={{ path: e.path }} className="link-btn">
-                            <IconFolder size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-                            <span>{e.name}</span>
-                            <IconChevron size={12} open={false} />
-                          </Link>
-                        ) : (
-                          <label className="file-label" htmlFor={`pick-${e.path}`} title={e.name}>
-                            <span className="mono file-name">{e.name}</span>
-                          </label>
-                        )}
-                      </div>
-                      <div role="cell" className="fstate">
-                        {progress !== undefined ? (
-                          <div
-                            className="progress"
-                            role="progressbar"
-                            aria-label={m.done_beingExtracted({ name: e.name })}
-                            aria-valuenow={progress}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                          >
-                            <div className="bar">
-                              <div style={{ width: `${progress}%`, background: 'var(--accent)' }} />
+              <VirtualRows
+                items={entries}
+                rowKey={(e) => e.path}
+                height={52}
+                render={(e) => {
+                  const state = folderState(e, path === '');
+                  const progress = live.extractPaths.get(e.path) ?? e.extracting ?? undefined;
+                  const error = localize(e.error ?? e.package?.extractError ?? null);
+                  return (
+                    <>
+                      <div className={`frow${selected.has(e.path) ? ' selected' : ''}`} role="row">
+                        <div role="cell">
+                          <input
+                            id={`pick-${e.path}`}
+                            type="checkbox"
+                            className="row-check"
+                            aria-label={m.done_select({ name: e.name })}
+                            checked={selected.has(e.path)}
+                            onChange={() => toggle(e.path)}
+                          />
+                        </div>
+                        <div className="fname" role="cell">
+                          {e.dir ? (
+                            <Link to="/fertig" search={{ path: e.path }} className="link-btn">
+                              <IconFolder size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                              <span>{e.name}</span>
+                              <IconChevron size={12} open={false} />
+                            </Link>
+                          ) : (
+                            <label className="file-label" htmlFor={`pick-${e.path}`} title={e.name}>
+                              <span className="mono file-name">{e.name}</span>
+                            </label>
+                          )}
+                        </div>
+                        <div role="cell" className="fstate">
+                          {progress !== undefined ? (
+                            <div
+                              className="progress"
+                              role="progressbar"
+                              aria-label={m.done_beingExtracted({ name: e.name })}
+                              aria-valuenow={progress}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                            >
+                              <div className="bar">
+                                <div style={{ width: `${progress}%`, background: 'var(--accent)' }} />
+                              </div>
+                              <span className="pct">{progress} %</span>
                             </div>
-                            <span className="pct">{progress} %</span>
-                          </div>
-                        ) : (
-                          state && (
-                            <span className="status" style={{ color: toneColor[state.tone] }} title={error ?? state.label}>
-                              <span className="dot" style={{ background: toneColor[state.tone] }} />
-                              <span>{state.label}</span>
-                            </span>
-                          )
-                        )}
+                          ) : (
+                            state && (
+                              <span className="status" style={{ color: toneColor[state.tone] }} title={error ?? state.label}>
+                                <span className="dot" style={{ background: toneColor[state.tone] }} />
+                                <span>{state.label}</span>
+                              </span>
+                            )
+                          )}
+                        </div>
+                        <div role="cell" className="cell-mono">
+                          {bytes(e.size)}
+                        </div>
+                        <div role="cell" className="cell-mono">
+                          {date(e.modified)}
+                        </div>
                       </div>
-                      <div role="cell" className="cell-mono">
-                        {bytes(e.size)}
-                      </div>
-                      <div role="cell" className="cell-mono">
-                        {date(e.modified)}
-                      </div>
-                    </div>
-                    {error && progress === undefined && (
-                      <div className="pkg-error" role="row">
-                        <span role="cell" aria-colspan={5}>
-                          {error}
-                        </span>
-                      </div>
-                    )}
-                  </Fragment>
-                );
-              })}
+                      {error && progress === undefined && (
+                        <div className="pkg-error" role="row">
+                          <span role="cell" aria-colspan={5}>
+                            {error}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  );
+                }}
+              />
             </div>
             {data && entries.length === 0 && (
               <div className="empty">

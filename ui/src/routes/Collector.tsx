@@ -9,6 +9,7 @@ import { sourceName } from '../components/origin';
 import { ProxyPicker } from '../components/ProxyPicker';
 import { describe, toneColor } from '../components/status';
 import { loadUnchecked, pruneUnchecked, saveUnchecked, type Unchecked } from '../components/unchecked';
+import { VirtualRows } from '../components/VirtualRows';
 import { bytes } from '../format';
 import { localize } from '../i18n';
 import * as m from '../paraglide/messages';
@@ -217,54 +218,59 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
             </span>
           </label>
         )}
-        {pkg.downloads.map((d, i) => {
-          const s = describe(d);
-          const on = !unchecked.has(d.id);
-          return (
-            // biome-ignore lint/a11y/noStaticElementInteractions: the row is a bigger mouse target for its checkbox
-            // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard uses the checkbox in the row
-            <div className={`list-row pick${on ? '' : ' unchecked'}`} key={d.id} onClick={(e) => toggle(i, e.shiftKey)}>
-              <input
-                type="checkbox"
-                className="row-check"
-                aria-label={m.collector_include({ name: d.name })}
-                checked={on}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggle(i, e.shiftKey);
-                }}
-                onChange={() => {}}
-              />
-              <div className="grow">
-                <span className="cell-name">
-                  {d.subdir && <span className="cell-dir">{d.subdir}/</span>}
-                  {d.name}
-                </span>
-                <span className="sub mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {d.url}
-                </span>
+        <VirtualRows
+          items={pkg.downloads}
+          rowKey={(d) => d.id}
+          height={69}
+          render={(d, i) => {
+            const s = describe(d);
+            const on = !unchecked.has(d.id);
+            return (
+              // biome-ignore lint/a11y/noStaticElementInteractions: the row is a bigger mouse target for its checkbox
+              // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard uses the checkbox in the row
+              <div className={`list-row pick${on ? '' : ' unchecked'}`} onClick={(e) => toggle(i, e.shiftKey)}>
+                <input
+                  type="checkbox"
+                  className="row-check"
+                  aria-label={m.collector_include({ name: d.name })}
+                  checked={on}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggle(i, e.shiftKey);
+                  }}
+                  onChange={() => {}}
+                />
+                <div className="grow">
+                  <span className="cell-name">
+                    {d.subdir && <span className="cell-dir">{d.subdir}/</span>}
+                    {d.name}
+                  </span>
+                  <span className="sub mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {d.url}
+                  </span>
+                </div>
+                <span className="pill">{fetcherOf(d)}</span>
+                <span className="cell-mono pick-size">{bytes(d.size)}</span>
+                <div className="status pick-status" style={{ color: toneColor[s.tone].color }} title={localize(d.error) ?? s.label}>
+                  <span className="dot" style={{ background: toneColor[s.tone].color }} />
+                  <span>{s.label}</span>
+                </div>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={m.common_remove({ name: d.name })}
+                  title={m.common_remove({ name: d.name })}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    removeOne.mutate(d.id);
+                  }}
+                >
+                  <IconTrash size={16} />
+                </button>
               </div>
-              <span className="pill">{fetcherOf(d)}</span>
-              <span className="cell-mono pick-size">{bytes(d.size)}</span>
-              <div className="status pick-status" style={{ color: toneColor[s.tone].color }} title={localize(d.error) ?? s.label}>
-                <span className="dot" style={{ background: toneColor[s.tone].color }} />
-                <span>{s.label}</span>
-              </div>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label={m.common_remove({ name: d.name })}
-                title={m.common_remove({ name: d.name })}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  removeOne.mutate(d.id);
-                }}
-              >
-                <IconTrash size={16} />
-              </button>
-            </div>
-          );
-        })}
+            );
+          }}
+        />
       </div>
       {partial.map((a) => (
         <div className="notice" role="status" key={a.label}>

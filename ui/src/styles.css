@@ -790,7 +790,9 @@ a {
 .pkg-cell {
   display: contents;
 }
-.table-scroll > .rowgroup + .rowgroup > :first-child {
+.table-scroll > .rowgroup + .rowgroup > :first-child:not(.vrow),
+.table-scroll > .rowgroup + .rowgroup > .vrow[data-first]:first-child > :first-child,
+.table-scroll > .rowgroup + .rowgroup > [role="presentation"]:first-child + .vrow[data-first] > :first-child {
   border-top: 0;
 }
 .pkg-row .name {
@@ -993,6 +995,10 @@ a {
 }
 .list-row:first-child {
   border-top: 0;
+}
+/* Alone in its .vrow (VirtualRows), but not the list's first */
+.list > .vrow:not(:first-child) > .list-row {
+  border-top: 1px solid var(--line-soft);
 }
 .list-row .grow {
   flex-grow: 1;
