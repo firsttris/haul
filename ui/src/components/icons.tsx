@@ -151,3 +151,10 @@ export const Logo = () => (
     <IconDownload size={16} strokeWidth={2.5} />
   </div>
 );
+export const IconMore = (p: P) => (
+  <Svg {...p}>
+    <circle cx="5" cy="12" r="1" />
+    <circle cx="12" cy="12" r="1" />
+    <circle cx="19" cy="12" r="1" />
+  </Svg>
+);

@@ -109,10 +109,10 @@ impl Engine {
     }
 
     /// The next downloads in the queue's order, without those of the hosters that have to wait.
-    async fn next_queued(&self, limit: usize) -> Result<Vec<Queued>> {
+    pub(super) async fn next_queued(&self, limit: usize) -> Result<Vec<Queued>> {
         let queued = sqlx::query_as(
             "WITH queue AS (
-                 SELECT d.*, p.proxy_id, COALESCE(d.plugin_id, SUBSTR(after, 1, INSTR(after, '/') - 1)) AS hoster
+                 SELECT d.*, p.proxy_id, COALESCE(p.position, p.id) AS place, COALESCE(d.plugin_id, SUBSTR(after, 1, INSTR(after, '/') - 1)) AS hoster
                  FROM (SELECT *, SUBSTR(url, INSTR(url, '://') + 3) || '/' AS after FROM downloads) d
                  JOIN packages p ON p.id = d.package_id
              )
@@ -121,7 +121,7 @@ impl Engine {
                AND NOT EXISTS (SELECT 1 FROM json_each(?) held
                                WHERE held.value ->> 'hoster' = d.hoster
                                  AND held.value ->> 'proxy_id' IS d.proxy_id)
-             ORDER BY d.package_id, d.id LIMIT ?",
+             ORDER BY d.place, d.id LIMIT ?",
         )
         .bind(status::QUEUED)
         .bind(now_ms())

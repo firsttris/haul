@@ -593,6 +593,24 @@ a {
 .select-option svg {
   color: var(--accent);
 }
+/* The items of a menu (Menu.tsx) look like options, but are buttons that take the focus */
+.menu-item {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--active);
+  color: var(--text-strong);
+}
+.menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 .grid-2 {
   display: grid;
