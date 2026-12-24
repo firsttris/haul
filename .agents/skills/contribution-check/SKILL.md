@@ -50,7 +50,7 @@ Nothing foreign involved: "does not apply".
 
 ## 4. Does it keep the rules?
 
-`docs/contributing.md` and `CLAUDE.md`: tests, docs, texts in German and English, screenshots, no secrets. What CI
+`docs/contributing.md` and `AGENTS.md`: tests, docs, texts in German and English, screenshots, no secrets. What CI
 checks, take from CI.
 
 ## 5. Result

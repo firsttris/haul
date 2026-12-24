@@ -19,14 +19,15 @@ accounts and captchas.
 
 | File | |
 |---|---|
-| [`.claude/skills/hoster-plugin/SKILL.md`](https://github.com/firsttris/haul/blob/main/.claude/skills/hoster-plugin/SKILL.md) | the skill: which existing plugin to start from, the runtime's rules, tests, checks, `haul probe`, the browser, the docs to update |
-| [`.claude/skills/browser-profile/SKILL.md`](https://github.com/firsttris/haul/blob/main/.claude/skills/browser-profile/SKILL.md), [`scripts/browser-profile.sh`](https://github.com/firsttris/haul/blob/main/scripts/browser-profile.sh) | the browser profile the agent starts for logins and captchas |
+| [`.agents/skills/hoster-plugin/SKILL.md`](https://github.com/firsttris/haul/blob/main/.agents/skills/hoster-plugin/SKILL.md) | the skill: which existing plugin to start from, the runtime's rules, tests, checks, `haul probe`, the browser, the docs to update |
+| [`.agents/skills/browser-profile/SKILL.md`](https://github.com/firsttris/haul/blob/main/.agents/skills/browser-profile/SKILL.md), [`scripts/browser-profile.sh`](https://github.com/firsttris/haul/blob/main/scripts/browser-profile.sh) | the browser profile the agent starts for logins and captchas |
 | [`.mcp.json`](https://github.com/firsttris/haul/blob/main/.mcp.json) | the two Playwright MCP browsers, `haul-headless` and `haul-browser` |
-| [`CLAUDE.md`](https://github.com/firsttris/haul/blob/main/CLAUDE.md) | the project in a few lines, the checks, and a pointer to the skill |
+| [`AGENTS.md`](https://github.com/firsttris/haul/blob/main/AGENTS.md) | the project in a few lines, the checks, and a pointer to the skill |
 
 Claude Code finds all of it on its own when it is started in the repository, and uses the skill
-whenever a task is about a hoster plugin. Other agents can be pointed at `SKILL.md`; it is plain
-Markdown and refers to [Plugins](plugins.md) for the API.
+whenever a task is about a hoster plugin: `CLAUDE.md` includes `AGENTS.md`, and `.claude/skills` links to
+`.agents/skills`. Agents that read `AGENTS.md` and `.agents/skills` find it too, any other can be pointed at
+`SKILL.md`; it is plain Markdown and refers to [Plugins](plugins.md) for the API.
 
 ## Setup
 

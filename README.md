@@ -177,16 +177,16 @@ tests and proves it on the real hoster. Then the plugin runs without any AI, ins
 
 ### In the repository, with an agent
 
-The repository comes with skills for Claude Code and other agents that read skills (`.claude/skills/`):
+The repository comes with skills for Claude Code and other agents. They are in `.agents/skills/`; `.claude/skills` links there:
 
 | Skill | What for |
 |---|---|
-| [`hoster-plugin`](.claude/skills/hoster-plugin/SKILL.md) | Writes a new plugin or repairs a broken one: picks the closest existing plugin, reads JDownloader's and pyLoad's plugin for the hoster, writes plugin and tests, proves it with `haul probe` on the real hoster, updates the docs |
-| [`browser-profile`](.claude/skills/browser-profile/SKILL.md) | Starts a **developer browser profile** (Brave, Chrome, Chromium, Edge, Vivaldi; native, Flatpak or macOS) with debugging port 9225 for the Playwright MCP from [`.mcp.json`](.mcp.json). You log in to the hoster there yourself, once |
-| [`design-review`](.claude/skills/design-review/SKILL.md) | Reviews the UI's design: a whole area, or a pull request that changes the look |
-| [`contribution-check`](.claude/skills/contribution-check/SKILL.md), [`tdd-review`](.claude/skills/tdd-review/SKILL.md), [`security-check`](.claude/skills/security-check/SKILL.md) | Check a pull request: wanted, built from the sources and simple; free of bugs and of holes, each proven by a failing test |
-| [`narrow-down-bug`](.claude/skills/narrow-down-bug/SKILL.md) | Finds the cause of a bug that is not obvious |
-| [`release`](.claude/skills/release/SKILL.md) | Publishes a new version, for the maintainer |
+| [`hoster-plugin`](.agents/skills/hoster-plugin/SKILL.md) | Writes a new plugin or repairs a broken one: picks the closest existing plugin, reads JDownloader's and pyLoad's plugin for the hoster, writes plugin and tests, proves it with `haul probe` on the real hoster, updates the docs |
+| [`browser-profile`](.agents/skills/browser-profile/SKILL.md) | Starts a **developer browser profile** (Brave, Chrome, Chromium, Edge, Vivaldi; native, Flatpak or macOS) with debugging port 9225 for the Playwright MCP from [`.mcp.json`](.mcp.json). You log in to the hoster there yourself, once |
+| [`design-review`](.agents/skills/design-review/SKILL.md) | Reviews the UI's design: a whole area, or a pull request that changes the look |
+| [`contribution-check`](.agents/skills/contribution-check/SKILL.md), [`tdd-review`](.agents/skills/tdd-review/SKILL.md), [`security-check`](.agents/skills/security-check/SKILL.md) | Check a pull request: wanted, built from the sources and simple; free of bugs and of holes, each proven by a failing test |
+| [`narrow-down-bug`](.agents/skills/narrow-down-bug/SKILL.md) | Finds the cause of a bug that is not obvious |
+| [`release`](.agents/skills/release/SKILL.md) | Publishes a new version, for the maintainer |
 
 This is how it goes:
 
@@ -318,9 +318,9 @@ How it works inside is in [Architecture](https://firsttris.github.io/haul/archit
 | `plugins` | One folder per hoster, with tests |
 | `ui` | Web UI in React, in English, German and Simplified Chinese (`messages/`), embedded in the binary |
 | `extension` | Browser extension for Chrome and Firefox |
-| `.claude/skills` | `hoster-plugin`, `browser-profile` and `design-review` |
+| `.agents/skills` | Skills for [agents](#in-the-repository-with-an-agent) |
 
-Rules for agents in [`CLAUDE.md`](CLAUDE.md).
+Rules for agents in [`AGENTS.md`](AGENTS.md), which `CLAUDE.md` includes.
 
 ## Contributing
 

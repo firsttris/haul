@@ -26,7 +26,7 @@ remove it afterwards.
 
 - `security-check` if the diff touches what its step 0 lists.
 - `design-review` if the UI's look changes.
-- For a hoster plugin, compare it with JDownloader and pyLoad as `CLAUDE.md` says. The skill
+- For a hoster plugin, compare it with JDownloader and pyLoad as `AGENTS.md` says. The skill
   `hoster-plugin` explains how to read their sources.
 
 ## 1. Review at once
@@ -78,7 +78,7 @@ sentence each. No findings: say so. A subagent that was told not to post returns
 - Never weaken, skip or delete an existing test.
 - Add commits to the pull request's branch, never rewrite someone else's. If you may not push there, say so
   and agree with the maintainer on where the fix goes.
-- Then run the checks for what changed (see `CLAUDE.md`). Report what ran and what did not; a skipped test
+- Then run the checks for what changed (see `AGENTS.md`). Report what ran and what did not; a skipped test
   has not passed.
 
 ## 5. Wait for green
