@@ -3,8 +3,8 @@ import * as m from '../paraglide/messages';
 
 type Labels = Pick<Package, 'source' | 'category'>;
 
-/** Haul's own sources: links a person added. Any other source is the program that sent them. */
-const BY_HAND = ['manual', 'cnl', 'extension', 'clipboard'];
+/** Haul's own sources, and none: links a person added. Any other source is the program that sent them. */
+const BY_HAND = ['', 'manual', 'cnl', 'extension', 'clipboard'];
 
 /** Everything; else a source (all added by hand count as `manual`), alone or with a category. */
 export const ANY_ORIGIN = '';
@@ -25,7 +25,7 @@ export function sourceName(source: string): string {
   if (source === 'cnl') return "Click'n'Load";
   if (source === 'extension') return m.collector_extension();
   if (source === 'clipboard') return m.collector_clipboard();
-  return source === 'manual' ? m.collector_manual() : programName(source);
+  return originOf({ source, category: null }) === 'manual' ? m.collector_manual() : programName(source);
 }
 
 /** The program and category of a package, for its row; nothing for one added by hand without. */

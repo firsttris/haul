@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANY_ORIGIN, hasOrigin, originLabel, originOptions } from './origin';
+import { ANY_ORIGIN, hasOrigin, originLabel, originOptions, sourceName } from './origin';
 
 const manual = { source: 'manual', category: null };
 const clicked = { source: 'cnl', category: null };
@@ -32,5 +32,14 @@ describe('where packages come from', () => {
     expect(originLabel(movie)).toBe('Quasarr · movies');
     expect(originLabel({ source: 'quasarr', category: null })).toBe('Quasarr');
     expect(originLabel(clicked)).toBeNull();
+  });
+
+  it('counts an empty source as added by hand', () => {
+    const unnamed = { source: '', category: null };
+    expect(values([unnamed])).toEqual([]);
+    expect(values([unnamed, movie])).toEqual(['', 'manual', 'quasarr', 'quasarr\nmovies']);
+    expect(hasOrigin(unnamed, 'manual')).toBe(true);
+    expect(originLabel(unnamed)).toBeNull();
+    expect(sourceName('')).toBe(sourceName('manual'));
   });
 });
