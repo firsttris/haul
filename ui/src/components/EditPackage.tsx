@@ -4,11 +4,11 @@ import { api, type Package } from '../api';
 import * as m from '../paraglide/messages';
 import { Modal } from './Modal';
 
-/** Name and folder of a package in the queue. */
-export function EditPackage({ pkg, open, onClose }: { pkg: Package; open: boolean; onClose: () => void }) {
+/** Name and folder of a package in the queue: `pkg` as it was when the dialog opened, null while it is closed. */
+export function EditPackage({ pkg, onClose }: { pkg: Package | null; onClose: () => void }) {
   return (
-    <Modal open={open} onClose={onClose} labelledBy="edit-pkg-title">
-      <EditForm pkg={pkg} onClose={onClose} />
+    <Modal open={pkg !== null} onClose={onClose} labelledBy="edit-pkg-title">
+      {pkg && <EditForm pkg={pkg} onClose={onClose} />}
     </Modal>
   );
 }
@@ -16,12 +16,12 @@ export function EditPackage({ pkg, open, onClose }: { pkg: Package; open: boolea
 function EditForm({ pkg, onClose }: { pkg: Package; onClose: () => void }) {
   const [name, setName] = useState(pkg.name);
   const [targetDir, setTargetDir] = useState(pkg.targetDir);
-  const extracted = pkg.extract === 'done';
+  const extracted = pkg.extracted;
   const save = useMutation({
     mutationFn: () =>
       api(`/packages/${pkg.id}`, {
         method: 'PATCH',
-        // Only what was changed: the folder may have got another name in the meantime.
+        // Only what was changed here: Haul may have changed the other in the meantime.
         body: { name: name === pkg.name ? undefined : name, targetDir: targetDir === pkg.targetDir ? undefined : targetDir },
       }),
     onSuccess: onClose,

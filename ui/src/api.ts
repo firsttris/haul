@@ -45,6 +45,8 @@ export interface Package {
   collector: boolean;
   extract: 'pending' | 'running' | 'done' | 'failed' | null;
   extractError: string | null;
+  /** Something was extracted already, also if `extract` is `failed`. */
+  extracted: boolean;
   createdAt: number;
   /** The package as a whole, for programs that use the API; the UI shows the downloads. */
   status: 'collected' | 'crawling' | 'queued' | 'downloading' | 'paused' | 'extracting' | 'finished' | 'failed';

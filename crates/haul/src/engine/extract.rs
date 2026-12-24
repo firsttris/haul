@@ -991,7 +991,8 @@ impl Engine {
     /// result on the package.
     pub async fn extract_package(&self, package_id: i64) -> Result<Extraction> {
         // Until it counts as running: from then on the folder cannot change.
-        let folders = self.folders.read().await;
+        let folder = self.folder_lock(package_id);
+        let folder = folder.read().await;
         let pkg = db::get_package(&self.db, package_id)
             .await?
             .ok_or_else(|| anyhow!(crate::msg!("server_package_notFound")))?;
@@ -1009,7 +1010,7 @@ impl Engine {
         if claimed.rows_affected() == 0 {
             return Ok(Extraction::Busy);
         }
-        drop(folders);
+        drop(folder);
         self.events.changed(Topic::Downloads);
         self.package_script_event(Event::ExtractStarted, &pkg, None);
         let passwords = package_passwords(Some(&pkg));
@@ -1119,6 +1120,10 @@ impl Engine {
                 result = Err(anyhow!("{a}: {e:#}"));
                 break;
             }
+            sqlx::query("UPDATE packages SET extracted = 1 WHERE id = ?")
+                .bind(package_id)
+                .execute(&self.db)
+                .await?;
         }
         self.set_extract_progress(rel, package_id, None);
         let settings = self.extraction_settings(package);

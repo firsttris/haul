@@ -761,7 +761,8 @@ pub(super) async fn finish_file(
 ) -> Result<(), Failure> {
     let id = d.id;
     // Read again: name and folder may have changed since the download started.
-    let folders = engine.folders.read().await;
+    let folder = engine.folder_lock(pkg.id);
+    let folder = folder.read().await;
     let pkg = db::get_package(&engine.db, pkg.id).await?.unwrap_or(pkg);
     let dir = engine.download_dir(&pkg, d);
     tokio::fs::create_dir_all(&dir).await?;
@@ -790,7 +791,7 @@ pub(super) async fn finish_file(
     let auto_extract = engine.settings().auto_extract;
     super::extract::expect_extraction(&mut tx, pkg.id, auto_extract).await?;
     tx.commit().await?;
-    drop(folders);
+    drop(folder);
     #[cfg(test)]
     engine.script_state.stall().await;
     crate::stats::count_finished(&engine.db, now_ms(), written as i64).await?;
@@ -1095,7 +1096,14 @@ pub(super) async fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
         let _ = tokio::fs::remove_file(&partial).await;
         return Err(e);
     }
-    tokio::fs::remove_file(from).await
+    match tokio::fs::remove_file(from).await {
+        // It stays where it was, so the copy must not: the next try would find the name taken.
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            let _ = tokio::fs::remove_file(to).await;
+            Err(e)
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Copies the bytes only. `fs::copy` also sets the source's mode on the copy, and a ZFS dataset
@@ -1113,7 +1121,7 @@ async fn copy_contents(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// Where [`move_file`] copies to first: `.haul-move-<name>` in the target's folder.
-fn partial_path(to: &Path) -> PathBuf {
+pub(super) fn partial_path(to: &Path) -> PathBuf {
     let name = to
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -1124,6 +1132,18 @@ fn partial_path(to: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_file_that_cannot_leave_its_folder_leaves_no_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("status");
+        // Readable, but not even root can remove it.
+        move_file(Path::new("/proc/self/status"), &to)
+            .await
+            .unwrap_err();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
 
     #[tokio::test]
     async fn move_leaves_no_file_under_the_target_name_on_failure() {

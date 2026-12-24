@@ -9,9 +9,10 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
+import { EditPackage } from '../components/EditPackage';
 import { HashBadge } from '../components/HashBadge';
 import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
 import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
@@ -54,6 +55,8 @@ export function DownloadsPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [origin, setOrigin] = useState(ANY_ORIGIN);
+  const [editing, setEditing] = useState<Package | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState<ExpandedState>(true);
 
   const action = useMutation({ mutationFn: ({ path, body }: { path: string; body?: unknown }) => post(path, body) });
@@ -341,8 +344,15 @@ export function DownloadsPage() {
         </div>
 
         <div className="table">
-          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard */}
-          <div className="table-scroll" role="table" aria-label={m.downloads_listAria()} aria-rowcount={table.getRowModel().rows.length + 1} tabIndex={0}>
+          <div
+            ref={list}
+            className="table-scroll"
+            role="table"
+            aria-label={m.downloads_listAria()}
+            aria-rowcount={table.getRowModel().rows.length + 1}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard
+            tabIndex={0}
+          >
             <div className="rowgroup" role="rowgroup">
               <div className="trow head" role="row" aria-rowindex={1}>
                 {table.getHeaderGroups()[0].headers.map((h) => (
@@ -367,6 +377,7 @@ export function DownloadsPage() {
                       open={row.getIsExpanded()}
                       onToggle={row.getToggleExpandedHandler()}
                       onAction={(path, body) => action.mutate({ path, body })}
+                      onEdit={() => row.original.kind === 'pkg' && setEditing(row.original.pkg)}
                       onDelete={() => {
                         const pkg = row.original.kind === 'pkg' ? row.original.pkg : undefined;
                         if (pkg && confirm(m.downloads_confirmRemovePackage({ name: pkg.name, n: pkg.downloads.length }))) remove.mutate(`/packages/${pkg.id}`);
@@ -402,6 +413,15 @@ export function DownloadsPage() {
           </div>
         </div>
       </div>
+
+      <EditPackage
+        pkg={editing}
+        onClose={() => {
+          setEditing(null);
+          // The row it was opened from may be gone, filtered out or no longer drawn.
+          if (document.activeElement === document.body) list.current?.focus({ preventScroll: true });
+        }}
+      />
 
       <footer className="footer">
         <span>

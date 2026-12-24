@@ -51,6 +51,8 @@ pub struct Package {
     pub collector: bool,
     pub extract: Option<String>,
     pub extract_error: Option<String>,
+    /// Something was extracted already, also if `extract` is `failed`.
+    pub extracted: bool,
     /// The proxy profile the downloads go through; none is direct (`proxy.rs`).
     pub proxy_id: Option<i64>,
     /// The extraction settings of `Settings` for this package alone; none follows the setting.

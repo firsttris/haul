@@ -130,8 +130,9 @@ async fn a_package_that_is_or_was_extracted_stays() {
         ("running", "server_api_extracting"),
         ("done", "server_package_extracted"),
     ] {
-        sqlx::query("UPDATE packages SET extract = ?")
+        sqlx::query("UPDATE packages SET extract = ?, extracted = ?")
             .bind(state)
+            .bind(state == "done")
             .execute(&e.db)
             .await
             .unwrap();
@@ -162,5 +163,178 @@ async fn a_running_download_ends_in_the_new_folder() {
     wait_for(&e, id, status::FINISHED).await;
     assert!(e.done_dir().join("New/file.bin").is_file());
     assert!(!e.done_dir().join("Old").exists());
+    e.shutdown().await;
+}
+
+fn zip(dir: &Path, name: &str, inner: &str) {
+    let src = dir.join("src");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(src.join(inner), inner).unwrap();
+    let ok = std::process::Command::new("python3")
+        .current_dir(&src)
+        .args(["-I", "-m", "zipfile", "-c"])
+        .arg(dir.join(name))
+        .arg(inner)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_extracted_package_stays_also_without_its_archives() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let mut s = e.settings();
+    s.delete_archives = true;
+    e.update_settings(s).await.unwrap();
+    let pkg = finished(&e, &["film.zip"]).await;
+    zip(dir.path(), "film.zip", "film.mkv");
+    std::fs::copy(
+        dir.path().join("film.zip"),
+        e.done_dir().join("Old/film.zip"),
+    )
+    .unwrap();
+    e.extract_package(pkg).await.unwrap();
+    assert_eq!(read(&e, "Old/film.mkv").as_deref(), Some("film.mkv"));
+    assert_eq!(read(&e, "Old/film.zip"), None);
+    let p = db::get_package(&e.db, pkg).await.unwrap().unwrap();
+    assert_eq!(p.extract.as_deref(), Some("done"));
+    e.change_folder(pkg, "New").await.unwrap_err();
+    assert_eq!(folder(&e, pkg).await, "Old");
+    e.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_partly_extracted_package_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let pkg = finished(&e, &["a.zip", "b.part1.rar", "b.part3.rar"]).await;
+    zip(dir.path(), "a.zip", "film.mkv");
+    std::fs::copy(dir.path().join("a.zip"), e.done_dir().join("Old/a.zip")).unwrap();
+    // A volume is missing.
+    assert!(e.extract_package(pkg).await.is_err());
+    assert!(read(&e, "Old/film.mkv").is_some());
+    e.change_folder(pkg, "New").await.unwrap_err();
+    assert!(e.done_dir().join("Old/a.zip").is_file());
+    e.shutdown().await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_copy_of_another_package_is_not_waited_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let shm = tempfile::tempdir_in("/dev/shm").unwrap();
+    let e = engine(dir.path()).await;
+    let busy = finished(&e, &["big.bin"]).await;
+    let fifo = shm.path().join("big");
+    let copy = copying(&e, busy, fifo.clone(), "big.bin").await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let other = e
+        .add_links(AddLinks {
+            links: "http://127.0.0.1:9/other.bin".into(),
+            target_dir: Some("Other".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let changed = e.change_folder(other, "Films").await;
+    std::fs::write(&fifo, "x").unwrap();
+    assert!(copy.await.unwrap());
+    changed.expect("a package in the link grabber gets a new folder");
+    e.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_another_package_loaded_since_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let first = finished(&e, &["a.bin"]).await;
+    std::fs::remove_file(e.done_dir().join("Old/a.bin")).unwrap(); // deleted under "Done"
+    let second = finished(&e, &["a.bin"]).await; // loaded again
+    e.change_folder(first, "New").await.unwrap();
+    assert!(
+        read(&e, "Old/a.bin").is_some(),
+        "file of the second package was taken"
+    );
+    e.change_folder(second, "Newer").await.unwrap();
+    assert!(read(&e, "Newer/a.bin").is_some());
+    e.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_to_nowhere_is_not_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let pkg = finished(&e, &["a.bin"]).await;
+    std::fs::create_dir_all(e.done_dir().join("New")).unwrap();
+    std::os::unix::fs::symlink("/mnt/offline/a.bin", e.done_dir().join("New/a.bin")).unwrap();
+    e.change_folder(pkg, "New").await.unwrap_err();
+    assert!(std::fs::symlink_metadata(e.done_dir().join("New/a.bin"))
+        .unwrap()
+        .is_symlink());
+    e.shutdown().await;
+}
+
+/// `name` of the package on its way from another disk: the copy from the pipe `fifo` lasts until
+/// somebody writes to it.
+#[cfg(target_os = "linux")]
+async fn copying(
+    e: &Arc<Engine>,
+    pkg: i64,
+    fifo: std::path::PathBuf,
+    name: &'static str,
+) -> tokio::task::JoinHandle<bool> {
+    std::fs::remove_file(e.done_dir().join("Old").join(name)).unwrap();
+    let d = db::package_downloads(&e.db, pkg).await.unwrap().remove(0);
+    sqlx::query("UPDATE downloads SET status = 'downloading' WHERE id = ?")
+        .bind(d.id)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    let p = db::get_package(&e.db, pkg).await.unwrap().unwrap();
+    assert!(std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap()
+        .success());
+    let e = e.clone();
+    tokio::spawn(async move {
+        super::worker::finish_file(&e, &d, p, &fifo, name.into(), 1)
+            .await
+            .is_ok()
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_is_being_copied_ends_in_the_new_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let shm = tempfile::tempdir_in("/dev/shm").unwrap();
+    let e = engine(dir.path()).await;
+    let pkg = finished(&e, &["big.bin"]).await;
+    let fifo = shm.path().join("big");
+    let copy = copying(&e, pkg, fifo.clone(), "big.bin").await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let e2 = e.clone();
+    let change = tokio::spawn(async move { e2.change_folder(pkg, "New").await });
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    std::fs::write(&fifo, "x").unwrap();
+    assert!(copy.await.unwrap());
+    change.await.unwrap().unwrap();
+    assert_eq!(read(&e, "New/big.bin").as_deref(), Some("x"));
+    e.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_loaded_twice_moves_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let pkg = finished(&e, &["a.bin", "b.bin"]).await;
+    sqlx::query("UPDATE downloads SET name = 'a.bin'")
+        .execute(&e.db)
+        .await
+        .unwrap();
+    e.change_folder(pkg, "New").await.unwrap();
+    assert!(read(&e, "New/a.bin").is_some());
     e.shutdown().await;
 }
