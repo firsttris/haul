@@ -145,8 +145,8 @@ pub struct Asker {
     pub name: Option<String>,
     /// The download password of the call; `None`: the call may not ask for one.
     pub password: Option<Password>,
-    /// The download's slot, given away while a person is asked.
-    pub slot: Option<crate::engine::Slot>,
+    /// Given away while a person is asked.
+    pub holds: crate::engine::Holds,
 }
 
 /// The download password during a plugin call: the saved one, replaced by what the user enters.
@@ -324,7 +324,7 @@ impl Captchas {
                 expires_at: view.expires_at,
             });
         }
-        let _asking = asker.slot.as_ref().map(|s| s.asking());
+        let _asking = asker.holds.asking(true);
         self.wait(&asker.plugin_id, view).await.map(|token| Answer {
             token,
             user_agent: None,
@@ -388,7 +388,7 @@ impl Captchas {
             created_at: now,
             expires_at: now + TIMEOUT.as_millis() as i64,
         };
-        let _asking = asker.slot.as_ref().map(|s| s.asking());
+        let _asking = asker.holds.asking(false);
         self.wait(&asker.plugin_id, view).await
     }
 
@@ -509,7 +509,7 @@ mod tests {
             link: Some("https://filekeeper.net/abc".into()),
             name: Some("file.rar".into()),
             password: None,
-            slot: None,
+            holds: Default::default(),
         }
     }
 

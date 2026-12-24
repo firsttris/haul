@@ -32,6 +32,8 @@ mod script_queue_tests;
 mod script_tests;
 mod slot;
 #[cfg(test)]
+mod slot_hold_tests;
+#[cfg(test)]
 mod slot_tests;
 mod video;
 #[cfg(test)]
@@ -58,7 +60,7 @@ use crate::proxy::ProxyProfile;
 use crate::util::{self, now_ms};
 
 pub use limiter::Limiter;
-pub use slot::Slot;
+pub use slot::{Holds, Slot, Turns};
 
 /// Live counters of a running download, shared between worker and progress ticker.
 #[derive(Default)]
@@ -88,8 +90,25 @@ fn phase_name(phase: u8) -> Option<&'static str> {
     }
 }
 
+/// A download the scheduler may start.
+#[derive(Clone, sqlx::FromRow)]
+struct Queued {
+    id: i64,
+    plugin_id: Option<String>,
+    /// Hoster and proxy profile: another exit IP is another guest for the hoster.
+    #[sqlx(flatten)]
+    route: HosterRoute,
+}
+
+#[derive(Clone, PartialEq, sqlx::FromRow, serde::Serialize)]
+struct HosterRoute {
+    /// The plugin's id, or the link's host for one no plugin knows (a multihoster may load it).
+    hoster: String,
+    proxy_id: Option<i64>,
+}
+
 struct Active {
-    plugin: Option<String>,
+    route: HosterRoute,
     cancel: CancellationToken,
     progress: Arc<Progress>,
     /// Flips to true when the worker task has exited.
@@ -306,12 +325,12 @@ impl Engine {
     }
 
     /// The hosters whose next downloads wait for one that is running (`Slot::holds_hoster`).
-    fn held_hosters(&self) -> Vec<String> {
+    fn held_hosters(&self) -> Vec<HosterRoute> {
         let active = self.active.lock().unwrap();
         active
             .values()
             .filter(|a| a.progress.slot.holds_hoster())
-            .filter_map(|a| a.plugin.clone())
+            .map(|a| a.route.clone())
             .collect()
     }
 
@@ -442,21 +461,29 @@ impl Engine {
         loop {
             let max = self.settings().max_parallel as usize;
             let free = max.saturating_sub(self.busy_slots());
-            if free == 0 || !self.start_queued(&self.next_queued(free + 8).await?) {
+            if free == 0
+                || self.shutdown.is_cancelled()
+                || !self.start_queued(&self.next_queued(free + 8).await?)
+            {
                 return Ok(());
             }
         }
     }
 
-    /// The next downloads (with their plugin) in the queue's order, without those of the
-    /// hosters that have to wait.
-    async fn next_queued(&self, limit: usize) -> Result<Vec<(i64, Option<String>)>> {
-        let queued: Vec<(i64, Option<String>)> = sqlx::query_as(
-            "SELECT d.id, d.plugin_id FROM downloads d JOIN packages p ON p.id = d.package_id
+    /// The next downloads in the queue's order, without those of the hosters that have to wait.
+    async fn next_queued(&self, limit: usize) -> Result<Vec<Queued>> {
+        let queued = sqlx::query_as(
+            "WITH queue AS (
+                 SELECT d.*, p.proxy_id, COALESCE(d.plugin_id, SUBSTR(after, 1, INSTR(after, '/') - 1)) AS hoster
+                 FROM (SELECT *, SUBSTR(url, INSTR(url, '://') + 3) || '/' AS after FROM downloads) d
+                 JOIN packages p ON p.id = d.package_id
+             )
+             SELECT d.id, d.plugin_id, d.hoster, d.proxy_id FROM queue d
              WHERE d.status = ? AND (d.retry_at IS NULL OR d.retry_at <= ?)
-               AND (d.plugin_id IS NULL
-                    OR d.plugin_id NOT IN (SELECT value FROM json_each(?)))
-             ORDER BY p.id, d.id LIMIT ?",
+               AND NOT EXISTS (SELECT 1 FROM json_each(?) held
+                               WHERE held.value ->> 'hoster' = d.hoster
+                                 AND held.value ->> 'proxy_id' IS d.proxy_id)
+             ORDER BY d.package_id, d.id LIMIT ?",
         )
         .bind(status::QUEUED)
         .bind(now_ms())
@@ -467,23 +494,23 @@ impl Engine {
         Ok(queued)
     }
 
-    /// Starts the downloads (with their plugin) while there are free slots. Slots and hoster
-    /// limits count as they are now: both can change while the queue is read, by the settings
-    /// or by a download that just ran into its hoster's limit. Returns whether any started.
-    fn start_queued(self: &Arc<Self>, queued: &[(i64, Option<String>)]) -> bool {
+    /// Starts the downloads while there are free slots. Slots and hoster limits count as they are
+    /// now: both can change while the queue is read, by the settings or by a download that just
+    /// ran into its hoster's limit. Returns whether any started.
+    fn start_queued(self: &Arc<Self>, queued: &[Queued]) -> bool {
         let mut started = false;
-        for (id, plugin) in queued {
+        for next in queued {
             // In this order: a worker reports its hoster's limit before it gives up its slot.
             if self.busy_slots() >= self.settings().max_parallel as usize {
                 break;
             }
-            if plugin
-                .as_ref()
-                .is_some_and(|p| self.hoster_waits_for(p) || self.held_hosters().contains(p))
+            let plugin = next.plugin_id.as_deref();
+            if plugin.is_some_and(|p| self.hoster_waits_for(p))
+                || self.held_hosters().contains(&next.route)
             {
                 continue;
             }
-            started |= self.start_worker(*id, plugin.clone());
+            started |= self.start_worker(next);
         }
         started
     }
@@ -497,8 +524,11 @@ impl Engine {
             .is_some_and(|(until, _)| *until > now_ms())
     }
 
-    fn start_worker(self: &Arc<Self>, id: i64, plugin: Option<String>) -> bool {
-        let serial = plugin
+    fn start_worker(self: &Arc<Self>, next: &Queued) -> bool {
+        let id = next.id;
+        let route = next.route.clone();
+        let serial = next
+            .plugin_id
             .as_deref()
             .and_then(|p| self.plugins.get(p))
             .is_some_and(|p| p.serial);
@@ -528,7 +558,7 @@ impl Engine {
         active.insert(
             id,
             Active {
-                plugin,
+                route,
                 cancel,
                 progress,
                 exited: rx,

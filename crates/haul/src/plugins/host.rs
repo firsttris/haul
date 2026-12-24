@@ -1477,7 +1477,7 @@ mod cookie_and_file_tests {
             link: Some(format!("{base}/file")),
             name: None,
             password: None,
-            slot: None,
+            holds: Default::default(),
         };
         let code = r#"
             var __plugin = { default: { id: "c", version: 1, matches: [],
@@ -1575,7 +1575,7 @@ mod cookie_and_file_tests {
             link: Some(format!("{base}/file")),
             name: None,
             password: None,
-            slot: None,
+            holds: Default::default(),
         };
         let code = r#"
             var __plugin = { default: { id: "g", version: 1, matches: [],

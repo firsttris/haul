@@ -124,10 +124,6 @@ async fn call(
     job: &Job<'_>,
     cancel: &CancellationToken,
 ) -> Result<Result<Resolved, PluginError>, Failure> {
-    // A multihoster's call needs no turn at the link's hoster.
-    if let Some(slot) = job.slot {
-        slot.set_turn(plugin.serial && d.plugin_id.as_deref() == Some(&plugin.id));
-    }
     let r = cancellable(
         cancel,
         engine.plugins.resolve(plugin, &d.url, acc, proxy, job),
