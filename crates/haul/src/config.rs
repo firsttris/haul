@@ -18,6 +18,7 @@ pub struct Config {
     /// Directory with plugins shipped in the image; `config_dir/plugins` overrides them by id.
     /// Unset: the plugins built into the binary.
     pub builtin_plugins: Option<PathBuf>,
+    /// Empty without `APP_SECRET` until the start puts Haul's own key here (`app_secret.rs`).
     pub app_secret: String,
     pub initial_user: Option<(String, String)>,
     /// User-Agent sent to hosters; default: a current desktop browser.
@@ -53,7 +54,7 @@ pub struct Defaults {
     pub tmp_dir: PathBuf,
     pub done_dir: PathBuf,
     pub listen: SocketAddr,
-    /// Used when `APP_SECRET` is not set; the server requires it.
+    /// Used when `APP_SECRET` is not set; the server then keeps its own (`app_secret.rs`).
     pub app_secret: Option<String>,
 }
 
@@ -95,9 +96,6 @@ impl Config {
             Some(v) => Some(v.parse().context("HAUL_CNL_LISTEN")?),
             None => Some("127.0.0.1:9666".parse().unwrap()),
         };
-        let app_secret = var("APP_SECRET").or(d.app_secret).context(
-            "APP_SECRET is not set; it encrypts stored account passwords and must stay stable",
-        )?;
         let initial_user = match (var("HAUL_USER"), var("HAUL_PASSWORD")) {
             (Some(u), Some(p)) => Some((u, p)),
             _ => None,
@@ -109,7 +107,7 @@ impl Config {
             done_dir: dir("HAUL_DONE_DIR", d.done_dir),
             builtin_plugins: var("HAUL_BUILTIN_PLUGINS").map(PathBuf::from),
             config_dir,
-            app_secret,
+            app_secret: var("APP_SECRET").or(d.app_secret).unwrap_or_default(),
             initial_user,
             user_agent: var("HAUL_USER_AGENT"),
             cf_solver: var("HAUL_CF_SOLVER"),
@@ -130,43 +128,6 @@ impl Config {
             forward_auth: None,
         })
     }
-}
-
-/// `change-me` was the placeholder in the Compose/Quadlet examples: anyone knows the key made
-/// from it.
-fn is_placeholder(secret: &str) -> bool {
-    matches!(
-        secret.trim().to_ascii_lowercase().as_str(),
-        "change-me" | "changeme"
-    )
-}
-
-/// Refuses the placeholder on a new installation. One already in use only gets a warning: an
-/// update must not stop it, and another secret makes its stored passwords unreadable.
-/// Runs before the initial user is created.
-pub async fn check_app_secret(secret: &str, db: &crate::db::Db) -> Result<()> {
-    if !is_placeholder(secret) {
-        return Ok(());
-    }
-    let in_use: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM settings WHERE key = 'auth.user')
-             OR EXISTS(SELECT 1 FROM accounts)",
-    )
-    .fetch_one(db)
-    .await?;
-    if !in_use {
-        anyhow::bail!(
-            "APP_SECRET is still the placeholder \"{}\"; set a random value (openssl rand -hex 32)",
-            secret.trim()
-        );
-    }
-    tracing::warn!(
-        "APP_SECRET is still the placeholder \"{}\": anyone with a copy of the database can read \
-         the stored passwords. Set a random value (openssl rand -hex 32), then enter the \
-         passwords of accounts, proxies and captcha services again",
-        secret.trim()
-    );
-    Ok(())
 }
 
 fn parse_flag(value: Option<&str>) -> bool {
@@ -194,23 +155,6 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[tokio::test]
-    async fn the_placeholder_secret_is_refused_only_on_a_new_installation() {
-        let dir = tempfile::tempdir().unwrap();
-        let db = crate::db::connect(&dir.path().join("haul.db"))
-            .await
-            .unwrap();
-        for placeholder in ["change-me", " CHANGEME "] {
-            assert!(check_app_secret(placeholder, &db).await.is_err());
-        }
-        assert!(check_app_secret("0123456789abcdef", &db).await.is_ok());
-
-        crate::db::set_setting(&db, "auth.user", "admin")
-            .await
-            .unwrap();
-        assert!(check_app_secret("change-me", &db).await.is_ok());
-    }
 
     #[test]
     fn flags() {

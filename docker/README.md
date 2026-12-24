@@ -9,6 +9,7 @@ Published image: [`tristanteu/haul`](https://hub.docker.com/r/tristanteu/haul) (
 | `docker-compose.yml` | Compose setup with the published image, or `--build` to build from source |
 | `haul.container` | Podman Quadlet unit |
 | `haul.network` | Podman Quadlet network |
+| `synology/compose.yml`, `truenas/compose.yml`, `unraid/haul.xml` | Templates for [NAS systems](../docs/nas.md) |
 | `byparr.container` | Podman Quadlet unit for Byparr, the optional [Cloudflare solver](../docs/cloudflare.md) |
 
 ## Build from source
@@ -24,7 +25,7 @@ docker build -f docker/Dockerfile -t haul .
 ```bash
 mkdir -p ~/.config/containers/systemd ~/haul/config ~/haul/downloads/{tmp,done}
 cp docker/haul.container docker/haul.network docker/byparr.container ~/.config/containers/systemd/
-# set APP_SECRET, adjust the Volume= lines
+# adjust the Volume= lines
 systemctl --user daemon-reload
 systemctl --user start haul byparr
 ```

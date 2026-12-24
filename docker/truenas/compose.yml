@@ -1,0 +1,24 @@
+# Haul on TrueNAS: Apps › Discover Apps › ⋮ › Install via YAML, name "haul", paste this file.
+# Step by step: https://firsttris.github.io/haul/nas.html#truenas
+#
+# Only the line marked with "<-" needs a change. The setup code for the first visit is in the log:
+# Apps › haul › Workloads › View Logs.
+
+services:
+  haul:
+    image: tristanteu/haul:latest
+    container_name: haul
+    restart: unless-stopped
+    ports:
+      # Port taken? Change the left number.
+      - "8080:8080"
+    volumes:
+      # Database, key for stored passwords, plugins and downloads in progress
+      - config:/config
+      # <- Your dataset for finished downloads
+      - /mnt/tank/downloads:/downloads/done
+    environment:
+      - HAUL_TMP_DIR=/config/tmp
+
+volumes:
+  config:

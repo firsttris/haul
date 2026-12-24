@@ -319,8 +319,10 @@ Everything lives in `/config/haul.db`:
 | `sessions` | hashes of login sessions |
 | `api_tokens` | hashes of the programs' API tokens |
 
-- **Account secrets** are encrypted with a key derived from `APP_SECRET`. The database alone does
-  not reveal passwords or API keys, and a different `APP_SECRET` cannot read them.
+- **Account secrets** are encrypted with a key derived from `APP_SECRET`, or from the one Haul makes on
+  the first start and keeps in `/config/secret` (0600, `app_secret.rs`). The database alone does not
+  reveal passwords or API keys, a copy of the whole `/config` with that file does. A database in use
+  never gets a new key: Haul stops instead, as it could not read the accounts.
 - **Logins** are checked against an Argon2 hash. A session cookie lasts 30 days, and only its hash is
   stored.
 - **The first login** is created with `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code

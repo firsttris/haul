@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Haul for Unraid, step by step: https://firsttris.github.io/haul/nas.html#unraid -->
+<Container version="2">
+  <Name>haul</Name>
+  <Repository>tristanteu/haul:latest</Repository>
+  <Registry>https://hub.docker.com/r/tristanteu/haul</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/firsttris/haul/issues</Support>
+  <Project>https://firsttris.github.io/haul/</Project>
+  <Overview>Haul, the self-hosted download manager for direct links, videos, cloud storage and file hosters: link grabber, premium accounts, automatic extraction and Click'n'Load, all in the browser.[br][br]First visit: the web UI asks for a setup code. It is in the log: click the haul icon, then Logs.</Overview>
+  <Category>Downloaders:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/firsttris/haul/main/docker/unraid/haul.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/firsttris/haul/main/packaging/appimage/haul.png</Icon>
+  <ExtraParams>--user 99:100 --restart unless-stopped</ExtraParams>
+  <PostArgs>sh -c "umask 002 &amp;&amp; exec haul"</PostArgs>
+  <Config Name="Web UI" Target="8080" Default="8080" Mode="tcp" Description="Port of the web UI" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Finished downloads" Target="/downloads/done" Default="/mnt/user/downloads/haul/done" Mode="rw" Description="One folder per package; archives are extracted here" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/downloads/haul/done</Config>
+  <Config Name="Downloads in progress" Target="/downloads/tmp" Default="/mnt/user/downloads/haul/tmp" Mode="rw" Description="A fast disk or the cache is a good place" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/downloads/haul/tmp</Config>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/haul" Mode="rw" Description="Database, key for stored passwords, own plugins" Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/haul</Config>
+  <Config Name="APP_SECRET" Target="APP_SECRET" Default="" Mode="" Description="Optional: your own key for the stored account passwords. Empty: Haul makes one and keeps it in the config folder. Do not change it later." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Cloudflare solver" Target="HAUL_CF_SOLVER" Default="" Mode="" Description="Optional: address of Byparr or FlareSolverr, e.g. http://SERVER-IP:8191, for hosters behind Cloudflare's browser check" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+</Container>

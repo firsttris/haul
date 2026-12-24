@@ -34,8 +34,39 @@ function Card({ children, onSubmit }: { children: ReactNode; onSubmit?: (e: Form
   );
 }
 
-/** Where the log is, by the ways to install Haul (docs/installation.md). */
-const LOG_COMMANDS = ['docker compose logs haul', 'podman logs haul', 'journalctl -u haul'];
+/** Where the log is, by the ways to install Haul (docs/installation.md, docs/nas.md). */
+const LOG_MENUS = [
+  { system: 'Synology', menu: () => m.login_setupCodeSynology() },
+  { system: 'Unraid', menu: () => 'Docker › haul › Logs' },
+  { system: 'TrueNAS', menu: () => 'Apps › haul › Workloads › View Logs' },
+  { system: 'Portainer', menu: () => 'Containers › haul › Logs' },
+];
+const LOG_COMMANDS = [
+  { system: 'Docker', command: 'docker logs haul' },
+  { system: 'Podman', command: 'podman logs haul' },
+  { system: 'Linux', command: 'sudo journalctl -u haul' },
+];
+
+function LogPlaces() {
+  return (
+    <dl className="log-places">
+      {LOG_MENUS.map(({ system, menu }) => (
+        <div key={system}>
+          <dt>{system}</dt>
+          <dd>{menu()}</dd>
+        </div>
+      ))}
+      {LOG_COMMANDS.map(({ system, command }) => (
+        <div key={system}>
+          <dt>{system}</dt>
+          <dd>
+            <code>{command}</code>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function SetupCode({ code, onChange }: { code: string; onChange: (code: string) => void }) {
   return (
@@ -45,6 +76,7 @@ function SetupCode({ code, onChange }: { code: string; onChange: (code: string) 
         id="setup-code"
         name="setup-code"
         className="input mono"
+        placeholder="XXXX-XXXX-XXXX"
         autoComplete="off"
         autoCapitalize="characters"
         spellCheck={false}
@@ -55,11 +87,7 @@ function SetupCode({ code, onChange }: { code: string; onChange: (code: string) 
       />
       <div className="help" id="setup-code-help">
         {m.login_setupCodeWhere()}
-        {LOG_COMMANDS.map((command) => (
-          <div key={command}>
-            <code>{command}</code>
-          </div>
-        ))}
+        <LogPlaces />
       </div>
     </div>
   );

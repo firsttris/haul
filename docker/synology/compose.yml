@@ -1,0 +1,21 @@
+# Haul on a Synology: Container Manager › Project › Create, paste this file.
+# Step by step: https://firsttris.github.io/haul/nas.html#synology
+#
+# Only the line marked with "<-" needs a look. The setup code for the first visit is in the log:
+# Container Manager › Container › haul › Details › Log.
+
+services:
+  haul:
+    image: tristanteu/haul:latest
+    container_name: haul
+    restart: unless-stopped
+    ports:
+      # Port taken? Change the left number.
+      - "8080:8080"
+    volumes:
+      # Database, key for stored passwords, plugins and downloads in progress: the project's own folder
+      - .:/config
+      # <- Your folder for finished downloads. It must exist; DSM does not create it.
+      - /volume1/downloads:/downloads/done
+    environment:
+      - HAUL_TMP_DIR=/config/tmp

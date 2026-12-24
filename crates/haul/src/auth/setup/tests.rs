@@ -4,7 +4,7 @@ use axum::http::{HeaderMap, Method, StatusCode};
 use serde_json::json;
 
 use super::super::tests::{app_with, send};
-use super::SetupCode;
+use super::{notice, SetupCode};
 use crate::api::App;
 
 const PASSWORD: &str = "a-long-password";
@@ -109,4 +109,13 @@ fn a_code_is_easy_to_read_and_new_every_time() {
     assert_eq!(second.len(), 14);
     assert!(second.split('-').all(|group| group.len() == 4));
     assert!(!second.contains(['0', 'O', '1', 'I']));
+}
+
+/// install.sh takes the code from the English line; people look for the German one too.
+#[test]
+fn the_notice_shows_the_code_on_lines_of_its_own() {
+    let notice = notice("K7QM-2XRD-94TB");
+    let lines: Vec<&str> = notice.lines().map(str::trim).collect();
+    assert!(lines.contains(&"Haul setup code:   K7QM-2XRD-94TB"));
+    assert!(lines.contains(&"Einrichtungscode:  K7QM-2XRD-94TB"));
 }
