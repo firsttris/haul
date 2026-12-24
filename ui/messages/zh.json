@@ -555,6 +555,8 @@
   "server_auth_userExists": "用户已存在",
   "server_auth_credentialsRequired": "请输入用户名和至少包含 8 个字符的密码",
   "server_auth_wrongCredentials": "用户名或密码错误",
+  "server_auth_wrongPassword": "密码错误",
+  "server_auth_noPassword": "此操作需要 Haul 自己的密码。桌面应用和通过反向代理登录时没有该密码。",
   "server_auth_wrongSetupCode": "设置码错误。当前设置码在 Haul 的日志中；重启后会生成新的设置码。",
   "server_auth_tooManyAttempts": "登录失败次数过多。请在 {seconds} 秒后重试。",
   "server_auth_wrongCurrentPassword": "当前密码错误",

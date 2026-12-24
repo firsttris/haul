@@ -341,6 +341,11 @@ Everything lives in `/config/haul.db`:
 - **API tokens** are shown once: one for the browser extension and `haul-cnl`, and one per program under
   **Settings → Integration → API tokens**. Only their hash is stored. They are sent
   as `Authorization: Bearer <token>`.
+- **Export** (`export.rs`): `POST /api/export` with `{"password": "…"}` hands a client what it needs
+  to resolve links by itself: the active accounts with their logins, the plugins' code, `prelude.js`
+  and the user agent. No other route returns a login. It takes Haul's password on top of the session
+  or token, and wrong ones count towards the login lock. Without a password of Haul's own (desktop
+  mode, forward auth) it refuses. `format` counts up when a client has to change.
 
 ## Click'n'Load
 

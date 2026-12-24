@@ -556,6 +556,8 @@
   "server_auth_userExists": "The user already exists",
   "server_auth_credentialsRequired": "Enter a user name and a password with at least 8 characters",
   "server_auth_wrongCredentials": "Wrong user name or password",
+  "server_auth_wrongPassword": "Wrong password",
+  "server_auth_noPassword": "This needs a password of Haul's own. The desktop app and a login through a reverse proxy have none.",
   "server_auth_wrongSetupCode": "Wrong setup code. The current one is in Haul's log; after a restart there is a new one.",
   "server_auth_tooManyAttempts": "Too many failed sign-in attempts. Try again in {seconds} seconds.",
   "server_auth_wrongCurrentPassword": "wrong current password",

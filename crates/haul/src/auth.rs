@@ -209,6 +209,25 @@ async fn login_ok(
     Ok(ok)
 }
 
+/// Asks a logged-in client for the password again, before something an API token alone must not
+/// do. Wrong ones count like failed logins. 403, not 401: the client's own login is fine.
+pub async fn confirm_password(app: &Arc<App>, password: String) -> ApiResult<()> {
+    if let Some(locked) = locked(app) {
+        return Err(locked);
+    }
+    let refused = |message| Err(ApiError::new(StatusCode::FORBIDDEN, message));
+    // The desktop app and a login at the reverse proxy have none.
+    let Some(hash) = db::get_setting(&app.engine.db, "auth.password").await? else {
+        return refused(crate::msg!("server_auth_noPassword"));
+    };
+    if !login_ok(app, true, password, Some(hash)).await? {
+        tokio::time::sleep(WRONG_LOGIN_DELAY).await;
+        return refused(crate::msg!("server_auth_wrongPassword"));
+    }
+    app.login_limiter.record_success();
+    Ok(())
+}
+
 fn locked(app: &App) -> Option<ApiError> {
     app.login_limiter.locked_for().map(|wait| {
         ApiError::new(
