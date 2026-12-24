@@ -1,19 +1,13 @@
 use std::collections::HashMap;
-use std::convert::Infallible;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::middleware;
-use axum::response::sse::{KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
-use tokio_stream::wrappers::BroadcastStream;
-use tokio_stream::StreamExt;
 
 use crate::auth;
 use crate::db::{self, status, Account, Download, Package, Settings};
@@ -393,21 +387,8 @@ async fn clear_finished(State(app): State<Arc<App>>) -> ApiResult<StatusCode> {
 
 // ---- events ----------------------------------------------------------------------
 
-async fn events(
-    State(app): State<Arc<App>>,
-) -> Sse<impl tokio_stream::Stream<Item = Result<axum::response::sse::Event, Infallible>>> {
-    let rx = app.engine.events.subscribe();
-    let stream = BroadcastStream::new(rx).filter_map(|msg| match msg {
-        Ok(e) => Some(Ok(axum::response::sse::Event::default()
-            .json_data(&e)
-            .unwrap_or_default())),
-        // A slow client missed events: tell it to refetch everything.
-        Err(BroadcastStreamRecvError::Lagged(_)) => {
-            Some(Ok(axum::response::sse::Event::default()
-                .data(r#"{"type":"changed","topic":"downloads"}"#)))
-        }
-    });
-    Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+async fn events(State(app): State<Arc<App>>) -> Response {
+    crate::events::stream(app.engine.events.subscribe())
 }
 
 // ---- accounts ----------------------------------------------------------------------
