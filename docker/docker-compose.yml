@@ -19,8 +19,9 @@ services:
       # Finished downloads, one folder per package
       - ./downloads/done:/downloads/done
     environment:
-      # Encrypts stored account passwords. Keep it stable and secret: openssl rand -hex 32
-      - APP_SECRET=change-me
+      # Encrypts stored account passwords. Keep it stable and secret; required, no default:
+      #   APP_SECRET=$(openssl rand -hex 32) docker compose up -d
+      - APP_SECRET=${APP_SECRET:?set APP_SECRET (openssl rand -hex 32)}
       # Optional: create the web login on the first start instead of in the UI
       # - HAUL_USER=admin
       # - HAUL_PASSWORD=change-me-too

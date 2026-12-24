@@ -142,6 +142,7 @@ async fn the_api_tells_status_folder_speed_and_time_left() {
     let app = Arc::new(crate::api::App {
         engine: e.clone(),
         captchas,
+        login_limiter: Default::default(),
     });
     let router = crate::api::router(app);
     let read = || async {

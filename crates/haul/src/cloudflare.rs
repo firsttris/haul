@@ -220,10 +220,43 @@ pub async fn solve(client: &Client, solver: &str, url: &str, cookies: &str) -> R
     Ok(solution)
 }
 
+/// The solver's own words from a health answer, or `None` when the JSON is not one of a
+/// FlareSolverr/Byparr-like service: the test button must not turn arbitrary internal JSON
+/// endpoints into an oracle.
+fn solver_message(text: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(text).ok()?;
+    let obj = value.as_object()?;
+    let known = ["msg", "message", "version"]
+        .iter()
+        .any(|k| obj.get(*k).is_some_and(serde_json::Value::is_string))
+        || obj
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|s| matches!(s.to_ascii_lowercase().as_str(), "ok" | "ready" | "error"));
+    if !known {
+        return None;
+    }
+    Some(
+        obj.get("msg")
+            .or_else(|| obj.get("message"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+    )
+}
+
 /// Whether the solver at `address` answers: for the **Test** button in the settings. The
 /// solver's own words when it has some (Byparr: `/health`, FlareSolverr: its root page), else "".
+/// Only plain http(s) addresses without credentials, and only answers that look like a solver.
 pub async fn test(client: &Client, address: &str) -> Result<String> {
     let solver = endpoint(address).ok_or_else(|| anyhow!("no address"))?;
+    let parsed = reqwest::Url::parse(&solver).map_err(|_| anyhow!("invalid solver address"))?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        anyhow::bail!("the solver address must be http(s) and must not contain credentials");
+    }
     let root = solver.trim_end_matches("/v1").to_string();
     let mut answered = None;
     for path in ["/health", "/"] {
@@ -244,12 +277,15 @@ pub async fn test(client: &Client, address: &str) -> Result<String> {
             continue;
         }
         let text = resp.text().await.unwrap_or_default();
-        let msg = serde_json::from_str::<serde_json::Value>(&text)
-            .ok()
-            .and_then(|v| v.get("msg").and_then(|m| m.as_str()).map(str::to_string));
-        return Ok(msg.unwrap_or_default());
+        if let Some(msg) = solver_message(&text) {
+            return Ok(msg);
+        }
+        answered.get_or_insert(status.as_u16());
     }
-    Err(anyhow!("answered HTTP {}", answered.unwrap_or_default()))
+    Err(anyhow!(
+        "no Cloudflare solver answered (HTTP {})",
+        answered.unwrap_or_default()
+    ))
 }
 
 #[cfg(test)]
@@ -285,6 +321,21 @@ mod tests {
             "<title>Just a moment...</title>"
         ));
         assert!(!is_challenge(403, &none, "<h1>Forbidden</h1>"));
+    }
+
+    #[test]
+    fn only_solver_like_answers_count() {
+        assert_eq!(
+            solver_message(r#"{"msg":"FlareSolverr is ready!","version":"1.0"}"#).as_deref(),
+            Some("FlareSolverr is ready!")
+        );
+        assert_eq!(solver_message(r#"{"status":"ok"}"#).as_deref(), Some(""));
+        assert_eq!(
+            solver_message(r#"{"message":"ready"}"#).as_deref(),
+            Some("ready")
+        );
+        assert_eq!(solver_message("<html>router</html>"), None);
+        assert_eq!(solver_message(r#"{"other":"value"}"#), None);
     }
 
     #[test]

@@ -267,6 +267,7 @@ async fn the_api_enables_and_tests_only_scripts_that_exist() {
         crate::api::router(Arc::new(App {
             engine: engine.clone(),
             captchas,
+            login_limiter: Default::default(),
         })),
     );
     let send = |method: Method, uri: &str, body: &str, cookie: Option<&str>| {

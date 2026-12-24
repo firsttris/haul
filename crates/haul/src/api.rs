@@ -26,6 +26,7 @@ use crate::util::{self, now_ms};
 pub struct App {
     pub engine: Arc<Engine>,
     pub captchas: Arc<crate::captcha::Captchas>,
+    pub login_limiter: crate::login_limit::LoginLimiter,
 }
 
 #[derive(Debug)]
@@ -53,7 +54,11 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
     fn from(e: E) -> Self {
         let e = e.into();
         tracing::error!("api: {e:#}");
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"))
+        // Internal errors stay in the log: paths and parser details are nothing for clients.
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            crate::msg!("server_api_internalError"),
+        )
     }
 }
 

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Request, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -10,12 +10,18 @@ use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ApiError, ApiResult, App};
-use crate::crypto::{hash_password, random_token, sha256_hex, verify_password};
+use crate::crypto::{constant_time_eq, hash_password, random_token, sha256_hex, verify_password};
 use crate::db;
 use crate::util::now_ms;
 
 pub const SESSION_COOKIE: &str = "haul_session";
 const SESSION_DAYS: i64 = 30;
+/// Slows down wrong credentials (and hides the time Argon2 took); short in tests.
+const WRONG_LOGIN_DELAY: Duration = if cfg!(test) {
+    Duration::from_millis(5)
+} else {
+    Duration::from_millis(700)
+};
 
 pub async fn ensure_initial_user(app: &App) -> anyhow::Result<()> {
     if let Some((user, pass)) = &app.engine.cfg.initial_user {
@@ -44,7 +50,7 @@ async fn session_valid(app: &App, token: &str) -> bool {
 
 pub async fn token_valid(app: &App, token: &str) -> bool {
     match db::get_setting(&app.engine.db, "auth.api_token").await {
-        Ok(Some(hash)) if hash == sha256_hex(token) => true,
+        Ok(Some(hash)) if constant_time_eq(hash.as_bytes(), sha256_hex(token).as_bytes()) => true,
         _ => crate::api_tokens::valid(&app.engine.db, token).await,
     }
 }
@@ -110,7 +116,20 @@ pub struct Credentials {
     password: String,
 }
 
-async fn new_session(app: &App, jar: CookieJar) -> ApiResult<CookieJar> {
+/// Whether a TLS-terminating proxy in front of Haul says the request was HTTPS.
+fn request_is_https(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next())
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("https"))
+}
+
+fn cookie_secure(app: &App, headers: &HeaderMap) -> bool {
+    app.engine.cfg.cookie_secure || request_is_https(headers)
+}
+
+async fn new_session(app: &App, jar: CookieJar, secure: bool) -> ApiResult<CookieJar> {
     let token = random_token();
     sqlx::query("INSERT INTO sessions(token_hash, expires_at) VALUES(?, ?)")
         .bind(sha256_hex(&token))
@@ -125,9 +144,43 @@ async fn new_session(app: &App, jar: CookieJar) -> ApiResult<CookieJar> {
         .path("/")
         .http_only(true)
         .same_site(SameSite::Lax)
+        .secure(secure)
         .max_age(time_days(SESSION_DAYS))
         .build();
     Ok(jar.add(cookie))
+}
+
+/// Argon2 uses ~19 MiB per run: run at most two at once, and off the tokio worker threads.
+static HASH_GATE: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> =
+    std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(2)));
+
+async fn hash_permit() -> tokio::sync::OwnedSemaphorePermit {
+    HASH_GATE
+        .clone()
+        .acquire_owned()
+        .await
+        .expect("the hash gate stays open")
+}
+
+async fn verify_off_thread(password: String, hash: String) -> bool {
+    let _permit = hash_permit().await;
+    tokio::task::spawn_blocking(move || verify_password(&password, &hash))
+        .await
+        .unwrap_or(false)
+}
+
+async fn hash_off_thread(password: String) -> ApiResult<String> {
+    let _permit = hash_permit().await;
+    Ok(tokio::task::spawn_blocking(move || hash_password(&password)).await??)
+}
+
+fn locked(app: &App) -> Option<ApiError> {
+    app.login_limiter.locked_for().map(|wait| {
+        ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            crate::msg!("server_auth_tooManyAttempts", seconds = wait),
+        )
+    })
 }
 
 fn time_days(days: i64) -> time::Duration {
@@ -137,8 +190,12 @@ fn time_days(days: i64) -> time::Duration {
 pub async fn setup(
     State(app): State<Arc<App>>,
     jar: CookieJar,
+    headers: HeaderMap,
     Json(c): Json<Credentials>,
 ) -> ApiResult<(CookieJar, StatusCode)> {
+    if let Some(locked) = locked(&app) {
+        return Err(locked);
+    }
     if app.engine.cfg.desktop_token.is_some() {
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
@@ -155,36 +212,55 @@ pub async fn setup(
         ));
     }
     if c.user.trim().is_empty() || c.password.len() < 8 {
+        app.login_limiter.record_failure();
         return Err(ApiError::bad_request(crate::msg!(
             "server_auth_credentialsRequired"
         )));
     }
     db::set_setting(&app.engine.db, "auth.user", c.user.trim()).await?;
-    db::set_setting(
-        &app.engine.db,
-        "auth.password",
-        &hash_password(&c.password)?,
-    )
-    .await?;
-    Ok((new_session(&app, jar).await?, StatusCode::NO_CONTENT))
+    let hash = hash_off_thread(c.password).await?;
+    db::set_setting(&app.engine.db, "auth.password", &hash).await?;
+    app.login_limiter.record_success();
+    let secure = cookie_secure(&app, &headers);
+    Ok((
+        new_session(&app, jar, secure).await?,
+        StatusCode::NO_CONTENT,
+    ))
 }
 
 pub async fn login(
     State(app): State<Arc<App>>,
     jar: CookieJar,
+    headers: HeaderMap,
     Json(c): Json<Credentials>,
 ) -> ApiResult<(CookieJar, StatusCode)> {
+    if let Some(locked) = locked(&app) {
+        return Err(locked);
+    }
     let user = db::get_setting(&app.engine.db, "auth.user").await?;
     let hash = db::get_setting(&app.engine.db, "auth.password").await?;
-    let ok = matches!((user, hash), (Some(u), Some(h)) if u == c.user.trim() && verify_password(&c.password, &h));
-    if !ok {
-        tokio::time::sleep(Duration::from_millis(700)).await;
+    // Both checks always run, so the time taken does not tell whether the user name was right.
+    let user_ok = user
+        .as_deref()
+        .is_some_and(|u| constant_time_eq(u.as_bytes(), c.user.trim().as_bytes()));
+    let pass_ok = match hash {
+        Some(h) => verify_off_thread(c.password.clone(), h).await,
+        None => false,
+    };
+    if !(user_ok && pass_ok) {
+        app.login_limiter.record_failure();
+        tokio::time::sleep(WRONG_LOGIN_DELAY).await;
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,
             crate::msg!("server_auth_wrongCredentials"),
         ));
     }
-    Ok((new_session(&app, jar).await?, StatusCode::NO_CONTENT))
+    app.login_limiter.record_success();
+    let secure = cookie_secure(&app, &headers);
+    Ok((
+        new_session(&app, jar, secure).await?,
+        StatusCode::NO_CONTENT,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -197,20 +273,27 @@ pub struct DesktopToken {
 pub async fn desktop_login(
     State(app): State<Arc<App>>,
     jar: CookieJar,
+    headers: HeaderMap,
     Json(t): Json<DesktopToken>,
 ) -> ApiResult<(CookieJar, StatusCode)> {
     let Some(expected) = &app.engine.cfg.desktop_token else {
         return Err(ApiError::not_found());
     };
-    // Compared as hashes: no timing that tells how much of the token was right
-    if sha256_hex(t.token.trim()) != sha256_hex(expected) {
-        tokio::time::sleep(Duration::from_millis(700)).await;
+    // Compared as hashes in constant time: no timing that tells how much of the token was right
+    let given = sha256_hex(t.token.trim());
+    let wanted = sha256_hex(expected);
+    if !constant_time_eq(given.as_bytes(), wanted.as_bytes()) {
+        tokio::time::sleep(WRONG_LOGIN_DELAY).await;
         return Err(ApiError::new(
             StatusCode::UNAUTHORIZED,
             crate::msg!("server_auth_desktopToken"),
         ));
     }
-    Ok((new_session(&app, jar).await?, StatusCode::NO_CONTENT))
+    let secure = cookie_secure(&app, &headers);
+    Ok((
+        new_session(&app, jar, secure).await?,
+        StatusCode::NO_CONTENT,
+    ))
 }
 
 pub async fn logout(
@@ -242,7 +325,7 @@ pub async fn change_password(
     let hash = db::get_setting(&app.engine.db, "auth.password")
         .await?
         .unwrap_or_default();
-    if !verify_password(&p.current, &hash) {
+    if !verify_off_thread(p.current.clone(), hash).await {
         return Err(ApiError::bad_request(crate::msg!(
             "server_auth_wrongCurrentPassword"
         )));
@@ -252,7 +335,12 @@ pub async fn change_password(
             "server_auth_newPasswordTooShort"
         )));
     }
-    db::set_setting(&app.engine.db, "auth.password", &hash_password(&p.new)?).await?;
+    let hash = hash_off_thread(p.new.clone()).await?;
+    db::set_setting(&app.engine.db, "auth.password", &hash).await?;
+    // The new password ends every session: a stolen cookie must not outlive it.
+    sqlx::query("DELETE FROM sessions")
+        .execute(&app.engine.db)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -268,3 +356,6 @@ pub async fn rotate_token(State(app): State<Arc<App>>) -> ApiResult<Json<NewToke
     db::set_setting(&app.engine.db, "auth.api_token", &sha256_hex(&token)).await?;
     Ok(Json(NewToken { token }))
 }
+
+#[cfg(test)]
+mod tests;

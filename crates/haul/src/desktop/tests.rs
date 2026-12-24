@@ -34,7 +34,11 @@ async fn router(dir: &std::path::Path, desktop_token: Option<&str>) -> Router {
     let events = Events::new();
     let captchas = Arc::new(crate::captcha::Captchas::new(events.clone()));
     let engine = Engine::new(db, cfg, plugins, events).await.unwrap();
-    let app = Arc::new(App { engine, captchas });
+    let app = Arc::new(App {
+        engine,
+        captchas,
+        login_limiter: Default::default(),
+    });
     Router::new().nest("/api", crate::api::router(app))
 }
 
