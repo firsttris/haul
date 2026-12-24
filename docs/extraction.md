@@ -37,7 +37,12 @@ The package then shows which part is missing, for example
 
 ## Archive passwords
 
-For a protected archive, Haul tries in this order:
+When several archives in the same package share a password, Haul tries the last successful
+non-empty password first for each remaining archive in that run. This also applies when you
+extract a folder manually.
+
+For the first archive, or if that password fails, Haul follows the usual order and skips
+passwords it has already tried for that archive:
 
 1. no password,
 2. the package's password (link grabber or Click'n'Load),
@@ -45,7 +50,8 @@ For a protected archive, Haul tries in this order:
 4. the list under **Settings → Extraction → Archive passwords**.
 
 If none fits, Haul asks in the banner at the top, up to three times. This can be turned off. The
-password that opened an archive moves to the top of the list, so it is tried first next time.
+password that opened an archive moves to the top of the saved list. A new extraction run starts
+with the usual order.
 
 ## Settings
 
