@@ -79,9 +79,11 @@ Radarr, Sonarr, Lidarr and Magazarr can send their downloads to Haul (0.1.24 or 
 
 ## Supported hosters
 
-1fichier · Datanodes · ddownload · DepositFiles · FileJoker · FileQ · Filekeeper · Filer.net · Gofile ·
-Google Drive · Keep2Share · MEGA · Mediafire · MegaUp · RapidGator · Send (send.now, send.cm, tusfiles, userscloud) ·
-Turbobit, and the multihosters Real-Debrid, AllDebrid, Debrid-Link and LinkSnappy with your account there.
+1fichier · AkiraBox · Alfafile · BuzzHeavier · ClicknUpload · Datanodes · ddownload · DepositFiles · FileJoker ·
+FileQ · Filekeeper · Filer.net · FreeDlink · Gofile · Google Drive · Hitfile · IronFiles · Katfile ·
+Keep2Share (with FileBoom and TezFiles) · KrakenFiles · MdiaLoad · MEGA · Mediafire · MegaUp · MultiUp ·
+NitroFlare · RapidGator · RapidRAR · Send (send.now, send.cm, tusfiles, userscloud) · Turbobit,
+and the multihosters Real-Debrid, AllDebrid, Debrid-Link and LinkSnappy with your account there.
 
 Plus every direct HTTP(S) link. What works without an account, with one and for folders, and each hoster's domains:
 [Hosters](https://firsttris.github.io/haul/hosters.html).
