@@ -9,6 +9,7 @@
  *   `REFERER` and `USR_LOGIN` to the page itself (JD findFormDownload1Free, 2026-08).
  * - download2 wants a `device_id`, a random UUID the site keeps in the browser.
  * - The countdown `var estimated_time` counts tenths of a second (JD regexWaittime).
+ * - A premium download can ask for a captcha too (JD findFormDownload2Premium).
  * - The account page shows the traffic of the day as "used / max" (JD, 2026-10).
  */
 import { definePlugin, match, PluginError, parseSize } from '@haul/plugin-sdk';
@@ -34,6 +35,7 @@ export default definePlugin(
     // JD getMaxChunks: 1 for guests and free accounts, 2 with premium.
     freeMaxConnections: 1,
     maxConnections: 2,
+    premiumCaptcha: true,
     scriptNamePattern: /var\s+FNAME\s*=\s*"([^"]+)"/,
     offlinePatterns: [/\/404-remove/i, />\s*The file was deleted by its owner/i, ...DEFAULT_OFFLINE],
     validUntilPatterns: [/until\s*(?:<b>)?\s*(\d{4}-\d{2}-\d{2}\s[\d:]+)\s*</i],

@@ -50,4 +50,13 @@ describe('Katfile', () => {
     const ctx = fakeCtx({ 'GET https://katfile.com/?op=my_account': { body: account } }, { id: 1, user: 'user', secret: 'secret' });
     expect(await plugin.checkAccount!(ctx)).toMatchObject({ premium: true, validUntil: Date.UTC(2099, 11, 30, 12), trafficLeft: 150 * 1024 ** 3 });
   });
+
+  // JD findFormDownload2Premium (2022-01-07): a captcha in premium mode too.
+  it('solves the captcha of the premium download', async () => {
+    const premium = `<a href="/?op=logout">Logout</a><form name="F1" method="POST"><input type="hidden" name="op" value="download2">
+      <input type="hidden" name="id" value="abcdefghijkl"><div class="g-recaptcha" data-sitekey="KEY"></div></form>`;
+    const ctx = fakeCtx({ ...page(premium), [`POST ${LINK}`]: { body: `<a href="${CDN}">download</a>` } }, { id: 1, user: 'user', secret: 'secret' });
+    expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: CDN });
+    expect(ctx.requests.find((r) => r.method === 'POST')?.form?.['g-recaptcha-response']).toBe('CAPTCHA-TOKEN');
+  });
 });

@@ -62,6 +62,7 @@ interface FileInfo {
 const both = (text: string) => ({ de: `NitroFlare: ${text}`, en: `NitroFlare: ${text}` });
 const PREMIUM_ONLY = { de: 'NitroFlare: Datei nur mit Premium-Account ladbar', en: 'NitroFlare: file can only be downloaded with a premium account' };
 const notFound = () => new OfflineError({ de: 'NitroFlare: Datei nicht gefunden', en: 'NitroFlare: file not found' });
+const folderGone = () => new OfflineError({ de: 'NitroFlare: Ordner leer oder gelöscht', en: 'NitroFlare: folder empty or deleted' });
 const seconds = (minutes: number) => minutes * 60;
 
 function fileId(link: string): string {
@@ -138,18 +139,26 @@ function credentials(ctx: Ctx): { user: string; premiumKey: string } | null {
   return { user: account.user.trim(), premiumKey: account.secret };
 }
 
+interface KeyInfo {
+  status?: string;
+  trafficLeft?: number | string;
+  expiryDate?: string | number;
+}
+
+const keyInfo = (ctx: Ctx, login: { user: string; premiumKey: string }) => api<KeyInfo>(ctx, 'getKeyInfo', login);
+const isPremium = (key: KeyInfo) => key.status === 'active';
+
 /** Errors of the free download's pages (JD handleErrors). */
 function checkFree(html: string): void {
   if (/The captcha wasn't entered correctly|You have to fill the captcha/i.test(html)) {
     throw new TemporaryError({ de: 'NitroFlare: Captcha falsch', en: 'NitroFlare: wrong captcha' });
   }
   if (/File doesn't exist/i.test(html)) throw notFound();
-  if (/This file is available with (?:premium key|Premium) only|Free downloading is not possible/i.test(html)) {
-    const minutes = /You have to wait (\d+) minutes/i.exec(html)?.[1];
-    if (!minutes) throw new PluginError('fatal', PREMIUM_ONLY);
-  }
+  if (/This file is available with (?:premium key|Premium) only/i.test(html)) throw new PluginError('fatal', PREMIUM_ONLY);
   const limits: Array<[RegExp, number, { de: string; en: string }]> = [
     [/You have to wait \d+ minutes?/i, 0, { de: 'NitroFlare: Wartezeit bis zum nächsten Download', en: 'NitroFlare: waiting for the next download' }],
+    // Without a time (JD: ERROR_IP_BLOCKED with its default of an hour).
+    [/Free downloading is not possible/i, 60, { de: 'NitroFlare: Free-Download gerade nicht möglich', en: 'NitroFlare: no free download possible right now' }],
     [
       /You can't use free download with a VPN|To continue this download please/i,
       60,
@@ -194,6 +203,7 @@ interface FolderPage {
 async function folderPage(ctx: Ctx, userId: string, folder: string, page: number): Promise<FolderPage> {
   const form = { userId, folder, page: String(page), perPage: String(PER_PAGE) };
   const res = await ctx.http.post(`${SITE}/ajax/folder.php`, form, { headers: XHR });
+  if (res.status === 404) throw folderGone();
   try {
     return res.json<FolderPage>();
   } catch {
@@ -208,6 +218,8 @@ export default definePlugin({
   domains: ['nitroflare.com', 'nitroflare.net', 'nitro.download'],
   matches: [FILE, FOLDER],
   accountRequired: false,
+  // JD controlFree: guests start one download at a time, else every file asks for its captcha.
+  serial: true,
   account: {
     userLabel: { de: 'E-Mail', en: 'E-mail' },
     secretLabel: { de: 'Passwort', en: 'Password' },
@@ -220,13 +232,13 @@ export default definePlugin({
   async checkAccount(ctx): Promise<AccountInfo> {
     const login = credentials(ctx);
     if (!login) throw new AccountError({ de: 'NitroFlare: kein Account', en: 'NitroFlare: no account' });
-    const key = await api<{ status?: string; trafficLeft?: number | string; expiryDate?: string | number }>(ctx, 'getKeyInfo', login);
+    const key = await keyInfo(ctx, login);
     // `0` without premium.
     const until = parseDate(`${key.expiryDate}`);
     const left = Number(key.trafficLeft ?? Number.NaN);
     return {
       valid: true,
-      premium: key.status === 'active',
+      premium: isPremium(key),
       validUntil: until,
       trafficLeft: Number.isFinite(left) ? left : undefined,
     };
@@ -248,7 +260,7 @@ export default definePlugin({
       .flatMap((page) => page.files ?? [])
       .filter((file) => file.url)
       .map((file): CrawledFile => ({ url: resolveUrl(`${SITE}/`, file.url ?? ''), name: file.name, size: parseSize(file.size) }));
-    if (!files.length) throw new OfflineError({ de: 'NitroFlare: Ordner leer oder gelöscht', en: 'NitroFlare: folder empty or deleted' });
+    if (!files.length) throw folderGone();
     return { packageName: first.name, files };
   },
 
@@ -257,7 +269,8 @@ export default definePlugin({
     const login = credentials(ctx);
     const file = await info(ctx, id);
     if (!file) throw notFound();
-    if (login) {
+    // The API only serves premium; an account without it downloads like a guest (JD handlePremium).
+    if (login && isPremium(await keyInfo(ctx, login))) {
       const { url } = await api<{ url?: string }>(ctx, 'getDownloadLink', { file: id, ...login });
       if (!url) throw new TemporaryError({ de: 'NitroFlare: kein Download-Link erhalten', en: 'NitroFlare: no download link received' }, seconds(5));
       return { url, ...metadata(file) };

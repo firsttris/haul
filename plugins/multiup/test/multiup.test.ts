@@ -65,4 +65,17 @@ describe('MultiUp', () => {
     const ctx = fakeCtx({ [`GET ${SITE}/en/mirror/${A}`]: { body: '<div class="h-captcha" data-sitekey="KEY"></div>' } });
     await expect(plugin.crawl!(`${SITE}/${A}`, ctx)).rejects.toMatchObject({ haulKind: 'temporary' });
   });
+
+  it('keeps the other files of a project when one is gone', async () => {
+    const ctx = fakeCtx({
+      [`GET ${SITE}/en/project/`]: { body: `<a href="/download/${A}/one.zip"></a><a href="/download/${B}/two.zip"></a>` },
+      [`GET ${SITE}/en/mirror/${A}`]: { status: 404 },
+      [`GET ${SITE}/en/mirror/${B}`]: mirrors(B),
+    });
+    expect((await plugin.crawl!(`${SITE}/project/${'c'.repeat(32)}`, ctx)).files).toHaveLength(2);
+  });
+
+  it("knows JDownloader's fourth domain", () => {
+    expect(plugin.matches.some((re) => re.test(`https://goflix.sbs/en/mirror/${A}`))).toBe(true);
+  });
 });

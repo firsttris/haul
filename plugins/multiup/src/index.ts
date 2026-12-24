@@ -17,7 +17,7 @@ import type { CrawledFile, Ctx } from '@haul/plugin-sdk';
 import { decodeHtml, definePlugin, findCaptcha, match, OfflineError, PluginError, TemporaryError } from '@haul/plugin-sdk';
 
 const SITE = 'https://multiup.io';
-const HOST = '^https?://(?:www\\.)?multiup\\.(?:io|eu|org)';
+const HOST = '^https?://(?:www\\.)?(?:multiup\\.(?:io|eu|org)|goflix\\.sbs)';
 const PROJECT = new RegExp(`${HOST}/(?:[a-z]{2}/)?project/([a-f0-9]{32})`, 'i');
 const FILE = new RegExp(`${HOST}/(?:(?:[a-z]{2}/)?(?:download|mirror)/|(?:[a-z]{2}/)?fichiers/download/|\\?lien=|(?:[a-z]{2}/)?)([a-f0-9]{32})`, 'i');
 /** Hosters MultiUp uploads to that Haul has a plugin for. */
@@ -103,7 +103,7 @@ export default definePlugin({
   id: 'multiup',
   name: 'MultiUp',
   version: 1,
-  domains: ['multiup.io', 'multiup.eu', 'multiup.org'],
+  domains: ['multiup.io', 'multiup.eu', 'multiup.org', 'goflix.sbs'],
   matches: [PROJECT, FILE],
   accountRequired: false,
 
@@ -117,7 +117,12 @@ export default definePlugin({
     const html = await load(ctx, `project/${project}`);
     const hashes = new Set([...html.matchAll(/href="[^"]*\/download\/([a-f0-9]{32})/gi)].map((m) => m[1]));
     const files: CrawledFile[] = [];
-    for (const hash of hashes) files.push(...(await mirrors(ctx, hash)));
+    // A file that is gone must not take the rest of the project with it.
+    const orNone = (error: unknown): CrawledFile[] => {
+      if (error instanceof OfflineError) return [];
+      throw error;
+    };
+    for (const hash of hashes) files.push(...(await mirrors(ctx, hash).catch(orNone)));
     if (!files.length) throw noMirror();
     return { packageName: match(html, /content="Show files in the project (.+?) \([a-f0-9]{32}\)"/i), files };
   },

@@ -34,14 +34,23 @@ describe('Alfafile links', () => {
   });
 });
 
+describe('Alfafile folders', () => {
+  it('does not call a folder deleted when the site has a problem', async () => {
+    const ctx = fakeCtx({ [`GET ${SITE}/folder/F1`]: { status: 503, body: 'Service Unavailable' } });
+    await expect(plugin.crawl!(`${SITE}/folder/F1`, ctx)).rejects.toMatchObject({ haulKind: 'temporary' });
+  });
+});
+
 describe('Alfafile premium', () => {
   const FILE = json({ file: { name: 'archive.zip', size: 1048576, hash: 'd41d8cd98f00b204e9800998ecf8427e' } });
   const LOGIN = json({ token: 'NEW', user: { is_premium: true } });
+  const PREMIUM = { [`GET ${API}/user/info`]: json({ user: { is_premium: true } }) };
 
   it('logs in and takes the link from the API', async () => {
     const ctx = fakeCtx(
       {
         [`GET ${API}/user/login?login=user%40example.com&password=secret`]: LOGIN,
+        ...PREMIUM,
         [`GET ${API}/file/info`]: FILE,
         [`GET ${API}/file/download`]: json({ download_url: CDN }),
       },
@@ -54,7 +63,7 @@ describe('Alfafile premium', () => {
       hash: { type: 'md5', value: 'd41d8cd98f00b204e9800998ecf8427e' },
       maxConnections: 5,
     });
-    // One login for both calls: the token is kept.
+    // One login for all calls: the token is kept.
     expect(ctx.requests.filter((r) => r.url.includes('user/login'))).toHaveLength(1);
   });
 
@@ -73,7 +82,7 @@ describe('Alfafile premium', () => {
   });
 
   it('tells a wrong login, a missing file and a wait apart', async () => {
-    const failing = (route: FakeRoute) => fakeCtx({ [`GET ${API}/user/login`]: LOGIN, [`GET ${API}/file/info`]: route }, ACCOUNT);
+    const failing = (route: FakeRoute) => fakeCtx({ [`GET ${API}/user/login`]: LOGIN, ...PREMIUM, [`GET ${API}/file/info`]: route }, ACCOUNT);
     await expect(plugin.checkAccount!(fakeCtx({ [`GET ${API}/user/login`]: json(null, 401, 'Unauthorized') }, ACCOUNT))).rejects.toMatchObject({
       haulKind: 'account',
     });
@@ -109,5 +118,27 @@ describe('Alfafile free downloads', () => {
     ['This file can be downloaded by premium users only', 'fatal', undefined],
   ])('understands "%s"', async (html, haulKind, haulWait) => {
     await expect(plugin.resolve(LINK, free(start({ html })))).rejects.toMatchObject({ haulKind, ...(haulWait && { haulWait }) });
+  });
+
+  // JD handlePremium: a free account downloads like a guest.
+  it('downloads the free way with an account without premium', async () => {
+    const ctx = fakeCtx(
+      {
+        [`GET ${API}/user/login`]: json({ token: 'T', user: { is_premium: false } }),
+        [`GET ${API}/user/info`]: json({ user: { is_premium: false } }),
+        [`GET ${API}/file/info`]: json({ file: { name: 'archive.zip' } }),
+        [`GET ${API}/file/download`]: json(null, 409, "Conflict. DOWNLOAD::ERROR::You can't download not more than 1 file at a time in free mode."),
+        [`GET ${LINK}`]: { body: PAGE },
+        [`GET ${SITE}/download/start_timer/AbC1`]: start({ html: '', redirect_url: '/next', timer: 5 }),
+        [`GET ${SITE}/next`]: { body: `<a href="${CDN}" class="big_button"><span>Download</span></a>` },
+      },
+      ACCOUNT,
+    );
+    expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: CDN, maxConnections: 1, ranges: false });
+  });
+
+  // JD getMaxSimultanFreeDownloadNum: 1.
+  it('asks guests for one captcha at a time', () => {
+    expect(plugin.serial).toBe(true);
   });
 });

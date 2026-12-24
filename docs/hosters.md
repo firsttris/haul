@@ -67,7 +67,7 @@ The plugins also recognise the other domains of these hosters:
 | MdiaLoad | down.mdiaload.com |
 | MEGA | mega.nz, mega.co.nz |
 | Mediafire | mediafire.com, mfi.re |
-| MultiUp | multiup.io, multiup.eu, multiup.org |
+| MultiUp | multiup.io, multiup.eu, multiup.org, goflix.sbs |
 | NitroFlare | nitroflare.com, nitroflare.net, nitro.download |
 | RapidGator | rapidgator.net, rg.to, rapidgator.asia |
 | RapidRAR | rapidrar.com, rapidrar.cloud |

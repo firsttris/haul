@@ -64,7 +64,11 @@ async function status(ctx: Ctx): Promise<Status> {
     const reason = login.message ? ` (${login.message})` : '';
     throw new AccountError({ de: `IronFiles: Anmeldung fehlgeschlagen${reason}`, en: `IronFiles: login failed${reason}` });
   }
-  return call<Status>(ctx, 'accountStatus');
+  const state = await call<Status>(ctx, 'accountStatus');
+  if (state.error) {
+    throw new TemporaryError({ de: 'IronFiles: Anmeldung ohne Sitzung', en: 'IronFiles: login without a session' }, 5 * 60);
+  }
+  return state;
 }
 
 export default definePlugin({

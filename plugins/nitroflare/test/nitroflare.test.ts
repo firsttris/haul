@@ -44,18 +44,26 @@ describe('NitroFlare links', () => {
   });
 });
 
+describe('NitroFlare folders', () => {
+  it('knows a deleted folder', async () => {
+    const ctx = fakeCtx({ [`POST ${SITE}/ajax/folder.php`]: { status: 404, body: '<h1>Not Found</h1>' } });
+    await expect(plugin.crawl!(`${SITE}/folder/12/L2ZvbGRlcg==`, ctx)).rejects.toMatchObject({ haulKind: 'offline' });
+  });
+});
+
 describe('NitroFlare premium', () => {
+  const KEY = { [`GET ${API}/getKeyInfo`]: success({ status: 'active', expiryDate: '2099-12-30 12:00:00' }) };
   const DOWNLOAD = `GET ${API}/getDownloadLink?file=ABC123DEF456&user=user%40example.com&premiumKey=pass%20word`;
 
   it('takes the link from the API', async () => {
-    const ctx = fakeCtx({ ...info(), [DOWNLOAD]: success({ url: CDN }) }, ACCOUNT);
+    const ctx = fakeCtx({ ...info(), ...KEY, [DOWNLOAD]: success({ url: CDN }) }, ACCOUNT);
     expect(await plugin.resolve(LINK, ctx)).toEqual({ url: CDN, ...METADATA });
   });
 
   it('solves the captcha of the API and asks again', async () => {
     const answers = [failure(12, 'Captcha required.'), success({ url: CDN })];
     const ctx = fakeCtx(
-      { ...info(), [DOWNLOAD]: () => answers.shift()!, [`POST ${API}/solveCaptcha`]: { body: 'passed' }, [`GET ${API}/solveCaptcha`]: { body: '' } },
+      { ...info(), ...KEY, [DOWNLOAD]: () => answers.shift()!, [`POST ${API}/solveCaptcha`]: { body: 'passed' }, [`GET ${API}/solveCaptcha`]: { body: '' } },
       ACCOUNT,
     );
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: CDN });
@@ -69,7 +77,7 @@ describe('NitroFlare premium', () => {
     [8, 'account'],
     [99, 'temporary'],
   ])('takes error %i as %s', async (code, haulKind) => {
-    await expect(plugin.resolve(LINK, fakeCtx({ ...info(), [DOWNLOAD]: failure(code) }, ACCOUNT))).rejects.toMatchObject({ haulKind });
+    await expect(plugin.resolve(LINK, fakeCtx({ ...info(), ...KEY, [DOWNLOAD]: failure(code) }, ACCOUNT))).rejects.toMatchObject({ haulKind });
   });
 
   it('reads the account', async () => {
@@ -121,5 +129,37 @@ describe('NitroFlare free downloads', () => {
   it('does not try files for premium users', async () => {
     const ctx = fakeCtx(info({ ...FILE, premiumOnly: true }));
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'fatal' });
+  });
+
+  // JD handleErrors: ERROR_IP_BLOCKED, the hoster waits; only the "Premium only" texts mean premium.
+  it('takes "Free downloading is not possible" without a time as a limit, not as a premium file', async () => {
+    await expect(plugin.resolve(LINK, free('Free downloading is not possible.'))).rejects.toMatchObject({
+      haulKind: 'temporary',
+      haulScope: 'hoster',
+      haulWait: 3600,
+    });
+  });
+
+  // JD handlePremium: a free account downloads like a guest, the API only serves premium.
+  it('downloads the free way with an account without premium', async () => {
+    const ctx = fakeCtx(
+      {
+        ...info(),
+        [`GET ${API}/getKeyInfo`]: success({ status: 'inactive', expiryDate: 0 }),
+        [`GET ${API}/getDownloadLink`]: failure(1, 'Access denied'),
+        [`POST ${SITE}/ajax/setCookie.php`]: { body: '' },
+        [`POST ${LINK}`]: { body: PAGE },
+        [`POST ${SITE}/ajax/freeDownload.php`]: (req: HttpRequest) => ({
+          body: req.form?.method === 'startTimer' ? '1' : `<a href="${CDN}">Click here to download</a>`,
+        }),
+      },
+      ACCOUNT,
+    );
+    expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: CDN, maxConnections: 1, ranges: false });
+  });
+
+  // JD controlFree: else every file asks for its captcha at once and only one download may start.
+  it('asks guests for one captcha at a time', () => {
+    expect(plugin.serial).toBe(true);
   });
 });

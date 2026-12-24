@@ -99,6 +99,9 @@ async function authorized<T>(ctx: Ctx, method: string, params: Record<string, st
   return answer.response;
 }
 
+const userInfo = async (ctx: Ctx) => (await authorized<{ user?: User }>(ctx, 'user/info')).user;
+const isPremium = (user?: User) => Boolean(Number(user?.is_premium ?? 0));
+
 async function filePage(ctx: Ctx, id: string): Promise<HttpResponse | null> {
   ctx.cookies.set(SITE, 'lang=en; Path=/');
   const page = await ctx.http.get(`${SITE}/file/${id}`);
@@ -174,6 +177,8 @@ export default definePlugin({
   domains: ['alfafile.net'],
   matches: [FILE, FOLDER],
   accountRequired: false,
+  // JD getMaxSimultanFreeDownloadNum: 1.
+  serial: true,
   account: {
     userLabel: { de: 'E-Mail', en: 'E-mail' },
     secretLabel: { de: 'Passwort', en: 'Password' },
@@ -181,12 +186,12 @@ export default definePlugin({
   },
 
   async checkAccount(ctx): Promise<AccountInfo> {
-    const { user } = await authorized<{ user?: User }>(ctx, 'user/info');
+    const user = await userInfo(ctx);
     const until = Number(user?.premium_end_time ?? 0) * 1000;
     const left = Number(user?.traffic?.left ?? Number.NaN);
     return {
       valid: true,
-      premium: Boolean(Number(user?.is_premium ?? 0)),
+      premium: isPremium(user),
       validUntil: until > 0 ? until : undefined,
       trafficLeft: Number.isFinite(left) ? left : undefined,
     };
@@ -202,8 +207,11 @@ export default definePlugin({
     if (!folder) return { files: [{ url: link }] };
     ctx.cookies.set(SITE, 'lang=en; Path=/');
     const page = await ctx.http.get(`${SITE}/folder/${folder}`);
+    const gone = () => new OfflineError({ de: 'Alfafile: Ordner leer oder gelöscht', en: 'Alfafile: folder empty or deleted' });
+    if (page.status === 404) throw gone();
+    if (!page.ok()) throw new TemporaryError(both(`HTTP ${page.status}`), 5 * 60);
     const ids = new Set([...page.body.matchAll(/"(?:https?:\/\/(?:www\.)?alfafile\.net)?\/file\/([a-z0-9]+)/gi)].map((m) => m[1]));
-    if (page.status === 404 || !ids.size) throw new OfflineError({ de: 'Alfafile: Ordner leer oder gelöscht', en: 'Alfafile: folder empty or deleted' });
+    if (!ids.size) throw gone();
     return {
       packageName: match(page.body, /class="ico_folder"[^>]*>\s*<\/span>([^<]+)<em/i),
       files: [...ids].map((id) => ({ url: `${SITE}/file/${id}` })),
@@ -212,7 +220,8 @@ export default definePlugin({
 
   async resolve(link, ctx) {
     const id = fileId(link);
-    if (ctx.account.get()) {
+    // An account without premium downloads like a guest (JD handlePremium).
+    if (ctx.account.get() && isPremium(await userInfo(ctx))) {
       const { file } = await authorized<{ file?: { name?: string; size?: number | string; hash?: string } }>(ctx, 'file/info', { file_id: id });
       const { download_url: url } = await authorized<{ download_url?: string }>(ctx, 'file/download', { file_id: id });
       if (!url) throw noLink();

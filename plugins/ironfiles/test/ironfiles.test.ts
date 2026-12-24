@@ -56,4 +56,9 @@ describe('IronFiles', () => {
     const ctx = fakeCtx({ ...INFO, [`GET ${SITE}/api/accountStatus`]: PREMIUM, [`GET ${START}`]: { body: '<html></html>' } }, ACCOUNT);
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary' });
   });
+
+  it('does not take an account as checked when the login left no session', async () => {
+    const ctx = fakeCtx({ [`GET ${SITE}/api/accountStatus`]: LOGGED_OUT, [`POST ${SITE}/api/auth`]: json({ result: true }) }, ACCOUNT);
+    await expect(plugin.checkAccount!(ctx)).rejects.toMatchObject({ haulKind: 'temporary' });
+  });
 });

@@ -57,6 +57,8 @@ export interface XfsConfig {
   offlinePatterns?: RegExp[];
   namePatterns?: RegExp[];
   sizePatterns?: RegExp[];
+  /** The site can ask for a captcha in the premium download too (JD KatfileCom findFormDownload2Premium). */
+  premiumCaptcha?: boolean;
   /** The file name in a script of the page (katfile: `var FNAME`); goes before `namePatterns`. */
   scriptNamePattern?: RegExp;
   /** A SHA-256 shown on the file page (JD SendNow: "SHA-256 : </b> …"), checked after the download. */
@@ -1044,6 +1046,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
         delete fields.method_free;
         fields.method_premium = 'Premium Download';
         if (needsPassword(visible(res.body), form.html)) await fillPassword(ctx, pw, fields);
+        if (cfg.premiumCaptcha) await solveCaptcha(ctx, form, fields, res);
         steps.push(fields.op ?? '?');
         res = await http.post(resolveUrl(res.url || url, form.action || res.url || url), fields, { followRedirects: false });
       }
