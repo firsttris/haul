@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { post } from '../api';
 import { bytes, speed } from '../format';
 import { useLive } from '../live';
@@ -6,14 +6,24 @@ import * as m from '../paraglide/messages';
 import { IconGauge } from './icons';
 import { useSettings, useStats } from './Layout';
 
+/** Lives with the page, which shows its error. */
+export function useSpeedSwitch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (slow: boolean) => post('/speed', { slow }),
+    // Pending until the new state is there: the next click must not send the old one again.
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['stats'] }),
+  });
+}
+
 /** The total speed with the limit that holds now, and the switch to the slow one. */
-export function SpeedTotal() {
+export function SpeedTotal({ change }: { change: ReturnType<typeof useSpeedSwitch> }) {
   const { totalSpeed } = useLive();
   const stats = useStats().data;
   const settings = useSettings().data;
-  const change = useMutation({ mutationFn: (slow: boolean) => post('/speed', { slow }) });
   const slow = stats?.slow ?? false;
-  const label = settings ? m.downloads_slow({ value: `${bytes(settings.slowLimitKib * 1024)}/s` }) : '';
+  const limit = settings && Math.min(settings.slowLimitKib, settings.speedLimitKib || settings.slowLimitKib);
+  const label = limit ? m.downloads_slow({ value: `${bytes(limit * 1024)}/s` }) : '';
   return (
     <>
       <div className="speed-total">

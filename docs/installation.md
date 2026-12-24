@@ -326,6 +326,8 @@ Everything else is under **Settings** in the web UI and stored in the database.
 | Parallel downloads | 3 | 1–20; one that waits for a captcha does not count |
 | Connections per file | 4 | 1–16, hosters may allow fewer |
 | Bandwidth limit (KiB/s) | 0, no limit | over all downloads |
+| Slow limit (KiB/s) | 1024 | from 1; for the switch in **Downloads** and the times below, never more than the bandwidth limit |
+| Download slowly every day at these times | off, 08:00 to 22:00 | in the time zone of the browser that set them |
 | Retries | 5 | 0–50 |
 | Extract finished packages automatically | on | |
 | Delete archives after successful extraction | off | |

@@ -19,7 +19,7 @@ import { PageHeader, usePackages, useSettings, useStats } from '../components/La
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
 import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
 import { Select } from '../components/Select';
-import { SpeedTotal } from '../components/SpeedTotal';
+import { SpeedTotal, useSpeedSwitch } from '../components/SpeedTotal';
 import { StatCards } from '../components/StatCards';
 import { describe, diskFull, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { VirtualRows } from '../components/VirtualRows';
@@ -222,6 +222,8 @@ export function DownloadsPage() {
     [live.items, action, remove, captchaLinks],
   );
 
+  const speedSwitch = useSpeedSwitch();
+
   const table = useTable({
     features,
     data: rows,
@@ -247,7 +249,7 @@ export function DownloadsPage() {
   return (
     <>
       <PageHeader title={m.downloads_title()} subtitle={m.downloads_subtitle({ active, queued: waiting, failed })}>
-        <SpeedTotal />
+        <SpeedTotal change={speedSwitch} />
         <button
           type="button"
           className="btn"
@@ -264,20 +266,13 @@ export function DownloadsPage() {
       </PageHeader>
 
       <div className="content">
-        {action.error && (
-          <div className="notice" role="alert">
-            {action.error.message}
-          </div>
-        )}
-        {clear.error && (
-          <div className="notice" role="alert">
-            {clear.error.message}
-          </div>
-        )}
-        {remove.error && (
-          <div className="notice" role="alert">
-            {remove.error.message}
-          </div>
+        {Object.entries({ action, clear, remove, speedSwitch }).map(
+          ([name, { error }]) =>
+            error && (
+              <div key={name} className="notice" role="alert">
+                {error.message}
+              </div>
+            ),
         )}
         {noRoom && (
           <div className="notice" role="status">

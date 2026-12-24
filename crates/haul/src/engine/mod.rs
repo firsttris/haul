@@ -221,7 +221,7 @@ impl Engine {
             let secrets = SecretBox::new(&cfg.app_secret);
             crate::solver::settings::apply(&c.solver, &db, &secrets, &cfg.captcha_solver).await;
         }
-        let speed = speed::Speed::load(&db).await?;
+        let speed = speed::Speed::load(&db, &settings).await?;
         // Anything that was running when the process stopped goes back to the queue;
         // segment progress in the database makes it resume where it left off.
         sqlx::query("UPDATE downloads SET status = ? WHERE status IN (?, ?)")

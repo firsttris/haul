@@ -1,7 +1,7 @@
 //! How fast downloads may load now: at the usual limit, or slowly, by the time of day or
 //! because someone switched it.
 
-use jiff::{tz::TimeZone, Timestamp};
+use jiff::{tz::TimeZone, SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::Engine;
@@ -18,6 +18,19 @@ struct Switch {
     slow: bool,
     /// Whether it was slow by the time of day when it was switched.
     by_time: bool,
+    /// When, in seconds since 1970.
+    at: i64,
+}
+
+impl Switch {
+    /// Whether the times have changed the speed since, also while Haul was off. A day back is
+    /// enough: by then they have been through both.
+    fn is_over(&self, settings: &Settings, now: Timestamp) -> bool {
+        let minutes = (now.as_second() - self.at).clamp(0, 24 * 3600) / 60;
+        (0..=minutes)
+            .map(|ago| now - SignedDuration::from_mins(ago))
+            .any(|at| slow_by_time(settings, at) != self.by_time)
+    }
 }
 
 #[derive(Default)]
@@ -29,10 +42,11 @@ pub struct Speed {
 }
 
 impl Speed {
-    pub(super) async fn load(db: &db::Db) -> anyhow::Result<Self> {
+    pub(super) async fn load(db: &db::Db, settings: &Settings) -> anyhow::Result<Self> {
         let switch = db::get_setting(db, SWITCH).await?;
+        let switch: Option<Switch> = switch.and_then(|s| serde_json::from_str(&s).ok());
         Ok(Self {
-            switch: switch.and_then(|s| serde_json::from_str(&s).ok()),
+            switch: switch.filter(|s| !s.is_over(settings, Timestamp::now())),
             ..Self::default()
         })
     }
@@ -52,7 +66,8 @@ impl Engine {
 
     pub(super) async fn switch_speed_at(&self, slow: bool, now: Timestamp) -> anyhow::Result<()> {
         let by_time = slow_by_time(&self.settings(), now);
-        let switch = Switch { slow, by_time };
+        let at = now.as_second();
+        let switch = Switch { slow, by_time, at };
         db::set_setting(&self.db, SWITCH, &serde_json::to_string(&switch)?).await?;
         self.speed.lock().unwrap().switch = Some(switch);
         self.apply_speed(now);
@@ -64,11 +79,15 @@ impl Engine {
         let settings = self.settings();
         let by_time = slow_by_time(&settings, now);
         let mut speed = self.speed.lock().unwrap();
-        // Used up. The stored one is ignored for the same reason after a restart.
+        // The stored one is found to be over when it is loaded.
         speed.switch = speed.switch.filter(|s| s.by_time == by_time);
         let slow = speed.switch.map_or(by_time, |s| s.slow);
         let limit = match slow {
-            true => settings.slow_limit_kib,
+            // Never faster than usual, whatever the slow limit says.
+            true => match settings.speed_limit_kib {
+                0 => settings.slow_limit_kib,
+                usual => usual.min(settings.slow_limit_kib),
+            },
             false => settings.speed_limit_kib,
         };
         if (speed.slow, speed.limit) == (slow, limit) {

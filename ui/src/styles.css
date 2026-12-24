@@ -548,6 +548,7 @@ a {
   text-align: left;
   cursor: pointer;
 }
+.input:disabled,
 .select:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1882,7 +1883,8 @@ pre.code {
 /* High contrast drops background and shadow: the chosen one keeps a frame */
 @media (forced-colors: active) {
   .settings-nav a.active,
-  .segments button.on {
+  .segments button.on,
+  .slow-switch[aria-pressed="true"] {
     outline: 1px solid CanvasText;
     outline-offset: -1px;
   }

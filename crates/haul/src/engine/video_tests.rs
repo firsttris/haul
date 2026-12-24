@@ -310,3 +310,17 @@ async fn a_yt_dlp_that_cannot_run_does_not_turn_files_into_videos() {
     assert!(s.root.join("done/file/file.bin").is_file());
     s.e.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_video_started_slowly_gets_the_slow_limit() {
+    let s = setup().await;
+    let mut settings = s.e.settings();
+    (settings.speed_limit_kib, settings.slow_limit_kib) = (500, 200);
+    s.e.update_settings(settings).await.unwrap();
+    s.e.switch_speed(true).await.unwrap();
+    let (_, id) = add(&s.e, "https://videos.example/video2", true).await;
+    wait_for(&s.e, id, status::FINISHED).await;
+    let calls = calls(&s.root);
+    assert!(calls.contains("--limit-rate 200K"), "{calls}");
+    s.e.shutdown().await;
+}
