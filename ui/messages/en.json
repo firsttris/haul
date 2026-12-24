@@ -64,6 +64,7 @@
   "status_unchecked": "Unchecked",
   "status_error": "Error",
   "status_waiting": "Waiting",
+  "status_noRoom": "Waiting for space",
   "status_retryIn": "Retrying in {time}",
   "hash_ok": "verified",
   "hash_bad": "checksum wrong",

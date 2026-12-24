@@ -64,6 +64,7 @@
   "status_unchecked": "未检查",
   "status_error": "错误",
   "status_waiting": "等待中",
+  "status_noRoom": "等待空间",
   "status_retryIn": "将在 {time} 后重试",
   "hash_ok": "已验证",
   "hash_bad": "校验和不匹配",

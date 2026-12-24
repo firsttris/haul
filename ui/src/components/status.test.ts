@@ -41,6 +41,10 @@ group('a full disk', () => {
     expect(diskFull([done, waiting, waiting])).toContain('7.2 GB');
   });
 
+  it('is what the row says too, instead of the time of the next try', () => {
+    expect(describe({ ...waiting, retryAt: 90_000 }, undefined, undefined, 0).label).toBe(m.status_noRoom());
+  });
+
   it('is no longer told once they load', () => {
     expect(diskFull([{ ...waiting, status: 'downloading' }])).toBeNull();
   });

@@ -54,6 +54,8 @@ export function describe(d: Download, waiting?: Map<string, Waiting>, live?: Liv
     case 'failed':
       return { label: error || m.status_error(), tone: 'err' };
     case 'queued':
+      // The numbers are in the notice above the list.
+      if (waitsForRoom(d)) return { label: m.status_noRoom(), tone: 'err' };
       if (d.retryAt && d.retryAt > now) {
         const next = m.status_retryIn({ time: duration((d.retryAt - now) / 1000) });
         return { label: error ? `${next} · ${error}` : next, tone: 'err' };
@@ -65,8 +67,9 @@ export function describe(d: Download, waiting?: Map<string, Waiting>, live?: Liv
 export const isActive = (d: Download) => d.status === 'downloading' || d.status === 'resolving';
 export const isWaiting = (d: Download) => d.status === 'queued' || d.status === 'paused' || d.status === 'crawling';
 
+const waitsForRoom = (d: Download) => d.status === 'queued' && /"server_download_(noRoom|diskFull)"/.test(d.error ?? '');
+
 /** Why downloads wait for room on a disk, if any does: it holds up the queue until someone makes some. */
 export function diskFull(downloads: Download[]): string | null {
-  const d = downloads.find((x) => x.status === 'queued' && /"server_download_(noRoom|diskFull)"/.test(x.error ?? ''));
-  return localize(d?.error);
+  return localize(downloads.find(waitsForRoom)?.error);
 }

@@ -64,6 +64,7 @@
   "status_unchecked": "Ungeprüft",
   "status_error": "Fehler",
   "status_waiting": "Wartend",
+  "status_noRoom": "Wartet auf Platz",
   "status_retryIn": "Neuer Versuch in {time}",
   "hash_ok": "geprüft",
   "hash_bad": "Prüfsumme falsch",
