@@ -13,17 +13,17 @@ import { useMemo, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
 import { HashBadge } from '../components/HashBadge';
-import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconPlus, IconTrash, IconX } from '../components/icons';
+import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
 import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
-import { ANY_ORIGIN, hasOrigin, originLabel, originOptions } from '../components/origin';
-import { useProxyName } from '../components/ProxyPicker';
+import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
+import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
 import { Select } from '../components/Select';
 import { StatCards } from '../components/StatCards';
 import { describe, diskFull, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { VirtualRows } from '../components/VirtualRows';
 import { bytes, duration, percent, speed } from '../format';
 import { localize, pickMsg } from '../i18n';
-import { type LiveProgress, useLive } from '../live';
+import { useLive } from '../live';
 import { msgGroup } from '../msg-groups';
 import * as m from '../paraglide/messages';
 
@@ -39,18 +39,9 @@ const filters: { id: Filter; test: (d: Download) => boolean }[] = [
   { id: 'failed', test: (d) => d.status === 'failed' },
 ];
 
-function progressOf(d: Download, live: Map<number, LiveProgress>) {
-  const l = live.get(d.id);
-  const done = l?.bytesDone ?? d.bytesDone;
-  const size = l?.size ?? d.size;
-  return { done, size, speed: l?.speed ?? 0 };
-}
-
 // TanStack Table 9 exposes only the features registered here: packages expand into their downloads.
 const features = tableFeatures({ rowExpandingFeature, expandedRowModel: createExpandedRowModel() });
 const col = createColumnHelper<typeof features, Row>();
-/** Name, hoster, size, progress, speed, ETA, status, actions: what a row across the table spans */
-const COLUMNS = 8;
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
 export function DownloadsPage() {
@@ -65,7 +56,7 @@ export function DownloadsPage() {
   const [origin, setOrigin] = useState(ANY_ORIGIN);
   const [expanded, setExpanded] = useState<ExpandedState>(true);
 
-  const action = useMutation({ mutationFn: (path: string) => post(path) });
+  const action = useMutation({ mutationFn: ({ path, body }: { path: string; body?: unknown }) => post(path, body) });
   const remove = useMutation({ mutationFn: (path: string) => api(path, { method: 'DELETE' }) });
   // Only what the filter shows: the finished packages of a program are not cleared with one's own.
   const clear = useMutation({
@@ -203,7 +194,7 @@ export function DownloadsPage() {
                 aria-label={toggleLabel}
                 title={toggleLabel}
                 disabled={!running && !canResume}
-                onClick={() => action.mutate(`/downloads/${d.id}/${running ? 'pause' : 'resume'}`)}
+                onClick={() => action.mutate({ path: `/downloads/${d.id}/${running ? 'pause' : 'resume'}` })}
               >
                 {running ? <IconPause size={16} /> : <IconPlay size={16} />}
               </button>
@@ -240,6 +231,7 @@ export function DownloadsPage() {
     getRowId: (r) => (r.kind === 'pkg' ? `p${r.pkg.id}` : `d${r.d.id}`),
   });
 
+  const wholeQueue = filter === 'all' && !search.trim() && origin === ANY_ORIGIN;
   const active = all.filter(isActive).length;
   const noRoom = diskFull(all);
   const waiting = all.filter((d) => d.status === 'queued').length;
@@ -263,7 +255,7 @@ export function DownloadsPage() {
           type="button"
           className="btn"
           disabled={!anyRunning && !resumable}
-          onClick={() => action.mutate(anyRunning ? '/downloads/pause-all' : '/downloads/resume-all')}
+          onClick={() => action.mutate({ path: anyRunning ? '/downloads/pause-all' : '/downloads/resume-all' })}
         >
           {anyRunning ? <IconPause size={16} /> : <IconPlay size={16} />}
           {anyRunning ? m.downloads_pauseAll() : m.downloads_resumeAll()}
@@ -371,9 +363,10 @@ export function DownloadsPage() {
                       pkg={row.original.pkg}
                       rowIndex={index + 2}
                       live={live.items}
+                      place={wholeQueue ? { first: row.original.pkg === packages[0], last: row.original.pkg === packages.at(-1) } : undefined}
                       open={row.getIsExpanded()}
                       onToggle={row.getToggleExpandedHandler()}
-                      onAction={(p) => action.mutate(p)}
+                      onAction={(path, body) => action.mutate({ path, body })}
                       onDelete={() => {
                         const pkg = row.original.kind === 'pkg' ? row.original.pkg : undefined;
                         if (pkg && confirm(m.downloads_confirmRemovePackage({ name: pkg.name, n: pkg.downloads.length }))) remove.mutate(`/packages/${pkg.id}`);
@@ -421,127 +414,6 @@ export function DownloadsPage() {
           {m.downloads_doneDir()} → {settings?.doneDir}
         </span>
       </footer>
-    </>
-  );
-}
-
-function PackageRow({
-  pkg,
-  rowIndex,
-  live,
-  open,
-  onToggle,
-  onAction,
-  onDelete,
-}: {
-  pkg: Package;
-  /** Its place in the whole table, for screen readers. */
-  rowIndex: number;
-  live: Map<number, LiveProgress>;
-  open: boolean;
-  onToggle: () => void;
-  onAction: (path: string) => void;
-  onDelete: () => void;
-}) {
-  const total = pkg.downloads.reduce((n, d) => n + (progressOf(d, live).size ?? 0), 0);
-  const done = pkg.downloads.reduce((n, d) => n + (d.status === 'finished' ? (d.size ?? 0) : progressOf(d, live).done), 0);
-  const running = pkg.downloads.some((d) => isActive(d) || d.status === 'queued');
-  const resumable = pkg.downloads.some((d) => d.status === 'paused' || d.status === 'failed');
-  const extractPercent = useLive().extract.get(pkg.id);
-  const proxyName = useProxyName(pkg.proxyId);
-  const from = originLabel(pkg);
-  const extract =
-    pkg.extract === 'running'
-      ? extractPercent !== undefined
-        ? m.pkg_extractingPct({ pct: extractPercent })
-        : m.pkg_extracting()
-      : pkg.extract === 'done'
-        ? m.pkg_extracted()
-        : pkg.extract === 'failed'
-          ? m.pkg_extractFailed()
-          : null;
-  const n = pkg.downloads.length;
-  return (
-    <>
-      <div className="pkg-row" role="row" aria-rowindex={rowIndex}>
-        <div className="pkg-cell" role="cell" aria-colspan={COLUMNS}>
-          <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
-            <IconChevron size={14} strokeWidth={2.5} open={open} />
-          </button>
-          <IconFolder size={16} style={{ color: 'var(--accent)' }} />
-          <div className="name" title={pkg.name}>
-            {pkg.name}
-          </div>
-          <div className="meta">
-            {from && `${from} · `}
-            {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %{proxyName && ` · ${m.proxy_via({ name: proxyName })}`}
-            {extract && (
-              <span style={{ color: pkg.extract === 'failed' ? 'var(--err)' : undefined }} title={localize(pkg.extractError) ?? undefined}>
-                {' '}
-                · {extract}
-              </span>
-            )}
-          </div>
-          <div className="grow" />
-          {pkg.extract === 'running' && (
-            <div
-              className="extract-bar"
-              role="progressbar"
-              aria-label={m.pkg_beingExtracted({ name: pkg.name })}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={extractPercent ?? 0}
-            >
-              <div className="bar">
-                <div style={{ width: `${extractPercent ?? 0}%`, background: 'var(--accent)' }} />
-              </div>
-            </div>
-          )}
-          {/* Same group and spacing as a file row's actions, so pause/play and delete line up. */}
-          <div className="actions">
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={m.pkg_extractName({ name: pkg.name })}
-              title={m.pkg_extract()}
-              disabled={pkg.extract === 'running' || !pkg.downloads.every((d) => d.status === 'finished')}
-              onClick={() => onAction(`/packages/${pkg.id}/extract`)}
-            >
-              <IconArchive size={16} />
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={running ? m.common_pause({ name: pkg.name }) : m.common_resume({ name: pkg.name })}
-              title={running ? m.common_pause({ name: pkg.name }) : m.common_resume({ name: pkg.name })}
-              disabled={!running && !resumable}
-              onClick={() => onAction(`/packages/${pkg.id}/${running ? 'pause' : 'resume'}`)}
-            >
-              {running ? <IconPause size={16} /> : <IconPlay size={16} />}
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label={m.common_remove({ name: pkg.name })}
-              title={m.common_remove({ name: pkg.name })}
-              onClick={onDelete}
-            >
-              <IconTrash size={16} />
-            </button>
-          </div>
-        </div>
-      </div>
-      {pkg.extract === 'failed' && (
-        <div className="pkg-error" role="row">
-          <div className="pkg-cell" role="cell" aria-colspan={COLUMNS}>
-            <span>{localize(pkg.extractError) ?? m.pkg_extractFailed()}</span>
-            <button type="button" className="btn small" onClick={() => onAction(`/packages/${pkg.id}/extract`)}>
-              <IconArchive size={16} />
-              {m.pkg_extractAgain()}
-            </button>
-          </div>
-        </div>
-      )}
     </>
   );
 }

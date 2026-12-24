@@ -24,6 +24,9 @@ mod live;
 mod multihoster;
 #[cfg(test)]
 mod multihoster_tests;
+mod order;
+#[cfg(test)]
+mod order_tests;
 #[cfg(test)]
 mod package_extraction_tests;
 #[cfg(test)]
@@ -83,6 +86,7 @@ use crate::util;
 
 pub use limiter::Limiter;
 pub use links::{guess_package_name, parse_links, AddLinks};
+pub use order::MoveTo;
 pub use slot::{Holds, Slot, Turns};
 
 /// Live counters of a running download, shared between worker and progress ticker.

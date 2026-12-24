@@ -188,6 +188,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `GET` | `/events` | SSE: `changed` and `progress` |
 | `GET` | `/stats?utcOffset=60` | slots, queue, disk space, premium traffic; `utcOffset` (minutes ahead of UTC, 0 without it) decides which day counts as today |
 | `GET` / `POST` | `/accounts` | list / add |
+| `POST` | `/packages/{id}/move` | `{ to: "first" \| "up" \| "down" }`: its place in the queue |
 | `PATCH` / `DELETE` | `/accounts/{id}` | change / delete |
 | `POST` | `/accounts/{id}/check` | log in and refresh premium state and traffic |
 | `GET` | `/files`, `/files/folders` | the done folder; every folder in it as move targets |
