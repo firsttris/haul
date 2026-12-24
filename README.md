@@ -334,7 +334,7 @@ Before a pull request, run the checks from [Development](https://firsttris.githu
 
 <sub>License: <a href="LICENSE">AGPL-3.0</a> · © Tristan Teufel and contributors<br>
 The hoster plugins are based in part on JDownloader's GPL code and stay under <a href="plugins/LICENSE">GPL-3.0-or-later</a>.<br>
-Changed versions you pass on or run for others must offer their source code under the AGPL; a commercial license without these obligations is available via <a href="https://teufel-it.de">teufel-it.de</a>.<br>
+Changed versions you pass on or run for others must offer their source code under the AGPL.<br>
 Haul is not affiliated with any file hoster, JDownloader or pyLoad. Use it only for files you are allowed to download, and within the terms of the hosters you use.</sub>
 
 </div>
