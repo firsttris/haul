@@ -21,7 +21,9 @@ pub fn routes() -> Router<Arc<App>> {
 async fn show(State(app): State<Arc<App>>) -> ApiResult<Json<View>> {
     let notifier = &app.engine.notifier.0;
     let mut view = settings::view(&notifier.db).await?;
-    view.error = notifier.error.lock().unwrap().clone();
+    let row = settings::row(&notifier.db).await?;
+    let last = notifier.error.lock().unwrap().clone();
+    view.error = last.filter(|(of, _)| *of == row).map(|(_, error)| error);
     Ok(Json(view))
 }
 

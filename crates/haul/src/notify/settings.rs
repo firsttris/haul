@@ -68,6 +68,8 @@ pub struct Config {
     pub link: String,
     pub lang: String,
     pub key: String,
+    /// As stored, to tell whether they are still the same.
+    pub row: String,
 }
 
 impl Config {
@@ -113,16 +115,18 @@ fn service(s: &Stored) -> Result<Option<Service>> {
     }))
 }
 
+pub async fn row(db: &Db) -> Result<String> {
+    Ok(db::get_setting(db, SETTING).await?.unwrap_or_default())
+}
+
 async fn stored(db: &Db) -> Result<Stored> {
-    Ok(db::get_setting(db, SETTING)
-        .await?
-        .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_default())
+    Ok(serde_json::from_str(&row(db).await?).unwrap_or_default())
 }
 
 /// `None` while they are off.
 pub async fn load(db: &Db, secrets: &SecretBox) -> Result<Option<Config>> {
-    let s = stored(db).await?;
+    let row = row(db).await?;
+    let s: Stored = serde_json::from_str(&row).unwrap_or_default();
     let Some(service) = service(&s)? else {
         return Ok(None);
     };
@@ -136,6 +140,7 @@ pub async fn load(db: &Db, secrets: &SecretBox) -> Result<Option<Config>> {
         link: s.link,
         lang: s.lang,
         key,
+        row,
     }))
 }
 

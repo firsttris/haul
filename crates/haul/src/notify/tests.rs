@@ -200,7 +200,7 @@ async fn telegram_and_its_token() {
     n.event(&payload(Event::CaptchaWaiting, "a.bin"));
     assert!(!service.wait().await.is_empty());
     tokio::time::sleep(Duration::from_millis(1500)).await;
-    let error = n.0.error.lock().unwrap().clone().unwrap();
+    let error = n.0.error.lock().unwrap().clone().unwrap().1;
     assert!(error.contains("chat not found"), "{error}");
     let config = settings::load(&n.0.db, &n.0.secrets)
         .await
@@ -295,12 +295,13 @@ async fn a_message_led_elsewhere_is_not_sent() {
         .unwrap();
     n.event(&payload(Event::CaptchaWaiting, "a.bin"));
     tokio::time::sleep(Duration::from_millis(1500)).await;
-    let error = n.0.error.lock().unwrap().clone().unwrap();
+    let error = n.0.error.lock().unwrap().clone().unwrap().1;
     assert!(error.contains("HTTP 302"), "{error}");
     let paths: Vec<_> = service.take().into_iter().map(|sent| sent.0).collect();
     assert_eq!(paths, ["/moved/", "/moved/"], "tried twice, not followed");
 
-    // It was not told, so the next one does not wait.
+    // It was not told, so the next one does not wait long.
+    tokio::time::sleep(CAPTCHA_RETRY).await;
     save(&n, input("ntfy", format!("{base}/t"))).await.unwrap();
     n.event(&payload(Event::CaptchaWaiting, "b.bin"));
     assert_eq!(service.wait().await.len(), 1);
@@ -329,9 +330,30 @@ fn a_line_is_short_and_has_no_link() {
     );
     assert_eq!(short("http://h.example?t=1 x"), "http://h.example/… x");
     assert_eq!(short("a  b://"), "a  b://");
+    assert_eq!(
+        short("https://h.example/my file?token=1 h.example/f?t=1 why? a?b"),
+        "https://h.example/… file?… h.example/f?… why? a?b"
+    );
     let lines = ["验".repeat(5000), "ü".repeat(200)];
     assert_eq!(short(&lines[0]).chars().count(), LINE_LENGTH + 1);
     assert_eq!(short(&lines[1]), lines[1]);
     let many = vec![lines[0].as_str(); 9];
     assert!(Message::new(Kind::Failed, &many, "de").text.len() < 4096);
+}
+
+/// Each of them would be tried twice before the package is told.
+#[tokio::test]
+async fn captchas_that_cannot_be_told_do_not_hold_up_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let (service, base) = Service::start().await;
+    let n = notifier(dir.path(), "").await;
+    let set = input("ntfy", format!("{base}/broken/t"));
+    save(&n, set).await.unwrap();
+    for i in 0..8 {
+        n.event(&payload(Event::CaptchaWaiting, &format!("{i}.bin")));
+    }
+    n.event(&payload(Event::PackageFinished, "Paket"));
+    n.flush().await;
+    let told = |sent: &Sent| sent.2["message"] == "Paket";
+    assert!(service.take().iter().any(told));
 }

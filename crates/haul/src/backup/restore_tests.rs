@@ -172,3 +172,34 @@ async fn the_services_are_those_of_the_backup() {
     restore(&haul, &unreadable).await;
     assert_eq!(now().await, (json!("2captcha"), json!("telegram")));
 }
+
+/// The error of the last message is about the settings it was sent with, not about restored ones or
+/// ones saved while it was still tried.
+#[tokio::test]
+async fn an_error_does_not_outlive_the_notifications_it_is_about() {
+    let dir = tempfile::tempdir().unwrap();
+    let haul = Haul::start(dir.path(), "one", PASSWORD).await;
+    let none = save(&haul).await;
+    let set = async |address: &str| {
+        let set = json!({ "service": "ntfy", "address": address, "kinds": ["failed"] });
+        haul.request("PUT", "/settings/notifications", set).await.2
+    };
+    let now = async || {
+        let answer = haul.request("GET", "/settings/notifications", json!({}));
+        answer.await.2["error"].clone()
+    };
+    set("http://127.0.0.1:1/t").await;
+    haul.post("/settings/notifications/test", json!({})).await;
+    assert!(now().await.is_string());
+    restore(&haul, &none).await;
+    assert_eq!(now().await, Value::Null);
+
+    set("http://127.0.0.1:1/t").await;
+    let change = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        set("https://ntfy.example/new").await
+    };
+    let test = haul.post("/settings/notifications/test", json!({}));
+    futures::join!(test, change);
+    assert_eq!(now().await, Value::Null);
+}

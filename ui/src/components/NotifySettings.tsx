@@ -62,6 +62,11 @@ function ServiceFields({ form, saved, onChange }: { form: Form; saved: Notify; o
   const moved = hasKey && form.service === 'ntfy' && originOf(form.address) !== originOf(saved.address);
   const keySaved = hasKey && !moved;
   const secret = { type: 'password', value: form.key, placeholder: keySaved ? m.notify_keySaved() : '', onChange: (key: string) => onChange({ key }) };
+  function removeKey() {
+    onChange({ key: '', dropKey: true });
+    // The button goes: the keyboard goes on in the field.
+    document.getElementById('notify-key')?.focus();
+  }
   return (
     <>
       {form.service === 'ntfy' && (
@@ -78,7 +83,7 @@ function ServiceFields({ form, saved, onChange }: { form: Form; saved: Notify; o
           />
           <Field id="notify-key" label={m.notify_token()} help={moved && !form.key ? m.notify_tokenAgain() : m.notify_tokenHelp()} {...secret} />
           {keySaved && (
-            <button type="button" className="btn small" style={{ justifySelf: 'start' }} onClick={() => onChange({ key: '', dropKey: true })}>
+            <button type="button" className="btn small" style={{ justifySelf: 'start' }} onClick={removeKey}>
               {m.notify_removeToken()}
             </button>
           )}

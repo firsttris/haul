@@ -29,6 +29,9 @@ use settings::Config;
 const WINDOW: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
 /// The next captcha is told only after this time: who solves them sees the others in Haul.
 const CAPTCHA_PAUSE: Duration = Duration::from_secs(60);
+/// The same after one that could not be sent: with a service that does not answer, each takes long
+/// and holds up the other messages.
+const CAPTCHA_RETRY: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 /// Names listed in one message.
 const LINES: usize = 5;
 /// Characters of a line: Telegram takes 4096 in a message, ntfy as many bytes.
@@ -136,7 +139,11 @@ fn short(text: &str) -> String {
 /// `(https://host/path?token=1)` → `(https://host/…`
 fn without_link(word: &str) -> String {
     let Some(host) = word.find("://").map(|at| at + 3) else {
-        return word.to_string();
+        // The rest of an address with a space in it, or one without `https://`.
+        return match word.split_once('?') {
+            Some((path, query)) if query.contains('=') => format!("{path}?…"),
+            _ => word.to_string(),
+        };
     };
     // A login stands before the host.
     let end = word[host..].find(['/', '?', '#']).map(|at| host + at);
@@ -162,8 +169,9 @@ struct Inner {
     /// Telegram's Bot API; a test puts its own server here.
     telegram: String,
     queue: mpsc::UnboundedSender<Item>,
-    /// Why the last message could not be sent, for the settings page.
-    error: Mutex<Option<String>>,
+    /// Why the last message could not be sent, for the settings page, and the settings it was sent
+    /// with: it says nothing about others.
+    error: Mutex<Option<(String, String)>>,
 }
 
 impl Notifier {
@@ -209,7 +217,7 @@ impl Notifier {
 async fn collect(inner: Weak<Inner>, mut items: mpsc::UnboundedReceiver<Item>) {
     let mut waiting: Vec<Note> = Vec::new();
     let mut due = Instant::now();
-    let mut last_captcha: Option<Instant> = None;
+    let mut next_captcha = Instant::now();
     loop {
         let item = tokio::select! {
             item = items.recv() => match item {
@@ -232,9 +240,10 @@ async fn collect(inner: Weak<Inner>, mut items: mpsc::UnboundedReceiver<Item>) {
                 waiting.push(note);
             }
             Some(Item::Note(note)) => {
-                let pause = last_captcha.is_some_and(|at| at.elapsed() <= CAPTCHA_PAUSE);
-                if !pause && inner.tell(Kind::Captcha, &[&note.line]).await {
-                    last_captcha = Some(Instant::now());
+                if Instant::now() >= next_captcha {
+                    let sent = inner.tell(Kind::Captcha, &[&note.line]).await;
+                    let pause = if sent { CAPTCHA_PAUSE } else { CAPTCHA_RETRY };
+                    next_captcha = Instant::now() + pause;
                 }
             }
         }
@@ -276,7 +285,7 @@ impl Inner {
         if let Err(e) = &result {
             tracing::warn!("notification: {}", i18n::plain(e));
         }
-        *self.error.lock().unwrap() = result.clone().err();
+        *self.error.lock().unwrap() = result.clone().err().map(|e| (config.row.clone(), e));
         result
     }
 }
