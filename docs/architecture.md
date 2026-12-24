@@ -343,9 +343,10 @@ Everything lives in `/config/haul.db`:
   as `Authorization: Bearer <token>`.
 - **Export** (`export.rs`): `POST /api/export` with `{"password": "…"}` hands a client what it needs
   to resolve links by itself: the active accounts with their logins, the plugins' code, `prelude.js`
-  and the user agent. No other route returns a login. It takes Haul's password on top of the session
-  or token, and wrong ones count towards the login lock. Without a password of Haul's own (desktop
-  mode, forward auth) it refuses. `format` counts up when a client has to change.
+  and the user agent ([contract](plugins.md#running-plugins-outside-haul)). No other route returns a
+  login. It takes Haul's password on top of the session or token, and wrong ones count towards the
+  login lock. Without a password of Haul's own (desktop mode, forward auth) it refuses. `format`
+  counts up when a client has to change.
 
 ## Click'n'Load
 
