@@ -1,17 +1,20 @@
 //! The figures of the start page: active slots, the queue, what finished today and on the days
 //! before, premium traffic and free space.
 
+use std::path::Path;
 use std::sync::Arc;
 
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::Json;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::api::{ApiResult, App};
 use crate::db::{status, Db};
 use crate::util::now_ms;
 
 const DAY_MS: i64 = 86_400_000;
+/// Finished downloads are counted per quarter of an hour: every time zone's day starts at one.
+const SLOT_MS: i64 = 15 * 60_000;
 /// How many days the bars of the start page show, today included.
 const DAYS: i64 = 14;
 
@@ -24,26 +27,33 @@ pub struct Storage {
     free: u64,
 }
 
-#[allow(clippy::unnecessary_cast)] // statvfs field types differ between platforms
-fn disk_usage(label: &str, path: &std::path::Path) -> Option<Storage> {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
-    let c = CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `c` is a valid NUL-terminated path and `st` is a properly sized out-parameter.
-    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-        return None;
-    }
-    let frsize = st.f_frsize as u64;
+fn disk_usage(label: &str, path: &Path) -> Option<Storage> {
+    let space = crate::disk::space(path)?;
     Some(Storage {
         label: label.into(),
         path: path.display().to_string(),
-        total: st.f_blocks as u64 * frsize,
-        free: st.f_bavail as u64 * frsize,
+        total: space.total,
+        free: space.free,
     })
 }
 
-/// What finished on one day (UTC); `day` is its start in ms.
+/// The disks of the unfinished and the finished downloads; one entry if they share one.
+fn storage(tmp: &Path, done: &Path) -> Vec<Storage> {
+    let device = |p: &Path| crate::disk::space(p).map(|s| s.device);
+    if device(tmp).is_some() && device(tmp) == device(done) {
+        let shared = disk_usage("both", tmp).map(|s| Storage {
+            path: format!("{} · {}", tmp.display(), done.display()),
+            ..s
+        });
+        return shared.into_iter().collect();
+    }
+    [("tmp", tmp), ("fertig", done)]
+        .iter()
+        .filter_map(|(label, path)| disk_usage(label, path))
+        .collect()
+}
+
+/// What finished on one day of the viewer; `day` is that date's midnight in UTC, in ms.
 #[derive(Serialize, Debug, PartialEq, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct FinishedDay {
@@ -77,13 +87,14 @@ pub struct PremiumSummary {
     valid_until: Option<i64>,
 }
 
-/// Counts a finished download for the day of `at`.
+/// Counts a finished download. The column is called `day` because rows from before the slots
+/// hold a whole UTC day, at its noon (`0014_finished_slots.sql`).
 pub async fn count_finished(db: &Db, at: i64, bytes: i64) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO finished_days(day, files, bytes) VALUES (?, 1, ?)
          ON CONFLICT(day) DO UPDATE SET files = files + 1, bytes = bytes + excluded.bytes",
     )
-    .bind(at - at.rem_euclid(DAY_MS))
+    .bind(at - at.rem_euclid(SLOT_MS))
     .bind(bytes)
     .execute(db)
     .await?;
@@ -91,15 +102,22 @@ pub async fn count_finished(db: &Db, at: i64, bytes: i64) -> sqlx::Result<()> {
 }
 
 /// The last `DAYS` days up to the day of `now`, oldest first, with 0 for days without downloads.
-pub async fn finished_days(db: &Db, now: i64) -> sqlx::Result<Vec<FinishedDay>> {
-    let today = now - now.rem_euclid(DAY_MS);
+/// `offset`: how far the viewer's clock is ahead of UTC now, in ms. Around a clock change, what
+/// finished within an hour of midnight can count for the neighbouring day: good enough for bars.
+pub async fn finished_days(db: &Db, now: i64, offset: i64) -> sqlx::Result<Vec<FinishedDay>> {
+    let local = now + offset;
+    let today = local - local.rem_euclid(DAY_MS);
     let first = today - (DAYS - 1) * DAY_MS;
-    let rows: Vec<FinishedDay> =
-        sqlx::query_as("SELECT day, files, bytes FROM finished_days WHERE day >= ? AND day <= ?")
-            .bind(first)
-            .bind(today)
-            .fetch_all(db)
-            .await?;
+    let rows: Vec<FinishedDay> = sqlx::query_as(
+        "SELECT (day + ?1) / ?2 * ?2 AS day, SUM(files) AS files, SUM(bytes) AS bytes
+         FROM finished_days WHERE day + ?1 >= ?3 AND day + ?1 < ?4 GROUP BY 1",
+    )
+    .bind(offset)
+    .bind(DAY_MS)
+    .bind(first)
+    .bind(today + DAY_MS)
+    .fetch_all(db)
+    .await?;
     Ok((0..DAYS)
         .map(|i| first + i * DAY_MS)
         .map(|day| {
@@ -115,7 +133,18 @@ pub async fn finished_days(db: &Db, now: i64) -> sqlx::Result<Vec<FinishedDay>> 
         .collect())
 }
 
-pub async fn stats(State(app): State<Arc<App>>) -> ApiResult<Json<Stats>> {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatsQuery {
+    /// Minutes the viewer's clock is ahead of UTC: their day decides what finished "today".
+    #[serde(default)]
+    utc_offset: i64,
+}
+
+pub async fn stats(
+    State(app): State<Arc<App>>,
+    Query(q): Query<StatsQuery>,
+) -> ApiResult<Json<Stats>> {
     let db = &app.engine.db;
     let settings = app.engine.settings();
     let (queued, queued_bytes): (i64, i64) = sqlx::query_as(
@@ -124,7 +153,9 @@ pub async fn stats(State(app): State<Arc<App>>) -> ApiResult<Json<Stats>> {
     .bind(status::QUEUED)
     .fetch_one(db)
     .await?;
-    let finished_days = finished_days(db, now_ms()).await?;
+    // No clock is further than 14 hours from UTC.
+    let offset = q.utc_offset.clamp(-14 * 60, 14 * 60) * 60_000;
+    let finished_days = finished_days(db, now_ms(), offset).await?;
     let today = finished_days.last().map_or((0, 0), |d| (d.files, d.bytes));
     let premium: Vec<(String, Option<i64>, Option<i64>)> = sqlx::query_as(
         "SELECT plugin_id, SUM(traffic_left), MAX(valid_until) FROM accounts
@@ -134,16 +165,10 @@ pub async fn stats(State(app): State<Arc<App>>) -> ApiResult<Json<Stats>> {
     .await?;
     let cfg = &app.engine.cfg;
     // statvfs can hang on a network drive that went away: not on the async runtime.
-    let dirs = [
-        ("tmp", cfg.tmp_dir.clone()),
-        ("fertig", app.engine.done_dir()),
-    ];
-    let storage = tokio::task::spawn_blocking(move || {
-        dirs.iter().filter_map(|(l, p)| disk_usage(l, p)).collect()
-    })
-    .await?;
+    let (tmp, done) = (cfg.tmp_dir.clone(), app.engine.done_dir());
+    let storage = tokio::task::spawn_blocking(move || storage(&tmp, &done)).await?;
     Ok(Json(Stats {
-        active: app.engine.active_count(),
+        active: app.engine.busy_slots(),
         slots: settings.max_parallel,
         connections_per_file: settings.connections_per_file,
         queued,
@@ -186,7 +211,7 @@ mod tests {
         // Before the window: not shown
         count_finished(&db, now - DAYS * DAY_MS, 1).await.unwrap();
 
-        let days = finished_days(&db, now).await.unwrap();
+        let days = finished_days(&db, now, 0).await.unwrap();
         assert_eq!(days.len(), DAYS as usize);
         assert_eq!(days[0].day, 100 * DAY_MS - (DAYS - 1) * DAY_MS);
         assert_eq!(
@@ -224,6 +249,61 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
-        assert_eq!(finished_days(&db, 5 * DAY_MS).await.unwrap()[13].files, 1);
+        assert_eq!(
+            finished_days(&db, 5 * DAY_MS, 0).await.unwrap()[13].files,
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn the_day_is_the_viewers() {
+        let (_dir, db) = db().await;
+        const HOUR: i64 = 3_600_000;
+        // 23:30 UTC is 00:30 of the next day in Berlin (+1) and 18:30 in New York (-5).
+        let at = 100 * DAY_MS + 23 * HOUR + HOUR / 2;
+        count_finished(&db, at, 10).await.unwrap();
+        count_finished(&db, at - HOUR, 5).await.unwrap();
+
+        let berlin = finished_days(&db, at, HOUR).await.unwrap();
+        assert_eq!(berlin[13].day, 101 * DAY_MS);
+        assert_eq!((berlin[13].files, berlin[13].bytes), (1, 10));
+        assert_eq!((berlin[12].files, berlin[12].bytes), (1, 5));
+        let new_york = finished_days(&db, at, -5 * HOUR).await.unwrap();
+        assert_eq!(new_york[13].day, 100 * DAY_MS);
+        assert_eq!(new_york[13].files, 2);
+    }
+
+    #[tokio::test]
+    async fn rows_from_before_the_slots_stay_on_their_date() {
+        let (_dir, db) = db().await;
+        const HOUR: i64 = 3_600_000;
+        // The version before counted per UTC day.
+        sqlx::query("INSERT INTO finished_days(day, files, bytes) VALUES (?, 3, 30)")
+            .bind(100 * DAY_MS)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0014_finished_slots.sql"))
+            .execute(&db)
+            .await
+            .unwrap();
+        for offset in [-11, -5, 0, 2, 11] {
+            let now = 100 * DAY_MS + 12 * HOUR;
+            let days = finished_days(&db, now, offset * HOUR).await.unwrap();
+            assert_eq!(days[13].day, 100 * DAY_MS);
+            assert_eq!(days[13].files, 3, "{offset} h");
+        }
+    }
+
+    #[test]
+    fn a_shared_disk_is_listed_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tmp, done) = (dir.path().join("tmp"), dir.path().join("done"));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::create_dir_all(&done).unwrap();
+        let disks = storage(&tmp, &done);
+        assert_eq!(disks.len(), 1);
+        assert_eq!(disks[0].label, "both");
+        assert!(disks[0].path.contains("tmp") && disks[0].path.contains("done"));
     }
 }

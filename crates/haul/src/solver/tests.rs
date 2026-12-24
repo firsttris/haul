@@ -68,6 +68,7 @@ pub(super) fn asker(c: &Arc<Captchas>, link: &str) -> Asker {
         link: Some(link.into()),
         name: None,
         password: None,
+        holds: Default::default(),
     }
 }
 

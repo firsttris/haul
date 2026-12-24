@@ -10,6 +10,7 @@ use anyhow::{anyhow, Result};
 use regex::Regex;
 use reqwest::Client;
 
+use crate::engine::{Holds, Turns};
 use crate::proxy::ProxyProfile;
 use reqwest_cookie_store::CookieStoreMutex;
 use serde::{Deserialize, Serialize};
@@ -24,8 +25,12 @@ use crate::db::Account;
 #[folder = "../../plugins/dist"]
 struct Embedded;
 
+/// Sent to hosters: their plugins act like a browser, page by page.
 pub const USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+/// Sent for links without a plugin. Haul opens those without the page they stand on, which no
+/// browser does: hotlink protection refuses a browser there and serves a download program.
+const DIRECT_USER_AGENT: &str = concat!("Haul/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -259,6 +264,8 @@ pub struct PluginManager {
     /// Clients for links without a plugin, per proxy profile (id → fingerprint, clients).
     direct_proxied: Mutex<HashMap<i64, (String, HttpClients)>>,
     user_agent: String,
+    /// For links without a plugin.
+    direct_user_agent: String,
     /// Captchas for the user to solve; unset in tests that do not need them.
     captchas: std::sync::OnceLock<Arc<crate::captcha::Captchas>>,
 }
@@ -271,7 +278,7 @@ struct Session {
     cookies: Arc<CookieStoreMutex>,
     /// Plugin calls of one account run one after another, like JD's `synchronized (account)`:
     /// parallel logins or page loads of the same session confuse some hosters.
-    busy: Arc<tokio::sync::Mutex<()>>,
+    turns: Arc<Turns>,
 }
 
 /// One session per plugin, account and proxy profile: cookies of a login are often tied to the
@@ -339,8 +346,12 @@ fn to_regex(m: &MatchSpec) -> Result<Regex> {
 
 impl PluginManager {
     /// `dirs` in load order; later directories override plugins with the same id.
-    /// `user_agent` overrides the browser-like default sent to hosters.
+    /// `user_agent` overrides both defaults: the browser's for hosters and Haul's own for links
+    /// without a plugin.
     pub fn new(dirs: Vec<(PathBuf, bool)>, user_agent: Option<String>) -> Self {
+        let direct_user_agent = user_agent
+            .clone()
+            .unwrap_or_else(|| DIRECT_USER_AGENT.to_string());
         let user_agent = user_agent.unwrap_or_else(|| USER_AGENT.to_string());
         Self {
             dirs,
@@ -348,9 +359,10 @@ impl PluginManager {
             plugins: RwLock::new(Vec::new()),
             errors: RwLock::new(Vec::new()),
             clients: Mutex::new(HashMap::new()),
-            direct: build_clients(&user_agent, Some(Arc::default()), None),
+            direct: build_clients(&direct_user_agent, Some(Arc::default()), None),
             direct_proxied: Mutex::new(HashMap::new()),
             user_agent,
+            direct_user_agent,
             captchas: std::sync::OnceLock::new(),
         }
     }
@@ -481,7 +493,8 @@ impl PluginManager {
         match cache.get(&proxy.id) {
             Some((cached, clients)) if *cached == fp => clients.clone(),
             _ => {
-                let clients = build_clients(&self.user_agent, Some(Arc::default()), Some(proxy));
+                let clients =
+                    build_clients(&self.direct_user_agent, Some(Arc::default()), Some(proxy));
                 cache.insert(proxy.id, (fp, clients.clone()));
                 clients
             }
@@ -503,7 +516,7 @@ impl PluginManager {
         plugin: &str,
         account: Option<i64>,
         proxy: Option<&ProxyProfile>,
-    ) -> (HttpClients, Arc<tokio::sync::Mutex<()>>) {
+    ) -> (HttpClients, Arc<Turns>) {
         let mut sessions = self.clients.lock().unwrap();
         let s = sessions
             .entry(session_key(plugin, account, proxy))
@@ -520,7 +533,7 @@ impl PluginManager {
                 route.name = Arc::from(p.name.as_str());
             }
         }
-        (s.clients.clone(), s.busy.clone())
+        (s.clients.clone(), s.turns.clone())
     }
 
     fn new_session(
@@ -533,7 +546,7 @@ impl PluginManager {
             clients: build_clients(&self.user_agent, Some(cookies.clone()), proxy),
             proxy_fp: proxy.map(ProxyProfile::fingerprint).unwrap_or_default(),
             cookies,
-            busy: Arc::default(),
+            turns: Arc::default(),
         }
     }
 
@@ -603,16 +616,17 @@ impl PluginManager {
         job: Option<&Job<'_>>,
     ) -> std::result::Result<T, PluginError> {
         let env = serde_json::json!({ "pluginId": plugin.id, "account": account });
-        let (mut clients, busy) = self.session_parts(&plugin.id, account.map(|a| a.id), proxy);
+        let (mut clients, turns) = self.session_parts(&plugin.id, account.map(|a| a.id), proxy);
         // Own flag per call: parallel calls of one session do not blame each other.
         let proxy_down = clients.proxy.as_mut().map(|p| {
             p.down = Default::default();
             (p.name.clone(), p.down.clone())
         });
-        let _serial = if account.is_some() || plugin.serial {
-            Some(busy.lock_owned().await)
-        } else {
-            None
+        let slot = job.and_then(|j| j.slot);
+        let turns = (account.is_some() || plugin.serial).then_some(turns);
+        let _turn = match &turns {
+            Some(turns) => Some(turns.take(slot).await),
+            None => None,
         };
         let asker = self.captchas.get().map(|c| crate::captcha::Asker {
             captchas: c.clone(),
@@ -621,6 +635,10 @@ impl PluginManager {
             link: args.get(0).and_then(|v| v.as_str()).map(str::to_string),
             name: job.and_then(|j| j.name.map(str::to_string)),
             password: job.map(|j| j.password.clone()),
+            holds: Holds {
+                slot: slot.cloned(),
+                turns: turns.clone(),
+            },
         });
         let solved = asker.as_ref().map(|a| {
             (
@@ -736,6 +754,8 @@ impl PluginManager {
 pub struct Job<'a> {
     pub name: Option<&'a str>,
     pub password: &'a crate::captcha::Password,
+    /// The slot a running download gives away while a person is asked.
+    pub slot: Option<&'a crate::engine::Slot>,
 }
 
 async fn load_plugin(code: String, file: &Path, builtin: bool) -> Result<Plugin> {
@@ -1072,6 +1092,7 @@ mod cookie_login_tests {
         let job = Job {
             name: None,
             password: &password,
+            slot: None,
         };
         let crawled = pm
             .crawl(&plugin, "https://ck.test/a", Some(&acc), None, &job)

@@ -1,7 +1,7 @@
 import { expect, describe as group, it } from 'vitest';
 import type { Captcha, Download } from '../api';
 import * as m from '../paraglide/messages';
-import { describe, waitingByLink } from './status';
+import { describe, diskFull, waitingByLink } from './status';
 
 const done = { status: 'downloading', hashType: 'sha256', size: 100, bytesDone: 100, error: null, retryAt: null } as unknown as Download;
 
@@ -30,5 +30,22 @@ group('waiting for a captcha', () => {
   it('says whether the person or the solving service has it', () => {
     expect(describe(resolving, waitingByLink([captcha(false)])).label).toBe(m.status_captcha());
     expect(describe(resolving, waitingByLink([captcha(true)])).label).toBe(m.status_captchaSolver());
+  });
+});
+
+group('a full disk', () => {
+  const error = `\u0002${JSON.stringify(['server_download_noRoom', { path: '/downloads', needed: '7.2 GB', free: '1.0 GB' }])}\u0003`;
+  const waiting = { status: 'queued', error, retryAt: 1 } as unknown as Download;
+
+  it('is told once for all that wait for room', () => {
+    expect(diskFull([done, waiting, waiting])).toContain('7.2 GB');
+  });
+
+  it('is what the row says too, instead of the time of the next try', () => {
+    expect(describe({ ...waiting, retryAt: 90_000 }, undefined, undefined, 0).label).toBe(m.status_noRoom());
+  });
+
+  it('is no longer told once they load', () => {
+    expect(diskFull([{ ...waiting, status: 'downloading' }])).toBeNull();
   });
 });

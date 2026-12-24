@@ -49,7 +49,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Part | Where | Choice |
 |---|---|---|
 | HTTP server and API | `crates/haul/src/api.rs`, `auth.rs` | Rust, tokio, axum, gzip and brotli for the UI and JSON |
-| Queue and scheduler | `crates/haul/src/engine/mod.rs` | one task that fills free slots every 2 seconds or when woken |
+| Queue and scheduler | `crates/haul/src/engine/scheduler.rs`; the other tasks of the engine have a file each next to it | one task that fills free slots every 2 seconds or when woken |
 | Download workers | `crates/haul/src/engine/worker.rs` | reqwest with a cookie jar per account, range segments |
 | Plugin host | `crates/haul/src/plugins/` | TypeScript bundled with esbuild, run in rquickjs |
 | Captchas and questions | `crates/haul/src/captcha.rs`, `solver/` | challenges the UI answers, the userscript for token captchas, an optional solving service first |
@@ -103,11 +103,15 @@ stateDiagram-v2
 2. **Online check**: plugins with a `check` function report name, size, checksum and whether the file
    is online, before anything is downloaded.
 3. **Queued**: the scheduler starts downloads in package order, as many as the setting *Parallel
-   downloads* allows, and skips those whose `retry_at` lies in the future.
+   downloads* allows, and skips those whose `retry_at` lies in the future. A hoster that serves one link at a
+   time (`serial`) gets one at a time per proxy profile. A download that waits for a person (captcha, password)
+   gives its slot away until the answer comes, and so do those waiting behind it for the same account, which get one back in turn
+   (`engine/slot.rs`).
 4. **Resolving**: the worker calls the plugin's `resolve` with an account of that hoster, if one is
    enabled. The plugin returns the direct URL, and optionally headers, a file name, a checksum, a key to
    decrypt the file and a connection limit.
-5. **Downloading**: the worker probes the URL, plans the segments and streams them into
+5. **Downloading**: the worker probes the URL, looks whether the file fits on the disks (`engine/room.rs`; if not, it
+   waits and looks again every minute without resolving the link), plans the segments and streams them into
    `<tmp>/<id>.part`.
 6. **Finished**: the checksum is verified if there is one, the file moves to `<done>/<package folder>/` under a free
    name, and the package is extracted once all its downloads are done.
@@ -197,7 +201,9 @@ much.
 
 A segment that fails is retried up to 3 times on its own. If the hoster refuses extra connections
 (429 or 503) while another segment is loading, the refused one waits and asks again later, so the
-download continues with fewer connections. All downloads share one *Bandwidth limit*.
+download continues with fewer connections. A link without a plugin that is refused while another
+download loads from the same host goes back to the queue for 15 seconds, without using up an
+attempt. All downloads share one *Bandwidth limit*.
 
 MEGA stores files encrypted with AES-128-CTR. CTR can decrypt at any offset, so every segment
 decrypts its own bytes, also after a resume.

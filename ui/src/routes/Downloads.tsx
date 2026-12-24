@@ -9,7 +9,7 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table';
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
 import { HashBadge } from '../components/HashBadge';
@@ -19,7 +19,8 @@ import { ANY_ORIGIN, hasOrigin, originLabel, originOptions } from '../components
 import { useProxyName } from '../components/ProxyPicker';
 import { Select } from '../components/Select';
 import { StatCards } from '../components/StatCards';
-import { describe, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
+import { describe, diskFull, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
+import { VirtualRows } from '../components/VirtualRows';
 import { bytes, duration, percent, speed } from '../format';
 import { localize, pickMsg } from '../i18n';
 import { type LiveProgress, useLive } from '../live';
@@ -175,10 +176,12 @@ export function DownloadsPage() {
         cell: ({ row }) => {
           if (row.original.kind !== 'dl') return null;
           const s = describe(row.original.d, captchaLinks, live.items.get(row.original.d.id));
+          // Its reason has a line of its own below
+          const label = row.original.d.status === 'failed' ? m.status_error() : s.label;
           return (
             <div className="status" style={{ color: toneColor[s.tone].color }} title={localize(row.original.d.error) ?? s.label}>
               <span className="dot" style={{ background: toneColor[s.tone].color }} />
-              <span>{s.label}</span>
+              <span>{label}</span>
             </div>
           );
         },
@@ -238,9 +241,12 @@ export function DownloadsPage() {
   });
 
   const active = all.filter(isActive).length;
+  const noRoom = diskFull(all);
   const waiting = all.filter((d) => d.status === 'queued').length;
   const failed = all.filter((d) => d.status === 'failed').length;
   const anyRunning = all.some((d) => isActive(d) || d.status === 'queued');
+  // Failed ones are retried one by one or per package.
+  const resumable = all.some((d) => d.status === 'paused');
 
   return (
     <>
@@ -253,7 +259,12 @@ export function DownloadsPage() {
             {m.downloads_total()} · {stats?.speedLimitKib ? m.downloads_limit({ value: `${bytes(stats.speedLimitKib * 1024)}/s` }) : m.downloads_noLimit()}
           </div>
         </div>
-        <button type="button" className="btn" onClick={() => action.mutate(anyRunning ? '/downloads/pause-all' : '/downloads/resume-all')}>
+        <button
+          type="button"
+          className="btn"
+          disabled={!anyRunning && !resumable}
+          onClick={() => action.mutate(anyRunning ? '/downloads/pause-all' : '/downloads/resume-all')}
+        >
           {anyRunning ? <IconPause size={16} /> : <IconPlay size={16} />}
           {anyRunning ? m.downloads_pauseAll() : m.downloads_resumeAll()}
         </button>
@@ -277,6 +288,11 @@ export function DownloadsPage() {
         {remove.error && (
           <div className="notice" role="alert">
             {remove.error.message}
+          </div>
+        )}
+        {noRoom && (
+          <div className="notice" role="status">
+            {noRoom}
           </div>
         )}
         {settings?.autoExtract && settings.extractors.length === 0 && (
@@ -334,9 +350,9 @@ export function DownloadsPage() {
 
         <div className="table">
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard */}
-          <div className="table-scroll" role="table" aria-label={m.downloads_listAria()} tabIndex={0}>
+          <div className="table-scroll" role="table" aria-label={m.downloads_listAria()} aria-rowcount={table.getRowModel().rows.length + 1} tabIndex={0}>
             <div className="rowgroup" role="rowgroup">
-              <div className="trow head" role="row">
+              <div className="trow head" role="row" aria-rowindex={1}>
                 {table.getHeaderGroups()[0].headers.map((h) => (
                   <div key={h.id} role="columnheader" className={`col-${h.column.id}`}>
                     {flexRender(h.column.columnDef.header, h.getContext())}
@@ -345,39 +361,44 @@ export function DownloadsPage() {
               </div>
             </div>
             <div className="rowgroup" role="rowgroup">
-              {table.getRowModel().rows.map((row) =>
-                row.original.kind === 'pkg' ? (
-                  <PackageRow
-                    key={row.id}
-                    pkg={row.original.pkg}
-                    live={live.items}
-                    open={row.getIsExpanded()}
-                    onToggle={row.getToggleExpandedHandler()}
-                    onAction={(p) => action.mutate(p)}
-                    onDelete={() => {
-                      const pkg = row.original.kind === 'pkg' ? row.original.pkg : undefined;
-                      if (pkg && confirm(m.downloads_confirmRemovePackage({ name: pkg.name, n: pkg.downloads.length }))) remove.mutate(`/packages/${pkg.id}`);
-                    }}
-                  />
-                ) : (
-                  <Fragment key={row.id}>
-                    <div className="trow" role="row">
-                      {row.getAllCells().map((cell) => (
-                        <div key={cell.id} role="cell" className={`col-${cell.column.id}`} style={{ minWidth: 0 }}>
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </div>
-                      ))}
-                    </div>
-                    {row.original.d.status === 'failed' && row.original.d.error && (
-                      <div className="pkg-error dl-error" role="row">
-                        <span role="cell" aria-colspan={COLUMNS}>
-                          {localize(row.original.d.error)}
-                        </span>
+              <VirtualRows
+                items={table.getRowModel().rows}
+                rowKey={(row) => row.id}
+                height={{ wide: 52, narrow: 79 }}
+                render={(row, index) =>
+                  row.original.kind === 'pkg' ? (
+                    <PackageRow
+                      pkg={row.original.pkg}
+                      rowIndex={index + 2}
+                      live={live.items}
+                      open={row.getIsExpanded()}
+                      onToggle={row.getToggleExpandedHandler()}
+                      onAction={(p) => action.mutate(p)}
+                      onDelete={() => {
+                        const pkg = row.original.kind === 'pkg' ? row.original.pkg : undefined;
+                        if (pkg && confirm(m.downloads_confirmRemovePackage({ name: pkg.name, n: pkg.downloads.length }))) remove.mutate(`/packages/${pkg.id}`);
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <div className="trow" role="row" aria-rowindex={index + 2}>
+                        {row.getAllCells().map((cell) => (
+                          <div key={cell.id} role="cell" className={`col-${cell.column.id}`} style={{ minWidth: 0 }}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </div>
+                        ))}
                       </div>
-                    )}
-                  </Fragment>
-                ),
-              )}
+                      {row.original.d.status === 'failed' && row.original.d.error && (
+                        <div className="pkg-error dl-error" role="row">
+                          <span role="cell" aria-colspan={COLUMNS}>
+                            {localize(row.original.d.error)}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )
+                }
+              />
             </div>
             {!isPending && rows.length === 0 && (
               <div className="empty">
@@ -406,6 +427,7 @@ export function DownloadsPage() {
 
 function PackageRow({
   pkg,
+  rowIndex,
   live,
   open,
   onToggle,
@@ -413,6 +435,8 @@ function PackageRow({
   onDelete,
 }: {
   pkg: Package;
+  /** Its place in the whole table, for screen readers. */
+  rowIndex: number;
   live: Map<number, LiveProgress>;
   open: boolean;
   onToggle: () => void;
@@ -439,7 +463,7 @@ function PackageRow({
   const n = pkg.downloads.length;
   return (
     <>
-      <div className="pkg-row" role="row">
+      <div className="pkg-row" role="row" aria-rowindex={rowIndex}>
         <div className="pkg-cell" role="cell" aria-colspan={COLUMNS}>
           <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
             <IconChevron size={14} strokeWidth={2.5} open={open} />

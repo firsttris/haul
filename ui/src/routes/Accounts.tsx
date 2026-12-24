@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { type Account, api, type PluginList, post } from '../api';
 import { IconRefresh, IconTrash } from '../components/icons';
 import { PageHeader } from '../components/Layout';
+import { PluginSection } from '../components/PluginSection';
 import { Select } from '../components/Select';
 import { bytes, date, dateTime } from '../format';
 import { localize, pickMsg, pluginText, useLang } from '../i18n';
@@ -41,7 +42,7 @@ function AddAccount({ plugins }: { plugins: PluginList['plugins'] }) {
     <form className="card" onSubmit={submit}>
       <h2>{m.accounts_add()}</h2>
       <div className="card-sub">
-        {pluginText(form.help, lang) ?? m.accounts_defaultHelp()} {m.accounts_encrypted()} <span className="mono">APP_SECRET</span>.
+        {pluginText(form.help, lang) ?? m.accounts_defaultHelp()} {m.accounts_encrypted()}
       </div>
       <div className={`grid-add${form.secretMultiline ? ' multiline' : ''}`}>
         <div className="field">
@@ -172,14 +173,11 @@ export function AccountsPage() {
   const act = useMutation({
     mutationFn: ({ path, method, body }: { path: string; method?: string; body?: unknown }) => api(path, { method: method ?? 'POST', body }),
   });
-  const reload = useMutation({ mutationFn: () => post<PluginList>('/plugins/reload') });
 
   return (
     <>
       <PageHeader title={m.accounts_title()} subtitle={m.accounts_subtitle()} />
       <div className="content">
-        <AddAccount plugins={plugins.data?.plugins ?? []} />
-
         <section className="card" aria-labelledby="acc-title">
           <h2 id="acc-title">{m.accounts_list()}</h2>
           {accounts.data?.length === 0 && <div className="subtitle">{m.accounts_none()}</div>}
@@ -261,66 +259,9 @@ export function AccountsPage() {
           )}
         </section>
 
-        <section className="card" aria-labelledby="plugins-title">
-          <div className="toolbar">
-            <h2 id="plugins-title">{m.accounts_plugins()}</h2>
-            <div className="spacer" />
-            <button type="button" className="btn small" onClick={() => reload.mutate()} disabled={reload.isPending}>
-              <IconRefresh size={16} />
-              {m.accounts_reload()}
-            </button>
-          </div>
-          <div className="list">
-            {plugins.data?.plugins.map((p) => (
-              <div className="list-row plugin-row" key={p.id}>
-                <div className="grow">
-                  <span className="title">
-                    {p.name} <span className="pill">v{p.version}</span>
-                  </span>
-                  {p.multihoster ? (
-                    <span className="sub">{m.accounts_multihoster()}</span>
-                  ) : (
-                    p.domains && p.domains.length > 0 && <span className="sub wrap-any">{m.accounts_supports({ domains: p.domains.join(', ') })}</span>
-                  )}
-                  <span className="sub mono wrap-any">{p.file}</span>
-                  {p.replaces && (
-                    <span className="sub" style={{ color: p.replaces.newer ? 'var(--err)' : undefined }}>
-                      {p.replaces.newer
-                        ? m.accounts_replacesNewer({ builtin: p.replaces.version, own: p.version })
-                        : m.accounts_replaces({ builtin: p.replaces.version })}
-                    </span>
-                  )}
-                  {p.matches.length > 0 && (
-                    <details className="patterns">
-                      <summary>{m.accounts_patterns({ n: p.matches.length })}</summary>
-                      <ul>
-                        {p.matches.map((re) => (
-                          <li key={re.source} className="mono wrap-any">{`/${re.source}/${re.flags}`}</li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
-                </div>
-                <div className="plugin-meta">
-                  <span className="pill">{p.builtin ? m.accounts_builtin() : m.accounts_custom()}</span>
-                  <span className="subtitle" style={{ fontSize: 13 }}>
-                    {p.accountRequired
-                      ? m.accounts_premiumRequired()
-                      : p.hasCheckAccount
-                        ? `${m.accounts_noAccountNeeded()} · ${m.accounts_accountPossible()}`
-                        : m.accounts_noAccountNeeded()}
-                  </span>
-                </div>
-              </div>
-            ))}
-            {plugins.data?.plugins.length === 0 && <div className="subtitle">{m.accounts_noPlugins()}</div>}
-          </div>
-          {plugins.data?.errors.map((e) => (
-            <div className="notice" key={e.file}>
-              <span className="mono">{e.file}</span>: {localize(e.error)}
-            </div>
-          ))}
-        </section>
+        <AddAccount plugins={plugins.data?.plugins ?? []} />
+
+        <PluginSection />
       </div>
     </>
   );

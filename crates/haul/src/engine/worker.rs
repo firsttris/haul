@@ -3,7 +3,7 @@
 
 use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
+use super::room::DISK_FULL_SECS;
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
 use crate::events::Topic;
@@ -29,6 +30,8 @@ const MIN_SEGMENT: u64 = 4 * 1024 * 1024;
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const FLUSH_BYTES: u64 = 8 * 1024 * 1024;
 const SEGMENT_RETRIES: u32 = 3;
+/// How long a download waits for a server that is busy with another one of Haul's.
+const SERVER_BUSY_SECS: u64 = 15;
 
 #[derive(Debug)]
 pub enum Failure {
@@ -36,6 +39,9 @@ pub enum Failure {
     Cancelled,
     /// Transient; the download goes back to the queue with backoff.
     Retry(String),
+    /// The server refused the connection (429/503): `Wait` while it serves another download,
+    /// else `Retry`.
+    Busy(String),
     /// The hoster said when to try again (e.g. a free download limit): queued until then,
     /// without using up an attempt.
     Wait(String, u64),
@@ -48,6 +54,10 @@ pub enum Failure {
 
 impl From<std::io::Error> for Failure {
     fn from(e: std::io::Error) -> Self {
+        // Although there was room (`Engine::room_for`): wait, that is no failed attempt.
+        if e.kind() == std::io::ErrorKind::StorageFull {
+            return Failure::Wait(crate::msg!("server_download_diskFull"), DISK_FULL_SECS);
+        }
         Failure::Retry(crate::msg!("server_download_fileError", error = e))
     }
 }
@@ -87,7 +97,7 @@ fn http_failure(code: StatusCode) -> Failure {
             status = code.as_u16()
         )),
         403 => Failure::Retry(crate::msg!("server_download_forbidden")),
-        429 | 503 => Failure::Retry(crate::msg!("server_download_busy", status = code.as_u16())),
+        429 | 503 => Failure::Busy(crate::msg!("server_download_busy", status = code.as_u16())),
         _ => Failure::Retry(format!("HTTP {}", code.as_u16())),
     }
 }
@@ -222,13 +232,25 @@ pub async fn run(
     }
 }
 
+/// Turns `Busy` into what it means for `d`: its turn comes once the server is done with another
+/// download of Haul's, however long that takes. With none loading there, the attempts count.
+async fn settle_busy(engine: &Engine, d: &Download, f: Failure) -> Failure {
+    match f {
+        Failure::Busy(m) if engine.server_serves_another(d).await.unwrap_or(false) => {
+            Failure::Wait(m, SERVER_BUSY_SECS)
+        }
+        Failure::Busy(m) => Failure::Retry(m),
+        f => f,
+    }
+}
+
 async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
     let Some(d) = db::get_download(&engine.db, id).await? else {
         return Ok(());
     };
     let max = engine.settings().max_retries as i64;
     let running = [status::RESOLVING, status::DOWNLOADING];
-    let (new_status, online, retry_at, attempts, msg) = match f {
+    let (new_status, online, retry_at, attempts, msg) = match settle_busy(engine, &d, f).await {
         Failure::Offline(m) => (status::FAILED, "offline", None, d.attempts, m),
         Failure::Fail(m) => (status::FAILED, d.online.as_str(), None, d.attempts, m),
         Failure::Retry(m) if d.attempts + 1 > max => (
@@ -271,7 +293,7 @@ async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
                 m,
             )
         }
-        Failure::Cancelled => return Ok(()),
+        Failure::Busy(_) | Failure::Cancelled => return Ok(()),
     };
     tracing::warn!(
         id,
@@ -358,6 +380,9 @@ async fn execute(
     let pkg = db::get_package(&engine.db, d.package_id)
         .await?
         .ok_or(Failure::Cancelled)?;
+    if cancellable(cancel, engine.still_no_room(&d, progress)).await?? {
+        return Err(Failure::Cancelled);
+    }
     let marked =
         sqlx::query("UPDATE downloads SET status = ?, error = NULL WHERE id = ? AND status = ?")
             .bind(status::RESOLVING)
@@ -388,7 +413,8 @@ async fn execute(
         resolved,
         client,
         max_conns,
-    } = super::resolve::resolve(engine, &d, proxy, cancel).await?;
+    } = super::resolve::resolve(engine, &d, proxy, &progress.slot, cancel).await?;
+    progress.slot.set_turn(false);
     let mut headers = HeaderMap::new();
     for (k, v) in &resolved.headers {
         if let (Ok(k), Ok(v)) = (
@@ -502,6 +528,15 @@ async fn execute(
     let file_len = tokio::fs::metadata(&path).await.map(|m| m.len()).ok();
     let reuse =
         ranges && !existing.is_empty() && d.size.map(|s| s as u64) == total && file_len == total;
+    if let Some(size) = total {
+        // Known from now on, so the next look for room needs no link.
+        sqlx::query("UPDATE downloads SET size = ? WHERE id = ?")
+            .bind(size as i64)
+            .bind(id)
+            .execute(&engine.db)
+            .await?;
+        cancellable(cancel, engine.room_for(id, progress, size)).await??;
+    }
     let segs: Vec<Arc<Seg>> = if reuse {
         existing
             .into_iter()
@@ -593,7 +628,6 @@ async fn execute(
         drop(resp);
         None
     };
-    let transferring = Arc::new(AtomicUsize::new(0));
     let seg_cancel = cancel.child_token();
     let mut set = JoinSet::new();
     for seg in &segs {
@@ -612,7 +646,6 @@ async fn execute(
             cancel: seg_cancel.clone(),
             ranges,
             decrypt: decrypt.clone(),
-            transferring: transferring.clone(),
         };
         let first = first.take();
         set.spawn(async move { run_segment(ctx, first).await });
@@ -838,23 +871,32 @@ struct SegCtx {
     ranges: bool,
     /// Encrypted by the hoster (mega.nz): decrypted at each byte's position in the file.
     decrypt: Option<Arc<super::crypt::Decrypt>>,
-    /// Segments of this download receiving bytes right now.
-    transferring: Arc<AtomicUsize>,
+}
+
+impl SegCtx {
+    /// A write failed. It may be an earlier one, whose bytes are counted already: only those up
+    /// to the last flush are in the file, and the segment goes on from there.
+    fn lost(&self, e: std::io::Error) -> Failure {
+        let safe = self.seg.safe.load(Ordering::Relaxed);
+        let done = self.seg.done.swap(safe, Ordering::Relaxed);
+        self.progress.done.fetch_sub(done - safe, Ordering::Relaxed);
+        e.into()
+    }
 }
 
 /// Counts a segment as transferring while it lives.
-struct Transferring(Arc<AtomicUsize>);
+struct Transferring(Arc<Progress>);
 
 impl Transferring {
-    fn new(n: &Arc<AtomicUsize>) -> Self {
-        n.fetch_add(1, Ordering::SeqCst);
-        Self(n.clone())
+    fn new(progress: &Arc<Progress>) -> Self {
+        progress.transferring.fetch_add(1, Ordering::SeqCst);
+        Self(progress.clone())
     }
 }
 
 impl Drop for Transferring {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        self.0.transferring.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -866,11 +908,11 @@ const BUSY_GRACE: Duration = Duration::from_millis(500);
 
 /// Whether another segment of this download loads, asked after the server refused one (429/503).
 async fn other_segment_loads(ctx: &SegCtx) -> Result<bool, Failure> {
-    if ctx.transferring.load(Ordering::SeqCst) > 0 {
+    if ctx.progress.loads() {
         return Ok(true);
     }
     cancellable(&ctx.cancel, tokio::time::sleep(BUSY_GRACE)).await?;
-    Ok(ctx.transferring.load(Ordering::SeqCst) > 0)
+    Ok(ctx.progress.loads())
 }
 
 async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Failure> {
@@ -925,10 +967,10 @@ async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Fai
             Err(e) => e,
             Ok(resp) => {
                 file.seek(SeekFrom::Start(pos)).await?;
-                let busy = Transferring::new(&ctx.transferring);
+                let busy = Transferring::new(&ctx.progress);
                 let result = pump(&ctx, resp, &mut file).await;
                 drop(busy);
-                file.flush().await?;
+                file.flush().await.map_err(|e| ctx.lost(e))?;
                 seg.safe
                     .store(seg.done.load(Ordering::Relaxed), Ordering::Relaxed);
                 match result {
@@ -944,7 +986,7 @@ async fn run_segment(ctx: SegCtx, mut first: Option<Response>) -> Result<(), Fai
             }
         };
         match err {
-            Failure::Retry(msg) if ctx.ranges && attempt < SEGMENT_RETRIES => {
+            Failure::Retry(msg) | Failure::Busy(msg) if ctx.ranges && attempt < SEGMENT_RETRIES => {
                 attempt += 1;
                 tracing::debug!(seg = seg.idx, attempt, "segment retry: {msg}");
                 // Staggered by segment, so refused segments do not ask again all at once
@@ -989,16 +1031,16 @@ async fn pump(ctx: &SegCtx, resp: Response, file: &mut tokio::fs::File) -> Resul
         if let Some(d) = &ctx.decrypt {
             let mut plain = data.to_vec();
             d.apply(seg.start + seg.done.load(Ordering::Relaxed), &mut plain);
-            file.write_all(&plain).await?;
+            file.write_all(&plain).await.map_err(|e| ctx.lost(e))?;
         } else {
-            file.write_all(data).await?;
+            file.write_all(data).await.map_err(|e| ctx.lost(e))?;
         }
         let n = data.len() as u64;
         seg.done.fetch_add(n, Ordering::Relaxed);
         ctx.progress.done.fetch_add(n, Ordering::Relaxed);
         unflushed += n;
         if unflushed >= FLUSH_BYTES || last_flush.elapsed() > Duration::from_secs(2) {
-            file.flush().await?;
+            file.flush().await.map_err(|e| ctx.lost(e))?;
             seg.safe
                 .store(seg.done.load(Ordering::Relaxed), Ordering::Relaxed);
             unflushed = 0;
@@ -1107,6 +1149,56 @@ mod tests {
         copy_contents(&from, &to).await.unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), b"content");
         assert_eq!(mode(&to), mode(&fresh));
+    }
+
+    /// The write that fails is told by the next one or by the flush: its bytes are not there.
+    #[tokio::test]
+    async fn bytes_a_full_disk_refused_are_not_counted() {
+        use axum::routing::get;
+        let dir = tempfile::tempdir().unwrap();
+        let plugins = crate::plugins::PluginManager::new(vec![], None);
+        let engine = super::super::engine_tests::engine_with(dir.path(), plugins).await;
+        let app = axum::Router::new().route("/f", get(|| async { vec![7u8; 1_000_000] }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/f", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let progress = Arc::new(Progress::default());
+        let seg = Arc::new(Seg {
+            idx: 0,
+            start: 0,
+            end: Some(1_000_000),
+            done: AtomicU64::new(0),
+            safe: AtomicU64::new(0),
+        });
+        let first = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .get(&url)
+            .send()
+            .await
+            .unwrap();
+        let ctx = SegCtx {
+            engine,
+            source: Arc::new(Source {
+                client: Client::new(),
+                proxy: None,
+                url,
+                headers: HeaderMap::new(),
+                no_ranges: false,
+            }),
+            path: "/dev/full".into(),
+            seg: seg.clone(),
+            progress: progress.clone(),
+            cancel: CancellationToken::new(),
+            ranges: true,
+            decrypt: None,
+        };
+        let failure = run_segment(ctx, Some(first)).await.unwrap_err();
+        assert!(matches!(failure, Failure::Wait(..)), "{failure:?}");
+        assert_eq!(seg.safe.load(Ordering::Relaxed), 0);
+        assert_eq!(seg.done.load(Ordering::Relaxed), 0);
+        assert_eq!(progress.done.load(Ordering::Relaxed), 0);
     }
 
     #[test]

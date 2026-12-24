@@ -147,6 +147,7 @@ a {
 }
 .storage-row .line {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
   white-space: nowrap;
@@ -750,11 +751,11 @@ a {
 /* The download list's rows: at least as wide as the file row's columns, 7 gaps and its padding
    (50px + 20px), so no column spills over the row's edge and all rows end at the same place. */
 .table-scroll {
-  --dl-row-min: calc(140px + 90px + 72px + 110px + 80px + 66px + 200px + 92px + 7 * 16px + 70px);
+  --dl-row-min: calc(200px + 90px + 72px + 110px + 80px + 66px + 130px + 92px + 7 * 16px + 70px);
 }
 .trow {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) 90px 72px minmax(110px, 180px) 80px 66px 200px 92px;
+  grid-template-columns: minmax(200px, 3fr) 90px 72px minmax(110px, 1fr) 80px 66px minmax(130px, 1fr) 92px;
   gap: 16px;
   align-items: center;
   padding: 0 20px 0 50px;
@@ -789,7 +790,9 @@ a {
 .pkg-cell {
   display: contents;
 }
-.table-scroll > .rowgroup + .rowgroup > :first-child {
+.table-scroll > .rowgroup + .rowgroup > :first-child:not(.vrow),
+.table-scroll > .rowgroup + .rowgroup > .vrow[data-first]:first-child > :first-child,
+.table-scroll > .rowgroup + .rowgroup > [role="presentation"]:first-child + .vrow[data-first] > :first-child {
   border-top: 0;
 }
 .pkg-row .name {
@@ -938,6 +941,8 @@ a {
   border: 1px solid var(--err-line);
   color: var(--err-text);
   font-size: 13px;
+  /* paths */
+  overflow-wrap: anywhere;
 }
 .notice.info {
   background: var(--info-bg);
@@ -992,6 +997,10 @@ a {
 }
 .list-row:first-child {
   border-top: 0;
+}
+/* Alone in its .vrow (VirtualRows), but not the list's first */
+.list > .vrow:not(:first-child) > .list-row {
+  border-top: 1px solid var(--line-soft);
 }
 .list-row .grow {
   flex-grow: 1;
@@ -1146,12 +1155,35 @@ pre.code {
   .stat .v {
     font-size: 22px;
   }
-  /* Five places side by side, each with its name under the icon */
+  /* Name and switches in one row */
+  .brand {
+    padding: 0;
+  }
+  .switches-top .segments button {
+    min-width: 34px;
+    padding: 0 4px;
+  }
+  /* What gets the focus does not stop behind the navigation */
+  html {
+    scroll-padding-bottom: 73px;
+  }
+  /* Five places at the lower edge, in the thumb's reach, each with its name under the icon */
+  .shell {
+    padding-bottom: 65px;
+  }
   .nav {
-    flex-basis: 100%;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 15;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px;
+    gap: 2px;
+    padding: 4px;
+    border-top: 1px solid var(--line-2);
+    background: var(--sidebar);
+  }
+  #root .clip-note-region {
+    bottom: 77px;
   }
   .nav a {
     position: relative;
@@ -1168,7 +1200,7 @@ pre.code {
     flex-grow: 0;
     max-width: 100%;
     line-height: 1.15;
-    overflow-wrap: anywhere;
+    hyphens: auto;
   }
   .nav .count {
     position: absolute;

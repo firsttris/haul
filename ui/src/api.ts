@@ -82,7 +82,7 @@ export interface Stats {
   queuedBytes: number;
   finishedToday: number;
   finishedTodayBytes: number;
-  /** The last 14 days (UTC), oldest first, today last */
+  /** The last 14 days of the viewer, oldest first, today last */
   finishedDays: { day: number; files: number; bytes: number }[];
   speedLimitKib: number;
   storage: { label: string; path: string; total: number; free: number }[];

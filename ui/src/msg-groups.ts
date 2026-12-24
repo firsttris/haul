@@ -12,6 +12,7 @@ export const msgGroup = {
   disks: {
     tmp: m.disks_tmp,
     fertig: m.disks_fertig,
+    both: m.disks_both,
   },
   downloads_filters: {
     all: m.downloads_filters_all,

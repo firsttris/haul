@@ -11,7 +11,7 @@ use reqwest::Client;
 use tokio_util::sync::CancellationToken;
 
 use super::worker::{cancellable, save_plugin_pages, Failure};
-use super::Engine;
+use super::{Engine, Slot};
 use crate::captcha::Password;
 use crate::db::Download;
 use crate::plugins::{AccountCreds, ErrorKind, Job, Plugin, PluginError, Resolved};
@@ -28,9 +28,15 @@ pub(super) async fn resolve(
     engine: &Arc<Engine>,
     d: &Download,
     proxy: Option<&ProxyProfile>,
+    slot: &Slot,
     cancel: &CancellationToken,
 ) -> Result<Route, Failure> {
     let password = Password::new(d.password.clone());
+    let job = Job {
+        name: Some(&d.name),
+        password: &password,
+        slot: Some(slot),
+    };
     let hoster = engine.plugins.find_for(&d.url);
     let own = match &hoster {
         Some(p) => engine
@@ -44,7 +50,7 @@ pub(super) async fn resolve(
 
     let mut own_error = None;
     if let (Some(p), Some(acc)) = (&hoster, own_premium) {
-        match call(engine, p, d, Some(acc), proxy, &password, cancel).await? {
+        match call(engine, p, d, Some(acc), proxy, &job, cancel).await? {
             Ok(r) => return Ok(route(engine, p, Some(acc), proxy, r)),
             // The hoster itself says the file is gone: no multihoster will find it.
             Err(e) if e.kind == ErrorKind::Offline => return Err(e.into()),
@@ -57,17 +63,7 @@ pub(super) async fn resolve(
         .multihoster_accounts(&d.url, hoster.as_deref(), proxy)
         .await?;
     for c in candidates.usable {
-        match call(
-            engine,
-            &c.plugin,
-            d,
-            Some(&c.account),
-            proxy,
-            &password,
-            cancel,
-        )
-        .await?
-        {
+        match call(engine, &c.plugin, d, Some(&c.account), proxy, &job, cancel).await? {
             Ok(r) => {
                 tracing::info!(id = d.id, via = %c.plugin.id, "multihoster resolved the link");
                 return Ok(route(engine, &c.plugin, Some(&c.account), proxy, r));
@@ -99,7 +95,7 @@ pub(super) async fn resolve(
         Some(p) if p.account_required && own.is_none() => {
             Err(no_account(p, multi_error, candidates.paused))
         }
-        Some(p) => match call(engine, p, d, own.as_ref(), proxy, &password, cancel).await? {
+        Some(p) => match call(engine, p, d, own.as_ref(), proxy, &job, cancel).await? {
             Ok(r) => Ok(route(engine, p, own.as_ref(), proxy, r)),
             Err(e) => Err(e.into()),
         },
@@ -125,16 +121,12 @@ async fn call(
     d: &Download,
     acc: Option<&AccountCreds>,
     proxy: Option<&ProxyProfile>,
-    password: &Password,
+    job: &Job<'_>,
     cancel: &CancellationToken,
 ) -> Result<Result<Resolved, PluginError>, Failure> {
-    let job = Job {
-        name: Some(&d.name),
-        password,
-    };
     let r = cancellable(
         cancel,
-        engine.plugins.resolve(plugin, &d.url, acc, proxy, &job),
+        engine.plugins.resolve(plugin, &d.url, acc, proxy, job),
     )
     .await?;
     if let Some(a) = acc {
@@ -149,7 +141,7 @@ async fn call(
         save_plugin_pages(engine, d.id, &pages, e).await;
     }
     // Entered or rejected, whatever the call's outcome (JD: setDownloadPassword).
-    if let Some(p) = password.changed() {
+    if let Some(p) = job.password.changed() {
         engine.save_password(d.id, p.as_deref()).await?;
     }
     Ok(r)

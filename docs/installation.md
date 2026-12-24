@@ -304,7 +304,7 @@ Then:
 | `HAUL_AUTH_PROXY_HEADER` | – | [Single sign-on at the reverse proxy](#single-sign-on-at-the-proxy): the header with the user it logged in, e.g. `X-Auth-User` |
 | `HAUL_AUTH_TRUSTED_PROXIES` | – (required with the header) | The proxy's addresses or networks, separated by commas, e.g. `172.18.0.10`; the header only counts from there. Everyone there can log in, see the link above |
 | `HAUL_BUILTIN_PLUGINS` | `/app/plugins` in the image, else unset | Folder with the plugins that come with Haul; unset means the ones built into the binary |
-| `HAUL_USER_AGENT` | a desktop browser | User-Agent sent to hosters |
+| `HAUL_USER_AGENT` | a desktop browser for hosters, `Haul/<version>` for links without a plugin | User-Agent sent with every request to either |
 | `HAUL_CF_SOLVER` | – | [Cloudflare solver](cloudflare.md) (Byparr or FlareSolverr), e.g. `http://byparr:8191`; the address under **Settings** takes precedence |
 | `HAUL_CAPTCHA_SOLVER` | – | [Captcha solving service](captchas.md#a-solving-service): `2captcha`, `capsolver`, `anticaptcha` or `custom`; a service chosen under **Settings** takes precedence |
 | `HAUL_CAPTCHA_SOLVER_KEY` | – | Its API key |
@@ -323,7 +323,7 @@ Everything else is under **Settings** in the web UI and stored in the database.
 
 | Setting | Default | Range |
 |---|---|---|
-| Parallel downloads | 3 | 1–20 |
+| Parallel downloads | 3 | 1–20; one that waits for a captcha does not count |
 | Connections per file | 4 | 1–16, hosters may allow fewer |
 | Bandwidth limit (KiB/s) | 0, no limit | over all downloads |
 | Retries | 5 | 0–50 |

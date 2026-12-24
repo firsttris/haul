@@ -4,13 +4,13 @@
 use std::sync::Arc;
 
 use super::engine_tests::engine_with;
-use super::Engine;
+use super::{Engine, HosterRoute, Queued};
 use crate::db::{status, Settings};
 use crate::plugins::PluginManager;
 use crate::util::now_ms;
 
 /// Three queued downloads of the hoster `limit`, as the scheduler read them.
-async fn queue(e: &Arc<Engine>) -> Vec<(i64, Option<String>)> {
+async fn queue(e: &Arc<Engine>) -> Vec<Queued> {
     let pkg: i64 = sqlx::query_scalar(
         "INSERT INTO packages(name, target_dir, collector, created_at) VALUES ('P', 'P', 0, 0) RETURNING id",
     )
@@ -31,7 +31,14 @@ async fn queue(e: &Arc<Engine>) -> Vec<(i64, Option<String>)> {
         .fetch_one(&e.db)
         .await
         .unwrap();
-        queued.push((id, Some("limit".to_string())));
+        queued.push(Queued {
+            id,
+            plugin_id: Some("limit".into()),
+            route: HosterRoute {
+                hoster: "limit".into(),
+                proxy_id: None,
+            },
+        });
     }
     queued
 }
@@ -57,11 +64,12 @@ async fn a_hoster_limit_met_while_the_queue_was_read_holds() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
     let mut queued = queue(&e).await;
-    queued[2].1 = Some("other".into());
+    queued[2].plugin_id = Some("other".into());
+    queued[2].route.hoster = "other".into();
     e.set_hoster_wait("limit", now_ms() + 600_000, "one download at a time");
     e.start_queued(&queued);
     let active: Vec<i64> = e.active.lock().unwrap().keys().copied().collect();
-    assert_eq!(active, [queued[2].0], "only the other hoster's download");
+    assert_eq!(active, [queued[2].id], "only the other hoster's download");
     // Over: the hoster's downloads start again.
     e.set_hoster_wait("limit", now_ms() - 1, "");
     e.start_queued(&queued);
