@@ -26,6 +26,7 @@ use crate::util::{self, now_ms};
 pub struct App {
     pub engine: Arc<Engine>,
     pub captchas: Arc<crate::captcha::Captchas>,
+    pub login_limiter: crate::login_limit::LoginLimiter,
 }
 
 #[derive(Debug)]
@@ -53,7 +54,13 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
     fn from(e: E) -> Self {
         let e = e.into();
         tracing::error!("api: {e:#}");
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}"))
+        // Internal errors stay in the log: paths and parser details are nothing for clients.
+        // Messages written for the user are sent, without the text around them.
+        let message = e
+            .chain()
+            .find_map(|cause| crate::i18n::first_message(&cause.to_string()))
+            .unwrap_or_else(|| crate::msg!("server_api_internalError"));
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, message)
     }
 }
 
@@ -1013,3 +1020,6 @@ async fn captcha_userscript() -> impl IntoResponse {
         include_str!("captcha.user.js"),
     )
 }
+
+#[cfg(test)]
+mod error_tests;

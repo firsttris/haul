@@ -60,6 +60,12 @@ pub fn sha256_hex(s: &str) -> String {
     hex::encode(Sha256::digest(s.as_bytes()))
 }
 
+/// Compares two secrets without stopping at the first differing byte. Only the length leaks;
+/// token hashes compared with it all have the same length.
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+}
+
 pub fn hash_password(password: &str) -> Result<String> {
     // A random salt from the OS.
     Ok(Argon2::default()
@@ -81,6 +87,14 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn constant_time_compare() {
+        assert!(constant_time_eq(b"same", b"same"));
+        assert!(!constant_time_eq(b"same", b"samf"));
+        assert!(!constant_time_eq(b"same", b"samex"));
+        assert!(constant_time_eq(b"", b""));
+    }
 
     #[test]
     fn roundtrip() {

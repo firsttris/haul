@@ -38,6 +38,9 @@ pub struct Config {
     /// Desktop mode (`haul desktop`, the AppImage): the token the window logs in with. Set, there
     /// is no login to create; the server listens on 127.0.0.1 only.
     pub desktop_token: Option<String>,
+    /// Marks the session cookie `Secure` also when Haul itself only sees HTTP (TLS at a reverse
+    /// proxy that does not set `X-Forwarded-Proto`). `HAUL_COOKIE_SECURE`.
+    pub cookie_secure: bool,
 }
 
 /// Defaults that the environment variables override: the server's (Docker, systemd) or the
@@ -112,8 +115,53 @@ impl Config {
                 None => Some(YTDLP_RELEASE.into()),
             },
             desktop_token: None,
+            cookie_secure: parse_flag(var("HAUL_COOKIE_SECURE").as_deref()),
         })
     }
+}
+
+/// `change-me` was the placeholder in the Compose/Quadlet examples: anyone knows the key made
+/// from it.
+fn is_placeholder(secret: &str) -> bool {
+    matches!(
+        secret.trim().to_ascii_lowercase().as_str(),
+        "change-me" | "changeme"
+    )
+}
+
+/// Refuses the placeholder on a new installation. One already in use only gets a warning: an
+/// update must not stop it, and another secret makes its stored passwords unreadable.
+/// Runs before the initial user is created.
+pub async fn check_app_secret(secret: &str, db: &crate::db::Db) -> Result<()> {
+    if !is_placeholder(secret) {
+        return Ok(());
+    }
+    let in_use: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM settings WHERE key = 'auth.user')
+             OR EXISTS(SELECT 1 FROM accounts)",
+    )
+    .fetch_one(db)
+    .await?;
+    if !in_use {
+        anyhow::bail!(
+            "APP_SECRET is still the placeholder \"{}\"; set a random value (openssl rand -hex 32)",
+            secret.trim()
+        );
+    }
+    tracing::warn!(
+        "APP_SECRET is still the placeholder \"{}\": anyone with a copy of the database can read \
+         the stored passwords. Set a random value (openssl rand -hex 32), then enter the \
+         passwords of accounts, proxies and captcha services again",
+        secret.trim()
+    );
+    Ok(())
+}
+
+fn parse_flag(value: Option<&str>) -> bool {
+    matches!(
+        value.map(str::trim).map(str::to_ascii_lowercase).as_deref(),
+        Some("1" | "true" | "yes" | "on")
+    )
 }
 
 impl Config {
@@ -128,5 +176,35 @@ impl Config {
 
     pub fn db_path(&self) -> PathBuf {
         self.config_dir.join("haul.db")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_placeholder_secret_is_refused_only_on_a_new_installation() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::connect(&dir.path().join("haul.db"))
+            .await
+            .unwrap();
+        for placeholder in ["change-me", " CHANGEME "] {
+            assert!(check_app_secret(placeholder, &db).await.is_err());
+        }
+        assert!(check_app_secret("0123456789abcdef", &db).await.is_ok());
+
+        crate::db::set_setting(&db, "auth.user", "admin")
+            .await
+            .unwrap();
+        assert!(check_app_secret("change-me", &db).await.is_ok());
+    }
+
+    #[test]
+    fn flags() {
+        assert!(parse_flag(Some("true")));
+        assert!(parse_flag(Some(" 1 ")));
+        assert!(!parse_flag(Some("false")));
+        assert!(!parse_flag(None));
     }
 }

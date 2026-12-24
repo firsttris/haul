@@ -14,7 +14,9 @@ mod desktop;
 mod engine;
 mod events;
 mod files;
+mod headers;
 mod i18n;
+mod login_limit;
 mod plugins;
 mod probe;
 mod proxy;
@@ -30,6 +32,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use axum::middleware;
 use axum::Router;
 use tokio::net::TcpListener;
 use tower_http::compression::predicate::{NotForContentType, Predicate};
@@ -96,6 +99,7 @@ async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
     let db = db::connect(&cfg.db_path())
         .await
         .context("opening database")?;
+    config::check_app_secret(&cfg.app_secret, &db).await?;
     let plugins = plugin_manager(&cfg).await;
     let events = Events::new();
     let captchas = Arc::new(captcha::Captchas::new(events.clone()));
@@ -105,6 +109,7 @@ async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
     let app = Arc::new(App {
         engine: engine.clone(),
         captchas,
+        login_limiter: crate::login_limit::LoginLimiter::new(),
     });
     auth::ensure_initial_user(&app).await?;
     if cfg.desktop_token.is_some() {
@@ -114,6 +119,7 @@ async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
     let router = Router::new()
         .nest("/api", api::router(app.clone()))
         .fallback(ui::serve)
+        .layer(middleware::from_fn(headers::security))
         // gzip/br for the UI bundle and JSON. The default predicate already leaves out
         // `text/event-stream` (the live events stay unbuffered), images and tiny bodies;
         // woff2 fonts are compressed already. Level 6 is gzip's default; brotli's default in

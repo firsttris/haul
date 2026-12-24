@@ -20,10 +20,11 @@ const USAGE: &str = "\
 haul-cnl – leitet Click'n'Load vom Desktop an einen Haul-Server weiter
 
 Verwendung:
-  haul-cnl --server <URL> --token <API-TOKEN> [--listen 127.0.0.1:9666]
+  HAUL_TOKEN=<API-TOKEN> haul-cnl --server <URL> [--listen 127.0.0.1:9666]
 
 Alternativ per Umgebung: HAUL_SERVER, HAUL_TOKEN, HAUL_CNL_LISTEN.
-Das API-Token wird in der Haul-Weboberfläche unter Einstellungen erstellt.";
+Das API-Token wird in der Haul-Weboberfläche unter Einstellungen erstellt.
+HAUL_TOKEN in der Umgebung statt --token vermeidet, dass das Token in der Prozessliste steht.";
 
 struct Config {
     server: String,

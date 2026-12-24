@@ -256,6 +256,7 @@ async fn new_credentials_drop_the_sessions_of_every_profile() {
     let app = Arc::new(App {
         engine: engine.clone(),
         captchas,
+        login_limiter: Default::default(),
     });
     let r = axum::Router::new().nest("/api", crate::api::router(app));
     let send = |method: Method, uri: &str, body: &str, cookie: Option<&str>| {
