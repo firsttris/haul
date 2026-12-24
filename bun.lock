@@ -34,8 +34,36 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/akirabox": {
+      "name": "@haul/plugin-akirabox",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/alfafile": {
+      "name": "@haul/plugin-alfafile",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/alldebrid": {
       "name": "@haul/plugin-alldebrid",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/buzzheavier": {
+      "name": "@haul/plugin-buzzheavier",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/clicknupload": {
+      "name": "@haul/plugin-clicknupload",
       "version": "0.1.0",
       "dependencies": {
         "@haul/plugin-sdk": "workspace:*",
@@ -97,6 +125,13 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/frdl": {
+      "name": "@haul/plugin-frdl",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/gdrive": {
       "name": "@haul/plugin-gdrive",
       "version": "0.1.0",
@@ -111,6 +146,20 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/hitfile": {
+      "name": "@haul/plugin-hitfile",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/ironfiles": {
+      "name": "@haul/plugin-ironfiles",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/k2s": {
       "name": "@haul/plugin-k2s",
       "version": "0.1.0",
@@ -118,8 +167,29 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/katfile": {
+      "name": "@haul/plugin-katfile",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/krakenfiles": {
+      "name": "@haul/plugin-krakenfiles",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/linksnappy": {
       "name": "@haul/plugin-linksnappy",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/mdiaload": {
+      "name": "@haul/plugin-mdiaload",
       "version": "0.1.0",
       "dependencies": {
         "@haul/plugin-sdk": "workspace:*",
@@ -146,8 +216,29 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/multiup": {
+      "name": "@haul/plugin-multiup",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/nitroflare": {
+      "name": "@haul/plugin-nitroflare",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/rapidgator": {
       "name": "@haul/plugin-rapidgator",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
+    "plugins/rapidrar": {
+      "name": "@haul/plugin-rapidrar",
       "version": "0.1.0",
       "dependencies": {
         "@haul/plugin-sdk": "workspace:*",
@@ -317,7 +408,15 @@
 
     "@haul/plugin-1fichier": ["@haul/plugin-1fichier@workspace:plugins/1fichier"],
 
+    "@haul/plugin-akirabox": ["@haul/plugin-akirabox@workspace:plugins/akirabox"],
+
+    "@haul/plugin-alfafile": ["@haul/plugin-alfafile@workspace:plugins/alfafile"],
+
     "@haul/plugin-alldebrid": ["@haul/plugin-alldebrid@workspace:plugins/alldebrid"],
+
+    "@haul/plugin-buzzheavier": ["@haul/plugin-buzzheavier@workspace:plugins/buzzheavier"],
+
+    "@haul/plugin-clicknupload": ["@haul/plugin-clicknupload@workspace:plugins/clicknupload"],
 
     "@haul/plugin-datanodes": ["@haul/plugin-datanodes@workspace:plugins/datanodes"],
 
@@ -335,13 +434,25 @@
 
     "@haul/plugin-filer": ["@haul/plugin-filer@workspace:plugins/filer"],
 
+    "@haul/plugin-frdl": ["@haul/plugin-frdl@workspace:plugins/frdl"],
+
     "@haul/plugin-gdrive": ["@haul/plugin-gdrive@workspace:plugins/gdrive"],
 
     "@haul/plugin-gofile": ["@haul/plugin-gofile@workspace:plugins/gofile"],
 
+    "@haul/plugin-hitfile": ["@haul/plugin-hitfile@workspace:plugins/hitfile"],
+
+    "@haul/plugin-ironfiles": ["@haul/plugin-ironfiles@workspace:plugins/ironfiles"],
+
     "@haul/plugin-k2s": ["@haul/plugin-k2s@workspace:plugins/k2s"],
 
+    "@haul/plugin-katfile": ["@haul/plugin-katfile@workspace:plugins/katfile"],
+
+    "@haul/plugin-krakenfiles": ["@haul/plugin-krakenfiles@workspace:plugins/krakenfiles"],
+
     "@haul/plugin-linksnappy": ["@haul/plugin-linksnappy@workspace:plugins/linksnappy"],
+
+    "@haul/plugin-mdiaload": ["@haul/plugin-mdiaload@workspace:plugins/mdiaload"],
 
     "@haul/plugin-mediafire": ["@haul/plugin-mediafire@workspace:plugins/mediafire"],
 
@@ -349,7 +460,13 @@
 
     "@haul/plugin-megaup": ["@haul/plugin-megaup@workspace:plugins/megaup"],
 
+    "@haul/plugin-multiup": ["@haul/plugin-multiup@workspace:plugins/multiup"],
+
+    "@haul/plugin-nitroflare": ["@haul/plugin-nitroflare@workspace:plugins/nitroflare"],
+
     "@haul/plugin-rapidgator": ["@haul/plugin-rapidgator@workspace:plugins/rapidgator"],
+
+    "@haul/plugin-rapidrar": ["@haul/plugin-rapidrar@workspace:plugins/rapidrar"],
 
     "@haul/plugin-real-debrid": ["@haul/plugin-real-debrid@workspace:plugins/real-debrid"],
 

@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./xfs": "./src/xfs.ts",
+    "./turbobit": "./src/turbobit.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {

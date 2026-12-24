@@ -6,6 +6,7 @@
     "modules": ["ui/src/*", "extension/src", "packages/*", "plugins/*"],
     "aliases": {
       "@haul/plugin-sdk/xfs": "packages/plugin-sdk/src/xfs.ts",
+      "@haul/plugin-sdk/turbobit": "packages/plugin-sdk/src/turbobit.ts",
       "@haul/plugin-sdk/testing": "packages/plugin-sdk/src/testing.ts",
       "@haul/plugin-sdk": "packages/plugin-sdk/src/index.ts"
     }

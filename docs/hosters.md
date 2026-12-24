@@ -15,7 +15,11 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Hoster | Without account | With account | Folders |
 |---|:---:|---|:---:|
 | 1fichier | ✅ waits between downloads | API key, no waits | ✅ |
+| AkiraBox | ✅ Turnstile in the browser, download not tested | – | ✅ |
+| Alfafile | ✅ countdown, captcha in the browser, not tested | premium login (e-mail and password), not tested | ✅ |
 | AllDebrid ([multihoster](#multihosters)) | – | API key: the hosters AllDebrid supports | – |
+| BuzzHeavier | link check only, with a [Cloudflare solver](cloudflare.md); the download fails with FlareSolverr | – | ✅ |
+| ClicknUpload | ✅ countdown, captcha, download not tested | premium login (or `xfss` cookie), not tested | – |
 | Datanodes | ✅ Turnstile in the browser | account login | – |
 | Debrid-Link ([multihoster](#multihosters)) | – | API key: the hosters Debrid-Link supports | – |
 | ddownload | ✅ | premium login (or `xfss` cookie) | – |
@@ -24,14 +28,23 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | FileQ | ✅ text captcha | premium login | – |
 | Filekeeper | ✅ reCaptcha in the browser | premium login | – |
 | Filer.net | – | premium login (e-mail and password), download not tested | – |
+| FreeDlink (freedl.ink, frdl.my) | ✅ hCaptcha in the browser, countdown, download not tested | `xfss` cookie, not tested | – |
 | Gofile | ✅ guest token | API token | ✅ |
 | Google Drive | ✅ public files | browser cookies: private files, fewer quota problems | ✅ |
-| Keep2Share | ✅ image captcha when asked, countdown | – | – |
+| Hitfile | – | Turbo access (e-mail and password), download not tested | – |
+| IronFiles | – | premium login, not tested | – |
+| Katfile | ✅ countdown, captcha, download not tested | premium login (or `xfss` cookie), not tested | – |
+| Keep2Share, FileBoom, TezFiles, Publish2 | ✅ image captcha when asked, countdown | – | – |
+| KrakenFiles | ✅ Turnstile in the browser, download not tested | premium login (e-mail and password), not tested | – |
 | LinkSnappy ([multihoster](#multihosters)) | – | Elite account: the hosters LinkSnappy supports, download not tested | – |
+| MdiaLoad | ✅ countdown, Turnstile in the browser, download after it not tested | premium login (or `xfss` cookie), not tested | – |
 | MEGA | ✅ free transfer quota | Pro account (no 2FA yet) | ✅ |
 | Mediafire | ✅ | e-mail and password | ✅ |
 | MegaUp | ✅ countdown, [Cloudflare solver](cloudflare.md) | – | – |
+| MultiUp ([mirrors](#hoster-notes)) | ✅ becomes the links of its hosters | – | ✅ projects |
+| NitroFlare | ✅ countdown, captcha, download not tested | premium login (e-mail and password), not tested | ✅ |
 | RapidGator | ✅ countdown, Turnstile in the browser | premium login (e-mail and password) | – |
+| RapidRAR | ✅ countdown, captcha, download not tested | premium login (or `xfss` cookie), not tested | – |
 | Real-Debrid ([multihoster](#multihosters)) | – | API token: the hosters Real-Debrid supports | – |
 | Send (send.now, send.cm, tusfiles, userscloud) | ✅ countdown, text captcha | premium login or API key | ✅ |
 | Turbobit | – | Turbo access (e-mail and password), download not tested | – |
@@ -41,13 +54,23 @@ The plugins also recognise the other domains of these hosters:
 | Hoster | Domains |
 |---|---|
 | 1fichier | 1fichier.com, alterupload.com, cjoint.net, desfichiers.com, desfichiers.net, dfichiers.com, dl4free.com, megadl.fr, mesfichiers.org, piecejointe.net, pjointe.com, tenvoi.com |
+| AkiraBox | akirabox.to, akirabox.com |
+| BuzzHeavier | bzzhr.co, buzzheavier.com, bzzhr.to |
+| ClicknUpload | clicknupload and clickndownload with their changing endings (.click, .to, .cc, .co, .org, …) |
 | ddownload | ddownload.com, ddl.to, ddl.ch |
 | DepositFiles | depositfiles.com, depositfiles.org, dfiles.com, dfiles.eu, dfiles.ru |
+| FreeDlink | freedl.ink, frdl.my, frdl.io, frdl.is, frdl.to, frdl.hk |
 | Google Drive | drive.google.com, docs.google.com |
-| Keep2Share | k2s.cc, keep2share.cc, k2share.cc, keep2s.cc |
+| Hitfile | hitfile.net, hil.to, hif.to, htfl.net, hitf.to, hitf.cc |
+| Katfile | katfile.com, katfile.co, katfile.biz, katfile.space, katfile.ws, katfile.vip, katfile.online, katfile.cloud |
+| Keep2Share | k2s.cc, keep2share.cc, k2share.cc, keep2s.cc, fileboom.me, fboom.me, tezfiles.com, publish2.me |
+| MdiaLoad | down.mdiaload.com |
 | MEGA | mega.nz, mega.co.nz |
 | Mediafire | mediafire.com, mfi.re |
+| MultiUp | multiup.io, multiup.eu, multiup.org, goflix.sbs |
+| NitroFlare | nitroflare.com, nitroflare.net, nitro.download |
 | RapidGator | rapidgator.net, rg.to, rapidgator.asia |
+| RapidRAR | rapidrar.com, rapidrar.cloud |
 | Send | send.now, send.cm, sendit.cloud, tusfiles.com, tusfiles.net, userscloud.com, usersfiles.com, usercdn.com |
 | Turbobit | turbobit.net, turbo.to, turb.to, turb.cc, trbt.cc, turbobit.cc, turbobit.pw |
 
@@ -60,7 +83,9 @@ Add accounts under **Accounts & plugins**. Each plugin says there what it expect
 
 | Hoster | User | Password field |
 |---|---|---|
-| ddownload, Datanodes, FileQ, Filekeeper | user name | password, or the `xfss` cookie as `xfss=…` |
+| ddownload, ClicknUpload, Datanodes, FileQ, Filekeeper, Katfile, MdiaLoad, RapidRAR | user name | password, or the `xfss` cookie as `xfss=…` |
+| FreeDlink | – | the `xfss` cookie of frdl.my as `xfss=…` |
+| IronFiles | user name | password |
 | Send | user name, or empty | password, `xfss=…`, or the API key with an empty user |
 | 1fichier | – | API key from the 1fichier settings |
 | Debrid-Link (multihoster) | any name | API key from debrid-link.com/webapp/apikey |
@@ -69,7 +94,7 @@ Add accounts under **Accounts & plugins**. Each plugin says there what it expect
 | LinkSnappy (multihoster) | user name | password |
 | Gofile | – | API token from your profile |
 | Mediafire | e-mail | password |
-| RapidGator, Filer.net, Turbobit | e-mail | password |
+| Alfafile, Filer.net, Hitfile, KrakenFiles, NitroFlare, RapidGator, Turbobit | e-mail | password |
 | MEGA | e-mail | password (accounts with two-factor login are not supported yet) |
 | Google Drive | – | cookies from the browser, see below |
 
@@ -126,8 +151,16 @@ service's error at the download.
   recently it answers at once, after a countdown, or after an image captcha you type in the banner
   at the top. When the free limit is reached (it lasts about an hour) all Keep2Share downloads
   wait. Files that are premium only or private fail with a message saying so. Folder links and
-  premium accounts are not supported yet. fileboom.me and tezfiles.com run on the same API but are
-  not included.
+  premium accounts are not supported yet. The sister sites FileBoom, TezFiles and Publish2 work the
+  same way.
+- **BuzzHeavier**: the whole site is behind Cloudflare's browser check, so it needs a
+  [Cloudflare solver](cloudflare.md). The link check works with one. The download failed
+  with FlareSolverr (tested 2026-12-24), Byparr is not tested: Haul then says so, and you download the
+  file in the browser.
+- **MultiUp**: a MultiUp link is one file at several hosters. Haul adds a link for every mirror that
+  is not known to be dead and whose hoster it supports, so the link grabber shows the same file more
+  than once: keep one mirror and remove the others. Quasarr does that by itself.
+- **MdiaLoad**: file pages look the same for dead links, so Haul asks the site's link checker.
 - **MEGA**: the file arrives encrypted and is decrypted while it is saved (AES-CTR per segment, also
   when a download resumes). If the key is missing from the link, Haul asks for it like for a password.
   When the free transfer quota is used up, all MEGA downloads wait the time MEGA names.
@@ -140,8 +173,8 @@ service's error at the download.
   are waited out. A free download cannot be resumed (RapidGator refuses it): when it breaks off, it
   starts over. A premium account downloads through RapidGator's API, without countdown or captcha,
   and with the file's MD5.
-- **Turbobit**: downloads need Turbo access. If the login asks for a captcha, solve it in the browser
-  ([userscript](captchas.md)) or turn it off on turbobit.net in the account's settings ("Use a captcha
+- **Turbobit** and **Hitfile**: downloads need Turbo access. If the login asks for a captcha, solve it in the browser
+  ([userscript](captchas.md)) or turn it off on the site in the account's settings ("Use a captcha
   to protect my account").
 - **1fichier**: waits between downloads and for free slots are waited out without counting as failed
   attempts.
@@ -169,12 +202,12 @@ minutes.
 The same password is also tried first when the archive is extracted, since it is usually the same.
 The API takes `password`, or `downloadPassword` and `passwords` separately.
 
-Supported for 1fichier, Gofile, Mediafire and the XFileSharing hosters (Send, ddownload, Datanodes,
-FileQ, Filekeeper).
+Supported for 1fichier, Gofile, Mediafire and the XFileSharing hosters (Send, ddownload, ClicknUpload,
+Datanodes, FileQ, Filekeeper, FreeDlink, Katfile, MdiaLoad, RapidRAR).
 
 ## Checksums
 
-Where the hoster publishes a checksum, Haul verifies the file after the download: Google Drive (SHA-256/MD5), Gofile (MD5), Mediafire (MD5, SHA-1 or SHA-256), RapidGator (MD5, with a premium account), Filer.net (MD5), Turbobit (MD5), Send (SHA-256) and MEGA (the
+Where the hoster publishes a checksum, Haul verifies the file after the download: Google Drive (SHA-256/MD5), Gofile (MD5), Mediafire (MD5, SHA-1 or SHA-256), RapidGator (MD5, with a premium account), Filer.net (MD5), Turbobit and Hitfile (MD5), NitroFlare (MD5), Alfafile (MD5, with a premium account), BuzzHeavier (SHA-256, SHA-1 or MD5), Send (SHA-256) and MEGA (the
 MAC in the key). A match shows "verified" next to the file. A mismatch downloads the file once
 more and then reports "checksum wrong". One check runs at a time; checks can be turned off under
 **Settings → Verify the checksum** (on by default).
