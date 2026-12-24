@@ -186,7 +186,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
 | `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | |
 | `GET` | `/events` | SSE: `changed` and `progress` |
-| `GET` | `/stats` | slots, queue, disk space, premium traffic |
+| `GET` | `/stats?utcOffset=60` | slots, queue, disk space, premium traffic; `utcOffset` (minutes ahead of UTC, 0 without it) decides which day counts as today |
 | `GET` / `POST` | `/accounts` | list / add |
 | `PATCH` / `DELETE` | `/accounts/{id}` | change / delete |
 | `POST` | `/accounts/{id}/check` | log in and refresh premium state and traffic |

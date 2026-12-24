@@ -13,7 +13,7 @@ import { IconDownload, IconFolder, IconKey, IconLink, IconSliders, Logo } from '
 import { ThemeSwitch } from './ThemeSwitch';
 
 export function useStats() {
-  return useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/stats'), refetchInterval: 30_000 });
+  return useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>(`/stats?utcOffset=${-new Date().getTimezoneOffset()}`), refetchInterval: 30_000 });
 }
 
 export function useAuth() {
