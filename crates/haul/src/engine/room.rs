@@ -64,13 +64,14 @@ impl Engine {
         let this = self.clone();
         let look = tokio::task::spawn_blocking(move || {
             let part = occupied(&this.tmp_path(id));
-            (
-                this.space(&this.cfg.tmp_dir),
-                this.space(&this.done_dir()),
-                part,
-            )
+            let (tmp, done) = (this.space(&this.cfg.tmp_dir), this.space(&this.done_dir()));
+            let two_mounts = tmp
+                .zip(done)
+                .is_some_and(|(t, d)| t.device == d.device && t.mount != d.mount);
+            (tmp, done, part, two_mounts && !this.clones())
         });
-        let Ok(Ok((tmp, done, part))) = tokio::time::timeout(DISK_TIMEOUT, look).await else {
+        let Ok(Ok((tmp, done, part, copies))) = tokio::time::timeout(DISK_TIMEOUT, look).await
+        else {
             return Ok(());
         };
 
@@ -86,7 +87,7 @@ impl Engine {
         let rest = size.saturating_sub(part);
         match (tmp, done) {
             // Moving the finished file is a copy, for a moment it takes its room twice.
-            (Some(t), Some(d)) if t.device == d.device && t.mount != d.mount => {
+            (Some(t), Some(_)) if copies => {
                 fits(t, rest + size, to_load + whole, &self.done_dir())?;
             }
             (Some(t), Some(d)) if t.device != d.device => {
@@ -98,6 +99,17 @@ impl Engine {
         }
         progress.size.store(size as i64, Ordering::Relaxed);
         Ok(())
+    }
+
+    /// Whether a finished file gets from tmp to done without taking its room twice.
+    #[cfg(not(test))]
+    fn clones(&self) -> bool {
+        crate::disk::clones(&self.cfg.tmp_dir, &self.done_dir())
+    }
+
+    #[cfg(test)]
+    fn clones(&self) -> bool {
+        self.faked_clones.load(Ordering::Relaxed)
     }
 
     #[cfg(not(test))]

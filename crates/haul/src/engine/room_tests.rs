@@ -221,6 +221,19 @@ async fn two_mounts_of_one_disk_need_the_room_twice() {
     e.shutdown().await;
 }
 
+/// btrfs and XFS: the copy shares its blocks with the original.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_that_shares_its_blocks_needs_no_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(&dir).await;
+    let base = range_server(Arc::new(vec![7; 1000]), Arc::default()).await;
+    disks(&e, (1500, 1, 1), (1500, 1, 2));
+    e.faked_clones.store(true, Ordering::Relaxed);
+    let id = add(&e, &format!("{base}/file.bin")).await;
+    wait_for(&e, id, status::FINISHED).await;
+    e.shutdown().await;
+}
+
 /// While one of 20 MB runs, there is no room for a second one: on neither disk.
 #[tokio::test(flavor = "multi_thread")]
 async fn running_downloads_have_booked_their_room() {

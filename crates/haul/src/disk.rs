@@ -60,6 +60,31 @@ fn mount_id(_: &std::ffi::CStr) -> Option<u64> {
     None
 }
 
+/// Whether a file copied from one folder to the other shares its blocks with the original (btrfs,
+/// XFS), so that the copy needs no room. Tried out with a small file: XFS can do without.
+#[cfg(target_os = "linux")]
+pub fn clones(from: &Path, to: &Path) -> bool {
+    use std::os::fd::AsRawFd;
+    let name = format!(".haul-clone-{}", rand::random::<u32>());
+    let (from, to) = (from.join(&name), to.join(&name));
+    let cloned = (|| {
+        std::fs::write(&from, [7; 4096])?;
+        let (source, copy) = (std::fs::File::open(&from)?, std::fs::File::create(&to)?);
+        // SAFETY: both descriptors are open for the length of the call.
+        Ok::<_, std::io::Error>(unsafe {
+            libc::ioctl(copy.as_raw_fd(), libc::FICLONE, source.as_raw_fd()) == 0
+        })
+    })();
+    let _ = std::fs::remove_file(&from);
+    let _ = std::fs::remove_file(&to);
+    cloned.unwrap_or(false)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn clones(_: &Path, _: &Path) -> bool {
+    false
+}
+
 /// What a file takes on its disk, 0 if there is none: a file being loaded has holes.
 pub fn occupied(path: &Path) -> u64 {
     std::fs::metadata(path).map_or(0, |m| m.blocks() * 512)
@@ -95,5 +120,17 @@ mod tests {
         assert_eq!(human(7_730_941_133), "7.2 GB");
         assert_eq!(human(250 << 20), "250 MB");
         assert_eq!(human(3 << 40), "3.0 TB");
+    }
+
+    /// `HAUL_TEST_CLONES`: a folder on btrfs or XFS.
+    #[test]
+    fn trying_out_a_clone_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        clones(dir.path(), dir.path());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert!(!clones(dir.path(), &dir.path().join("missing")));
+        if let Some(dir) = std::env::var_os("HAUL_TEST_CLONES") {
+            assert!(clones(dir.as_ref(), dir.as_ref()));
+        }
     }
 }
