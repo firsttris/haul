@@ -260,6 +260,8 @@ export function DonePage() {
       return next;
     });
   const allSelected = entries.length > 0 && chosen.length === entries.length;
+  /** Rows above the entries: the head, and in a folder the way up. */
+  const above = path ? 2 : 1;
   const canExtract = chosen.some((e) => (e.dir ? e.archives > 0 : e.kind === 'archive')) && !chosen.some(busy);
   const canDeleteArchives = chosen.some((e) => e.dir && e.archives > 0) && !chosen.some(busy);
   const disk = doneDisk(stats?.storage ?? []);
@@ -341,9 +343,9 @@ export function DonePage() {
 
         <div className="table">
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard */}
-          <div className="table-scroll" role="table" aria-label={m.done_listAria()} tabIndex={0}>
+          <div className="table-scroll" role="table" aria-label={m.done_listAria()} aria-rowcount={entries.length + above} tabIndex={0}>
             <div className="rowgroup" role="rowgroup">
-              <div className="frow head" role="row">
+              <div className="frow head" role="row" aria-rowindex={1}>
                 <div role="columnheader">
                   <input
                     type="checkbox"
@@ -365,7 +367,7 @@ export function DonePage() {
             </div>
             <div className="rowgroup" role="rowgroup">
               {path && (
-                <div className="frow" role="row">
+                <div className="frow" role="row" aria-rowindex={2}>
                   <div role="cell" />
                   <div className="fname" role="cell">
                     <Link to="/fertig" search={{ path: path.split('/').slice(0, -1).join('/') }} className="link-btn">
@@ -381,14 +383,14 @@ export function DonePage() {
               <VirtualRows
                 items={entries}
                 rowKey={(e) => e.path}
-                height={52}
-                render={(e) => {
+                height={{ wide: 52, narrow: 74 }}
+                render={(e, i) => {
                   const state = folderState(e, path === '');
                   const progress = live.extractPaths.get(e.path) ?? e.extracting ?? undefined;
                   const error = localize(e.error ?? e.package?.extractError ?? null);
                   return (
                     <>
-                      <div className={`frow${selected.has(e.path) ? ' selected' : ''}`} role="row">
+                      <div className={`frow${selected.has(e.path) ? ' selected' : ''}`} role="row" aria-rowindex={i + above + 1}>
                         <div role="cell">
                           <input
                             id={`pick-${e.path}`}

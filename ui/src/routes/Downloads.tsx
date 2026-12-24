@@ -346,7 +346,7 @@ export function DownloadsPage() {
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard */}
           <div className="table-scroll" role="table" aria-label={m.downloads_listAria()} aria-rowcount={table.getRowModel().rows.length + 1} tabIndex={0}>
             <div className="rowgroup" role="rowgroup">
-              <div className="trow head" role="row">
+              <div className="trow head" role="row" aria-rowindex={1}>
                 {table.getHeaderGroups()[0].headers.map((h) => (
                   <div key={h.id} role="columnheader" className={`col-${h.column.id}`}>
                     {flexRender(h.column.columnDef.header, h.getContext())}
@@ -358,7 +358,7 @@ export function DownloadsPage() {
               <VirtualRows
                 items={table.getRowModel().rows}
                 rowKey={(row) => row.id}
-                height={52}
+                height={{ wide: 52, narrow: 79 }}
                 render={(row, index) =>
                   row.original.kind === 'pkg' ? (
                     <PackageRow

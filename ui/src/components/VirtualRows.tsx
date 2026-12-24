@@ -1,25 +1,25 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { drawnRows } from './rows';
 
-/** Up to here every row is drawn: the browser's own search finds them all. */
-const DRAW_ALL = 100;
 /** Rows drawn above and below the window, so that the keyboard finds the next one. */
 const OVERSCAN = 10;
 
-type Props<T> = { items: T[]; rowKey: (item: T) => string | number; height: number; render: (item: T, index: number) => ReactNode };
+/** Where the rows become taller (styles.css). */
+const NARROW = '(max-width: 760px)';
+
+type Props<T> = {
+  items: T[];
+  rowKey: (item: T) => string | number;
+  /** The height of a usual row on a wide and on a narrow window, until it has been measured. */
+  height: { wide: number; narrow: number };
+  render: (item: T, index: number) => ReactNode;
+};
 
 /** The rows of a list that the page scrolls. Of a long one only those in sight are drawn, the
- *  rest is empty space of their height. `height`: a usual row, until it has been measured. */
-export function VirtualRows<T>(props: Props<T>) {
-  if (props.items.length > DRAW_ALL) return <RowsInSight {...props} />;
-  return props.items.map((item, i) => (
-    <div className="vrow" role="presentation" key={props.rowKey(item)} data-first={i === 0 || undefined}>
-      {props.render(item, i)}
-    </div>
-  ));
-}
-
-function RowsInSight<T>({ items, rowKey, height, render }: Props<T>) {
+ *  rest is empty space of their height. Short and long ones alike go through here: a list that
+ *  grows must keep its rows, and with them the focus. */
+export function VirtualRows<T>({ items, rowKey, height, render }: Props<T>) {
   const top = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   // Whatever is above the list can grow or go: looked at after every drawing.
@@ -28,9 +28,10 @@ function RowsInSight<T>({ items, rowKey, height, render }: Props<T>) {
   });
   const rows = useWindowVirtualizer({
     count: items.length,
-    estimateSize: () => height,
+    estimateSize: () => (window.matchMedia(NARROW).matches ? height.narrow : height.wide),
     getItemKey: (i) => rowKey(items[i]),
     overscan: OVERSCAN,
+    rangeExtractor: drawnRows,
     scrollMargin: offset,
   });
   const drawn = rows.getVirtualItems();

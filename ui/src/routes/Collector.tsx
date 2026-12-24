@@ -221,7 +221,7 @@ function CollectedPackage({ pkg, unchecked, setUnchecked }: { pkg: Package; unch
         <VirtualRows
           items={pkg.downloads}
           rowKey={(d) => d.id}
-          height={69}
+          height={{ wide: 69, narrow: 93 }}
           render={(d, i) => {
             const s = describe(d);
             const on = !unchecked.has(d.id);
