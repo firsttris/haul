@@ -103,7 +103,10 @@ stateDiagram-v2
 2. **Online check**: plugins with a `check` function report name, size, checksum and whether the file
    is online, before anything is downloaded.
 3. **Queued**: the scheduler starts downloads in package order, as many as the setting *Parallel
-   downloads* allows, and skips those whose `retry_at` lies in the future.
+   downloads* allows, and skips those whose `retry_at` lies in the future. A hoster that serves one link at a
+   time (`serial`) gets one at a time per proxy profile. A download that waits for a person (captcha, password)
+   gives its slot away until the answer comes, and so do those waiting behind it for the same account, which get one back in turn
+   (`engine/slot.rs`).
 4. **Resolving**: the worker calls the plugin's `resolve` with an account of that hoster, if one is
    enabled. The plugin returns the direct URL, and optionally headers, a file name, a checksum, a key to
    decrypt the file and a connection limit.

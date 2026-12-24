@@ -555,6 +555,7 @@ impl Probe<'_> {
         let job = Job {
             name: None,
             password: &password,
+            slot: None,
         };
 
         if let (Some(acc), true) = (&account, plugin.has_check_account) {

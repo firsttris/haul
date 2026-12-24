@@ -10,6 +10,7 @@ use anyhow::{anyhow, Result};
 use regex::Regex;
 use reqwest::Client;
 
+use crate::engine::{Holds, Turns};
 use crate::proxy::ProxyProfile;
 use reqwest_cookie_store::CookieStoreMutex;
 use serde::{Deserialize, Serialize};
@@ -267,7 +268,7 @@ struct Session {
     cookies: Arc<CookieStoreMutex>,
     /// Plugin calls of one account run one after another, like JD's `synchronized (account)`:
     /// parallel logins or page loads of the same session confuse some hosters.
-    busy: Arc<tokio::sync::Mutex<()>>,
+    turns: Arc<Turns>,
 }
 
 /// One session per plugin, account and proxy profile: cookies of a login are often tied to the
@@ -495,7 +496,7 @@ impl PluginManager {
         plugin: &str,
         account: Option<i64>,
         proxy: Option<&ProxyProfile>,
-    ) -> (HttpClients, Arc<tokio::sync::Mutex<()>>) {
+    ) -> (HttpClients, Arc<Turns>) {
         let mut sessions = self.clients.lock().unwrap();
         let s = sessions
             .entry(session_key(plugin, account, proxy))
@@ -512,7 +513,7 @@ impl PluginManager {
                 route.name = Arc::from(p.name.as_str());
             }
         }
-        (s.clients.clone(), s.busy.clone())
+        (s.clients.clone(), s.turns.clone())
     }
 
     fn new_session(
@@ -525,7 +526,7 @@ impl PluginManager {
             clients: build_clients(&self.user_agent, Some(cookies.clone()), proxy),
             proxy_fp: proxy.map(ProxyProfile::fingerprint).unwrap_or_default(),
             cookies,
-            busy: Arc::default(),
+            turns: Arc::default(),
         }
     }
 
@@ -595,16 +596,17 @@ impl PluginManager {
         job: Option<&Job<'_>>,
     ) -> std::result::Result<T, PluginError> {
         let env = serde_json::json!({ "pluginId": plugin.id, "account": account });
-        let (mut clients, busy) = self.session_parts(&plugin.id, account.map(|a| a.id), proxy);
+        let (mut clients, turns) = self.session_parts(&plugin.id, account.map(|a| a.id), proxy);
         // Own flag per call: parallel calls of one session do not blame each other.
         let proxy_down = clients.proxy.as_mut().map(|p| {
             p.down = Default::default();
             (p.name.clone(), p.down.clone())
         });
-        let _serial = if account.is_some() || plugin.serial {
-            Some(busy.lock_owned().await)
-        } else {
-            None
+        let slot = job.and_then(|j| j.slot);
+        let turns = (account.is_some() || plugin.serial).then_some(turns);
+        let _turn = match &turns {
+            Some(turns) => Some(turns.take(slot).await),
+            None => None,
         };
         let asker = self.captchas.get().map(|c| crate::captcha::Asker {
             captchas: c.clone(),
@@ -613,6 +615,10 @@ impl PluginManager {
             link: args.get(0).and_then(|v| v.as_str()).map(str::to_string),
             name: job.and_then(|j| j.name.map(str::to_string)),
             password: job.map(|j| j.password.clone()),
+            holds: Holds {
+                slot: slot.cloned(),
+                turns: turns.clone(),
+            },
         });
         let solved = asker.as_ref().map(|a| {
             (
@@ -728,6 +734,8 @@ impl PluginManager {
 pub struct Job<'a> {
     pub name: Option<&'a str>,
     pub password: &'a crate::captcha::Password,
+    /// The slot a running download gives away while a person is asked.
+    pub slot: Option<&'a crate::engine::Slot>,
 }
 
 async fn load_plugin(code: String, file: &Path, builtin: bool) -> Result<Plugin> {
@@ -1064,6 +1072,7 @@ mod cookie_login_tests {
         let job = Job {
             name: None,
             password: &password,
+            slot: None,
         };
         let crawled = pm
             .crawl(&plugin, "https://ck.test/a", Some(&acc), None, &job)
