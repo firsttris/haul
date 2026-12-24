@@ -2,6 +2,8 @@
 //! operations the API needs (add, pause, resume, delete, online check).
 
 pub mod crypt;
+#[cfg(test)]
+mod direct_link_tests;
 pub mod extract;
 pub mod hash;
 mod limiter;
@@ -37,7 +39,7 @@ mod worker;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI64, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -64,6 +66,14 @@ pub struct Progress {
     pub size: AtomicI64,
     /// What happens after the last byte: `PHASE_*`.
     pub phase: AtomicU8,
+    /// Segments receiving bytes right now.
+    pub transferring: AtomicUsize,
+}
+
+impl Progress {
+    fn loads(&self) -> bool {
+        self.transferring.load(Ordering::SeqCst) > 0
+    }
 }
 
 /// Downloading (or anything without its own label).
@@ -458,6 +468,29 @@ impl Engine {
             .is_some_and(|(until, _)| *until > now_ms())
     }
 
+    /// Whether another download without a plugin loads from the server of `d` (its link's host).
+    async fn server_serves_another(&self, d: &Download) -> Result<bool> {
+        let host = |url: &str| Some(url::Url::parse(url).ok()?.host_str()?.to_string());
+        if self.plugins.find_for(&d.url).is_some() {
+            return Ok(false);
+        }
+        let loading: Vec<i64> = {
+            let active = self.active.lock().unwrap();
+            let others = active.iter().filter(|(id, _)| **id != d.id);
+            others
+                .filter(|(_, a)| a.progress.loads())
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        for id in loading {
+            let other = db::get_download(&self.db, id).await?;
+            if other.is_some_and(|o| host(&o.url) == host(&d.url)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn start_worker(self: &Arc<Self>, id: i64) -> bool {
         let mut active = self.active.lock().unwrap();
         if active.contains_key(&id) {
@@ -468,6 +501,7 @@ impl Engine {
             done: AtomicU64::new(0),
             size: AtomicI64::new(-1),
             phase: AtomicU8::new(PHASE_DOWNLOAD),
+            transferring: AtomicUsize::new(0),
         });
         let (tx, rx) = watch::channel(false);
         let this = self.clone();
