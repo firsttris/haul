@@ -98,6 +98,9 @@ pub(super) fn from_own_page(req: &Request) -> bool {
         && [text("host"), text("x-forwarded-host")]
             .into_iter()
             .flatten()
+            // Several proxies list the hosts they were asked for, the browser's first
+            .filter_map(|own| own.split(',').next())
+            .map(str::trim)
             .any(|own| host(&format!("http://{own}")) == origin)
 }
 
