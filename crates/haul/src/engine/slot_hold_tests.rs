@@ -30,7 +30,7 @@ const MULTI: &str = r#"var __plugin = { default: { id: "mh", version: 1, matches
         if (link.includes("/locked")) await ctx.password.get();
         return { url: link.split("?to=")[1] };
     },
-    async checkAccount(ctx) { return { valid: true, premium: true, hosts: ["a.test", "b.test"] }; } } };"#;
+    async checkAccount(ctx) { return { valid: true, premium: true, hosts: ["a.test", "b.test", ...Array.from({ length: 12 }, (_, i) => `h${i}.test`)] }; } } };"#;
 
 async fn setup(dir: &Path, max_parallel: u32) -> (Arc<Engine>, Arc<Captchas>, String) {
     let p = dir.join("plugins");
@@ -189,4 +189,103 @@ async fn pausing_the_question_passes_the_hoster_on() {
     assert!(c.list().is_empty());
     assert_eq!(status_of(&e, q[0]).await, status::PAUSED);
     e.shutdown().await;
+}
+
+/// Sends the start of a file, then nothing.
+async fn stalling_server() -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let a = l.local_addr().unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (mut s, _) = l.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut b = [0u8; 2048];
+                let _ = s.read(&mut b).await;
+                let _ = s
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nabc")
+                    .await;
+                tokio::time::sleep(Duration::from_secs(60)).await;
+            });
+        }
+    });
+    format!("http://{a}/f.bin")
+}
+
+async fn waiting_behind(e: &Engine, n: usize) {
+    for _ in 0..400 {
+        if e.active_count() >= n && e.busy_slots() == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("{} active, {} busy", e.active_count(), e.busy_slots());
+}
+
+/// Nothing of the links behind the question can expire: they were not resolved yet.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_does_not_start_all_that_waited_behind_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, c, _) = setup(dir.path(), 2).await;
+    let file = stalling_server().await;
+    mh::add_account(&e, "mh", "me").await;
+    add(&e, &[format!("https://a.test/locked?to={file}")], None).await;
+    asked(&c).await;
+    let links: Vec<String> = (0..12)
+        .map(|i| format!("https://h{i}.test/x?to={file}"))
+        .collect();
+    add(&e, &links, None).await;
+    waiting_behind(&e, 13).await;
+    let q = c.list().remove(0);
+    assert!(c.solve(&q.id, &q.secret, "pw"));
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM downloads WHERE status = 'downloading'")
+        .fetch_one(&e.db)
+        .await
+        .unwrap();
+    e.shutdown().await;
+    // The answered one may come on top of the two slots.
+    assert!(n <= 3, "{n} downloads load at once, the setting is 2");
+}
+
+/// Whoever goes, the next links and questions of the account work as before.
+#[tokio::test(flavor = "multi_thread")]
+async fn pausing_asker_or_waiter_leaks_nothing() {
+    for delete in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (e, c, file) = setup(dir.path(), 1).await;
+        mh::add_account(&e, "mh", "me").await;
+        let q = add(&e, &[format!("https://a.test/locked?to={file}")], None).await;
+        asked(&c).await;
+        let w = add(&e, &[format!("https://b.test/1?to={file}")], None).await;
+        waiting_behind(&e, 2).await;
+        // The waiter goes: its hoster's next link takes its place.
+        e.pause(&w).await.unwrap();
+        let w2 = add(&e, &[format!("https://b.test/2?to={file}")], None).await;
+        waiting_behind(&e, 2).await;
+        // The one that asks goes: the flag with it.
+        if delete {
+            e.delete(&q).await.unwrap();
+        } else {
+            e.pause(&q).await.unwrap();
+        }
+        becomes(&e, w2[0], status::FINISHED, "waiter").await;
+        // The flag works again for the next question, and is not stuck after it.
+        let q2 = add(&e, &[format!("https://a.test/locked2?to={file}")], None).await;
+        asked(&c).await;
+        let w3 = add(
+            &e,
+            &[format!("https://b.test/3?to={file}"), file.clone()],
+            None,
+        )
+        .await;
+        becomes(&e, w3[1], status::FINISHED, "plain").await;
+        let v = c.list().remove(0);
+        assert!(c.solve(&v.id, &v.secret, "pw"));
+        becomes(&e, q2[0], status::FINISHED, "answered").await;
+        becomes(&e, w3[0], status::FINISHED, "behind").await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!((e.active_count(), e.held_hosters().len()), (0, 0));
+        e.shutdown().await;
+    }
 }

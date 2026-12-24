@@ -324,6 +324,23 @@ impl Engine {
         active.values().filter(|a| a.progress.slot.taken()).count()
     }
 
+    /// Gives free slots back to started downloads that wait for one (they come before the queue);
+    /// returns how many are left.
+    fn free_after_grants(&self) -> usize {
+        let max = self.settings().max_parallel as usize;
+        let active = self.active.lock().unwrap();
+        let busy = |a: &&Active| a.progress.slot.taken();
+        let mut free = max.saturating_sub(active.values().filter(busy).count());
+        let mut ids: Vec<_> = active.keys().collect();
+        ids.sort();
+        for id in ids {
+            if free > 0 && active[id].progress.slot.grant() {
+                free -= 1;
+            }
+        }
+        free
+    }
+
     /// The hosters whose next downloads wait for one that is running (`Slot::holds_hoster`).
     fn held_hosters(&self) -> Vec<HosterRoute> {
         let active = self.active.lock().unwrap();
@@ -459,8 +476,7 @@ impl Engine {
         // Again as long as something starts: the first links may be all of one hoster that serves
         // one at a time, and leave slots to those behind them.
         loop {
-            let max = self.settings().max_parallel as usize;
-            let free = max.saturating_sub(self.busy_slots());
+            let free = self.free_after_grants();
             if free == 0
                 || self.shutdown.is_cancelled()
                 || !self.start_queued(&self.next_queued(free + 8).await?)

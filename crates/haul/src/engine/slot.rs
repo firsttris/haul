@@ -1,10 +1,11 @@
 //! What a running download blocks: one of the parallel slots, and its hoster's turn.
 //!
 //! A download that waits for a person (captcha, password) can wait for minutes and loads
-//! nothing meanwhile, so it gives its slot away. So do the ones behind it, whose plugin call
-//! waits for the same session. When the answer comes they go on at once: the hoster's link would
-//! expire if it had to wait for a free slot, so for a while more downloads than the setting
-//! allows may run. A hoster that serves one link at a time (`serial`) gets one at a time, the
+//! nothing meanwhile, so it gives its slot away. When the answer comes it goes on at once: the
+//! hoster's link would expire if it had to wait for a free slot, so for a while one download more
+//! than the setting allows may run. The ones behind it, whose plugin call waits for the same
+//! session, give their slots away too, but have nothing yet that could expire: they go on when the
+//! scheduler has a slot for them. A hoster that serves one link at a time (`serial`) gets one at a time, the
 //! next ones would only wait for their turn in a slot.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -23,6 +24,9 @@ struct State {
     hoster_waits: AtomicUsize,
     /// The download is having the turn of its `serial` hoster.
     turn: AtomicBool,
+    /// Wants its slot back from the scheduler ([`Slot::stand_aside`]).
+    wants: AtomicBool,
+    granted: Notify,
     /// Wakes the scheduler.
     wake: Arc<Notify>,
 }
@@ -50,9 +54,39 @@ impl Slot {
         }
     }
 
+    /// Waits without the slot until `over`, then until the scheduler has one for it again.
+    /// Dropped half-way, the download is gone, and its slot with it.
+    async fn stand_aside(&self, over: impl std::future::Future<Output = ()>) {
+        let waiting = self.wait(true);
+        over.await;
+        // From here on `grant` ends the wait.
+        std::mem::forget(waiting);
+        self.0.wants.store(true, Ordering::SeqCst);
+        self.0.wake.notify_one();
+        self.0.granted.notified().await;
+    }
+
     /// Whether the download takes one of the parallel slots.
     pub(super) fn taken(&self) -> bool {
         self.0.waits.load(Ordering::SeqCst) == 0
+    }
+
+    /// Gives the slot back to a download that wants it; returns whether it did.
+    pub(super) fn grant(&self) -> bool {
+        let wanted = self.0.wants.swap(false, Ordering::SeqCst);
+        if wanted {
+            self.end_wait(true);
+            self.0.granted.notify_one();
+        }
+        wanted
+    }
+
+    fn end_wait(&self, hoster: bool) {
+        if hoster {
+            self.0.hoster_waits.fetch_sub(1, Ordering::SeqCst);
+        }
+        self.0.waits.fetch_sub(1, Ordering::SeqCst);
+        self.0.wake.notify_one();
     }
 
     pub(super) fn set_turn(&self, turn: bool) {
@@ -74,12 +108,7 @@ pub struct Waiting {
 
 impl Drop for Waiting {
     fn drop(&mut self) {
-        let state = &self.slot.0;
-        if self.hoster {
-            state.hoster_waits.fetch_sub(1, Ordering::SeqCst);
-        }
-        state.waits.fetch_sub(1, Ordering::SeqCst);
-        state.wake.notify_one();
+        self.slot.end_wait(self.hoster);
     }
 }
 
@@ -87,24 +116,29 @@ impl Drop for Waiting {
 #[derive(Default)]
 pub struct Turns {
     lock: Arc<Mutex<()>>,
-    /// The call that has the turn waits for a person.
-    asking: watch::Sender<bool>,
+    /// Questions to a person that the call having the turn waits for.
+    asking: watch::Sender<usize>,
 }
 
 impl Turns {
     /// Waits for the turn; `slot` is given away while a person holds it up.
     pub async fn take(&self, slot: Option<&Slot>) -> OwnedMutexGuard<()> {
-        let turn = self.lock.clone().lock_owned();
-        tokio::pin!(turn);
         let mut asking = self.asking.subscribe();
+        let Some(slot) = slot else {
+            return self.lock.clone().lock_owned().await;
+        };
+        // `wait_for` never fails: `self` has the sender.
         loop {
-            let held_up = *asking.borrow_and_update();
-            let _waiting = slot.filter(|_| held_up).map(|s| s.wait(true));
             tokio::select! {
-                turn = &mut turn => return turn,
-                // Never fails: `self` has the sender.
-                _ = asking.changed() => {}
+                biased;
+                turn = self.lock.clone().lock_owned() => return turn,
+                _ = asking.wait_for(|n| *n > 0) => {}
             }
+            let mut over = self.asking.subscribe();
+            slot.stand_aside(async move {
+                let _ = over.wait_for(|n| *n == 0).await;
+            })
+            .await;
         }
     }
 }
@@ -121,7 +155,7 @@ impl Holds {
     /// link of the hoster: its next ones wait, or the questions pile up. A password is for one.
     pub fn asking(&self, captcha: bool) -> Asking {
         if let Some(turns) = &self.turns {
-            turns.asking.send_replace(true);
+            turns.asking.send_modify(|n| *n += 1);
         }
         Asking {
             turns: self.turns.clone(),
@@ -138,7 +172,7 @@ pub struct Asking {
 impl Drop for Asking {
     fn drop(&mut self) {
         if let Some(turns) = &self.turns {
-            turns.asking.send_replace(false);
+            turns.asking.send_modify(|n| *n -= 1);
         }
     }
 }
