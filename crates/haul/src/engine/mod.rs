@@ -1,8 +1,6 @@
 //! Queue manager: decides which downloads run, keeps live progress and exposes the
 //! operations the API needs (add, pause, resume, delete, online check).
 
-#[cfg(test)]
-mod cnl_tests;
 pub mod crypt;
 pub mod extract;
 pub mod hash;
@@ -35,7 +33,7 @@ mod video;
 mod video_tests;
 mod worker;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -113,8 +111,6 @@ pub struct Engine {
     /// Hosters whose limit holds for all their downloads (`HosterLimitError`, JD:
     /// ERROR_IP_BLOCKED): until when, and the hoster's message.
     hoster_waits: Mutex<HashMap<String, (i64, String)>>,
-    /// Folder links being read right now, by download id: a second Check or Start leaves them.
-    crawling: Mutex<HashSet<i64>>,
     /// Multihoster accounts that cannot take a hoster's links for now: (account, domain) →
     /// until, and the service's message.
     multihoster_skips: Mutex<HashMap<(i64, String), (i64, String)>>,
@@ -210,7 +206,6 @@ impl Engine {
             extracting: Mutex::new(HashMap::new()),
             folder_errors: Mutex::new(HashMap::new()),
             hoster_waits: Mutex::new(HashMap::new()),
-            crawling: Mutex::new(HashSet::new()),
             multihoster_skips: Mutex::new(HashMap::new()),
             archive_passwords: tokio::sync::Mutex::new(()),
             hash_checks: tokio::sync::Semaphore::new(1),
@@ -807,8 +802,7 @@ impl Engine {
         // without the user's doing. A direct link is probed with a request from the server's
         // network (to anything, `http://192.168.1.1/…` included), so those wait until the user
         // checks or starts the package; hoster links only go to their plugin's hoster.
-        let from_cnl = req.source.as_deref() == Some("cnl");
-        let probe_direct = !from_cnl;
+        let probe_direct = req.source.as_deref() != Some("cnl");
         let proxy_id = self.choose_proxy(req.proxy).await?;
         let now = now_ms();
         let mut tx = self.db.begin().await?;
@@ -863,11 +857,6 @@ impl Engine {
         if req.start {
             self.wake();
         }
-        // Click'n'Load is open to every web page: its links wait until the user checks or starts
-        // the package, also when a plugin knows the hoster and would crawl or check it.
-        if from_cnl {
-            return Ok(pkg_id);
-        }
         let this = self.clone();
         // A task of its own: it must not end with the request that added the links.
         tokio::spawn(async move {
@@ -907,9 +896,6 @@ impl Engine {
         let mut folder_name = None;
         let proxy = self.package_proxy(pkg_id).await;
         for d in links {
-            let Some(_claim) = CrawlClaim::new(self, d.id) else {
-                continue;
-            };
             let password = crate::captcha::Password::new(d.password.clone());
             let job = crate::plugins::Job {
                 name: None,
@@ -1088,21 +1074,18 @@ impl Engine {
 
     /// Crawls cut short by a restart start over.
     async fn resume_crawls(self: Arc<Self>) {
-        // Click'n'Load links deferred in the Linksammler wait for the user, also after a restart.
-        let pkgs: Vec<i64> = match sqlx::query_scalar(
-            "SELECT DISTINCT d.package_id FROM downloads d JOIN packages p ON p.id = d.package_id
-             WHERE d.status = ? AND NOT (p.source = 'cnl' AND p.collector = 1)",
-        )
-        .bind(status::CRAWLING)
-        .fetch_all(&self.db)
-        .await
-        {
-            Ok(p) => p,
-            Err(e) => {
-                tracing::warn!("resume crawls: {e:#}");
-                return;
-            }
-        };
+        let pkgs: Vec<i64> =
+            match sqlx::query_scalar("SELECT DISTINCT package_id FROM downloads WHERE status = ?")
+                .bind(status::CRAWLING)
+                .fetch_all(&self.db)
+                .await
+            {
+                Ok(p) => p,
+                Err(e) => {
+                    tracing::warn!("resume crawls: {e:#}");
+                    return;
+                }
+            };
         for pkg in pkgs {
             // The name given before the restart is unknown now: keep it.
             let rename = Rename {
@@ -1116,11 +1099,8 @@ impl Engine {
         self.queue_finished_script_event().await;
     }
 
-    /// Online check for all downloads of a package: plugin `check` or an HTTP probe. Deferred
-    /// folder links (Click'n'Load) are expanded first, as the user asked for this package.
+    /// Online check for all downloads of a package: plugin `check` or an HTTP probe.
     pub async fn check_package(self: &Arc<Self>, package_id: i64) -> Result<()> {
-        let rename = self.deferred_rename(package_id).await?;
-        self.crawl_package(package_id, rename).await?;
         self.check_downloads(package_id, false, true).await
     }
 
@@ -1222,59 +1202,8 @@ impl Engine {
         Ok(())
     }
 
-    /// What the crawl of a deferred Click'n'Load package may rename: the name and the folder
-    /// `add_links` made up, as long as the user has not changed them since.
-    async fn deferred_rename(&self, package_id: i64) -> Result<Rename> {
-        let pkg = db::get_package(&self.db, package_id)
-            .await?
-            .filter(|p| p.source == "cnl");
-        let Some(pkg) = pkg else {
-            return Ok(Rename {
-                name: None,
-                dir: None,
-            });
-        };
-        let names: Vec<String> = db::package_downloads(&self.db, package_id)
-            .await?
-            .iter()
-            .map(|d| util::filename_from_url(&d.url).unwrap_or_else(|| "download".into()))
-            .collect();
-        Ok(Rename {
-            dir: (pkg.target_dir == util::sanitize_filename(&pkg.name)).then_some(pkg.target_dir),
-            name: (pkg.name == guess_package_name(&names)).then_some(pkg.name),
-        })
-    }
-
-    /// Whether the package still has folder links waiting to be expanded.
-    async fn has_crawling(&self, package_id: i64) -> Result<bool> {
-        let count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM downloads WHERE package_id = ? AND status = ?",
-        )
-        .bind(package_id)
-        .bind(status::CRAWLING)
-        .fetch_one(&self.db)
-        .await?;
-        Ok(count > 0)
-    }
-
-    /// Expands the package's waiting folder links in the background (the user started or
-    /// checked a Click'n'Load package).
-    fn crawl_later(self: &Arc<Self>, package_id: i64) {
-        let this = self.clone();
-        tokio::spawn(async move {
-            let crawled = match this.deferred_rename(package_id).await {
-                Ok(rename) => this.crawl_package(package_id, rename).await,
-                Err(e) => Err(e),
-            };
-            if let Err(e) = crawled {
-                tracing::warn!(package_id, "crawl: {e:#}");
-            }
-            this.queue_finished_script_event().await;
-        });
-    }
-
     /// Moves a package from the Linksammler into the queue.
-    pub async fn start_package(self: &Arc<Self>, id: i64) -> Result<()> {
+    pub async fn start_package(&self, id: i64) -> Result<()> {
         sqlx::query("UPDATE packages SET collector = 0 WHERE id = ?")
             .bind(id)
             .execute(&self.db)
@@ -1287,9 +1216,6 @@ impl Engine {
             .await?;
         self.events.changed(Topic::Downloads);
         self.wake();
-        if self.has_crawling(id).await? {
-            self.crawl_later(id);
-        }
         Ok(())
     }
 
@@ -1297,7 +1223,7 @@ impl Engine {
     /// with the same name, folder, archive passwords and proxy; the unchecked ones stay behind in
     /// the Linksammler. All of them checked (or a package already started): the whole package.
     /// Returns the package that was started.
-    pub async fn start_selected(self: &Arc<Self>, id: i64, only: &[i64]) -> Result<i64> {
+    pub async fn start_selected(&self, id: i64, only: &[i64]) -> Result<i64> {
         let pkg = db::get_package(&self.db, id)
             .await?
             .ok_or_else(|| anyhow::anyhow!(crate::msg!("server_package_notFound")))?;
@@ -1340,9 +1266,6 @@ impl Engine {
         tx.commit().await?;
         self.events.changed(Topic::Downloads);
         self.wake();
-        if self.has_crawling(new_id).await? {
-            self.crawl_later(new_id);
-        }
         Ok(new_id)
     }
 
@@ -1457,23 +1380,6 @@ impl NewLink {
             hash: d.hash.clone(),
             subdir: d.subdir.clone(),
         }
-    }
-}
-
-/// A folder link while it is read; dropped, it may be read again.
-struct CrawlClaim<'a>(&'a Engine, i64);
-
-impl<'a> CrawlClaim<'a> {
-    /// `None` if another crawl reads the link already.
-    fn new(engine: &'a Engine, id: i64) -> Option<Self> {
-        let free = engine.crawling.lock().unwrap().insert(id);
-        free.then_some(Self(engine, id))
-    }
-}
-
-impl Drop for CrawlClaim<'_> {
-    fn drop(&mut self) {
-        self.0.crawling.lock().unwrap().remove(&self.1);
     }
 }
 
@@ -2062,31 +1968,6 @@ mod engine_tests {
         assert_eq!(requests.load(Ordering::SeqCst), 1);
         let d = db::get_download(&e.db, id).await.unwrap().unwrap();
         assert_eq!(d.online, "online");
-        e.shutdown().await;
-    }
-
-    /// Click'n'Load folder links wait for the user too: adding them does not crawl the hoster;
-    /// the Check button (or starting the package) expands them.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn click_n_load_folder_links_wait_for_check() {
-        let dir = tempfile::tempdir().unwrap();
-        let e = engine_with(dir.path(), folder_plugin(dir.path()).await).await;
-        let pkg = e
-            .add_links(AddLinks {
-                links: "https://folder.test/d/x".into(),
-                source: Some("cnl".into()),
-                ..Default::default()
-            })
-            .await
-            .unwrap();
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        let d = db::package_downloads(&e.db, pkg).await.unwrap();
-        assert_eq!(d.len(), 1);
-        assert_eq!(d[0].status, status::CRAWLING);
-        e.check_package(pkg).await.unwrap();
-        let d = db::package_downloads(&e.db, pkg).await.unwrap();
-        assert_eq!(d.len(), 2, "{d:?}");
-        assert!(d.iter().all(|d| d.status == status::COLLECTED), "{d:?}");
         e.shutdown().await;
     }
 

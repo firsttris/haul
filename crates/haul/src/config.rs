@@ -87,7 +87,6 @@ impl Config {
         let app_secret = var("APP_SECRET").or(d.app_secret).context(
             "APP_SECRET is not set; it encrypts stored account passwords and must stay stable",
         )?;
-        validate_app_secret(&app_secret)?;
         let initial_user = match (var("HAUL_USER"), var("HAUL_PASSWORD")) {
             (Some(u), Some(p)) => Some((u, p)),
             _ => None,
@@ -121,18 +120,40 @@ impl Config {
     }
 }
 
-/// `change-me` is the placeholder in the shipped Compose/Quadlet examples: keeping it would
-/// encrypt every stored password with a public key.
-fn validate_app_secret(secret: &str) -> Result<()> {
-    if matches!(
+/// `change-me` was the placeholder in the Compose/Quadlet examples: anyone knows the key made
+/// from it.
+fn is_placeholder(secret: &str) -> bool {
+    matches!(
         secret.trim().to_ascii_lowercase().as_str(),
         "change-me" | "changeme"
-    ) {
+    )
+}
+
+/// Refuses the placeholder on a new installation. One already in use only gets a warning: an
+/// update must not stop it, and another secret makes its stored passwords unreadable.
+/// Runs before the initial user is created.
+pub async fn check_app_secret(secret: &str, db: &crate::db::Db) -> Result<()> {
+    if !is_placeholder(secret) {
+        return Ok(());
+    }
+    let in_use: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM settings WHERE key = 'auth.user')
+             OR EXISTS(SELECT 1 FROM accounts)",
+    )
+    .fetch_one(db)
+    .await?;
+    if !in_use {
         anyhow::bail!(
             "APP_SECRET is still the placeholder \"{}\"; set a random value (openssl rand -hex 32)",
             secret.trim()
         );
     }
+    tracing::warn!(
+        "APP_SECRET is still the placeholder \"{}\": anyone with a copy of the database can read \
+         the stored passwords. Set a random value (openssl rand -hex 32), then enter the \
+         passwords of accounts, proxies and captcha services again",
+        secret.trim()
+    );
     Ok(())
 }
 
@@ -162,11 +183,21 @@ impl Config {
 mod tests {
     use super::*;
 
-    #[test]
-    fn placeholder_secrets_are_refused() {
-        assert!(validate_app_secret("change-me").is_err());
-        assert!(validate_app_secret(" CHANGEME ").is_err());
-        assert!(validate_app_secret("0123456789abcdef").is_ok());
+    #[tokio::test]
+    async fn the_placeholder_secret_is_refused_only_on_a_new_installation() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::connect(&dir.path().join("haul.db"))
+            .await
+            .unwrap();
+        for placeholder in ["change-me", " CHANGEME "] {
+            assert!(check_app_secret(placeholder, &db).await.is_err());
+        }
+        assert!(check_app_secret("0123456789abcdef", &db).await.is_ok());
+
+        crate::db::set_setting(&db, "auth.user", "admin")
+            .await
+            .unwrap();
+        assert!(check_app_secret("change-me", &db).await.is_ok());
     }
 
     #[test]

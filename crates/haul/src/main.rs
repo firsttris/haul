@@ -99,6 +99,7 @@ async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
     let db = db::connect(&cfg.db_path())
         .await
         .context("opening database")?;
+    config::check_app_secret(&cfg.app_secret, &db).await?;
     let plugins = plugin_manager(&cfg).await;
     let events = Events::new();
     let captchas = Arc::new(captcha::Captchas::new(events.clone()));

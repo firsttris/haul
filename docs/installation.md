@@ -222,6 +222,9 @@ To remove it: delete the AppImage, `~/.local/share/haul` and, if you turned on t
 Open `http://<server>:8080`. On the first visit Haul asks you to create the login. To create it without
 the UI, set `HAUL_USER` and `HAUL_PASSWORD` for the first start.
 
+After 5 failed sign-ins within 10 minutes the login is locked for a minute, for everyone. Browsers that
+are signed in stay so. Changing the password signs every browser out.
+
 Then:
 
 1. **Accounts & Plugins**: add your hoster accounts, see [Hosters](hosters.md).
@@ -243,7 +246,7 @@ Then:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `APP_SECRET` | – (required) | Key that encrypts stored account passwords. Do not change it later. |
+| `APP_SECRET` | – (required) | Key that encrypts stored account passwords. Do not change it later. A new installation refuses the old placeholder `change-me`; one that already uses it starts with a warning: set a random value, then enter the passwords of accounts, proxies and captcha services again |
 | `HAUL_USER`, `HAUL_PASSWORD` | – | Create the web login on the first start |
 | `HAUL_CONFIG_DIR` | `/config` | Database and own plugins |
 | `HAUL_TMP_DIR` | `/downloads/tmp` | Downloads in progress |

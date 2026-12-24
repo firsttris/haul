@@ -1,5 +1,6 @@
-//! Limits failed sign-ins: after a few failures in a window, sign-in is locked for a while,
-//! doubling on every further lockout. A successful sign-in clears the list.
+//! Limits failed sign-ins: after a few failures in a window, sign-in is locked for a minute.
+//! A successful sign-in clears the list. The lock does not grow: it also holds for the user, and
+//! a stranger must not keep them out for long.
 //!
 //! The limiter is global (Haul has one user): it also protects the Argon2 check from being
 //! flooded by unauthenticated requests, which would otherwise block the tokio workers.
@@ -10,14 +11,12 @@ use std::time::{Duration, Instant};
 
 const WINDOW: Duration = Duration::from_secs(10 * 60);
 const MAX_FAILURES: usize = 5;
-const FIRST_LOCK: Duration = Duration::from_secs(60);
-const MAX_LOCK: Duration = Duration::from_secs(15 * 60);
+const LOCK: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 struct State {
     failures: VecDeque<Instant>,
     locked_until: Option<Instant>,
-    lockouts: u32,
 }
 
 pub struct LoginLimiter {
@@ -67,18 +66,14 @@ impl LoginLimiter {
             return None;
         }
         state.failures.clear();
-        state.lockouts = state.lockouts.saturating_add(1);
-        let shift = state.lockouts.saturating_sub(1).min(8);
-        let lock = FIRST_LOCK.saturating_mul(1 << shift).min(MAX_LOCK);
-        state.locked_until = Some(now + lock);
-        Some(lock.as_secs())
+        state.locked_until = Some(now + LOCK);
+        Some(LOCK.as_secs())
     }
 
     pub fn record_success(&self) {
         let mut state = self.state.lock().unwrap();
         state.failures.clear();
         state.locked_until = None;
-        state.lockouts = 0;
     }
 }
 
@@ -87,7 +82,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn locks_after_five_failures_and_grows() {
+    fn locks_after_five_failures() {
         let limiter = LoginLimiter::new();
         let start = Instant::now();
         for i in 1..MAX_FAILURES {
@@ -99,7 +94,7 @@ mod tests {
         assert_eq!(limiter.locked_for_at(start + Duration::from_secs(10)), None);
         assert_eq!(
             limiter.record_failure_at(start + Duration::from_secs(10)),
-            Some(FIRST_LOCK.as_secs())
+            Some(LOCK.as_secs())
         );
         assert_eq!(
             limiter.locked_for_at(start + Duration::from_secs(10)),
@@ -137,20 +132,16 @@ mod tests {
     }
 
     #[test]
-    fn repeated_lockouts_double_and_cap() {
+    fn repeated_lockouts_do_not_grow() {
         let limiter = LoginLimiter::new();
         let mut now = Instant::now();
-        let mut last = 0;
         for _ in 0..6 {
-            let mut waited = None;
-            for _ in 0..MAX_FAILURES {
-                waited = limiter.record_failure_at(now);
+            for _ in 1..MAX_FAILURES {
+                assert_eq!(limiter.record_failure_at(now), None);
             }
-            let secs = waited.unwrap();
-            assert!(secs >= last);
-            last = secs;
-            now += Duration::from_secs(secs + 1);
+            assert_eq!(limiter.record_failure_at(now), Some(60));
+            now += LOCK + Duration::from_secs(1);
+            assert_eq!(limiter.locked_for_at(now), None);
         }
-        assert_eq!(last, MAX_LOCK.as_secs());
     }
 }
