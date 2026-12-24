@@ -24,6 +24,11 @@ impl Newer {
     pub fn get(&self) -> Option<String> {
         self.0.lock().unwrap().clone()
     }
+
+    #[cfg(test)]
+    pub fn set(&self, version: &str) {
+        *self.0.lock().unwrap() = Some(version.into());
+    }
 }
 
 pub async fn watch(engine: Arc<Engine>) {
@@ -36,10 +41,18 @@ pub async fn watch(engine: Arc<Engine>) {
     }
 }
 
+/// For what Haul asks on its own behalf. It keeps no cookies, unlike the client of the downloads:
+/// GitHub's would tell this installation from others for a year.
+pub fn own_client() -> Client {
+    Client::builder()
+        .user_agent(concat!("Haul/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .expect("HTTP client")
+}
+
 /// Asks once; returns how long to wait for the next time.
 async fn check(engine: &Engine, url: &str) -> Duration {
-    let client = engine.plugins.direct_clients(None).follow;
-    let latest = match latest(&client, url).await {
+    let latest = match latest(&own_client(), url).await {
         Ok(latest) => latest,
         Err(e) => {
             tracing::debug!("looking for a new version: {e:#}");
@@ -77,7 +90,9 @@ fn number(version: &str) -> Option<[u32; 3]> {
 
 #[cfg(test)]
 mod tests {
-    use axum::response::Redirect;
+    use axum::extract::{Request, State};
+    use axum::http::HeaderValue;
+    use axum::response::{IntoResponse, Redirect};
     use axum::routing::get;
     use axum::Router;
 
@@ -136,5 +151,40 @@ mod tests {
         for no_version in ["", "latest", "1.2", "1.2.3.4", "1.2.3-rc1"] {
             assert_eq!(number(no_version), None, "{no_version}");
         }
+    }
+
+    /// GitHub sets a lasting id: neither the next check nor a download from there sends it back.
+    #[tokio::test]
+    async fn no_cookie_goes_back() {
+        type Cookies = Arc<Mutex<Vec<Option<HeaderValue>>>>;
+        async fn answer(State(seen): State<Cookies>, req: Request) -> impl IntoResponse {
+            let cookie = req.headers().get("cookie").cloned();
+            seen.lock().unwrap().push(cookie);
+            [("set-cookie", "_octo=GH1.1.1; path=/; SameSite=Lax")]
+        }
+        let seen = Cookies::default();
+        let router = axum::Router::new()
+            .fallback(answer)
+            .with_state(seen.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/tag/v0.0.1", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+        assert_eq!(check(&e, &url).await, DAY);
+        assert_eq!(check(&e, &url).await, DAY);
+        let download = e.plugins.direct_clients(None).follow.get(&url);
+        download.send().await.unwrap();
+        assert_eq!(*seen.lock().unwrap(), [None, None, None]);
+        e.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn offline_it_tries_again_sooner() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+        assert_eq!(check(&e, "http://127.0.0.1:1/latest").await, AGAIN);
+        assert_eq!(e.newer.get(), None);
+        e.shutdown().await;
     }
 }

@@ -242,7 +242,7 @@ impl Engine {
         let notifier = crate::notify::Notifier::new(
             db.clone(),
             SecretBox::new(&cfg.app_secret),
-            plugins.direct_clients(None).follow,
+            crate::release::own_client(),
         );
         let scripts = crate::scripts::Scripts::new(db.clone(), events.clone(), cfg.scripts_dir());
         let engine = Arc::new(Self {
