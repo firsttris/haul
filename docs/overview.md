@@ -23,6 +23,14 @@ navigation and in the search.
 
     [Docker Compose](installation.md#docker-compose) · [First start](installation.md#first-start) · [Updating](installation.md#updating)
 
+- :material-nas:{ .lg .middle } **[Haul on a NAS](nas.md)**
+
+    ---
+
+    Templates for Synology, Unraid and TrueNAS, installed in the browser, and where the setup code is.
+
+    [Synology](nas.md#synology) · [Unraid](nas.md#unraid) · [TrueNAS](nas.md#truenas)
+
 - :material-cloud-download-outline:{ .lg .middle } **[Hosters](hosters.md)**
 
     ---

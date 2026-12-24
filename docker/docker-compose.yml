@@ -24,9 +24,10 @@ services:
       # Finished downloads, one folder per package
       - ./downloads/done:/downloads/done
     environment:
-      # Encrypts stored account passwords. Keep it stable and secret; required, no default:
-      #   APP_SECRET=$(openssl rand -hex 32) docker compose up -d
-      - APP_SECRET=${APP_SECRET:?set APP_SECRET (openssl rand -hex 32)}
+      # Encrypts stored account passwords. Without one, Haul makes it on the first start and keeps
+      # it in config/secret. To set your own, before the first start (keep it, never change it):
+      #   echo "APP_SECRET=$(openssl rand -hex 32)" > .env
+      - APP_SECRET=${APP_SECRET:-}
       # Optional: create the web login on the first start instead of in the UI
       # - HAUL_USER=admin
       # - HAUL_PASSWORD=change-me-too

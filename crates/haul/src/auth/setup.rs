@@ -80,6 +80,17 @@ fn fits(code: Option<&str>, given: &str) -> bool {
     code.is_some_and(|c| constant_time_eq(hash(c).as_bytes(), hash(given).as_bytes()))
 }
 
+/// The code in a frame, to stand out in the log. In German too: the log is all that people who
+/// installed Haul from a NAS's web interface get to see.
+fn notice(code: &str) -> String {
+    let line = "=".repeat(60);
+    format!(
+        "\n{line}\n\n   Haul setup code:   {code}\n   Einrichtungscode:  {code}\n\n   \
+         Type it into the setup page in your browser.\n   \
+         New at every start until there is a login.\n\n{line}\n"
+    )
+}
+
 /// At the start: a new code in the log while there is no user.
 pub(super) async fn announce_code(app: &App) -> anyhow::Result<()> {
     let user = db::get_setting(&app.engine.db, "auth.user").await?;
@@ -87,7 +98,8 @@ pub(super) async fn announce_code(app: &App) -> anyhow::Result<()> {
         let code = app.setup_code.create();
         // A warning, so that it shows with RUST_LOG=warn too
         tracing::warn!(
-            "no login yet: open the web UI and create it with the setup code {code} (new at every start)"
+            "no login yet: open the web UI and create it\n{}",
+            notice(&code)
         );
     }
     Ok(())

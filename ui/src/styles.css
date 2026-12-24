@@ -503,6 +503,24 @@ a {
   color: var(--dim);
 }
 
+.log-places {
+  margin: 6px 0 0;
+}
+.log-places > div {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+}
+.log-places dt {
+  flex: 0 0 68px;
+  font-weight: 600;
+}
+.log-places dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .checkbox {
   display: flex;
   align-items: center;

@@ -6,6 +6,8 @@ extractors (`7z`, `unrar`). Without Docker, an install script sets up the same s
 service. On your own Linux PC, without a server, Haul also runs as an [AppImage](#desktop-appimage) in
 its own window.
 
+On a **Synology, Unraid or TrueNAS** there is a template to paste: [Haul on a NAS](nas.md).
+
 - [Docker Compose](#docker-compose)
 - [Podman Quadlet](#podman-quadlet)
 - [docker run](#docker-run)
@@ -22,8 +24,7 @@ its own window.
 ```bash
 mkdir haul && cd haul
 curl -O https://raw.githubusercontent.com/firsttris/haul/main/docker/docker-compose.yml
-# set your download folders, then create the required secret:
-echo "APP_SECRET=$(openssl rand -hex 32)" > .env
+# set your download folders in it, then
 docker compose up -d
 ```
 
@@ -43,7 +44,7 @@ services:
       - ./downloads/tmp:/downloads/tmp
       - ./downloads/done:/downloads/done
     environment:
-      - APP_SECRET=${APP_SECRET:?set APP_SECRET (openssl rand -hex 32)}
+      - APP_SECRET=${APP_SECRET:-}   # empty: Haul makes its own
       - HAUL_CF_SOLVER=http://byparr:8191
 
   # Cloudflare solver, see Cloudflare check
@@ -90,7 +91,7 @@ For Podman with systemd, [`docker/`](https://github.com/firsttris/haul/tree/main
 ```bash
 mkdir -p ~/.config/containers/systemd ~/haul/config ~/haul/downloads/{tmp,done}
 cp docker/haul.container docker/haul.network docker/byparr.container ~/.config/containers/systemd/
-# set APP_SECRET, adjust the Volume= lines
+# adjust the Volume= lines
 systemctl --user daemon-reload
 systemctl --user start haul byparr
 ```
@@ -116,11 +117,8 @@ docker run -d --name haul --restart unless-stopped \
   -v ./config:/config \
   -v ./downloads/tmp:/downloads/tmp \
   -v ./downloads/done:/downloads/done \
-  -e APP_SECRET="$(openssl rand -hex 32)" \
   tristanteu/haul:latest
 ```
-
-Keep the `APP_SECRET` you used: without it, stored account passwords cannot be read.
 
 ## Without Docker
 
@@ -196,7 +194,7 @@ browser. `HAUL_BROWSER=/path/to/chrome` picks the browser. There is nothing to s
 | Downloads in progress | `~/.local/share/haul/tmp` | `/downloads/tmp` |
 | Address | `http://127.0.0.1:8080`, only on this computer; if the port is taken, the next free one | `0.0.0.0:8080` |
 | Login | none: the window logs in by itself | created on the first visit, with the [setup code](#first-start) from the log |
-| `APP_SECRET` | made on the first start, in `~/.local/share/haul/secret` | required |
+| `APP_SECRET` | made on the first start, in `~/.local/share/haul/secret` | the same, in `/config/secret`, or your own |
 | Extractors | 7-Zip and unrar inside the AppImage (unrar on x86_64 only, 7-Zip extracts RAR too) | in the image |
 | Copied links | taken from the clipboard into the link grabber | none: a server has no clipboard |
 
@@ -254,11 +252,20 @@ from its log, so that nobody else who reaches the port can do it before you:
 | Docker Compose | `docker compose logs haul` |
 | docker run | `docker logs haul` |
 | Podman | `podman logs haul` |
-| Without Docker | `sudo journalctl -u haul` |
+| Without Docker | `sudo journalctl -u haul`; the install script shows the code as well |
+| Synology, Unraid, TrueNAS, Portainer | in the web interface, see [Haul on a NAS](nas.md#the-setup-code) |
 
-The line reads `no login yet: open the web UI and create it with the setup code K7QM-2XRD-94TB`. Every
-start without a login makes a new code, so take the last one; once the login exists there is none.
-`RUST_LOG=error` hides the line.
+It stands out in a frame:
+
+```text
+============================================================
+
+   Haul setup code:   K7QM-2XRD-94TB
+   Einrichtungscode:  K7QM-2XRD-94TB
+```
+
+Every start without a login makes a new code, so take the last one; once the login exists there is none.
+`RUST_LOG=error` hides it.
 
 To create the login without the UI and the code, set `HAUL_USER` and `HAUL_PASSWORD` for the first start.
 
@@ -276,7 +283,7 @@ Then:
 
 | Path | Content |
 |---|---|
-| `/config` | SQLite database `haul.db`, your own plugins in `plugins/` and your [scripts](scripts.md) in `scripts/` |
+| `/config` | SQLite database `haul.db`, the key `secret` (without `APP_SECRET`), your own plugins in `plugins/` and your [scripts](scripts.md) in `scripts/` |
 | `/downloads/tmp` | Downloads in progress (`<id>.part`). Fast disk or cache drive recommended. |
 | `/downloads/done` | Finished files, one folder per package. Archives are extracted here. |
 
@@ -286,7 +293,7 @@ Then:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `APP_SECRET` | – (required) | Key that encrypts stored account passwords. Do not change it later. A new installation refuses the old placeholder `change-me`; one that already uses it starts with a warning: set a random value, then enter the passwords of accounts, proxies and captcha services again |
+| `APP_SECRET` | made on the first start, in `/config/secret` | Key that encrypts stored account passwords. Do not change or lose it: without it they cannot be read, so back up `/config` as a whole. Set your own (`openssl rand -hex 32`) to keep the key apart from the database, best before the first start; the variable wins over the file. An installation that was made with `APP_SECRET` does not start without it. A new one refuses the old placeholder `change-me`; one that already uses it starts with a warning: set a random value, then enter the passwords of accounts, proxies and captcha services again |
 | `HAUL_USER`, `HAUL_PASSWORD` | – | Create the web login on the first start |
 | `HAUL_CONFIG_DIR` | `/config` | Database and own plugins |
 | `HAUL_TMP_DIR` | `/downloads/tmp` | Downloads in progress |

@@ -17,7 +17,7 @@ pub mod autostart;
 pub mod clipboard;
 pub mod folder;
 mod instance;
-mod paths;
+pub(crate) mod paths;
 mod window;
 
 #[cfg(test)]
@@ -116,7 +116,7 @@ fn config(data: &std::path::Path) -> Result<Config> {
         tmp_dir: data.join("tmp"),
         done_dir,
         listen: (Ipv4Addr::LOCALHOST, DEFAULT_PORT).into(),
-        app_secret: Some(paths::secret(data)?),
+        app_secret: Some(crate::app_secret::stored_or_new(data)?),
     };
     let mut cfg = Config::from_env_with(defaults)?;
     cfg.listen = on_loopback(cfg.listen);

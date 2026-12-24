@@ -23,6 +23,7 @@ nav:
   - Overview: overview.md
   - For users:
       - Installation: installation.md
+      - Haul on a NAS: nas.md
       - Hosters: hosters.md
       - Captchas: captchas.md
       - Cloudflare check: cloudflare.md

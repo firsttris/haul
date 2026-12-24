@@ -129,17 +129,18 @@ Pick the way that suits your server, or take the [AppImage](#on-your-desktop-app
   ```bash
   mkdir haul && cd haul
   curl -O https://raw.githubusercontent.com/firsttris/haul/main/docker/docker-compose.yml
-  # set APP_SECRET (openssl rand -hex 32) and your download folders, then
+  # set your download folders in it, then
   docker compose up -d
   ```
 
+- **Synology, Unraid or TrueNAS:** a template to paste, under [Haul on a NAS](https://firsttris.github.io/haul/nas.html).
 - **Podman Quadlet:** unit files and start under [Podman Quadlet](https://firsttris.github.io/haul/installation.html#podman-quadlet).
 - **docker run:** one command, under [docker run](https://firsttris.github.io/haul/installation.html#docker-run).
 - **Without Docker:** one binary as a systemd service, with 7-Zip and unrar:
   `curl -fsSL https://raw.githubusercontent.com/firsttris/haul/main/scripts/install.sh | sudo sh`
   ([Without Docker](https://firsttris.github.io/haul/installation.html#without-docker)).
 
-Then open **http://localhost:8080**, create your login with the setup code from the log (`docker compose logs haul`) and add your hoster accounts under *Accounts & plugins*.
+Then open **http://localhost:8080**, create your login with the setup code from the log (`docker logs haul`) and add your hoster accounts under *Accounts & plugins*.
 
 | Volume | Content |
 |---|---|
@@ -160,8 +161,8 @@ leaves Haul running; quit it under *Settings → General*. Details:
 [Desktop (AppImage)](https://firsttris.github.io/haul/installation.html#desktop-appimage).
 
 > [!IMPORTANT]
-> `APP_SECRET` encrypts the stored account passwords. Keep it in a second place and do not change it later;
-> without it, the saved accounts cannot be read.
+> A key encrypts the stored account passwords: Haul makes it on the first start and keeps it in `/config/secret`, or
+> you set your own as `APP_SECRET`. Back up `/config`; without the key, the saved accounts cannot be read.
 
 ## Writing plugins
 

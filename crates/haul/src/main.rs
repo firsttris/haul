@@ -3,6 +3,7 @@
 
 mod api;
 mod api_tokens;
+mod app_secret;
 mod auth;
 mod captcha;
 mod cloudflare;
@@ -87,7 +88,7 @@ fn init_logging() {
 
 /// Everything Haul runs, until SIGINT/SIGTERM: the web UI and API on `listener`, Click'n'Load
 /// and the download engine.
-async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
+async fn serve(mut cfg: Config, listener: TcpListener) -> Result<()> {
     for dir in [
         &cfg.config_dir,
         &cfg.tmp_dir,
@@ -99,7 +100,7 @@ async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
     let db = db::connect(&cfg.db_path())
         .await
         .context("opening database")?;
-    config::check_app_secret(&cfg.app_secret, &db).await?;
+    cfg.app_secret = app_secret::at_start(&cfg, &db).await?;
     let plugins = plugin_manager(&cfg).await;
     let events = Events::new();
     let captchas = Arc::new(captcha::Captchas::new(events.clone()));

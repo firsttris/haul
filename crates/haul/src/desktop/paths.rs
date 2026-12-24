@@ -63,21 +63,6 @@ fn user_dir(text: &str, name: &str, home: &Path) -> Option<PathBuf> {
     path.is_absolute().then_some(path)
 }
 
-/// The key for stored account passwords (`APP_SECRET` on a server): made on the first start and
-/// kept in the data folder, readable only by the user.
-pub fn secret(data: &Path) -> Result<String> {
-    let file = data.join("secret");
-    if let Ok(s) = std::fs::read_to_string(&file) {
-        let s = s.trim();
-        if !s.is_empty() {
-            return Ok(s.to_string());
-        }
-    }
-    let secret = crate::crypto::random_token();
-    write_private(&file, &secret)?;
-    Ok(secret)
-}
-
 /// Writes a file only the user can read (0600), replacing it whole.
 pub fn write_private(file: &Path, content: &str) -> Result<()> {
     let tmp = file.with_extension("tmp");
@@ -150,19 +135,5 @@ mod tests {
             user_dir("XDG_MUSIC_DIR=\"$HOME/Music\"", "DOWNLOAD", home),
             None
         );
-    }
-
-    #[test]
-    fn secret_is_made_once_and_private() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let first = secret(dir.path()).unwrap();
-        assert_eq!(first.len(), 64);
-        assert_eq!(secret(dir.path()).unwrap(), first);
-        let mode = std::fs::metadata(dir.path().join("secret"))
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
     }
 }

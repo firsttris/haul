@@ -192,6 +192,18 @@ LockPersonality=yes
 [Install]
 WantedBy=multi-user.target
 EOF
+# The setup code from the log of this start; empty if there is a login already.
+setup_code() {
+  ID=$(systemctl show -p InvocationID haul | sed 's/^InvocationID=//')
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    LOG=$(journalctl "_SYSTEMD_INVOCATION_ID=$ID" -a -o cat --no-pager 2>/dev/null || true)
+    FOUND=$(printf '%s\n' "$LOG" | sed -n 's/^ *Haul setup code: *\([A-Z0-9-]*\) *$/\1/p' | tail -n 1)
+    [ -z "$FOUND" ] || break
+    case $LOG in *"web UI on"*) break ;; esac
+    sleep 1
+  done
+  printf '%s' "$FOUND"
+}
 systemctl daemon-reload
 if [ "$UPDATE" = true ]; then
   systemctl enable haul >/dev/null 2>&1
@@ -202,7 +214,13 @@ else
   PORT=$(dir_of HAUL_LISTEN | sed 's/.*://')
   HOST=$(hostname -I 2>/dev/null | awk '{print $1}')
   say "Haul is running: http://${HOST:-localhost}:${PORT:-8080}"
-  echo "On the first visit it asks you to create the login, with the setup code from the log:"
-  echo "  sudo journalctl -u haul | grep 'setup code'"
+  CODE=$(setup_code)
+  if [ -n "$CODE" ]; then
+    echo "On the first visit it asks you to create the login. Your setup code:"
+    say "  $CODE"
+    echo "It is new at every start; the last one is in the log: sudo journalctl -u haul"
+  else
+    echo "If it asks for a setup code on the first visit, it is in the log: sudo journalctl -u haul"
+  fi
   echo "Settings: $ENV_FILE  ·  Logs: journalctl -u haul -f  ·  Update: run this script again"
 fi
