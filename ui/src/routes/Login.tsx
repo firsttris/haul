@@ -34,10 +34,42 @@ function Card({ children, onSubmit }: { children: ReactNode; onSubmit?: (e: Form
   );
 }
 
+/** Where the log is, by the ways to install Haul (docs/installation.md). */
+const LOG_COMMANDS = ['docker compose logs haul', 'podman logs haul', 'journalctl -u haul'];
+
+function SetupCode({ code, onChange }: { code: string; onChange: (code: string) => void }) {
+  return (
+    <div className="field">
+      <label htmlFor="setup-code">{m.login_setupCode()}</label>
+      <input
+        id="setup-code"
+        name="setup-code"
+        className="input mono"
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        aria-describedby="setup-code-help"
+        value={code}
+        onChange={(e) => onChange(e.target.value)}
+        required
+      />
+      <div className="help" id="setup-code-help">
+        {m.login_setupCodeWhere()}
+        {LOG_COMMANDS.map((command) => (
+          <div key={command}>
+            <code>{command}</code>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Login({ setup, desktop }: { setup: boolean; desktop: boolean }) {
   const qc = useQueryClient();
   const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -54,7 +86,7 @@ export function Login({ setup, desktop }: { setup: boolean; desktop: boolean }) 
     setBusy(true);
     setError(null);
     try {
-      await post(setup ? '/auth/setup' : '/auth/login', { user, password });
+      await (setup ? post('/auth/setup', { user, password, code }) : post('/auth/login', { user, password }));
       await qc.invalidateQueries();
     } catch (err) {
       setError((err as Error).message);
@@ -69,6 +101,7 @@ export function Login({ setup, desktop }: { setup: boolean; desktop: boolean }) 
         <h1>{setup ? m.login_setup() : m.login_title()}</h1>
         {setup && <p>{m.login_setupHint()}</p>}
       </div>
+      {setup && <SetupCode code={code} onChange={setCode} />}
       <div className="field">
         <label htmlFor="user">{m.login_userName()}</label>
         <input

@@ -21,6 +21,7 @@ pub struct App {
     pub engine: Arc<Engine>,
     pub captchas: Arc<crate::captcha::Captchas>,
     pub login_limiter: crate::login_limit::LoginLimiter,
+    pub setup_code: auth::SetupCode,
 }
 
 #[derive(Debug)]

@@ -16,6 +16,10 @@ use crate::events::Events;
 use crate::plugins::PluginManager;
 
 async fn router(dir: &std::path::Path, desktop_token: Option<&str>) -> Router {
+    Router::new().nest("/api", crate::api::router(app(dir, desktop_token).await))
+}
+
+async fn app(dir: &std::path::Path, desktop_token: Option<&str>) -> Arc<App> {
     let defaults = Defaults {
         config_dir: dir.join("config"),
         tmp_dir: dir.join("tmp"),
@@ -34,12 +38,12 @@ async fn router(dir: &std::path::Path, desktop_token: Option<&str>) -> Router {
     let events = Events::new();
     let captchas = Arc::new(crate::captcha::Captchas::new(events.clone()));
     let engine = Engine::new(db, cfg, plugins, events).await.unwrap();
-    let app = Arc::new(App {
+    Arc::new(App {
         engine,
         captchas,
         login_limiter: Default::default(),
-    });
-    Router::new().nest("/api", crate::api::router(app))
+        setup_code: Default::default(),
+    })
 }
 
 async fn call(
@@ -153,7 +157,9 @@ async fn desktop_window_logs_in_with_the_token_only() {
 #[tokio::test]
 async fn server_mode_has_no_desktop_login() {
     let dir = tempfile::tempdir().unwrap();
-    let r = router(dir.path(), None).await;
+    let app = app(dir.path(), None).await;
+    let code = app.setup_code.create();
+    let r = Router::new().nest("/api", crate::api::router(app));
     let (_, _, body) = call(&r, Method::GET, "/api/auth/state", None, None).await;
     let state: serde_json::Value = serde_json::from_str(&body).unwrap();
     assert_eq!(state["desktop"], false);
@@ -176,7 +182,9 @@ async fn server_mode_has_no_desktop_login() {
         &r,
         Method::POST,
         "/api/auth/setup",
-        Some(r#"{"user":"ana","password":"password123"}"#),
+        Some(&format!(
+            r#"{{"user":"ana","password":"password123","code":"{code}"}}"#
+        )),
         None,
     )
     .await;

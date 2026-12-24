@@ -202,6 +202,7 @@ else
   PORT=$(dir_of HAUL_LISTEN | sed 's/.*://')
   HOST=$(hostname -I 2>/dev/null | awk '{print $1}')
   say "Haul is running: http://${HOST:-localhost}:${PORT:-8080}"
-  echo "On the first visit it asks you to create the login."
+  echo "On the first visit it asks you to create the login, with the setup code from the log:"
+  echo "  sudo journalctl -u haul | grep 'setup code'"
   echo "Settings: $ENV_FILE  ·  Logs: journalctl -u haul -f  ·  Update: run this script again"
 fi

@@ -229,7 +229,7 @@ Without login:
 |---|---|---|
 | `GET` | `/health` | `{"status":"ok"}`, used by the Docker health check |
 | `GET` | `/auth/state` | whether a user exists and the session is valid |
-| `POST` | `/auth/setup\|login\|logout` | create the first user, log in, log out |
+| `POST` | `/auth/setup\|login\|logout` | create the first user (with the setup `code` from the log), log in, log out |
 | `POST` | `/auth/desktop` | desktop mode: `{ token }` from the window's address opens a session; 404 on a server |
 | `POST` | `/captcha/solve` | the userscript sends a solved captcha; the challenge's one-time secret is the proof |
 | `GET` | `/captcha/haul-captcha.user.js` | the userscript |

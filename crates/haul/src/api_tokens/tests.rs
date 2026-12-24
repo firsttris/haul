@@ -39,6 +39,7 @@ async fn api(dir: &std::path::Path) -> (Router, Arc<Engine>) {
         engine: engine.clone(),
         captchas,
         login_limiter: Default::default(),
+        setup_code: Default::default(),
     });
     (crate::api::router(app), engine)
 }
