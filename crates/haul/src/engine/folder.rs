@@ -9,7 +9,7 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Result};
 use tokio::sync::RwLock;
 
-use super::worker::{move_file, partial_path};
+use super::place::{is_taken, Placing, Taken};
 use super::Engine;
 use crate::db::{self, status, Download, Package};
 use crate::events::Topic;
@@ -22,8 +22,7 @@ const MOVE_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct Folders {
     /// Per package: read while its folder is used, written while it changes.
     locks: Mutex<HashMap<i64, Arc<RwLock<()>>>>,
-    /// One package moves its files at a time, so two cannot take the same name.
-    moving: tokio::sync::Mutex<()>,
+    pub placing: Placing,
 }
 
 /// `lock`, or an error if somebody holds it for long.
@@ -31,6 +30,14 @@ async fn soon<T>(lock: impl std::future::Future<Output = T>) -> Result<T> {
     tokio::time::timeout(MOVE_TIMEOUT, lock)
         .await
         .map_err(|_| anyhow!(crate::msg!("server_package_folderBusy")))
+}
+
+/// A finished file of the package on its way.
+struct OwnFile {
+    /// Of its download.
+    id: i64,
+    from: PathBuf,
+    to: PathBuf,
 }
 
 impl Engine {
@@ -67,17 +74,7 @@ impl Engine {
         };
         let files = self.finished_files(&old, &new).await?;
         self.may_move(&old, &files)?;
-        let _moving = match files.is_empty() {
-            true => None,
-            false => Some(soon(self.folders.moving.lock()).await?),
-        };
-        if let Some((_, taken)) = files.iter().find(|(_, to)| is_taken(to)) {
-            bail!(crate::msg!(
-                "server_api_alreadyExists",
-                name = files::relative(&self.done_dir(), taken)
-            ));
-        }
-        move_all(&files).await?;
+        self.move_all(&files).await?;
         sqlx::query("UPDATE packages SET target_dir = ? WHERE id = ?")
             .bind(&new.target_dir)
             .bind(id)
@@ -92,11 +89,7 @@ impl Engine {
     /// Where the package's finished files are and where they go. Those that are no longer there
     /// (deleted or moved under "Done") are left out, also if another package has loaded the
     /// same name there since.
-    async fn finished_files(
-        &self,
-        old: &Package,
-        new: &Package,
-    ) -> Result<Vec<(PathBuf, PathBuf)>> {
+    async fn finished_files(&self, old: &Package, new: &Package) -> Result<Vec<OwnFile>> {
         let mut files = Vec::new();
         for d in db::package_downloads(&self.db, old.id).await? {
             let from = self.download_dir(old, &d).join(&d.name);
@@ -106,10 +99,10 @@ impl Engine {
             {
                 continue;
             }
-            let file = (from, self.download_dir(new, &d).join(&d.name));
             // Deleted and loaded again in this package: one file, two entries.
-            if !files.contains(&file) {
-                files.push(file);
+            if files.iter().all(|f: &OwnFile| f.from != from) {
+                let to = self.download_dir(new, &d).join(&d.name);
+                files.push(OwnFile { id: d.id, from, to });
             }
         }
         Ok(files)
@@ -138,7 +131,7 @@ impl Engine {
         Ok(false)
     }
 
-    fn may_move(&self, package: &Package, files: &[(PathBuf, PathBuf)]) -> Result<()> {
+    fn may_move(&self, package: &Package, files: &[OwnFile]) -> Result<()> {
         // Nobody knows which of the files in the folder came out of the archives.
         if package.extracted {
             bail!(crate::msg!("server_package_extracted"));
@@ -156,43 +149,48 @@ impl Engine {
     }
 
     /// The folders the files came from, if nothing else is in them; never the done folder.
-    async fn remove_empty_folders(&self, old: &Package, files: &[(PathBuf, PathBuf)]) {
+    async fn remove_empty_folders(&self, old: &Package, files: &[OwnFile]) {
         let (root, base) = (self.done_dir(), self.package_dir(old));
         let mut dirs: Vec<&Path> = files
             .iter()
-            .flat_map(|(from, _)| from.ancestors().skip(1))
+            .flat_map(|f| f.from.ancestors().skip(1))
             .filter(|dir| dir.starts_with(&base) && *dir != root)
             .collect();
         dirs.sort_by_key(|dir| std::cmp::Reverse(dir.components().count()));
         dirs.dedup();
         for dir in dirs {
-            let _ = tokio::fs::remove_dir(dir).await;
+            self.folders.placing.remove_empty(dir).await;
         }
     }
-}
 
-/// Something is there, a link to nowhere too, or is just being copied there.
-fn is_taken(path: &Path) -> bool {
-    path.symlink_metadata().is_ok() || partial_path(path).symlink_metadata().is_ok()
-}
-
-/// All or none: if one cannot be moved, the others go back.
-async fn move_all(files: &[(PathBuf, PathBuf)]) -> Result<()> {
-    for (n, (from, to)) in files.iter().enumerate() {
-        let moved = async {
-            if let Some(dir) = to.parent() {
-                tokio::fs::create_dir_all(dir).await?;
+    /// All or none: if one cannot be moved, the others go back.
+    async fn move_all(&self, files: &[OwnFile]) -> Result<()> {
+        // Said before a long copy, though a file may still come in between.
+        for file in files {
+            if is_taken(&file.to).await {
+                bail!(self.already_exists(&file.to));
             }
-            move_file(from, to).await
-        };
-        if let Err(e) = moved.await {
-            for (from, to) in &files[..n] {
-                if let Err(e) = move_file(to, from).await {
-                    tracing::error!(file = %to.display(), "moving back: {e}");
+        }
+        let placing = &self.folders.placing;
+        for (n, f) in files.iter().enumerate() {
+            let Err(e) = placing.place(f.id, &f.from, &f.to, Taken::Fail).await else {
+                continue;
+            };
+            for f in &files[..n] {
+                if let Err(e) = placing.place(f.id, &f.to, &f.from, Taken::Fail).await {
+                    tracing::error!(file = %f.to.display(), "moving back: {e}");
                 }
+            }
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                bail!(self.already_exists(&f.to));
             }
             return Err(e.into());
         }
+        Ok(())
     }
-    Ok(())
+
+    fn already_exists(&self, path: &Path) -> String {
+        let name = files::relative(&self.done_dir(), path);
+        crate::msg!("server_api_alreadyExists", name = name)
+    }
 }

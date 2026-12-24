@@ -1120,10 +1120,13 @@ impl Engine {
                 result = Err(anyhow!("{a}: {e:#}"));
                 break;
             }
-            sqlx::query("UPDATE packages SET extracted = 1 WHERE id = ?")
+            let extracted = sqlx::query("UPDATE packages SET extracted = 1 WHERE id = ?")
                 .bind(package_id)
                 .execute(&self.db)
-                .await?;
+                .await;
+            if let Err(e) = extracted {
+                tracing::warn!("extract: {e}");
+            }
         }
         self.set_extract_progress(rel, package_id, None);
         let settings = self.extraction_settings(package);

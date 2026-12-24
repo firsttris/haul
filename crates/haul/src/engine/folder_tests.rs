@@ -9,7 +9,7 @@ use super::{AddLinks, Engine};
 use crate::db::{self, status};
 use crate::plugins::PluginManager;
 
-async fn engine(dir: &Path) -> Arc<Engine> {
+pub(super) async fn engine(dir: &Path) -> Arc<Engine> {
     let e = engine_with(dir, PluginManager::new(vec![], None)).await;
     let mut settings = e.settings();
     settings.auto_extract = false;
@@ -18,7 +18,7 @@ async fn engine(dir: &Path) -> Arc<Engine> {
 }
 
 /// A package in the folder `Old` with `files` that are finished.
-async fn finished(e: &Arc<Engine>, files: &[&str]) -> i64 {
+pub(super) async fn finished(e: &Arc<Engine>, files: &[&str]) -> i64 {
     let links: Vec<_> = files
         .iter()
         .map(|f| format!("http://127.0.0.1:9/{f}"))
@@ -48,13 +48,13 @@ async fn finished(e: &Arc<Engine>, files: &[&str]) -> i64 {
     pkg
 }
 
-fn write(e: &Engine, rel: &str, text: &str) {
+pub(super) fn write(e: &Engine, rel: &str, text: &str) {
     let path = e.done_dir().join(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
 }
 
-fn read(e: &Engine, rel: &str) -> Option<String> {
+pub(super) fn read(e: &Engine, rel: &str) -> Option<String> {
     std::fs::read_to_string(e.done_dir().join(rel)).ok()
 }
 

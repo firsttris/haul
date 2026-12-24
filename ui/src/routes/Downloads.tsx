@@ -419,7 +419,8 @@ export function DownloadsPage() {
         onClose={() => {
           setEditing(null);
           // The row it was opened from may be gone, filtered out or no longer drawn.
-          if (document.activeElement === document.body) list.current?.focus({ preventScroll: true });
+          const at = document.activeElement;
+          if (at === document.body || at?.closest('dialog')) list.current?.focus({ preventScroll: true });
         }}
       />
 

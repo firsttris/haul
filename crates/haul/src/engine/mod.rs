@@ -17,6 +17,8 @@ mod engine_tests;
 pub mod extract;
 mod folder;
 #[cfg(test)]
+mod folder_race_tests;
+#[cfg(test)]
 mod folder_tests;
 pub mod hash;
 #[cfg(test)]
@@ -39,6 +41,7 @@ pub mod package_state;
 mod package_state_tests;
 #[cfg(test)]
 mod password_tests;
+mod place;
 #[cfg(test)]
 mod proxy_tests;
 #[cfg(test)]

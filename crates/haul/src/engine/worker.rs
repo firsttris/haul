@@ -18,6 +18,7 @@ use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
+use super::place::Taken;
 use super::room::DISK_FULL_SECS;
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
@@ -764,10 +765,12 @@ pub(super) async fn finish_file(
     let folder = engine.folder_lock(pkg.id);
     let folder = folder.read().await;
     let pkg = db::get_package(&engine.db, pkg.id).await?.unwrap_or(pkg);
-    let dir = engine.download_dir(&pkg, d);
-    tokio::fs::create_dir_all(&dir).await?;
-    let dest = unique_path(&dir, &name).await;
-    move_file(path, &dest).await?;
+    let dest = engine.download_dir(&pkg, d).join(&name);
+    let dest = engine
+        .folders
+        .placing
+        .place(id, path, &dest, Taken::Rename)
+        .await?;
     // Before it counts as finished: nothing comes back for the leftovers of a finished video.
     super::video::remove_work(engine, id).await;
     // Held until the event is out; taken before the transaction, which the holder of the other
@@ -1060,120 +1063,9 @@ async fn pump(ctx: &SegCtx, resp: Response, file: &mut tokio::fs::File) -> Resul
     }
 }
 
-/// `dir/name`, or `dir/name (1).ext` etc. if taken.
-async fn unique_path(dir: &Path, name: &str) -> PathBuf {
-    let first = dir.join(name);
-    if tokio::fs::metadata(&first).await.is_err() {
-        return first;
-    }
-    let (stem, ext) = match name.rsplit_once('.') {
-        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
-        _ => (name.to_string(), String::new()),
-    };
-    for i in 1.. {
-        let p = dir.join(format!("{stem} ({i}){ext}"));
-        if tokio::fs::metadata(&p).await.is_err() {
-            return p;
-        }
-    }
-    unreachable!()
-}
-
-/// Rename, or copy + delete when tmp and target are on different file systems.
-pub(super) async fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    if tokio::fs::rename(from, to).await.is_ok() {
-        return Ok(());
-    }
-    // Another file system (tmp and done on two volumes): copy next to the target under a
-    // hidden name and rename it into place, so an interrupted copy never shows up as a cut-off
-    // file under the real name (which the retry would then avoid with `name (1).ext`).
-    let partial = partial_path(to);
-    if let Err(e) = copy_contents(from, &partial).await {
-        let _ = tokio::fs::remove_file(&partial).await;
-        return Err(e);
-    }
-    if let Err(e) = tokio::fs::rename(&partial, to).await {
-        let _ = tokio::fs::remove_file(&partial).await;
-        return Err(e);
-    }
-    match tokio::fs::remove_file(from).await {
-        // It stays where it was, so the copy must not: the next try would find the name taken.
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            let _ = tokio::fs::remove_file(to).await;
-            Err(e)
-        }
-        _ => Ok(()),
-    }
-}
-
-/// Copies the bytes only. `fs::copy` also sets the source's mode on the copy, and a ZFS dataset
-/// with NFSv4 ACLs (TrueNAS, `aclmode=restricted`) refuses every chmod with EPERM, even to root.
-/// The copy gets the mode of any new file in its folder instead.
-async fn copy_contents(from: &Path, to: &Path) -> std::io::Result<()> {
-    let (from, to) = (from.to_path_buf(), to.to_path_buf());
-    tokio::task::spawn_blocking(move || {
-        let mut source = std::fs::File::open(from)?;
-        let mut target = std::fs::File::create(to)?;
-        std::io::copy(&mut source, &mut target).map(|_| ())
-    })
-    .await
-    .map_err(std::io::Error::other)?
-}
-
-/// Where [`move_file`] copies to first: `.haul-move-<name>` in the target's folder.
-pub(super) fn partial_path(to: &Path) -> PathBuf {
-    let name = to
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
-    to.with_file_name(format!(".haul-move-{name}"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[cfg(target_os = "linux")]
-    #[tokio::test]
-    async fn a_file_that_cannot_leave_its_folder_leaves_no_copy() {
-        let dir = tempfile::tempdir().unwrap();
-        let to = dir.path().join("status");
-        // Readable, but not even root can remove it.
-        move_file(Path::new("/proc/self/status"), &to)
-            .await
-            .unwrap_err();
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
-    }
-
-    #[tokio::test]
-    async fn move_leaves_no_file_under_the_target_name_on_failure() {
-        let dir = tempfile::tempdir().unwrap();
-        let to = dir.path().join("done/file.bin");
-        // The source does not exist: rename and copy fail.
-        assert!(move_file(&dir.path().join("missing"), &to).await.is_err());
-        assert!(!to.exists());
-        assert!(!partial_path(&to).exists());
-        assert_eq!(
-            partial_path(&to).file_name().unwrap(),
-            ".haul-move-file.bin"
-        );
-    }
-
-    #[tokio::test]
-    async fn copy_leaves_the_mode_to_the_target_folder() {
-        use std::os::unix::fs::PermissionsExt;
-        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode();
-        let dir = tempfile::tempdir().unwrap();
-        let (from, to) = (dir.path().join("a.part"), dir.path().join("a.bin"));
-        let fresh = dir.path().join("fresh");
-        std::fs::write(&fresh, "").unwrap();
-        std::fs::write(&from, "content").unwrap();
-        std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o700)).unwrap();
-
-        copy_contents(&from, &to).await.unwrap();
-        assert_eq!(std::fs::read(&to).unwrap(), b"content");
-        assert_eq!(mode(&to), mode(&fresh));
-    }
 
     /// The write that fails is told by the next one or by the flush: its bytes are not there.
     #[tokio::test]
