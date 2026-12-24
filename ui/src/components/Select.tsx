@@ -1,5 +1,6 @@
-import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { IconCheck, IconChevron } from './icons';
+import { usePopover } from './popover';
 
 interface SelectOption<T> {
   value: T;
@@ -16,18 +17,6 @@ type Props<T> = {
   'aria-describedby'?: string;
 };
 
-/** Below or above the button, as wide as it, never past the window's edge. */
-function place(anchor: HTMLElement, pop: HTMLElement) {
-  const r = anchor.getBoundingClientRect();
-  const below = window.innerHeight - r.bottom;
-  const up = below < 240 && r.top > below;
-  pop.style.minWidth = `${r.width}px`;
-  pop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - r.width - 8))}px`;
-  pop.style.top = up ? '' : `${r.bottom + 4}px`;
-  pop.style.bottom = up ? `${window.innerHeight - r.top + 4}px` : '';
-  pop.style.maxHeight = `${Math.min(320, (up ? r.top : below) - 12)}px`;
-}
-
 /** The option a key moves to; typing a letter jumps to the next option that starts with it. */
 function next<T>(options: SelectOption<T>[], from: number, key: string): number | null {
   const last = options.length - 1;
@@ -39,41 +28,6 @@ function next<T>(options: SelectOption<T>[], from: number, key: string): number 
   const letter = key.toLowerCase();
   const order = [...options.keys()].map((i) => (from + 1 + i) % options.length);
   return order.find((i) => options[i].label.toLowerCase().startsWith(letter)) ?? null;
-}
-
-/** Opening and closing the options: placed before they show, focused when open, the focus
- *  back on the button when closed; closed on scrolling and resizing, which would leave them behind. */
-function usePopover(trigger: RefObject<HTMLButtonElement | null>, list: RefObject<HTMLDivElement | null>, onOpen: () => void) {
-  const [open, setOpen] = useState(false);
-  const opened = useRef(onOpen);
-  opened.current = onOpen;
-  useEffect(() => {
-    const pop = list.current;
-    if (!pop) return;
-    const before = (e: Event) => {
-      if ((e as ToggleEvent).newState !== 'open' || !trigger.current) return;
-      place(trigger.current, pop);
-      opened.current();
-    };
-    const toggled = (e: Event) => {
-      const isOpen = (e as ToggleEvent).newState === 'open';
-      setOpen(isOpen);
-      if (isOpen) pop.focus();
-      else if (pop.contains(document.activeElement) || document.activeElement === document.body) trigger.current?.focus();
-    };
-    const close = (e: Event) => pop.matches(':popover-open') && !pop.contains(e.target as Node) && pop.hidePopover();
-    pop.addEventListener('beforetoggle', before);
-    pop.addEventListener('toggle', toggled);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('resize', close);
-    return () => {
-      pop.removeEventListener('beforetoggle', before);
-      pop.removeEventListener('toggle', toggled);
-      window.removeEventListener('scroll', close, true);
-      window.removeEventListener('resize', close);
-    };
-  }, [trigger, list]);
-  return open;
 }
 
 type OptionsProps<T> = {
@@ -114,7 +68,7 @@ export function Select<T extends string | number>({ id, value, options, onChange
   const list = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const current = options.findIndex((o) => o.value === value);
-  const open = usePopover(trigger, list, () => setActive(Math.max(0, current)));
+  const open = usePopover(trigger, list, { onOpen: () => setActive(Math.max(0, current)) });
 
   useEffect(() => {
     if (open) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });

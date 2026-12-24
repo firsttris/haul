@@ -183,6 +183,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `GET` | `/packages?view=queue\|collector` | packages with their downloads; per package also `status`, `folder`, `speed` and `eta`, see below |
 | `PATCH` / `DELETE` | `/packages/{id}` | rename, target folder, passwords / delete |
 | `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those; the rest stays in the link grabber |
+| `POST` | `/packages/{id}/move` | `{ to: "first" \| "up" \| "down" }`: its place in the queue |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
 | `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | |
 | `GET` | `/events` | SSE: `changed` and `progress` |

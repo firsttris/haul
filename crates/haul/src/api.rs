@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::auth;
 use crate::db::{self, status, Account, Download, Package, Settings};
 use crate::engine::package_state::PackageState;
-use crate::engine::{AddLinks, Engine};
+use crate::engine::{AddLinks, Engine, MoveTo};
 use crate::events::Topic;
 use crate::plugins::{LoadError, Plugin};
 use crate::util::{self, now_ms};
@@ -79,6 +79,7 @@ pub fn router(app: Arc<App>) -> Router {
             patch(update_package).delete(delete_package),
         )
         .route("/packages/{id}/start", post(start_package))
+        .route("/packages/{id}/move", post(move_package))
         .route("/packages/{id}/pause", post(pause_package))
         .route("/packages/{id}/resume", post(resume_package))
         .route("/packages/{id}/check", post(check_package))
@@ -174,11 +175,12 @@ async fn list_packages(
     let collector = q.view.as_deref() == Some("collector");
     // One snapshot: a package and its downloads must fit together for its status.
     let mut tx = app.engine.db.begin().await?;
-    let packages: Vec<Package> =
-        sqlx::query_as("SELECT * FROM packages WHERE collector = ? ORDER BY id")
-            .bind(collector)
-            .fetch_all(&mut *tx)
-            .await?;
+    let packages: Vec<Package> = sqlx::query_as(
+        "SELECT * FROM packages WHERE collector = ? ORDER BY COALESCE(position, id)",
+    )
+    .bind(collector)
+    .fetch_all(&mut *tx)
+    .await?;
     let downloads: Vec<Download> = sqlx::query_as(
         "SELECT d.* FROM downloads d JOIN packages p ON p.id = d.package_id WHERE p.collector = ? ORDER BY d.id",
     )
@@ -288,6 +290,22 @@ async fn delete_package(State(app): State<Arc<App>>, Path(id): Path<i64>) -> Api
         .execute(&app.engine.db)
         .await?;
     app.engine.events.changed(Topic::Downloads);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct QueueMove {
+    to: MoveTo,
+}
+
+async fn move_package(
+    State(app): State<Arc<App>>,
+    Path(id): Path<i64>,
+    Json(b): Json<QueueMove>,
+) -> ApiResult<StatusCode> {
+    if !app.engine.move_package(id, b.to).await? {
+        return Err(ApiError::not_found());
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
