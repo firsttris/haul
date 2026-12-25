@@ -35,6 +35,8 @@ AppImage keeps them), then on `PATH`; which ones it found is shown under
 Two archives are extracted at a time, never two in one folder; the others wait for their turn. An archive
 that waits for you to enter its password lets the others pass.
 
+- An archive that two packages share is extracted once if it is deleted afterwards: the second package finds
+  nothing left to do.
 - Deleting a package ends its extraction. *Remove finished* does not: the extraction goes on.
 - When Haul stops, running extractions end too. After the start they begin again, together with those
   that were still waiting.

@@ -7,8 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::db::{self, status};
-use crate::engine::early_tests::download;
+use crate::engine::early_tests::{download, package};
 use crate::engine::engine_tests::engine_with;
+use crate::engine::script_extract_tests::seven;
 use crate::engine::{extract, Engine};
 use crate::plugins::PluginManager;
 
@@ -249,4 +250,125 @@ async fn a_stop_ends_the_extractors_and_the_start_goes_on_with_them() {
         s.done(p).await;
     }
     again.shutdown().await;
+}
+
+/// A 7-Zip that is done with an extraction (`x`) only once `<dir>/go` is there. It writes down each.
+fn seven_that_waits(dir: &Path, seven: &str) {
+    let script = format!(
+        "#!/bin/sh\n'{seven}' \"$@\"; r=$?\n[ $1 = x ] || exit $r\necho x >> '{0}/runs'\n\
+         while [ ! -f '{0}/go' ]; do sleep 0.05; done\nexit $r\n",
+        dir.display()
+    );
+    let path = dir.join("7z");
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::env::set_var("HAUL_7Z", path);
+}
+
+fn runs(dir: &Path) -> usize {
+    let runs = std::fs::read_to_string(dir.join("runs")).unwrap_or_default();
+    runs.lines().count()
+}
+
+async fn first_run(dir: &Path) {
+    let started = async {
+        while runs(dir) == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let in_time = tokio::time::timeout(Duration::from_secs(20), started).await;
+    assert!(in_time.is_ok(), "never started");
+}
+
+/// Packs `film.bin` into `Season/film.7z`, with `args`.
+fn film(e: &Engine, seven: &str, dir: &Path, args: &[&str]) {
+    let folder = e.cfg.done_dir.join("Season");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(dir.join("film.bin"), [7; 3000]).unwrap();
+    let packed = std::process::Command::new(seven)
+        .current_dir(dir)
+        .arg("a")
+        .args(args)
+        .arg(folder.join("film.7z"))
+        .arg("film.bin")
+        .output()
+        .unwrap();
+    assert!(packed.status.success());
+}
+
+/// The Done view knows the folder by its real path, the package through the symlink.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_symlinked_folder_is_still_one_folder() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let real = dir.path().join("real");
+    std::fs::create_dir_all(&real).unwrap();
+    let _ = std::fs::remove_dir_all(&e.cfg.done_dir);
+    std::os::unix::fs::symlink(&real, &e.cfg.done_dir).unwrap();
+    film(&e, &seven, dir.path(), &[]);
+    let pkg = package(&e).await;
+    download(&e, pkg, "film.7z", status::FINISHED).await;
+    seven_that_waits(dir.path(), &seven);
+    e.extract_paths(&["Season/film.7z".into()]).unwrap();
+    first_run(dir.path()).await;
+    let second = tokio::spawn({
+        let e = e.clone();
+        async move { e.extract_package(pkg).await.map_err(|e| e.to_string()) }
+    });
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    let at_once = runs(dir.path());
+    std::fs::write(dir.path().join("go"), "").unwrap();
+    let second = second.await.unwrap();
+    std::env::remove_var("HAUL_7Z");
+    assert_eq!(at_once, 1);
+    assert!(second.is_ok(), "{second:?}");
+    e.shutdown().await;
+}
+
+/// Two packages have a volume each of one archive. The second waits while the first extracts and
+/// deletes it: nothing is left to do, and nothing went wrong.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archive_of_two_packages_is_extracted_once() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let mut settings = e.settings();
+    settings.delete_archives = true;
+    e.update_settings(settings).await.unwrap();
+    film(&e, &seven, dir.path(), &["-mx0", "-v2000b"]);
+    let (a, b) = (package(&e).await, package(&e).await);
+    download(&e, a, "film.7z.001", status::FINISHED).await;
+    download(&e, b, "film.7z.002", status::FINISHED).await;
+    seven_that_waits(dir.path(), &seven);
+    let extract = |id| {
+        let e = e.clone();
+        tokio::spawn(async move { e.extract_package(id).await.map_err(|e| e.to_string()) })
+    };
+    let first = extract(a);
+    first_run(dir.path()).await;
+    let second = extract(b);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    std::fs::write(dir.path().join("go"), "").unwrap();
+    let ended = (first.await.unwrap(), second.await.unwrap());
+    std::env::remove_var("HAUL_7Z");
+    assert_eq!(
+        ended,
+        (Ok(extract::Extraction::Done), Ok(extract::Extraction::Done))
+    );
+    assert_eq!(runs(dir.path()), 1);
+    assert!(e.cfg.done_dir.join("Season/film.bin").exists());
+    for id in [a, b] {
+        let pkg = crate::db::get_package(&e.db, id).await.unwrap().unwrap();
+        assert!(pkg.extracted && pkg.extract.as_deref() == Some("done"));
+    }
+    e.shutdown().await;
 }

@@ -20,13 +20,17 @@ const STOP_TIME: Duration = Duration::from_secs(10);
 
 pub struct Queue {
     slots: Semaphore,
-    folders: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    folders: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<Used>>>>,
     /// Running and waiting ones, with their package.
     jobs: Mutex<HashMap<u64, (Option<i64>, CancellationToken)>>,
     last_job: AtomicU64,
     /// Progress per folder (relative to the done folder) and its package.
     pub(in crate::engine) progress: Mutex<HashMap<String, (Option<i64>, u8)>>,
 }
+
+/// The archives that were extracted while others waited for their folder and are not there any more:
+/// deleted (`false`), or a file out of them has their name now (`true`).
+pub(super) type Used = HashMap<String, bool>;
 
 impl Default for Queue {
     fn default() -> Self {
@@ -112,11 +116,14 @@ impl Job {
     }
 
     /// Alone in `dir`: two extractions there would mix up their files.
-    pub(super) async fn folder(&self, dir: &Path) -> Result<OwnedMutexGuard<()>, Cancelled> {
+    pub(super) async fn folder(&self, dir: &Path) -> Result<OwnedMutexGuard<Used>, Cancelled> {
+        // The Done view has the real path, a package the one through the done folder's symlink.
+        let real = tokio::fs::canonicalize(dir).await;
+        let dir = real.unwrap_or_else(|_| dir.to_path_buf());
         let lock = {
             let mut folders = self.queue.folders.lock().unwrap();
             folders.retain(|_, lock| Arc::strong_count(lock) > 1);
-            folders.entry(dir.to_path_buf()).or_default().clone()
+            folders.entry(dir).or_default().clone()
         };
         self.or_cancelled(lock.lock_owned()).await
     }
