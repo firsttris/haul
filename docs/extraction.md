@@ -20,6 +20,9 @@ RAR (also RAR5 and multi-part `.partN.rar` or `.rar`/`.r00`), 7z, ZIP and split 
 `.zip.001`). Each package extracts only the archives it downloaded itself, so packages that share a
 folder do not get in each other's way.
 
+An archive that fails does not hold up the others of the package: they are extracted, and deleted if
+you want that, and the package names the ones that are left.
+
 For RAR, Haul prefers `unrar`: the RAR module of some 7-Zip versions crashes on certain archives. It
 finds `7zz`, `7z`, `7za`, `unrar` and `unar` by itself, first next to its own program (where the
 AppImage keeps them), then on `PATH`; which ones it found is shown under
@@ -52,7 +55,10 @@ passwords it has already tried for that archive:
 3. the archive's name,
 4. the list under **Settings → Extraction → Archive passwords**.
 
-If none fits, Haul asks in the banner at the top, up to three times. This can be turned off. The
+An archive that is damaged and not encrypted is not tried with further passwords.
+
+If none fits, Haul asks in the banner at the top, up to three times. A question that nobody answers is
+not repeated for the package's other archives. Asking can be turned off. The
 password that opened an archive moves to the top of the saved list. A new extraction run starts
 with the usual order.
 
