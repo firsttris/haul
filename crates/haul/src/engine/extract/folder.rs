@@ -6,7 +6,8 @@ use anyhow::{anyhow, Result};
 
 use super::file_names;
 use super::passwords::Attempts;
-use super::volumes::{archive_sets, missing_volumes, ArchiveSet, Loading};
+use super::sets::{archive_sets, ArchiveSet, Loading};
+use super::volumes::missing_volumes;
 use crate::db::{self, status};
 use crate::engine::Engine;
 
@@ -42,7 +43,7 @@ impl Engine {
             };
             let run = self.extract_archive(dir, first, package, passwords, attempts, &mut report);
             match run.await {
-                Ok(()) => self.archive_extracted(dir, volumes, package).await,
+                Ok(names) => self.archive_extracted(dir, volumes, &names, package).await,
                 Err(e) => {
                     errors.push(format!("{first}: {}", e.message));
                     if e.ends_run {
@@ -95,10 +96,12 @@ impl Engine {
 
     /// Marks the package and, if that is on, removes the archive's files and downloads: at once,
     /// so a package of many archives needs less room, and one that fails keeps only its own.
+    /// `names` came out of the archive: one of them can have taken the place of a volume.
     async fn archive_extracted(
         &self,
         dir: &Path,
         volumes: &[String],
+        names: &[String],
         package: Option<&db::Package>,
     ) {
         let marked = sqlx::query("UPDATE packages SET extracted = 1 WHERE id = ?")
@@ -110,7 +113,7 @@ impl Engine {
         }
         let settings = self.extraction_settings(package);
         if settings.delete_archives {
-            for name in volumes {
+            for name in volumes.iter().filter(|v| !names.contains(v)) {
                 let _ = tokio::fs::remove_file(dir.join(name)).await;
             }
         }
@@ -196,6 +199,6 @@ impl Engine {
     pub(super) async fn loading_in(&self, dir: &Path) -> Loading {
         let downloads = self.downloads_in_dir(dir).await.into_iter();
         let loading = downloads.filter(|d| d.status != status::FINISHED);
-        Loading::new(loading.map(|d| d.name))
+        Loading::new(loading.map(|d| d.name), &file_names(dir).await)
     }
 }

@@ -17,8 +17,22 @@ pub(super) struct Failed {
     pub(super) ends_run: bool,
 }
 
-/// Tries `candidates` in order (`""`: no password) with each extractor; the password that
-/// opened the archive.
+/// An archive that could be extracted.
+#[derive(Debug)]
+pub(super) struct Opened {
+    /// The one that opened it (`""`: none).
+    pub(super) password: String,
+    /// What came out of it, as named in the folder.
+    pub(super) names: Vec<String>,
+}
+
+/// Off the async runtime: removing a large extraction takes a while.
+async fn remove(dir: &Path) {
+    let dir = dir.to_path_buf();
+    let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
+}
+
+/// Tries `candidates` in order (`""`: no password) with each extractor.
 ///
 /// Every attempt extracts into `staging_dir` first, and only a successful one is moved into
 /// `dest`. 7-Zip with a wrong password leaves empty files behind (ZIP), and with `-y` it would
@@ -29,7 +43,7 @@ pub(super) async fn extract_one(
     dest: &Path,
     candidates: &[String],
     on_progress: &mut (dyn FnMut(u8) + Send),
-) -> Result<String, Failed> {
+) -> Result<Opened, Failed> {
     // unrar handles RAR best (RAR5, volumes); 7-Zip builds without the RAR codec cannot.
     let tools: Vec<Tool> = available_tools()
         .into_iter()
@@ -46,13 +60,6 @@ pub(super) async fn extract_one(
     let mut failures: Vec<(Kind, String)> = Vec::new();
     let mut found = Causes::default();
     let staging = staging_dir(archive, dest);
-    // Removing a large extraction takes a while: off the async runtime.
-    let remove = |dir: &Path| {
-        let dir = dir.to_path_buf();
-        async move {
-            let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
-        }
-    };
     'passwords: for pw in candidates {
         let mut round = Causes::default();
         for tool in &tools {
@@ -74,7 +81,10 @@ pub(super) async fn extract_one(
                     .and_then(|r| r);
                 remove(&staging).await;
                 return match moved {
-                    Ok(()) => Ok(pw.clone()),
+                    Ok(names) => Ok(Opened {
+                        password: pw.clone(),
+                        names,
+                    }),
                     Err(e) => Err(Failed {
                         message: crate::msg!("server_extract_notMoved", error = e),
                         wrong_password: false,
@@ -170,7 +180,8 @@ mod tests {
         assert_eq!(
             extract_one(&archive, &out, &none, &mut |p| seen.push(p))
                 .await
-                .unwrap(),
+                .unwrap()
+                .password,
             ""
         );
         assert_eq!(seen.last(), Some(&80), "{seen:?}");
@@ -272,7 +283,7 @@ mod tests {
         assert_eq!(names, ["Film.zip", "a.txt", "sub"]);
 
         // The right password: files replaced, folders merged, the staging folder gone.
-        let pw = extract_one(
+        let opened = extract_one(
             &archive,
             &dest,
             &["wrong".into(), "secret".into()],
@@ -280,7 +291,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(pw, "secret");
+        assert_eq!(opened.password, "secret");
         assert_eq!(
             std::fs::read_to_string(dest.join("a.txt")).unwrap(),
             "new a"

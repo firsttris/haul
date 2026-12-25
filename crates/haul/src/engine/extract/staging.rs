@@ -24,10 +24,14 @@ pub(super) fn refuses_permissions(dir: &Path) -> bool {
     refused
 }
 
-/// Validates the staging tree and merges it into the destination folder.
-pub(super) fn validate_and_merge(from: &Path, to: &Path) -> std::io::Result<()> {
+/// Validates the staging tree and merges it into the destination folder; what is new there.
+pub(super) fn validate_and_merge(from: &Path, to: &Path) -> std::io::Result<Vec<String>> {
     validate_tree(from, from)?;
-    merge_into(from, to)
+    let names = std::fs::read_dir(from)?
+        .map(|e| Ok(e?.file_name().to_string_lossy().to_string()))
+        .collect::<std::io::Result<_>>()?;
+    merge_into(from, to)?;
+    Ok(names)
 }
 
 /// Rejects entries an archive must never put into the done folder: symlinks, special files and

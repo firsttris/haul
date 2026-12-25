@@ -11,6 +11,7 @@ mod package_extraction_tests;
 mod password_tries_tests;
 mod passwords;
 mod rar;
+mod sets;
 #[cfg(test)]
 mod several_archives_tests;
 mod staging;
@@ -24,11 +25,12 @@ use std::sync::Arc;
 use anyhow::{anyhow, Result};
 
 pub(super) use passwords::{package_passwords, Attempts};
+use sets::archive_sets;
+pub(super) use sets::Loading;
+pub use sets::{is_archive, ArchiveSet};
 pub use tools::available_tools;
 pub(crate) use tools::find_program;
-use volumes::archive_sets;
-pub use volumes::{is_archive, ArchiveSet};
-pub(super) use volumes::{missing_volumes, rar_ends, Loading};
+pub(super) use volumes::{missing_volumes, rar_ends};
 
 use super::Engine;
 use crate::db::{self, status};
@@ -37,7 +39,7 @@ use crate::files;
 use crate::scripts::Event;
 
 /// [`files::file_names`] off the async runtime.
-async fn file_names(dir: &Path) -> Vec<String> {
+pub(super) async fn file_names(dir: &Path) -> Vec<String> {
     let dir = dir.to_path_buf();
     tokio::task::spawn_blocking(move || files::file_names(&dir))
         .await

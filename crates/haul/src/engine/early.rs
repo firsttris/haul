@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::extract::{
-    missing_volumes, package_passwords, rar_ends, ArchiveSet, Attempts, Loading, Sets,
+    file_names, missing_volumes, package_passwords, rar_ends, ArchiveSet, Attempts, Loading, Sets,
 };
 use super::worker::has_extension;
 use super::Engine;
@@ -85,7 +85,7 @@ impl Engine {
         let named = loading
             .iter()
             .all(|d| d.online != "unknown" && has_extension(&d.name));
-        let loading = Loading::new(loading.into_iter().map(|d| d.name));
+        let loading = Loading::new(loading.into_iter().map(|d| d.name), &file_names(dir).await);
         sets.into_iter()
             .filter(|(_, volumes)| {
                 loading.volumes(volumes).is_none()

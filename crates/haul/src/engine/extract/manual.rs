@@ -6,7 +6,7 @@ use std::sync::Arc;
 use anyhow::{anyhow, Result};
 
 use super::passwords::{package_passwords, Attempts};
-use super::volumes::{archive_set, ArchiveSet};
+use super::sets::{archive_set, ArchiveSet};
 use crate::db;
 use crate::engine::Engine;
 use crate::events::Topic;

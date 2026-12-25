@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use anyhow::Result;
 use regex::Regex;
 
-use super::attempt::{extract_one, Failed};
+use super::attempt::{extract_one, Failed, Opened};
 use crate::db;
 use crate::engine::Engine;
 use crate::events::Topic;
@@ -83,6 +83,7 @@ impl Engine {
     /// ExtractPasswordDialog in ExtractionListenerList). JD asks once; Haul asks again after a
     /// wrong answer, up to three times like for download passwords. The password that opened
     /// it goes to the front of the archive password list (JD ExtractionExtension.addPassword).
+    /// Returns what came out of the archive.
     pub(super) async fn extract_archive(
         &self,
         dir: &Path,
@@ -91,18 +92,12 @@ impl Engine {
         package_passwords: &[String],
         attempts: &mut Attempts,
         on_progress: &mut (dyn FnMut(u8) + Send),
-    ) -> Result<(), Failed> {
+    ) -> Result<Vec<String>, Failed> {
         let archive = dir.join(file);
         let mut known = candidates(package_passwords, file, &self.archive_passwords().await);
         prefer_success(&mut known, attempts.last_success.as_deref());
         let mut failed = match extract_one(&archive, dir, &known, on_progress).await {
-            Ok(pw) => {
-                self.remember_archive_password(&pw).await;
-                if !pw.is_empty() {
-                    attempts.last_success = Some(pw);
-                }
-                return Ok(());
-            }
+            Ok(opened) => return Ok(self.opened(opened, attempts).await),
             Err(f) => f,
         };
         let ask = self.extraction_settings(package).ask_archive_password && !attempts.unanswered;
@@ -123,13 +118,7 @@ impl Engine {
                 }
             };
             match extract_one(&archive, dir, std::slice::from_ref(&pw), on_progress).await {
-                Ok(pw) => {
-                    self.remember_archive_password(&pw).await;
-                    if !pw.is_empty() {
-                        attempts.last_success = Some(pw);
-                    }
-                    return Ok(());
-                }
+                Ok(opened) => return Ok(self.opened(opened, attempts).await),
                 Err(f) => {
                     let again = f.wrong_password;
                     failed = f;
@@ -140,6 +129,14 @@ impl Engine {
             }
         }
         Err(failed)
+    }
+
+    async fn opened(&self, opened: Opened, attempts: &mut Attempts) -> Vec<String> {
+        self.remember_archive_password(&opened.password).await;
+        if !opened.password.is_empty() {
+            attempts.last_success = Some(opened.password);
+        }
+        opened.names
     }
 
     /// The archive password list (Settings → Archive passwords).
