@@ -323,6 +323,8 @@ The UI keeps one Server-Sent Events connection to `/api/events` with two kinds o
   refetches that list with TanStack Query, one fetch at a time: a change during a fetch leads to one more after it.
   A client that was too slow and missed events is told all topics, and the UI refetches everything after
   the connection was lost.
+  `downloads` comes with `view` (`queue` or `collector`) if only that list of `/api/packages` changed. Only the
+  page that shows a list fetches it; the counts in the menu come from `/api/stats`.
 - `progress`, about once a second: bytes and speed of every running download, the total speed, and
   the extraction progress of each package.
 

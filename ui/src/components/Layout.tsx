@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, useEffect } from 'react';
-import { type AuthState, api, type Package, post, type SettingsView, type Stats } from '../api';
+import { type AuthState, api, type Package, post, type SettingsView } from '../api';
 import { bytes } from '../format';
 import { LANGS, type Lang, pickMsg, setLang, useLang } from '../i18n';
 import { useLive } from '../live';
 import { msgGroup } from '../msg-groups';
 import * as m from '../paraglide/messages';
+import type { Stats } from '../stats';
 import { CaptchaBanner } from './Captchas';
 import { ClipboardNote } from './ClipboardNote';
 import { IconDownload, IconFolder, IconKey, IconLink, IconSliders, Logo } from './icons';
@@ -24,8 +25,14 @@ export function useSettings() {
   return useQuery({ queryKey: ['settings'], queryFn: () => api<SettingsView>('/settings') });
 }
 
+/** Only for the page that shows the list: it can be megabytes, and is fetched again with every change. */
 export function usePackages(view: 'queue' | 'collector') {
-  return useQuery({ queryKey: ['packages', view], queryFn: () => api<Package[]>(`/packages?view=${view}`) });
+  return useQuery({
+    queryKey: ['packages', view],
+    queryFn: () => api<Package[]>(`/packages?view=${view}`),
+    // Coming back to the page shows the last list at once, until the new one is there.
+    gcTime: Number.POSITIVE_INFINITY,
+  });
 }
 
 function StorageBox() {
@@ -130,10 +137,7 @@ function StatusCard({ connected }: { connected: boolean }) {
 
 export function Layout({ children }: { children: ReactNode }) {
   const live = useLive();
-  const queue = usePackages('queue');
-  const collector = usePackages('collector');
-  const queueCount = queue.data?.reduce((n, p) => n + p.downloads.filter((d) => d.status !== 'finished').length, 0) ?? 0;
-  const collectorCount = collector.data?.reduce((n, p) => n + p.downloads.length, 0) ?? 0;
+  const { queueLinks = 0, collectorLinks = 0 } = useStats().data ?? {};
 
   return (
     <div className="shell">
@@ -150,12 +154,12 @@ export function Layout({ children }: { children: ReactNode }) {
           <Link to="/" activeOptions={{ exact: true }} activeProps={{ className: 'active' }}>
             <IconDownload />
             <span className="label">{m.nav_downloads()}</span>
-            {queueCount > 0 && <span className="count">{queueCount}</span>}
+            {queueLinks > 0 && <span className="count">{queueLinks}</span>}
           </Link>
           <Link to="/linksammler" activeProps={{ className: 'active' }}>
             <IconLink />
             <span className="label">{m.nav_collector()}</span>
-            {collectorCount > 0 && <span className="count">{collectorCount}</span>}
+            {collectorLinks > 0 && <span className="count">{collectorLinks}</span>}
           </Link>
           <Link to="/fertig" search={{ path: '' }} activeOptions={{ includeSearch: false }} activeProps={{ className: 'active' }}>
             <IconFolder />

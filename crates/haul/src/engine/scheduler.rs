@@ -213,7 +213,7 @@ impl Engine {
             worker::run(&this, id, &c, &p).await;
             this.forget_worker(id, &p);
             let _ = tx.send(true);
-            this.events.changed(Topic::Downloads);
+            this.download_changed(id).await;
             this.wake.notify_one();
             this.queue_finished_script_event().await;
         });

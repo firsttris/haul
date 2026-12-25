@@ -170,7 +170,7 @@ pub(super) async fn run(
     progress
         .done
         .store(d.bytes_done.max(0) as u64, Ordering::Relaxed);
-    engine.events.changed(Topic::Downloads);
+    engine.download_changed(d.id).await;
     let s = engine.settings();
     let options = args::Options {
         quality: s.video_quality,

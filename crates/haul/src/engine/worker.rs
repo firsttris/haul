@@ -21,7 +21,6 @@ use super::segments::{self, Seg};
 use super::transfer::{is_range_from, Transfer};
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
-use crate::events::Topic;
 use crate::plugins::{ErrorKind, PluginError};
 use crate::scripts::Event;
 use crate::util::{self, now_ms};
@@ -383,7 +382,7 @@ async fn execute(
         return Err(Failure::Cancelled);
     }
     engine.started_script_events(&pkg, &d);
-    engine.events.changed(Topic::Downloads);
+    engine.download_changed(id).await;
 
     // The package's route: every request of this download goes through it.
     let proxy = engine
@@ -563,7 +562,7 @@ async fn execute(
     if res.rows_affected() == 0 {
         return Err(Failure::Cancelled);
     }
-    engine.events.changed(Topic::Downloads);
+    engine.download_changed(id).await;
 
     // 4. Transfer. Without range support the probe response is the download itself.
     // The probe asked for `bytes=0-`: without range support, or when a fresh download uses a
