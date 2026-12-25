@@ -187,7 +187,7 @@ How a program uses them, from the token to the status of a package and the error
 | `POST` | `/packages/{id}/move` | `{ to: "first" \| "up" \| "down" }`: its place in the queue |
 | `POST` | `/speed` | `{ slow }`: download slowly or not from now on, until the times in the settings change it |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
-| `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | `clear-finished` takes `{ downloadIds }` to clear only the finished ones of those |
+| `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | `clear-finished` takes `{ downloadIds }` to clear only the finished ones of those; without it, all |
 | `GET` | `/events` | SSE: `changed` (`topic`, for `downloads` also `view` if only that list changed) and `progress`; the stream ends when its token is removed or its session is over |
 | `GET` | `/stats?utcOffset=60` | slots, queue, links per list (`queueLinks` unfinished, `collectorLinks`), disk space, premium traffic; `utcOffset` (minutes ahead of UTC, 0 without it) decides which day counts as today |
 | `GET` / `POST` | `/accounts` | list / add |
