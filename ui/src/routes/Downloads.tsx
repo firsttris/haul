@@ -16,6 +16,7 @@ import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
 import { Select } from '../components/Select';
 import { SpeedTotal, useSpeedSwitch } from '../components/SpeedTotal';
 import { StatCards } from '../components/StatCards';
+import { StatusCell } from '../components/StatusCell';
 import { describe, diskFull, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { VirtualRows } from '../components/VirtualRows';
 import { bytes, duration, percent, speed } from '../format';
@@ -164,18 +165,7 @@ export function DownloadsPage() {
       col.display({
         id: 'status',
         header: m.common_status(),
-        cell: ({ row }) => {
-          if (row.original.kind !== 'dl') return null;
-          const s = describe(row.original.d, captchaLinks, live.items.get(row.original.d.id));
-          // Its reason has a line of its own below
-          const label = row.original.d.status === 'failed' ? m.status_error() : s.label;
-          return (
-            <div className="status" style={{ color: toneColor[s.tone].color }} title={localize(row.original.d.error) ?? s.label}>
-              <span className="dot" style={{ background: toneColor[s.tone].color }} />
-              <span>{label}</span>
-            </div>
-          );
-        },
+        cell: ({ row }) => row.original.kind === 'dl' && <StatusCell d={row.original.d} waiting={captchaLinks} live={live.items.get(row.original.d.id)} />,
       }),
       col.display({
         id: 'actions',
