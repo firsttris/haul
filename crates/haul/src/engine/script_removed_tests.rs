@@ -78,3 +78,120 @@ async fn an_archive_added_later_finishes_the_package_again() {
     assert_eq!(appears(dir.path().join("out/count")).await, "Film\n");
     e.shutdown().await;
 }
+
+/// 7-Zip that says when it runs (`running`) and then waits for `go`; both in `out`.
+fn waiting_7z(dir: &Path, seven: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let out = dir.join("out");
+    let (slow, out) = (dir.join("7z"), out.display());
+    let text = format!(
+        "#!/bin/sh\ntouch '{out}/running'\nwhile [ ! -f '{out}/go' ]; do sleep 0.05; done\nexec '{seven}' \"$@\"\n"
+    );
+    std::fs::write(&slow, text).unwrap();
+    std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::env::set_var("HAUL_7Z", &slow);
+}
+
+/// The automatic extraction is switched off between the ends of the last two files.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_package_told_during_its_extraction_is_not_told_again_when_emptied() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    let e = removing_engine(dir.path()).await;
+    let pkg = package_with_archive(&e, &seven, dir.path(), true).await;
+    waiting_7z(dir.path(), &seven);
+    let first = tokio::spawn(e.clone().on_download_finished(pkg));
+    appears(out.join("running")).await;
+    e.update_settings(Settings {
+        auto_extract: false,
+        ..e.settings()
+    })
+    .await
+    .unwrap();
+    e.clone().on_download_finished(pkg).await;
+    assert_eq!(appears(out.join("count")).await, "Film\n");
+    std::fs::write(out.join("go"), "").unwrap();
+    first.await.unwrap();
+    std::env::remove_var("HAUL_7Z");
+    assert!(db::get_package(&e.db, pkg).await.unwrap().is_none());
+    settle().await;
+    assert_eq!(
+        std::fs::read_to_string(out.join("count")).unwrap(),
+        "Film\n"
+    );
+    e.shutdown().await;
+}
+
+/// An extraction that Haul's restart began again, with a file of the package still missing.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_last_file_ending_during_a_resumed_extraction_finishes_the_package() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    let e = removing_engine(dir.path()).await;
+    let pkg = package_with_archive(&e, &seven, dir.path(), true).await;
+    let late = sqlx::query(
+        "INSERT INTO downloads(package_id, url, status, name, created_at)
+         VALUES (?, 'https://x.test/nfo', ?, 'film.nfo', 0)",
+    )
+    .bind(pkg)
+    .bind(status::QUEUED)
+    .execute(&e.db)
+    .await
+    .unwrap()
+    .last_insert_rowid();
+    sqlx::query("UPDATE packages SET extract = 'pending'")
+        .execute(&e.db)
+        .await
+        .unwrap();
+    waiting_7z(dir.path(), &seven);
+    let resumed = tokio::spawn(e.clone().resume_pending_extractions());
+    appears(out.join("running")).await;
+    sqlx::query("UPDATE downloads SET status = ?, finished_at = 9 WHERE id = ?")
+        .bind(status::FINISHED)
+        .bind(late)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    e.clone().on_download_finished(pkg).await;
+    std::fs::write(out.join("go"), "").unwrap();
+    resumed.await.unwrap();
+    std::env::remove_var("HAUL_7Z");
+    assert_eq!(appears(out.join("count")).await, "Film\n");
+    e.shutdown().await;
+}
+
+/// Told already, then extracted again after a restart, now with the removal on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_told_package_is_not_told_again_when_emptied() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let e = removing_engine(dir.path()).await;
+    let pkg = package_with_archive(&e, &seven, dir.path(), true).await;
+    // As the database tells it: this run of Haul knows nothing of it.
+    sqlx::query(
+        "UPDATE packages SET extract = 'pending',
+         finished_notified = (SELECT MAX(COALESCE(finished_at, 0)) FROM downloads)",
+    )
+    .execute(&e.db)
+    .await
+    .unwrap();
+    e.clone().resume_pending_extractions().await;
+    assert!(db::get_package(&e.db, pkg).await.unwrap().is_none());
+    settle().await;
+    assert!(!dir.path().join("out/count").exists());
+    e.shutdown().await;
+}

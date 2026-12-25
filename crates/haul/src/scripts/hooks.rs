@@ -2,7 +2,7 @@
 //! the state (`finish_file`, `record_failure`, the extraction), not from `events.rs`: those
 //! are for the UI and carry nothing a script needs.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -22,6 +22,9 @@ pub struct State {
     completing: AtomicUsize,
     /// Packages that told `package.started`, until they are finished.
     started_packages: Mutex<HashSet<i64>>,
+    /// The newest finish told of each package (`finished_notified`), for one that is off the
+    /// list by the time another end of it is told.
+    finished_packages: Mutex<HashMap<i64, i64>>,
     /// Read while a file is saved as finished until `download.finished` is told, written while a
     /// package is looked at: whoever sees all its files finished finds them all told.
     pub(crate) telling: tokio::sync::RwLock<()>,
@@ -121,11 +124,10 @@ impl Engine {
         ));
     }
 
-    /// The package as it is before its extraction, for `package_finished_script_event`; none
-    /// while a file is still missing.
+    /// The package as it is before its extraction, for `package_finished_script_event`.
     pub(crate) async fn finished_package(&self, package_id: i64) -> Option<Finished> {
         let package = db::get_package(&self.db, package_id).await.ok()??;
-        let newest = self.newest_finish(package_id).await?;
+        let newest = self.newest_finish(package_id).await;
         let told: Option<i64> =
             sqlx::query_scalar("SELECT finished_notified FROM packages WHERE id = ?")
                 .bind(package_id)
@@ -133,7 +135,7 @@ impl Engine {
                 .await
                 .ok()??;
         Some(Finished {
-            untold: told.is_none_or(|t| t < newest),
+            untold: newest.filter(|&n| told.is_none_or(|t| t < n)),
             package,
             newest,
         })
@@ -162,10 +164,13 @@ impl Engine {
         };
         let first = match &now {
             Some(_) => match self.newest_finish(id).await {
-                Some(newest) => self.claim_finish(id, newest.max(before.newest)).await,
+                Some(newest) => {
+                    let newest = before.newest.map_or(newest, |b| b.max(newest));
+                    self.claim_finish(id, newest).await
+                }
                 None => false,
             },
-            None => before.untold,
+            None => before.untold.is_some_and(|n| self.remember_finish(id, n)),
         };
         if first {
             self.script_state
@@ -189,16 +194,26 @@ impl Engine {
         .execute(&self.db)
         .await
         .is_ok_and(|r| r.rows_affected() == 1)
+            && self.remember_finish(package_id, newest)
+    }
+
+    /// Whether this run of Haul has not told the finish at `newest` yet; it counts as told now.
+    fn remember_finish(&self, package_id: i64, newest: i64) -> bool {
+        let mut told = self.script_state.finished_packages.lock().unwrap();
+        let last = told.entry(package_id).or_insert(i64::MIN);
+        let first = *last < newest;
+        *last = newest.max(*last);
+        first
     }
 }
 
-/// A package whose files are all there, see `finished_package`.
+/// A package before its extraction, see `finished_package`.
 pub(crate) struct Finished {
     package: db::Package,
-    /// When its newest file finished.
-    newest: i64,
-    /// `package.finished` did not come for that file yet.
-    untold: bool,
+    /// When its newest file finished; none while a file is still missing.
+    newest: Option<i64>,
+    /// The same if `package.finished` did not come for that file yet.
+    untold: Option<i64>,
 }
 
 impl Engine {
