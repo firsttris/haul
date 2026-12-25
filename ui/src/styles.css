@@ -1030,6 +1030,40 @@ a {
   display: flex;
   flex-direction: column;
 }
+/* A package in the link grabber; collapsed, this line is all there is */
+.collected-head {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+}
+.collected-head h2 {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collected-head .toggle {
+  width: 36px;
+  height: 36px;
+  margin-left: -8px;
+  color: var(--muted-2);
+}
+.collected-head .meta {
+  font-size: 13px;
+  color: var(--dim);
+}
+@media (max-width: 760px) {
+  .collected-head {
+    flex-wrap: wrap;
+  }
+  .collected-head h2 {
+    flex-basis: calc(100% - 60px);
+  }
+  .collected-head .meta {
+    flex: 1 1 0;
+  }
+}
 .list-row {
   display: flex;
   align-items: center;

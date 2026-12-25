@@ -349,6 +349,8 @@
   "collector_startSome": "Start {n} of {total}",
   "collector_startChecked": "Start checked",
   "collector_checkAll": "All files",
+  "collector_collapseAll": "Collapse all",
+  "collector_expandAll": "Expand all",
   "collector_checkedOf": "{n} of {total} checked",
   "collector_include": "Download {name}",
   "collector_partialArchive": "{name}: only {n} of {total} parts checked. The archive cannot be extracted like this.",

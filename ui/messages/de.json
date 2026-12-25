@@ -349,6 +349,8 @@
   "collector_startSome": "{n} von {total} starten",
   "collector_startChecked": "Angehakte starten",
   "collector_checkAll": "Alle Dateien",
+  "collector_collapseAll": "Alle zuklappen",
+  "collector_expandAll": "Alle aufklappen",
   "collector_checkedOf": "{n} von {total} angehakt",
   "collector_include": "{name} herunterladen",
   "collector_partialArchive": "{name}: nur {n} von {total} Teilen angehakt. So lässt sich das Archiv nicht entpacken.",
