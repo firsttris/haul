@@ -29,6 +29,7 @@ nav:
       - Cloudflare check: cloudflare.md
       - Proxies: proxies.md
       - Extraction: extraction.md
+      - Notifications: notifications.md
       - Scripts: scripts.md
       - Videos: videos.md
       - Browser extension: browser-extension.md

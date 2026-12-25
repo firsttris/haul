@@ -7,7 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use anyhow::{bail, Context, Result};
 use axum::extract::{ConnectInfo, Request};
-use axum::http::{header, HeaderMap, HeaderName};
+use axum::http::{header, Extensions, HeaderMap, HeaderName};
 use ipnet::IpNet;
 
 use crate::api::App;
@@ -74,11 +74,11 @@ fn parse_net(text: &str) -> Result<IpNet> {
 }
 
 /// The user a trusted proxy has logged in, if this request comes from one.
-pub(super) fn proxy_user(app: &App, req: &Request) -> Option<String> {
+pub(super) fn proxy_user(app: &App, headers: &HeaderMap, ext: &Extensions) -> Option<String> {
     let auth = app.engine.cfg.forward_auth.as_ref()?;
     // The TCP peer, never X-Forwarded-For: that one is only what the client says
-    let ConnectInfo(peer) = req.extensions().get::<ConnectInfo<SocketAddr>>()?;
-    auth.user(peer.ip(), req.headers())
+    let ConnectInfo(peer) = ext.get::<ConnectInfo<SocketAddr>>()?;
+    auth.user(peer.ip(), headers)
 }
 
 /// Whether a request may change something with the proxy's login alone. Haul's own cookie is

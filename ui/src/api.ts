@@ -45,6 +45,8 @@ export interface Package {
   collector: boolean;
   extract: 'pending' | 'running' | 'done' | 'failed' | null;
   extractError: string | null;
+  /** Something was extracted already, also if `extract` is `failed`. */
+  extracted: boolean;
   createdAt: number;
   /** The package as a whole, for programs that use the API; the UI shows the downloads. */
   status: 'collected' | 'crawling' | 'queued' | 'downloading' | 'paused' | 'extracting' | 'finished' | 'failed';
@@ -84,7 +86,9 @@ export interface Stats {
   finishedTodayBytes: number;
   /** The last 14 days of the viewer, oldest first, today last */
   finishedDays: { day: number; files: number; bytes: number }[];
+  /** The limit that holds now (0: none), and whether it is the slow one. */
   speedLimitKib: number;
+  slow: boolean;
   storage: { label: string; path: string; total: number; free: number }[];
   premium: { pluginId: string; trafficLeft: number | null; validUntil: number | null }[];
 }
@@ -156,6 +160,12 @@ export interface Settings {
   maxParallel: number;
   connectionsPerFile: number;
   speedLimitKib: number;
+  slowLimitKib: number;
+  /** Slow every day between these minutes after midnight in `timeZone`. */
+  slowDaily: boolean;
+  slowFrom: number;
+  slowTo: number;
+  timeZone: string;
   maxRetries: number;
   autoExtract: boolean;
   deleteArchives: boolean;
@@ -175,6 +185,7 @@ export interface Settings {
   defaultProxy: number | null;
   /** Seconds a post-processing script may run before it is stopped. */
   scriptTimeoutSecs: number;
+  checkVersion: boolean;
 }
 
 /** An API token of a program (`GET /api/tokens`); the token itself is shown once, on creation. */
@@ -236,6 +247,8 @@ export interface SettingsView extends Settings {
   pluginDir: string;
   apiTokenSet: boolean;
   version: string;
+  /** A newer version of Haul, if there is one and the check is on. */
+  newVersion: string | null;
   extractors: string[];
   /** The solver address from `HAUL_CF_SOLVER`, used while the setting is empty. */
   cloudflareSolverEnv: string | null;

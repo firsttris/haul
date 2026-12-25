@@ -32,7 +32,7 @@ export function SettingCheck({
   label,
 }: {
   form: SettingsForm;
-  name: 'autoExtract' | 'deleteArchives' | 'removeArchiveDownloads' | 'askArchivePassword' | 'verifyChecksums';
+  name: 'autoExtract' | 'deleteArchives' | 'removeArchiveDownloads' | 'askArchivePassword' | 'verifyChecksums' | 'checkVersion';
   label: string;
 }) {
   return (

@@ -19,20 +19,21 @@ use crate::crypto::SecretBox;
 use crate::db::Db;
 use crate::engine::Engine;
 use crate::events::Topic;
-use crate::util::now_ms;
+use crate::util::{now_ms, same_server};
 
 /// A proxy profile with its password decrypted, ready to build HTTP clients.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyProfile {
     pub id: i64,
     pub name: String,
-    url: String,
-    username: Option<String>,
-    password: Option<String>,
+    pub url: String,
+    pub username: Option<String>,
+    pub password: Option<String>,
 }
 
 impl ProxyProfile {
-    /// Fails for an address reqwest cannot use as an HTTP proxy.
+    /// Fails for an address reqwest cannot use as an HTTP proxy. A login inside the address moves
+    /// into the fields: the address is stored readable and shown.
     pub fn new(
         id: i64,
         name: &str,
@@ -46,25 +47,48 @@ impl ProxyProfile {
         if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
             return Err(anyhow!(crate::msg!("server_proxy_badUrl")));
         }
-        Ok(Self {
+        let filled = |s: Option<&str>| s.filter(|s| !s.is_empty()).map(String::from);
+        let mut profile = Self {
             id,
             name: name.trim().to_string(),
             url: url.to_string(),
-            username: username
-                .map(str::trim)
-                .filter(|u| !u.is_empty())
-                .map(String::from),
-            password: password.filter(|p| !p.is_empty()).map(String::from),
-        })
+            username: filled(username.map(str::trim)),
+            password: filled(password),
+        };
+        if !parsed.username().is_empty() || parsed.password().is_some() {
+            profile.move_login(parsed);
+        }
+        Ok(profile)
+    }
+
+    /// The fields win over the login in the address, as they always did.
+    fn move_login(&mut self, mut url: url::Url) {
+        let plain = |s: &str| {
+            let decoded = percent_encoding::percent_decode_str(s).decode_utf8_lossy();
+            Some(decoded.into_owned()).filter(|s| !s.is_empty())
+        };
+        if self.username.is_none() {
+            self.username = plain(url.username());
+            self.password = url.password().and_then(plain).or(self.password.take());
+        }
+        // Neither fails for an address with a host.
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
+        self.url = url.to_string();
     }
 
     /// The reqwest proxy for every scheme (`CONNECT` for https targets).
     pub fn to_reqwest(&self) -> reqwest::Proxy {
         let proxy = reqwest::Proxy::all(&self.url).expect("url validated in ProxyProfile::new");
-        match &self.username {
-            Some(user) => proxy.basic_auth(user, self.password.as_deref().unwrap_or_default()),
-            None => proxy,
+        if self.username.is_none() && self.password.is_none() {
+            return proxy;
         }
+        // reqwest puts them into the address and decodes them from there.
+        let encoded = |s: &Option<String>| {
+            let s = s.as_deref().unwrap_or_default();
+            percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
+        };
+        proxy.basic_auth(&encoded(&self.username), &encoded(&self.password))
     }
 
     /// Changes whenever the address or the login does, so cached clients are rebuilt.
@@ -103,6 +127,32 @@ pub async fn load(db: &Db, secrets: &SecretBox, id: i64) -> Result<Option<ProxyP
     };
     let password = password.map(|p| secrets.decrypt(&p)).transpose()?;
     Ok(ProxyProfile::new(id, &name, &url, username.as_deref(), password.as_deref()).ok())
+}
+
+/// Profiles from before the login in an address was moved into the fields; on every start.
+pub async fn move_logins(db: &Db, secrets: &SecretBox) -> Result<()> {
+    let rows: Vec<StoredProfile> = sqlx::query_as(
+        "SELECT id, name, url, username, password FROM proxies WHERE url LIKE '%@%'",
+    )
+    .fetch_all(db)
+    .await?;
+    for (id, name, url, username, stored) in rows {
+        let Ok(profile) = ProxyProfile::new(id, &name, &url, username.as_deref(), None) else {
+            continue;
+        };
+        let password = match &profile.password {
+            Some(p) => Some(secrets.encrypt(p)?),
+            None => stored,
+        };
+        sqlx::query("UPDATE proxies SET url = ?, username = ?, password = ? WHERE id = ?")
+            .bind(&profile.url)
+            .bind(&profile.username)
+            .bind(password)
+            .bind(id)
+            .execute(db)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Whether a request error means the proxy itself could not be reached: its address refused
@@ -212,7 +262,8 @@ struct Input {
     name: String,
     url: String,
     username: Option<String>,
-    /// `None` keeps the stored password on an update; an empty string removes it.
+    /// `None` keeps the stored password on an update, for the same proxy only; an empty string
+    /// removes it.
     password: Option<String>,
 }
 
@@ -260,9 +311,17 @@ async fn update(
     let stored = load(&e.db, &e.secrets, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let same = same_server(&stored.url, i.url.trim());
+    let no_user = i.username.as_deref().unwrap_or_default().trim().is_empty();
     let password = match i.password {
         Some(p) => Some(p),
-        None => stored.password.clone(),
+        // Without its user name the login is gone.
+        None if no_user && (stored.username.is_some() || !same) => None,
+        None if stored.password.is_some() && !same => {
+            let message = crate::msg!("server_proxy_passwordAgain");
+            return Err(ApiError::bad_request(message));
+        }
+        None => stored.password,
     };
     let profile = ProxyProfile::new(
         id,
@@ -329,5 +388,7 @@ fn name_taken(e: sqlx::Error) -> ApiError {
     }
 }
 
+#[cfg(test)]
+mod login_tests;
 #[cfg(test)]
 pub(crate) mod tests;

@@ -39,7 +39,8 @@ limits are per IP.
 
 2. **Settings → Network → Proxies → Add proxy**: a name (`vpn-fr`) and the address
    (`http://gluetun-fr:8888`), a user and password if the proxy wants a login. The password is
-   stored encrypted, like account passwords.
+   stored encrypted, like account passwords; a login inside the address
+   (`http://user:password@host:port`) moves into these two fields.
 3. Optional: choose a **default** for new packages. Without one, packages go out directly.
 
 ## Choosing a proxy
@@ -71,7 +72,7 @@ curl -X POST http://server.local:8080/api/links \
 `proxy` is the id of a profile. `0` is direct, a field that is left out takes the **default** of
 the settings, an id that does not exist is refused with an error. The ids come from
 `GET /api/proxies` (`[{"id": 2, "name": "vpn-fr", "url": "…", "username": null, "hasPassword": false}]`;
-the password is never returned). `PATCH /api/packages/{id}` with `{"proxy": 1}` changes the proxy
+the password is never returned, and has to be sent again when `url` changes to another server). `PATCH /api/packages/{id}` with `{"proxy": 1}` changes the proxy
 of a package later, `{"proxy": 0}` makes it direct. The Click'n'Load form of the extension
 (`/api/cnl/flash/add`) takes the same id as the `proxy` field.
 
@@ -100,4 +101,6 @@ use, their downloads stop with an error until you give the packages another one.
   proxy yet: such a download stops with an error instead of going out directly. For a video link
   choose **Direct**.
 - Account checks (and the hoster lists of multihosters) go out directly.
+- What Haul asks on its own behalf goes out directly too: whether there is a new version, and
+  [notifications](notifications.md).
 - Only HTTP proxies (`http://` or `https://` address). SOCKS5 is not supported yet.

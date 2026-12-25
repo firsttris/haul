@@ -32,6 +32,7 @@ COPY --from=planner /src/recipe.json recipe.json
 RUN cargo chef cook --release -p haul --recipe-path recipe.json
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
+COPY ui/messages ui/messages
 COPY --from=web /src/ui/dist ui/dist
 RUN cargo build --release -p haul && cp target/release/haul /haul
 

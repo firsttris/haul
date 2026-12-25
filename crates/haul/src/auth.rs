@@ -9,12 +9,15 @@ use axum::Json;
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::{Deserialize, Serialize};
 
+mod confirm;
 mod forward;
 mod hashing;
 mod setup;
 
+pub use confirm::{confirm, Person};
 pub use forward::ForwardAuth;
-use hashing::{hash_off_thread, hash_permit, verify_off_thread};
+use hashing::hash_off_thread;
+pub use hashing::hash_permit;
 pub use setup::{setup, SetupCode};
 
 use crate::api::{ApiError, ApiResult, App};
@@ -88,7 +91,7 @@ pub async fn require_auth(
             return next.run(req).await;
         }
     }
-    if forward::proxy_user(&app, &req).is_some() {
+    if forward::proxy_user(&app, req.headers(), req.extensions()).is_some() {
         if forward::from_own_page(&req) {
             return next.run(req).await;
         }
@@ -119,7 +122,7 @@ pub async fn state(
     jar: CookieJar,
     req: Request,
 ) -> ApiResult<Json<AuthState>> {
-    if let Some(user) = forward::proxy_user(&app, &req) {
+    if let Some(user) = forward::proxy_user(&app, req.headers(), req.extensions()) {
         return Ok(Json(AuthState {
             setup_required: false,
             desktop: false,
@@ -309,16 +312,10 @@ pub struct PasswordChange {
 
 pub async fn change_password(
     State(app): State<Arc<App>>,
+    _: Person,
     Json(p): Json<PasswordChange>,
 ) -> ApiResult<StatusCode> {
-    let hash = db::get_setting(&app.engine.db, "auth.password")
-        .await?
-        .unwrap_or_default();
-    if !verify_off_thread(p.current.clone(), hash).await {
-        return Err(ApiError::bad_request(crate::msg!(
-            "server_auth_wrongCurrentPassword"
-        )));
-    }
+    confirm(&app, &p.current).await?;
     if p.new.len() < 8 {
         return Err(ApiError::bad_request(crate::msg!(
             "server_auth_newPasswordTooShort"
@@ -347,4 +344,4 @@ pub async fn rotate_token(State(app): State<Arc<App>>) -> ApiResult<Json<NewToke
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

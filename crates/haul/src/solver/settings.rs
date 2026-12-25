@@ -10,9 +10,10 @@ use super::presets::{preset, Preset, PRESETS};
 use super::{Config, State};
 use crate::crypto::SecretBox;
 use crate::db::{self, Db};
+use crate::util::same_server;
 
 /// Settings key of the stored row.
-const SETTING: &str = "captcha_solver";
+pub const SETTING: &str = "captcha_solver";
 
 /// OhMyCaptcha had an entry of its own until v0.1.23 and did not solve Turnstile (issue #97). Who
 /// set it up keeps it as "another service with the same API", with the kinds it had: its image
@@ -198,7 +199,18 @@ pub async fn save(
     let old = stored(db).await?;
     let key = match input.key {
         // Another service's key would only be refused.
-        None if old.provider == provider => old.key,
+        None if old.provider == provider => {
+            let base = |address: &str| {
+                let own = preset(&provider).and_then(|p| p.base);
+                normalize(address)
+                    .or(own.map(String::from))
+                    .unwrap_or_default()
+            };
+            if !old.key.is_empty() && !same_server(&base(&old.address), &base(&input.address)) {
+                return Err(anyhow!(crate::msg!("server_solver_keyAgain")));
+            }
+            old.key
+        }
         None => String::new(),
         Some(k) if k.trim().is_empty() => String::new(),
         Some(k) => secrets.encrypt(k.trim())?,
@@ -287,6 +299,14 @@ mod tests {
         save(&solver, &db, &secrets, &env, keep).await.unwrap();
         assert_eq!(solver.state().kinds, ["image"]);
         assert_eq!(solver.config().unwrap().key, "SECRETKEY");
+        // Never to another server.
+        let elsewhere = Input {
+            address: "https://other.example".into(),
+            key: None,
+            ..input.clone()
+        };
+        assert!(save(&solver, &db, &secrets, &env, elsewhere).await.is_err());
+        assert_eq!(solver.config().unwrap().base, "https://api.2captcha.com");
         // No service chosen: the environment's.
         let none = Input {
             provider: String::new(),

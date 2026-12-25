@@ -5,6 +5,7 @@ mod api;
 mod api_tokens;
 mod app_secret;
 mod auth;
+mod backup;
 mod captcha;
 mod cloudflare;
 mod cnl;
@@ -20,9 +21,11 @@ mod files;
 mod headers;
 mod i18n;
 mod login_limit;
+mod notify;
 mod plugins;
 mod probe;
 mod proxy;
+mod release;
 mod scripts;
 mod solver;
 mod stats;
@@ -151,6 +154,7 @@ async fn serve(mut cfg: Config, listener: TcpListener) -> Result<()> {
     }
 
     let scheduler = tokio::spawn(engine.clone().run());
+    tokio::spawn(release::watch(engine.clone()));
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     // With the peer's address, which decides whether a proxy is trusted (auth/forward.rs)
     let router = router.into_make_service_with_connect_info::<std::net::SocketAddr>();

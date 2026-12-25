@@ -15,7 +15,7 @@ use crate::engine::package_state::PackageState;
 use crate::engine::{AddLinks, Engine, MoveTo};
 use crate::events::Topic;
 use crate::plugins::{LoadError, Plugin};
-use crate::util::{self, now_ms};
+use crate::util::now_ms;
 
 pub struct App {
     pub engine: Arc<Engine>,
@@ -109,6 +109,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/plugins", get(list_plugins))
         .route("/plugins/reload", post(reload_plugins))
         .route("/settings", get(get_settings).put(put_settings))
+        .route("/speed", post(switch_speed))
         .route("/settings/api-token", post(auth::rotate_token))
         .route("/settings/cloudflare-test", post(test_cloudflare_solver))
         .route("/ytdlp", get(ytdlp_state))
@@ -123,6 +124,8 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::api_tokens::routes())
         .merge(crate::export::routes())
         .merge(crate::solver::api::routes())
+        .merge(crate::notify::routes())
+        .merge(crate::backup::routes())
         .merge(crate::proxy::routes())
         .merge(crate::desktop::routes())
         .merge(crate::scripts::routes())
@@ -243,16 +246,13 @@ async fn update_package(
     db::get_package(db, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    // First: it can fail, and then nothing is changed.
+    if let Some(dir) = u.target_dir {
+        app.engine.change_folder(id, &dir).await.map_err(bad)?;
+    }
     if let Some(name) = u.name.filter(|n| !n.trim().is_empty()) {
         sqlx::query("UPDATE packages SET name = ? WHERE id = ?")
             .bind(name.trim())
-            .bind(id)
-            .execute(db)
-            .await?;
-    }
-    if let Some(dir) = u.target_dir {
-        sqlx::query("UPDATE packages SET target_dir = ? WHERE id = ?")
-            .bind(util::sanitize_rel_dir(&dir))
             .bind(id)
             .execute(db)
             .await?;
@@ -551,7 +551,7 @@ async fn check_account(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiR
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn spawn_account_check(app: &App, id: i64) {
+pub fn spawn_account_check(app: &App, id: i64) {
     let engine = app.engine.clone();
     tokio::spawn(async move {
         if let Err(e) = engine.check_account(id).await {
@@ -880,6 +880,8 @@ struct SettingsView {
     plugin_dir: String,
     api_token_set: bool,
     version: &'static str,
+    /// A newer version, if there is one and the check is on.
+    new_version: Option<String>,
     /// Installed extractors (7-Zip, unrar, unar), best first.
     extractors: Vec<String>,
     /// The solver address from `HAUL_CF_SOLVER`, used while the setting is empty.
@@ -903,6 +905,11 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
             .await?
             .is_some(),
         version: env!("CARGO_PKG_VERSION"),
+        new_version: app
+            .engine
+            .newer
+            .get()
+            .filter(|_| app.engine.settings().check_version),
         extractors: crate::engine::extract::available_tools()
             .iter()
             .map(|t| t.describe())
@@ -916,14 +923,34 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
 
 async fn put_settings(
     State(app): State<Arc<App>>,
+    person: ApiResult<auth::Person>,
     Json(s): Json<Settings>,
 ) -> ApiResult<Json<Settings>> {
+    // The solver gets the cookies of the hosters: a program must not send them elsewhere.
+    let solver = s.cloudflare_solver.trim();
+    if person.is_err() && !solver.is_empty() && solver != app.engine.settings().cloudflare_solver {
+        let message = crate::msg!("server_cloudflare_personOnly");
+        return Err(ApiError::new(StatusCode::FORBIDDEN, message));
+    }
     // A default that does not exist would fail every package added without a choice.
     app.engine
         .proxy_profile(s.default_proxy)
         .await
         .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
     Ok(Json(app.engine.update_settings(s).await?))
+}
+
+#[derive(Deserialize)]
+struct SpeedSwitch {
+    slow: bool,
+}
+
+async fn switch_speed(
+    State(app): State<Arc<App>>,
+    Json(b): Json<SpeedSwitch>,
+) -> ApiResult<StatusCode> {
+    app.engine.switch_speed(b.slow).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

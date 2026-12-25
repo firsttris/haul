@@ -4,7 +4,6 @@
 crates/haul/src/api.rs
 crates/haul/src/captcha.rs
 crates/haul/src/engine/extract.rs
-crates/haul/src/engine/mod.rs
 crates/haul/src/engine/worker.rs
 crates/haul/src/plugins/host.rs
 crates/haul/src/plugins/mod.rs

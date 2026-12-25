@@ -323,3 +323,39 @@ async fn new_credentials_drop_the_sessions_of_every_profile() {
     );
     engine.shutdown().await;
 }
+
+/// The saved password stays with its server; without a user name it is not used at all.
+#[tokio::test]
+async fn a_new_address_does_not_get_the_saved_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = crate::auth::tests::app_from(dir.path(), |_| {}).await;
+    let input = |url: &str, username: &str, password: Option<&str>| {
+        Json(Input {
+            name: "vpn".into(),
+            url: url.into(),
+            username: Some(username.into()),
+            password: password.map(String::from),
+        })
+    };
+    let first = input("http://vpn:8888", "me", Some("secret"));
+    let _ = create(State(app.clone()), first).await.unwrap();
+    let change = |i| update(State(app.clone()), Path(1), i);
+    let saved = || async {
+        let e = &app.engine;
+        let p = load(&e.db, &e.secrets, 1).await.unwrap().unwrap();
+        (p.url, p.password)
+    };
+    for url in ["http://evil:8888", "http://vpn:1", "https://vpn:8888"] {
+        assert!(change(input(url, "me", None)).await.is_err(), "{url}");
+    }
+    change(input("http://vpn:8888/", "you", None))
+        .await
+        .unwrap();
+    assert_eq!(saved().await.1.as_deref(), Some("secret"));
+    change(input("http://other:1", "", None)).await.unwrap();
+    assert_eq!(saved().await, ("http://other:1".into(), None));
+    change(input("http://third:1", "me", Some("new")))
+        .await
+        .unwrap();
+    assert_eq!(saved().await.1.as_deref(), Some("new"));
+}

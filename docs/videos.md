@@ -35,8 +35,8 @@ Not yet:
 | Quality | **Best available** (default), **At most 1080p**, **Sound only (m4a)** |
 | SponsorBlock | **Off** (default), **Mark as chapters**, **Cut out**: the sponsor segments, self-promotion and reminders to subscribe that [SponsorBlock](https://sponsor.ajay.app) users marked on YouTube |
 
-Every video gets its title, description and chapters embedded. The bandwidth limit under
-**Downloads** applies to each video on its own, not to all of them together.
+Every video gets its title, description and chapters embedded. The bandwidth limit, or the
+slow one, under **Downloads** applies to each video on its own, not to all of them together.
 
 ## When a video fails
 

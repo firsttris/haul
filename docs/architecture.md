@@ -50,16 +50,18 @@ package folder. A finished package is extracted, and the UI follows every step l
 |---|---|---|
 | HTTP server and API | `crates/haul/src/api.rs`, `auth.rs` | Rust, tokio, axum, gzip and brotli for the UI and JSON |
 | Queue and scheduler | `crates/haul/src/engine/scheduler.rs`; the other tasks of the engine have a file each next to it | one task that fills free slots every 2 seconds or when woken |
-| Download workers | `crates/haul/src/engine/worker.rs` | reqwest with a cookie jar per account, range segments |
+| Download workers | `crates/haul/src/engine/worker.rs`, `transfer.rs`, `take_over.rs`, `segments.rs` | reqwest with a cookie jar per account, range segments |
 | Plugin host | `crates/haul/src/plugins/` | TypeScript bundled with esbuild, run in rquickjs |
 | Captchas and questions | `crates/haul/src/captcha.rs`, `solver/` | challenges the UI answers, the userscript for token captchas, an optional solving service first |
 | Extraction | `crates/haul/src/engine/extract.rs` | `unrar` for RAR, `7z` for everything else and as fallback |
 | yt-dlp | `crates/haul/src/ytdlp/` | finds, installs and updates yt-dlp for [video sites](videos.md) |
 | Checksums and decryption | `engine/hash.rs`, `engine/crypt.rs` | MD5, SHA-1, SHA-256, MEGA MAC; AES-CTR for MEGA |
+| Notifications | `crates/haul/src/notify/` | messages through ntfy or a Telegram bot, from the same events as the scripts', what happens within 15 seconds as one |
 | Scripts | `crates/haul/src/scripts/` | executable files in `/config/scripts`, started in the background on download and package events, runs kept in SQLite |
 | Done view | `crates/haul/src/files.rs` | browse, move, delete inside the done folder only |
 | Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |
 | Live updates | `crates/haul/src/events.rs` | Server-Sent Events on `/api/events` |
+| New version | `crates/haul/src/release.rs` | asks GitHub once a day for the latest release, shown in the sidebar |
 | Click'n'Load | `crates/haul/src/cnl.rs`, `crates/haul-cnl` | listener on `:9666`, forwarder for the desktop |
 | Desktop mode | `crates/haul/src/desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage): XDG folders, the download folder from the settings (`desktop/folder.rs`, `desktop.json`), 127.0.0.1, one instance, the window, copied links (`desktop/clipboard/`: X11 XFixes or Wayland data-control events, no polling) |
 | Web UI | `ui/` | Vite, React (rendered by TanStack Redact), TanStack Router, Query and Table, embedded with rust-embed |
@@ -199,11 +201,20 @@ that hoster. Each segment writes at its own offset into the same `.part` file. P
 every 8 MiB and saved in the `segments` table, so a pause, a restart or a crash loses at most that
 much.
 
+A connection that is done with its segment takes over the second half of the one with the most left, if
+that is at least 8 MiB (`engine/take_over.rs`). It asks the server first and splits the segment only
+once bytes of that half are there. If the server refuses, breaks off or is slower than the running
+connection, the download goes on as before and does not ask again. Per attempt there are at most as many
+take-overs as connections, since some links stand only so many requests. An answer with another
+range than asked for is never written.
+
 A segment that fails is retried up to 3 times on its own. If the hoster refuses extra connections
 (429 or 503) while another segment is loading, the refused one waits and asks again later, so the
 download continues with fewer connections. A link without a plugin that is refused while another
 download loads from the same host goes back to the queue for 15 seconds, without using up an
-attempt. All downloads share one *Bandwidth limit*.
+attempt. All downloads share one *Bandwidth limit*, or the *Slow limit* while they run slowly:
+every day at the times in the settings, or switched by hand until those times would change it
+(`engine/speed.rs`). A video that is loading keeps the limit it started with.
 
 MEGA stores files encrypted with AES-128-CTR. CTR can decrypt at any offset, so every segment
 decrypts its own bytes, also after a resume.
@@ -329,6 +340,9 @@ Everything lives in `/config/haul.db`:
   the first start and keeps in `/config/secret` (0600, `app_secret.rs`). The database alone does not
   reveal passwords or API keys, a copy of the whole `/config` with that file does. A database in use
   never gets a new key: Haul stops instead, as it could not read the accounts.
+- **The backup** (`backup.rs`) holds the stored logins, encrypted with a key made by Argon2 from the
+  password the user types. Only a person logged in to the UI gets it, never an API token
+  (`auth/confirm.rs`). Wrong passwords count towards the login's lock.
 - **Logins** are checked against an Argon2 hash. A session cookie lasts 30 days, and only its hash is
   stored.
 - **The first login** is created with `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code

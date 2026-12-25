@@ -107,7 +107,7 @@ The database and the downloads in progress are in the volume `config` on the poo
 
 - **Port 8080 is taken:** change the left number in `"8080:8080"` (Unraid: **Web UI**), and use it in the
   browser.
-- **Backup:** the config folder holds the database *and* the key for the stored account passwords (`secret`).
+- **Backup:** settings and accounts fit in [one encrypted file](installation.md#backup). The config folder holds the database *and* the key for the stored account passwords (`secret`).
   Back it up as a whole, and keep the copy private. How to keep the key apart:
   [`APP_SECRET`](installation.md#environment-variables).
 - **Files belong to root** on Synology and TrueNAS. To have Haul write as your own user, see

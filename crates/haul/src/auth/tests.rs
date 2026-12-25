@@ -30,7 +30,7 @@ pub(super) async fn app_with(
     .await
 }
 
-pub(super) async fn app_from(dir: &std::path::Path, change: impl FnOnce(&mut Config)) -> Arc<App> {
+pub(crate) async fn app_from(dir: &std::path::Path, change: impl FnOnce(&mut Config)) -> Arc<App> {
     let mut cfg = Config::from_env_with(Defaults {
         config_dir: dir.join("config"),
         tmp_dir: dir.join("tmp"),
@@ -259,4 +259,112 @@ async fn an_aborted_setup_can_be_repeated() {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn switched_off_shows_no_new_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    let creds = json!({ "user": "admin", "password": "initial-password" });
+    let (_, set) = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(creds),
+        HeaderMap::new(),
+    )
+    .await;
+    engine.newer.set("999.0.1");
+    for (on, want) in [(true, json!("999.0.1")), (false, Value::Null)] {
+        let mut s = engine.settings();
+        s.check_version = on;
+        engine.update_settings(s).await.unwrap();
+        let req = Request::get("/settings")
+            .header(header::COOKIE, session_cookie(&set))
+            .body(Body::empty())
+            .unwrap();
+        let answer = r.clone().oneshot(req).await.unwrap().into_body();
+        let body = axum::body::to_bytes(answer, 1 << 20).await.unwrap();
+        let v: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["newVersion"], want, "check on: {on}");
+    }
+}
+
+/// A program with an API token must not find out the password, nor set one.
+#[tokio::test]
+async fn an_api_token_does_not_change_the_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    let token = crate::crypto::sha256_hex("token");
+    crate::db::set_setting(&engine.db, "auth.api_token", &token)
+        .await
+        .unwrap();
+    let bearer = HeaderMap::from_iter([(header::AUTHORIZATION, "Bearer token".parse().unwrap())]);
+    for current in ["wrong-password", "initial-password"] {
+        let change = json!({ "current": current, "new": "a-longer-password" });
+        let to = "/auth/password";
+        let (status, _) = send(&r, Method::POST, to, Some(change), bearer.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+}
+
+/// Wrong ones count towards the lock of the login, also for who holds a session.
+#[tokio::test]
+async fn the_current_password_cannot_be_guessed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, _engine) = app(dir.path()).await;
+    let creds = json!({ "user": "admin", "password": "initial-password" });
+    let login = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(creds),
+        HeaderMap::new(),
+    );
+    let (_, headers) = login.await;
+    let cookie = session_cookie(&headers).parse().unwrap();
+    let cookie = HeaderMap::from_iter([(header::COOKIE, cookie)]);
+    let mut last = StatusCode::OK;
+    for _ in 0..12 {
+        let change = json!({ "current": "wrong-password", "new": "a-longer-password" });
+        let to = "/auth/password";
+        (last, _) = send(&r, Method::POST, to, Some(change), cookie.clone()).await;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+}
+
+/// The Cloudflare solver gets the hosters' cookies; the other settings stay open to programs.
+#[tokio::test]
+async fn an_api_token_does_not_redirect_the_cloudflare_solver() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    let token = crate::crypto::sha256_hex("token");
+    crate::db::set_setting(&engine.db, "auth.api_token", &token)
+        .await
+        .unwrap();
+    let creds = json!({ "user": "admin", "password": "initial-password" });
+    let login = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(creds),
+        HeaderMap::new(),
+    );
+    let cookie = session_cookie(&login.await.1).parse().unwrap();
+    let person = HeaderMap::from_iter([(header::COOKIE, cookie)]);
+    let program = HeaderMap::from_iter([(header::AUTHORIZATION, "Bearer token".parse().unwrap())]);
+    let put = async |who: &HeaderMap, address: &str, parallel: u32| {
+        let mut settings = serde_json::to_value(engine.settings()).unwrap();
+        settings["cloudflareSolver"] = address.into();
+        settings["maxParallel"] = parallel.into();
+        let sent = send(&r, Method::PUT, "/settings", Some(settings), who.clone());
+        sent.await.0
+    };
+    assert_eq!(put(&person, "http://byparr:8191", 3).await, StatusCode::OK);
+    let refused = put(&program, "http://other:8191", 3).await;
+    assert_eq!(refused, StatusCode::FORBIDDEN);
+    assert_eq!(put(&program, "http://byparr:8191", 7).await, StatusCode::OK);
+    let now = engine.settings();
+    assert_eq!(now.cloudflare_solver, "http://byparr:8191");
+    assert_eq!(now.max_parallel, 7);
 }

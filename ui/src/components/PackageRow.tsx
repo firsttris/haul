@@ -36,6 +36,7 @@ export function PackageRow({
   open,
   onToggle,
   onAction,
+  onEdit,
   onDelete,
 }: {
   pkg: Package;
@@ -47,6 +48,7 @@ export function PackageRow({
   open: boolean;
   onToggle: () => void;
   onAction: (path: string, body?: unknown) => void;
+  onEdit: () => void;
   onDelete: () => void;
 }) {
   const total = pkg.downloads.reduce((n, d) => n + (progressOf(d, live).size ?? 0), 0);
@@ -125,7 +127,10 @@ export function PackageRow({
             >
               {running ? <IconPause size={16} /> : <IconPlay size={16} />}
             </button>
-            <Menu label={m.pkg_more({ name: pkg.name })} items={queueMoves(place, (to) => onAction(`/packages/${pkg.id}/move`, { to }))} />
+            <Menu
+              label={m.pkg_more({ name: pkg.name })}
+              items={[...queueMoves(place, (to) => onAction(`/packages/${pkg.id}/move`, { to })), { label: m.pkg_edit(), onPick: onEdit }]}
+            />
             <button
               type="button"
               className="icon-btn"

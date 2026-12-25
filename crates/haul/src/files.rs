@@ -121,7 +121,7 @@ pub fn list(root: &Path, dir: &Path) -> Result<Vec<Entry>> {
         if is_dir && name.starts_with(".haul-extract-") {
             continue;
         }
-        // A finished download still being copied in (worker::move_file), or a trial (disk::clones).
+        // A finished download still being copied in (place.rs), or a trial (disk::clones).
         if !is_dir && (name.starts_with(".haul-move-") || name.starts_with(".haul-clone-")) {
             continue;
         }

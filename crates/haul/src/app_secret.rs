@@ -72,7 +72,7 @@ async fn in_use(db: &Db) -> Result<bool> {
         "SELECT EXISTS(SELECT 1 FROM settings WHERE key = 'auth.user')
              OR EXISTS(SELECT 1 FROM accounts)
              OR EXISTS(SELECT 1 FROM proxies WHERE password IS NOT NULL)
-             OR EXISTS(SELECT 1 FROM settings WHERE key = 'captcha_solver'
+             OR EXISTS(SELECT 1 FROM settings WHERE key IN ('captcha_solver', 'notifications')
                  AND CASE WHEN json_valid(value) THEN json_extract(value, '$.key') <> '' END)",
     )
     .fetch_one(db)
@@ -147,6 +147,8 @@ mod tests {
                  VALUES('p', 'http://p:1', 'u', 'encrypted', 0)",
             "INSERT INTO settings(key, value)
                  VALUES('captcha_solver', '{\"provider\":\"2captcha\",\"key\":\"encrypted\"}')",
+            "INSERT INTO settings(key, value)
+                 VALUES('notifications', '{\"service\":\"telegram\",\"key\":\"encrypted\"}')",
         ] {
             let dir = tempfile::tempdir().unwrap();
             let (db, _) = start(dir.path(), "0123456789abcdef").await;

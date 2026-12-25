@@ -22,6 +22,7 @@ governor = "0.10"
 hex = "0.4"
 hmac = "0.13"
 md-5 = "0.11"
+jiff = { version = "1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
 libc = "0.2"
 ipnet = "2"
 mime_guess = "2"
