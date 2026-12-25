@@ -11,6 +11,9 @@ use super::{AddLinks, Engine};
 use crate::db::status;
 use crate::plugins::PluginManager;
 
+#[path = "script_deleted_tests.rs"]
+mod script_deleted_tests;
+
 /// Appends the event, and for the queue's events what the script saw: the files in the done folder.
 pub(super) const LOG: &str = r#"echo "$HAUL_EVENT" >> "$OUT/events"
 case "$HAUL_EVENT" in queue.*) cat > "$OUT/$HAUL_EVENT.json"; env | grep '^HAUL_' | sort > "$OUT/$HAUL_EVENT.env"; find . -type f | sort > "$OUT/$HAUL_EVENT.files"; touch "$OUT/$HAUL_EVENT.done";; esac"#;
@@ -256,13 +259,14 @@ async fn a_paused_download_keeps_the_queue_open() {
     settle().await;
     assert_eq!(count(&out, "queue.finished"), 0, "paused is not finished");
 
-    // Once it is gone, the end is told.
+    // Once it has ended too, the end is told.
     sqlx::query("DELETE FROM downloads WHERE id = ?")
         .bind(paused)
         .execute(&e.db)
         .await
         .unwrap();
-    e.queue_finished_script_event().await;
+    e.script_state.ended();
+    e.check_queue_end().await;
     appears(out.join("queue.finished.done")).await;
     e.shutdown().await;
 }

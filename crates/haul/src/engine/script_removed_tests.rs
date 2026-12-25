@@ -1,10 +1,9 @@
 //! `package.finished` when the extraction takes the archives' downloads off the list (#189).
 
-use super::engine_tests::{engine_with, range_server, wait_for};
+use super::engine_tests::engine_with;
 use super::script_extract_tests::{package_with_archive, seven};
-use super::script_queue_tests::{add, LOG};
 use super::script_tests::{appears, choose, script, settle};
-use super::{extract, AddLinks, Engine};
+use super::{extract, Engine};
 use crate::db::{self, status, Settings};
 use crate::plugins::PluginManager;
 use std::path::Path;
@@ -232,53 +231,5 @@ async fn a_package_told_while_it_is_emptied_is_not_told_again() {
     settle().await;
     let count = appears(dir.path().join("out/count")).await;
     assert_eq!(count, "Film\n");
-    e.shutdown().await;
-}
-
-/// Whoever deletes a wrong link does not want the machine to shut down.
-#[tokio::test(flavor = "multi_thread")]
-async fn deleting_the_last_download_is_not_the_end_of_the_queue() {
-    let _path = extract::PATH_LOCK.lock().await;
-    let dir = tempfile::tempdir().unwrap();
-    let out = dir.path().join("out");
-    std::fs::create_dir_all(&out).unwrap();
-    script(dir.path(), &out, "log.sh", LOG);
-    let base = range_server(Arc::new(vec![7; 4 << 20]), Arc::default()).await;
-    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
-    choose(&e, "log.sh", true, "queue.started,queue.finished").await;
-    let slow = |kib| Settings {
-        speed_limit_kib: kib,
-        ..e.settings()
-    };
-    let events = || std::fs::read_to_string(out.join("events")).unwrap_or_default();
-    for (paused, before) in [
-        (false, "queue.started\n"),
-        (true, "queue.started\nqueue.started\n"),
-    ] {
-        e.update_settings(slow(512)).await.unwrap();
-        let links = AddLinks {
-            links: format!("{base}/file.bin"),
-            start: true,
-            ..Default::default()
-        };
-        let pkg = e.add_links(links).await.unwrap();
-        let ids = e.package_ids(pkg).await.unwrap();
-        wait_for(&e, ids[0], status::DOWNLOADING).await;
-        if paused {
-            e.pause(&ids).await.unwrap();
-        }
-        e.delete(&ids).await.unwrap();
-        settle().await;
-        // Another end of something, like that of a folder link, does not bring it either.
-        e.queue_finished_script_event().await;
-        settle().await;
-        assert_eq!(events(), before);
-    }
-    // One that finishes tells it as ever.
-    e.update_settings(slow(0)).await.unwrap();
-    add(&e, &base, "Done", &["file.bin"]).await;
-    appears(out.join("queue.finished.done")).await;
-    let end = "queue.started\nqueue.started\nqueue.started\nqueue.finished\n";
-    assert_eq!(events(), end);
     e.shutdown().await;
 }
