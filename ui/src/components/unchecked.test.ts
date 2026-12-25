@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadUnchecked, parseUnchecked, pruneUnchecked, saveUnchecked, serializeUnchecked } from './unchecked';
+import { loadUnchecked, parseUnchecked, pruneUnchecked, saveUnchecked, serializeUnchecked, startChecked } from './unchecked';
 
 describe('unchecked files in the Linksammler', () => {
   it('survives a round trip and ignores broken values', () => {
@@ -29,5 +29,33 @@ describe('unchecked files in the Linksammler', () => {
   it('works without browser storage (tests, blocked storage)', () => {
     expect(loadUnchecked()).toEqual(new Map());
     expect(() => saveUnchecked(new Map([[1, new Set([2])]]))).not.toThrow();
+  });
+});
+
+describe('starting what is checked', () => {
+  const packages = [1, 2, 3].map((id) => ({ id, downloads: [{ id: id * 10 }, { id: id * 10 + 1 }] }));
+
+  it('leaves out a package with nothing checked and does not report it as started', async () => {
+    const started: number[] = [];
+    const unchecked = new Map([
+      [1, new Set([10])],
+      [2, new Set([20, 21])],
+    ]);
+    await startChecked(
+      packages,
+      unchecked,
+      async () => {},
+      (id) => started.push(id),
+    );
+    expect(started).toEqual([1, 3]);
+  });
+
+  it('starts the others when one fails, and tells the error', async () => {
+    const started: number[] = [];
+    const start = async (p: { id: number }) => {
+      if (p.id === 1) throw new Error('disk is broken');
+    };
+    await expect(startChecked(packages, new Map(), start, (id) => started.push(id))).rejects.toThrow('disk is broken');
+    expect(started).toEqual([2, 3]);
   });
 });

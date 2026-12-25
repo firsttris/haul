@@ -69,10 +69,12 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl p7zip-full unrar tini ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=server /haul /usr/local/bin/haul
-COPY --from=web /src/plugins/dist /app/plugins
+# Before what every release changes: these 85 MB then stay the same layers, and an update downloads
+# only the new ones.
 COPY --from=video /video/yt-dlp /app/bin/yt-dlp
 COPY --from=video /video/deno /usr/local/bin/deno
+COPY --from=server /haul /usr/local/bin/haul
+COPY --from=web /src/plugins/dist /app/plugins
 
 ENV HAUL_CONFIG_DIR=/config \
     HAUL_TMP_DIR=/downloads/tmp \
@@ -86,6 +88,7 @@ ENV HAUL_CONFIG_DIR=/config \
 
 VOLUME ["/config", "/downloads/tmp", "/downloads/done"]
 EXPOSE 8080 9666
-HEALTHCHECK --interval=30s --timeout=5s CMD ["/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ok <&3"]
+# On the address and port of HAUL_LISTEN
+HEALTHCHECK --interval=30s --timeout=5s CMD ["/bin/bash", "-c", "l=${HAUL_LISTEN:-0.0.0.0:8080}; h=${l%:*}; h=${h#[}; h=${h%]}; case $h in 0.0.0.0|::) h=127.0.0.1 ;; esac; exec 3<>\"/dev/tcp/$h/${l##*:}\" && printf 'GET /api/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\"' <&3"]
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["haul"]
