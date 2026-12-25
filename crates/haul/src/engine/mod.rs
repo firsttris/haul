@@ -28,6 +28,7 @@ mod folder_tests;
 pub mod hash;
 #[cfg(test)]
 mod hoster_tests;
+mod keep;
 mod limiter;
 mod links;
 mod live;

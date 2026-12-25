@@ -112,6 +112,15 @@ export function Limits() {
         />
         <NumberField id="limit" label={m.settings_limit()} help={limitHelp} value={s.speedLimitKib} min={0} onChange={(v) => set({ speedLimitKib: v })} />
         <NumberField id="retries" label={m.settings_retries()} value={s.maxRetries} min={0} max={50} onChange={(v) => set({ maxRetries: v })} />
+        <NumberField
+          id="keep"
+          label={m.settings_removeFinishedDays()}
+          help={m.settings_removeFinishedDaysHelp()}
+          value={s.removeFinishedDays}
+          min={0}
+          max={3650}
+          onChange={(v) => set({ removeFinishedDays: v })}
+        />
       </div>
       <SlowTimes form={form} />
       <div className="checks">

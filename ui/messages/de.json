@@ -442,6 +442,8 @@
   "settings_slowZone": "Uhrzeit in {zone}",
   "settings_limitHelp": "0 = kein Limit",
   "settings_retries": "Wiederholungen",
+  "settings_removeFinishedDays": "Fertige Pakete aus der Liste entfernen nach (Tagen)",
+  "settings_removeFinishedDaysHelp": "0 = nie. Die Dateien bleiben.",
   "settings_autoExtract": "Fertige Pakete automatisch entpacken",
   "settings_extractEarly": "Jedes Archiv entpacken, sobald seine Teile da sind",
   "settings_deleteArchives": "Archive nach erfolgreichem Entpacken löschen",
