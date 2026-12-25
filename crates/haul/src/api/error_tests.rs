@@ -76,6 +76,7 @@ async fn every_error_has_a_code_and_a_text() {
         ("POST", "/links", r#"{"links":1}"#),
         ("DELETE", "/packages/abc", ""),
         ("PUT", "/packages", ""),
+        ("GET", "/", ""),
     ];
     let answers = call(dir.path(), &requests).await;
     let codes: Vec<_> = answers
@@ -91,6 +92,7 @@ async fn every_error_has_a_code_and_a_text() {
         (422, invalid),
         (400, invalid),
         (405, invalid),
+        (404, "server_api_notFound"),
     ];
     assert_eq!(codes, want, "{answers:#?}");
     assert_eq!(answers[0].1["message"], "not found");
@@ -142,6 +144,32 @@ async fn settings_left_out_stay_as_they_are() {
     ];
     assert_eq!(kept, [&json!(1), &json!(9), &json!(7)], "{answers:#?}");
     assert_eq!(answers[3].0, 422);
+    let reason = answers[3].1["message"].as_str().unwrap();
+    assert!(reason.contains("maxParallel: invalid type"), "{reason}");
     assert_eq!(answers[4].1["defaultProxy"], Value::Null);
     assert_eq!(answers[4].1["maxParallel"], 7);
+}
+
+/// Two programs that each change one setting.
+#[tokio::test]
+async fn changes_at_the_same_time_all_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = crate::auth::tests::app_from(dir.path(), |_| {}).await;
+    let token = crate::crypto::sha256_hex("program");
+    crate::db::set_setting(&app.engine.db, "auth.api_token", &token)
+        .await
+        .unwrap();
+    let router = super::router(app.clone());
+    let put = |body: &'static str| {
+        let req = Request::put("/settings")
+            .header("authorization", "Bearer program")
+            .header("content-type", "application/json")
+            .body(Body::from(body))
+            .unwrap();
+        router.clone().oneshot(req)
+    };
+    let (a, b) = tokio::join!(put(r#"{"maxParallel":7}"#), put(r#"{"maxRetries":9}"#));
+    assert_eq!([a.unwrap().status(), b.unwrap().status()], [200, 200]);
+    let now = app.engine.settings();
+    assert_eq!((now.max_parallel, now.max_retries), (7, 9));
 }

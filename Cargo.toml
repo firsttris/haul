@@ -26,3 +26,10 @@ too_many_lines = "warn"
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# Argon2 hashes for every login and backup; without optimisation one takes about ten times as long,
+# which made up a fifth of `cargo test`
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

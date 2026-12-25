@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
+import { refreshAll, refresher } from './refresh';
 
 export interface LiveProgress {
   bytesDone: number;
@@ -49,16 +50,6 @@ export function useLive(): Snapshot {
   return useSyncExternalStore(subscribe, () => snapshot);
 }
 
-const topicKeys: Record<string, string[][]> = {
-  downloads: [['packages'], ['stats']],
-  accounts: [['accounts'], ['stats']],
-  plugins: [['plugins']],
-  settings: [['settings'], ['stats'], ['captcha-solver'], ['notifications']],
-  files: [['files']],
-  captchas: [['captchas']],
-  scripts: [['scripts']],
-};
-
 /** Opens the SSE connection once and turns events into query invalidations. */
 export function useLiveEvents(enabled: boolean) {
   const qc = useQueryClient();
@@ -66,6 +57,7 @@ export function useLiveEvents(enabled: boolean) {
     if (!enabled) return;
     let es: EventSource | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    const refresh = refresher(qc);
     const pending = new Set<string>();
     let flush: ReturnType<typeof setTimeout> | undefined;
 
@@ -75,24 +67,26 @@ export function useLiveEvents(enabled: boolean) {
       // Coalesce bursts (e.g. many downloads changing at once) into one refetch.
       flush = setTimeout(() => {
         flush = undefined;
-        for (const t of pending) for (const key of topicKeys[t] ?? []) qc.invalidateQueries({ queryKey: key });
+        for (const t of pending) refresh(t);
         pending.clear();
       }, 250);
     };
 
-    const connect = () => {
+    const connect = (again: boolean) => {
       es = new EventSource('/api/events');
       es.onopen = () => {
         publish({ connected: true });
-        invalidate('downloads');
+        // Whatever changed without the stream was not told.
+        if (again) refreshAll(qc);
+        else invalidate('downloads');
       };
       es.onerror = () => {
         // No news without the stream: the last speeds (and ETAs from them) would stand still
         // as if they were current. The bytes done so far stay. An extraction may end unnoticed.
         const items = new Map([...snapshot.items].map(([id, p]) => [id, { ...p, speed: 0 }]));
-        publish({ connected: false, items, totalSpeed: 0, extract: new Map() });
+        publish({ connected: false, items, totalSpeed: 0, extract: new Map(), extractPaths: new Map() });
         es?.close();
-        retry = setTimeout(connect, 3000);
+        retry = setTimeout(() => connect(true), 3000);
       };
       es.onmessage = (msg) => {
         const e = JSON.parse(msg.data);
@@ -120,7 +114,7 @@ export function useLiveEvents(enabled: boolean) {
         }
       };
     };
-    connect();
+    connect(false);
     return () => {
       clearTimeout(retry);
       clearTimeout(flush);

@@ -160,6 +160,10 @@ downloads there, `HAUL_PORT=8090` changes the port, `HAUL_NO_EXTRACTORS=1` leave
 curl -fsSL https://raw.githubusercontent.com/firsttris/haul/main/scripts/install.sh | sudo HAUL_DOWNLOADS=/mnt/disk1/downloads sh
 ```
 
+The script ends with an error and Haul's last messages if Haul does not answer after the start. An
+update keeps the last version that worked as `/usr/local/bin/haul.old` and says how to go back to it if
+the new one does not start.
+
 Later changes go to `/etc/haul/haul.env`, then `sudo systemctl restart haul`. Folders outside
 `/var/lib/haul` must be writable by the user `haul` (`sudo chown -R haul:haul /mnt/disk1/downloads`).
 Click'n'Load listens on `127.0.0.1:9666` of that machine; a browser there reaches it directly.
@@ -168,7 +172,7 @@ Logs: `journalctl -u haul -f`. To remove Haul:
 
 ```bash
 sudo systemctl disable --now haul
-sudo rm /usr/local/bin/haul /etc/systemd/system/haul.service
+sudo rm -f /usr/local/bin/haul /usr/local/bin/haul.old /etc/systemd/system/haul.service
 # with your settings, database and downloads:
 sudo rm -r /etc/haul /var/lib/haul && sudo userdel haul
 ```
@@ -341,7 +345,7 @@ The same page holds the [archive password list](extraction.md), the [captcha use
 the [Cloudflare solver](cloudflare.md), the [proxies](proxies.md) for packages, the [notifications](notifications.md) on your phone, the [scripts](scripts.md) that run after a download, the API token for [Click'n'Load](click-n-load.md), the folders
 and extractors Haul found, and:
 
-- **Language**: German or English for this browser, including messages from the server and the
+- **Language**: German, English or Simplified Chinese for this browser, including messages from the server and the
   hosters. It is also switchable at the bottom of the sidebar.
 - **Login**: change your password, or log out. In the [desktop mode](#desktop-appimage) the
   section **Desktop** takes its place: start at login, watch the clipboard for links, and quit Haul.
@@ -363,7 +367,7 @@ To keep those too, back up `/config` as a whole. An API token cannot fetch or re
 ## Health check
 
 `GET /api/health` answers `{"status":"ok"}` without a login. The image uses it as its Docker
-`HEALTHCHECK`, and you can point an uptime monitor at it.
+`HEALTHCHECK`, on the port of `HAUL_LISTEN`, and you can point an uptime monitor at it.
 
 ## Updating
 
@@ -383,7 +387,7 @@ own version in the `User-Agent`. **Settings → General** switches it off.
 
 An older version cannot open a database that a newer one has changed. So before an update changes it, Haul
 copies it next to the original as `haul.db.before-<new version>` and keeps the last of these copies; the
-log names it. Not every version changes the database: without a new copy the older version just starts.
+log names it. With too little space for that it updates without a copy and says so in the log. Not every version changes the database: without a new copy the older version just starts.
 
 1. Stop Haul.
 2. In the config folder, delete `haul.db`, `haul.db-wal` and `haul.db-shm`, and rename the copy to `haul.db`.

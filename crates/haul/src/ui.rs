@@ -18,6 +18,10 @@ pub async fn serve(uri: Uri, headers: HeaderMap) -> Response {
         };
         return embedded(&headers, file, mime.as_ref(), cache);
     }
+    // Programs get no page. The rest under `/api` never comes here, it has a fallback of its own.
+    if path == "api/" {
+        return crate::api::ApiError::not_found().into_response();
+    }
     match Assets::get("index.html") {
         Some(index) => embedded(&headers, index, "text/html; charset=utf-8", "no-cache"),
         None => match std::env::var("HAUL_DEV_UI").ok().filter(|v| !v.is_empty()) {
