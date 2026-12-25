@@ -160,6 +160,9 @@ downloads there, `HAUL_PORT=8090` changes the port, `HAUL_NO_EXTRACTORS=1` leave
 curl -fsSL https://raw.githubusercontent.com/firsttris/haul/main/scripts/install.sh | sudo HAUL_DOWNLOADS=/mnt/disk1/downloads sh
 ```
 
+The script ends with an error and Haul's last messages if Haul does not answer after the start. An
+update keeps the version before as `/usr/local/bin/haul.old` and then says how to go back to it.
+
 Later changes go to `/etc/haul/haul.env`, then `sudo systemctl restart haul`. Folders outside
 `/var/lib/haul` must be writable by the user `haul` (`sudo chown -R haul:haul /mnt/disk1/downloads`).
 Click'n'Load listens on `127.0.0.1:9666` of that machine; a browser there reaches it directly.
@@ -168,7 +171,7 @@ Logs: `journalctl -u haul -f`. To remove Haul:
 
 ```bash
 sudo systemctl disable --now haul
-sudo rm /usr/local/bin/haul /etc/systemd/system/haul.service
+sudo rm -f /usr/local/bin/haul /usr/local/bin/haul.old /etc/systemd/system/haul.service
 # with your settings, database and downloads:
 sudo rm -r /etc/haul /var/lib/haul && sudo userdel haul
 ```

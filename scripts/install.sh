@@ -71,6 +71,10 @@ fi
 tar -xzf "$TMP/$ASSET" -C "$TMP"
 UPDATE=false
 [ -f "$BIN" ] && UPDATE=true
+# The version that works now, to go back to; one that does not run does not replace it.
+if [ "$UPDATE" = true ] && { [ ! -f "$BIN.old" ] || systemctl -q is-active haul; }; then
+  cp -p "$BIN" "$BIN.old"
+fi
 install -m 0755 "$TMP/haul" "$BIN"
 
 # ---- 2. User, folders, settings ---------------------------------------------------------
@@ -192,6 +196,38 @@ LockPersonality=yes
 [Install]
 WantedBy=multi-user.target
 EOF
+healthy() {
+  if have curl; then
+    curl -fs --noproxy '*' -m 5 -o /dev/null "$1"
+  else
+    wget -q -T 5 -O /dev/null "$1"
+  fi
+}
+# Waits until Haul answers. systemctl start says nothing about that: it succeeds even if Haul ends at once.
+wait_for_haul() {
+  LISTEN=$(dir_of HAUL_LISTEN | tr -d '"')
+  LISTEN=${LISTEN:-0.0.0.0:8080}
+  ADDRESS=${LISTEN%:*}
+  case $ADDRESS in 0.0.0.0 | "[::]") ADDRESS=127.0.0.1 ;; esac
+  TRIES=60
+  while [ "$TRIES" -gt 0 ]; do
+    # A crash shows as "activating" until systemd starts it again
+    systemctl -q is-active haul || return 1
+    ! healthy "http://$ADDRESS:${LISTEN##*:}/api/health" || return 0
+    TRIES=$((TRIES - 1))
+    sleep 1
+  done
+  return 1
+}
+check_start() {
+  wait_for_haul && return
+  journalctl -u haul -n 20 -o cat --no-pager >&2 || true
+  if [ "$UPDATE" = true ]; then
+    warn "The version before is $BIN.old. To go back, unless the new one already changed the database:"
+    warn "  sudo mv $BIN.old $BIN && sudo systemctl restart haul"
+  fi
+  die "Haul does not run; its last messages are above. More: sudo journalctl -u haul"
+}
 # The setup code from the log of this start; empty if there is a login already.
 setup_code() {
   ID=$(systemctl show -p InvocationID haul | sed 's/^InvocationID=//')
@@ -207,10 +243,12 @@ setup_code() {
 systemctl daemon-reload
 if [ "$UPDATE" = true ]; then
   systemctl enable haul >/dev/null 2>&1
-  systemctl restart haul
+  systemctl restart haul || true
+  check_start
   say "Haul updated: $("$BIN" --version 2>/dev/null || echo "$URL")"
 else
-  systemctl enable --now haul >/dev/null 2>&1
+  systemctl enable --now haul >/dev/null 2>&1 || true
+  check_start
   PORT=$(dir_of HAUL_LISTEN | sed 's/.*://')
   HOST=$(hostname -I 2>/dev/null | awk '{print $1}')
   say "Haul is running: http://${HOST:-localhost}:${PORT:-8080}"
