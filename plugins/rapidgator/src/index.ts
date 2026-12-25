@@ -33,6 +33,7 @@ import type { AccountInfo, Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk'
 import {
   bilingual,
   CAPTCHA_FIELD,
+  checkAnswered,
   definePlugin,
   findCaptcha,
   HosterLimitError,
@@ -174,9 +175,7 @@ export function checkErrors(res: HttpResponse): void {
     const seconds = Number(delay[1]) * (unit === 'hour' ? 3600 : unit === 'min' ? 60 : 1);
     throw new HosterLimitError({ de: 'RapidGator: Wartezeit zwischen Downloads', en: 'RapidGator: delay between downloads' }, seconds);
   }
-  if (res.status >= 500) {
-    throw new TemporaryError({ de: `RapidGator: Serverfehler ${res.status}`, en: `RapidGator: server error ${res.status}` }, 5 * 60);
-  }
+  checkAnswered(res, 'RapidGator');
 }
 
 function pageInfo(html: string) {
@@ -253,7 +252,7 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
 export default definePlugin({
   id: 'rapidgator',
   name: 'RapidGator',
-  version: 4,
+  version: 5,
   domains: ['rapidgator.net', 'rg.to', 'rapidgator.asia'],
   matches: [FILE],
   accountRequired: false,
@@ -301,6 +300,7 @@ export default definePlugin({
     }
     const res = await page(ctx, url);
     if (isOffline(res)) return { online: false };
+    checkAnswered(res, 'RapidGator');
     return { online: true, ...pageInfo(res.body) };
   },
 

@@ -454,6 +454,19 @@ export function checkCloudflare(res: HttpResponse, hoster: string): void {
   );
 }
 
+/**
+ * Throws when `res` says nothing about the file: Cloudflare's browser check, too many requests, a
+ * refusal or a server error. For the link check, after the hoster's own "file not found".
+ */
+export function checkAnswered(res: HttpResponse, hoster: string): void {
+  checkCloudflare(res, hoster);
+  if (res.status === 429) {
+    // The wait as in JD's DdownloadCom.checkResponseCodeErrors.
+    throw new HosterLimitError({ de: `${hoster}: zu viele Anfragen`, en: `${hoster}: too many requests` }, 60);
+  }
+  if (res.status >= 400) throw new TemporaryError({ de: `${hoster}: Serverfehler ${res.status}`, en: `${hoster}: server error ${res.status}` }, 5 * 60);
+}
+
 const UNITS: Record<string, number> = {
   B: 1,
   KB: 1024,

@@ -22,6 +22,7 @@ import {
   CAPTCHA_FIELD,
   type CheckResult,
   type Ctx,
+  checkAnswered,
   decodeHtml,
   type FileHash,
   findCaptcha,
@@ -310,6 +311,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     if (id && new RegExp(`^[A-Za-z0-9]{${idLen}}$`).test(id)) return `${base}/${id.toLowerCase()}`;
     assertOnline(res);
     freeErrors(res);
+    checkAnswered(res, cfg.name);
     throw new OfflineError({ de: `${cfg.name}: Kurzlink führt zu keiner Datei`, en: `${cfg.name}: short link leads to no file` });
   }
 
@@ -940,6 +942,10 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
       if (gone(res, html)) return { online: false };
       if (outage404(res)) throw outageError();
       const name = nameOf(res.body);
+      if (!name || isCloudflare(res)) {
+        assertOnline(res);
+        checkAnswered(res, cfg.name);
+      }
       if (!name)
         ctx.log.warn(`${cfg.name}: kein Dateiname auf der Dateiseite gefunden (HTTP ${res.status}, ${match(res.body, /<title>\s*([^<]*)</i) ?? 'ohne Titel'})`);
       return { online: true, name, size: parseSize(match(html, ...sizes)), hash: sha256Of(html) };

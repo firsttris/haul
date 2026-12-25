@@ -20,7 +20,7 @@
  */
 
 import type { Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk';
-import { checkCloudflare, decodeHtml, definePlugin, HosterLimitError, OfflineError, PluginError, parseSize, TemporaryError } from '@haul/plugin-sdk';
+import { checkAnswered, decodeHtml, definePlugin, HosterLimitError, OfflineError, PluginError, parseSize, TemporaryError } from '@haul/plugin-sdk';
 
 const FILE = /^https?:\/\/(?:www\.)?(?:depositfiles\.(?:com|org)|dfiles\.(?:com|eu|ru))\/(?:[a-z]{2}\/)?files\/([a-z0-9]{6,})(?:[/?#]|$)/i;
 const SITE = 'https://dfiles.com';
@@ -69,8 +69,7 @@ async function page(ctx: Ctx, url: string, init?: { form?: Record<string, string
   const headers: Record<string, string> = { Referer: init?.referer ?? url };
   if (init?.xhr) headers['X-Requested-With'] = 'XMLHttpRequest';
   const res = init?.form ? await ctx.http.post(url, init.form, { headers }) : await ctx.http.get(url, { headers });
-  checkCloudflare(res, 'DepositFiles');
-  if (res.status >= 500) throw new TemporaryError({ de: `DepositFiles: Serverfehler ${res.status}`, en: `DepositFiles: server error ${res.status}` }, 5 * 60);
+  if (!isOffline(res.body)) checkAnswered(res, 'DepositFiles');
   return res;
 }
 
@@ -82,7 +81,7 @@ export function downloadLink(html: string): string | undefined {
 export default definePlugin({
   id: 'depositfiles',
   name: 'DepositFiles',
-  version: 1,
+  version: 2,
   domains: ['depositfiles.com', 'depositfiles.org', 'dfiles.com', 'dfiles.eu', 'dfiles.ru'],
   matches: [FILE],
   accountRequired: false,
