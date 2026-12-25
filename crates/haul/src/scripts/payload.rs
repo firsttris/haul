@@ -59,6 +59,9 @@ pub struct Payload {
     /// Why it failed, for the two failure events.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The same as a message, which can be shown in a language (`notify`).
+    #[serde(skip)]
+    pub message: Option<String>,
     /// Set for a run started with the Test button.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub test: bool,
@@ -77,6 +80,7 @@ impl Payload {
             file: None,
             captcha: None,
             error: None,
+            message: None,
             test: false,
             cwd,
         }
@@ -97,6 +101,7 @@ impl Payload {
         };
         let mut p = Self::new(event, Some(info), done.to_path_buf());
         p.error = error.map(crate::i18n::plain);
+        p.message = error.map(str::to_string);
         p
     }
 

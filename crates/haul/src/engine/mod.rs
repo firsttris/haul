@@ -13,8 +13,13 @@ pub mod crypt;
 #[cfg(test)]
 mod direct_link_tests;
 #[cfg(test)]
-mod engine_tests;
+pub(crate) mod engine_tests;
 pub mod extract;
+mod folder;
+#[cfg(test)]
+mod folder_race_tests;
+#[cfg(test)]
+mod folder_tests;
 pub mod hash;
 #[cfg(test)]
 mod hoster_tests;
@@ -36,6 +41,7 @@ pub mod package_state;
 mod package_state_tests;
 #[cfg(test)]
 mod password_tests;
+mod place;
 #[cfg(test)]
 mod proxy_tests;
 #[cfg(test)]
@@ -55,11 +61,19 @@ mod script_order_tests;
 mod script_queue_tests;
 #[cfg(test)]
 mod script_tests;
+mod segments;
 mod slot;
 #[cfg(test)]
 mod slot_hold_tests;
 #[cfg(test)]
 mod slot_tests;
+mod speed;
+#[cfg(test)]
+mod speed_tests;
+mod take_over;
+#[cfg(test)]
+mod take_over_tests;
+mod transfer;
 #[cfg(test)]
 mod transfer_tests;
 mod video;
@@ -166,7 +180,11 @@ pub struct Engine {
     speeds: Mutex<HashMap<i64, u64>>,
     wake: Arc<Notify>,
     limiter: Limiter,
+    pub newer: crate::release::Newer,
+    /// Whether downloads run slowly now, and why.
+    speed: Mutex<speed::Speed>,
     shutdown: CancellationToken,
+    folders: folder::Folders,
     /// Extraction progress per folder (relative to the done folder) and its package.
     extracting: Mutex<HashMap<String, (Option<i64>, u8)>>,
     /// Last extraction error of folders without a package (Fertig view).
@@ -186,6 +204,7 @@ pub struct Engine {
     pub ytdlp: Arc<crate::ytdlp::Ytdlp>,
     /// Post-processing scripts started on download and package events.
     pub scripts: crate::scripts::Scripts,
+    pub notifier: crate::notify::Notifier,
     /// What the script events remember between calls.
     pub(crate) script_state: crate::scripts::hooks::State,
     /// The disks a test pretends for its folders.
@@ -209,7 +228,7 @@ impl Engine {
             let secrets = SecretBox::new(&cfg.app_secret);
             crate::solver::settings::apply(&c.solver, &db, &secrets, &cfg.captcha_solver).await;
         }
-        let limiter = Limiter::new(settings.speed_limit_kib);
+        let speed = speed::Speed::load(&db, &settings).await?;
         // Anything that was running when the process stopped goes back to the queue;
         // segment progress in the database makes it resume where it left off.
         sqlx::query("UPDATE downloads SET status = ? WHERE status IN (?, ?)")
@@ -225,10 +244,12 @@ impl Engine {
             &cfg,
             plugins.direct_clients(None).follow,
         ));
+        let notifier = crate::notify::Notifier::new(db.clone(), SecretBox::new(&cfg.app_secret));
         let scripts = crate::scripts::Scripts::new(db.clone(), events.clone(), cfg.scripts_dir());
         let engine = Arc::new(Self {
             ytdlp,
             scripts,
+            notifier,
             script_state: Default::default(),
             #[cfg(test)]
             faked_space: Mutex::default(),
@@ -244,8 +265,11 @@ impl Engine {
             active: Mutex::new(HashMap::new()),
             speeds: Mutex::new(HashMap::new()),
             wake: Arc::default(),
-            limiter,
+            limiter: Limiter::new(0),
+            newer: Default::default(),
+            speed: Mutex::new(speed),
             shutdown: CancellationToken::new(),
+            folders: folder::Folders::default(),
             extracting: Mutex::new(HashMap::new()),
             folder_errors: Mutex::new(HashMap::new()),
             hoster_waits: Mutex::new(HashMap::new()),
@@ -253,6 +277,7 @@ impl Engine {
             archive_passwords: tokio::sync::Mutex::new(()),
             hash_checks: tokio::sync::Semaphore::new(1),
         });
+        engine.apply_speed(jiff::Timestamp::now());
         if let Some(c) = engine.plugins.captchas() {
             // Weak: the engine owns the plugins, and they the captchas.
             let weak = Arc::downgrade(&engine);
@@ -272,9 +297,9 @@ impl Engine {
     pub async fn update_settings(&self, s: Settings) -> Result<Settings> {
         let s = s.clamp();
         s.save(&self.db).await?;
-        self.limiter.set_limit(s.speed_limit_kib);
         crate::cloudflare::configure(&s.cloudflare_solver, self.cfg.cf_solver.as_deref());
         *self.settings.write().unwrap() = s.clone();
+        self.apply_speed(jiff::Timestamp::now());
         self.events.changed(Topic::Settings);
         self.wake.notify_one();
         Ok(s)
@@ -359,5 +384,6 @@ impl Engine {
         for mut w in waits {
             let _ = tokio::time::timeout(Duration::from_secs(10), w.wait_for(|x| *x)).await;
         }
+        self.notifier.flush().await;
     }
 }

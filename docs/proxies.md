@@ -100,4 +100,6 @@ use, their downloads stop with an error until you give the packages another one.
   proxy yet: such a download stops with an error instead of going out directly. For a video link
   choose **Direct**.
 - Account checks (and the hoster lists of multihosters) go out directly.
+- What Haul asks on its own behalf goes out directly too: whether there is a new version, and
+  [notifications](notifications.md).
 - Only HTTP proxies (`http://` or `https://` address). SOCKS5 is not supported yet.

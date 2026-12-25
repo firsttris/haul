@@ -51,6 +51,8 @@ pub struct Package {
     pub collector: bool,
     pub extract: Option<String>,
     pub extract_error: Option<String>,
+    /// Something was extracted already, also if `extract` is `failed`.
+    pub extracted: bool,
     /// The proxy profile the downloads go through; none is direct (`proxy.rs`).
     pub proxy_id: Option<i64>,
     /// The extraction settings of `Settings` for this package alone; none follows the setting.
@@ -202,6 +204,15 @@ pub struct Settings {
     pub connections_per_file: u32,
     /// KiB/s over all downloads, 0 = unlimited.
     pub speed_limit_kib: u32,
+    /// KiB/s while downloads run slowly (`engine/speed.rs`).
+    pub slow_limit_kib: u32,
+    /// Slow every day from `slow_from` to `slow_to`: minutes after midnight in `time_zone`.
+    pub slow_daily: bool,
+    pub slow_from: u16,
+    pub slow_to: u16,
+    /// The IANA name of the browser's time zone in which the times were set: a container
+    /// usually runs in UTC.
+    pub time_zone: String,
     pub max_retries: u32,
     pub auto_extract: bool,
     pub delete_archives: bool,
@@ -228,6 +239,8 @@ pub struct Settings {
     pub default_proxy: Option<i64>,
     /// Seconds a post-processing script may run before it is killed with everything it started.
     pub script_timeout_secs: u32,
+    /// Ask GitHub once a day whether there is a newer version of Haul (`release.rs`).
+    pub check_version: bool,
 }
 
 /// Settings key of the archive password list (JD ExtractionConfig `getPasswordList`): tried on
@@ -241,6 +254,11 @@ impl Default for Settings {
             max_parallel: 3,
             connections_per_file: 4,
             speed_limit_kib: 0,
+            slow_limit_kib: 1024,
+            slow_daily: false,
+            slow_from: 8 * 60,
+            slow_to: 22 * 60,
+            time_zone: "UTC".into(),
             max_retries: 5,
             auto_extract: true,
             delete_archives: false,
@@ -252,6 +270,7 @@ impl Default for Settings {
             video_sponsorblock: crate::ytdlp::args::SponsorBlock::default(),
             default_proxy: None,
             script_timeout_secs: 300,
+            check_version: true,
         }
     }
 }
@@ -266,7 +285,7 @@ impl Settings {
 
     /// The stored settings. A value that does not fit (an older or hand-edited row) falls back
     /// to its default alone instead of taking all the others with it.
-    fn parse(json: &str) -> Self {
+    pub fn parse(json: &str) -> Self {
         let err = match serde_json::from_str(json) {
             Ok(s) => return s,
             Err(e) => e,
@@ -300,6 +319,13 @@ impl Settings {
         self.max_parallel = self.max_parallel.clamp(1, 20);
         self.connections_per_file = self.connections_per_file.clamp(1, 16);
         self.max_retries = self.max_retries.min(50);
+        // 0 would be no limit at all.
+        self.slow_limit_kib = self.slow_limit_kib.max(1);
+        self.slow_from = self.slow_from.min(24 * 60 - 1);
+        self.slow_to = self.slow_to.min(24 * 60 - 1);
+        if jiff::tz::TimeZone::get(&self.time_zone).is_err() {
+            self.time_zone = Self::default().time_zone;
+        }
         self.cloudflare_solver = self.cloudflare_solver.trim().to_string();
         self.script_timeout_secs = self.script_timeout_secs.clamp(1, 86_400);
         self

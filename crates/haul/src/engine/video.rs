@@ -176,7 +176,7 @@ pub(super) async fn run(
         quality: s.video_quality,
         sponsorblock: s.video_sponsorblock,
         ffmpeg: crate::ytdlp::ffmpeg(),
-        limit_kib: s.speed_limit_kib,
+        limit_kib: engine.speed_now().1,
     };
     let mut cmd = Command::new(&program);
     cmd.args(args::download_args(&options, &dir, &d.url))

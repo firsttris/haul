@@ -3,7 +3,7 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use anyhow::{anyhow, Result};
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
-use argon2::Argon2;
+use argon2::{Algorithm, Argon2, Params, Version};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use rand::Rng;
@@ -22,6 +22,19 @@ impl SecretBox {
         Self {
             cipher: Aes256Gcm::new_from_slice(&key).expect("32 byte key"),
         }
+    }
+
+    /// With a key made from a password, slowly, as nothing else protects a file someone copies.
+    pub fn from_password(password: &str, salt: &[u8]) -> Result<Self> {
+        let mut key = [0u8; 32];
+        // Written out: with other values nobody could open the files that exist.
+        let params = Params::new(19 * 1024, 2, 1, None).expect("valid parameters");
+        Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+            .hash_password_into(password.as_bytes(), salt, &mut key)
+            .map_err(|e| anyhow!("{e}"))?;
+        Ok(Self {
+            cipher: Aes256Gcm::new_from_slice(&key).expect("32 byte key"),
+        })
     }
 
     pub fn encrypt(&self, plain: &str) -> Result<String> {
@@ -94,6 +107,17 @@ mod tests {
         assert!(!constant_time_eq(b"same", b"samf"));
         assert!(!constant_time_eq(b"same", b"samex"));
         assert!(constant_time_eq(b"", b""));
+    }
+
+    /// The key as another implementation of Argon2 makes it (argon2-cffi): every file saved so far
+    /// needs exactly this one.
+    #[test]
+    fn the_key_from_a_password_never_changes() {
+        let key = "886133af7606f78a2a80561acfdacb46b7c604aa8637ede291b94a4a47efa176";
+        let cipher = Aes256Gcm::new_from_slice(&hex::decode(key).unwrap()).unwrap();
+        let data = SecretBox { cipher }.encrypt("saved").unwrap();
+        let ours = SecretBox::from_password("old-password", &[7; 16]).unwrap();
+        assert_eq!(ours.decrypt(&data).unwrap(), "saved");
     }
 
     #[test]

@@ -9,15 +9,17 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
+import { EditPackage } from '../components/EditPackage';
 import { HashBadge } from '../components/HashBadge';
 import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
 import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
 import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
 import { Select } from '../components/Select';
+import { SpeedTotal, useSpeedSwitch } from '../components/SpeedTotal';
 import { StatCards } from '../components/StatCards';
 import { describe, diskFull, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { VirtualRows } from '../components/VirtualRows';
@@ -54,6 +56,8 @@ export function DownloadsPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [origin, setOrigin] = useState(ANY_ORIGIN);
+  const [editing, setEditing] = useState<Package | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState<ExpandedState>(true);
 
   const action = useMutation({ mutationFn: ({ path, body }: { path: string; body?: unknown }) => post(path, body) });
@@ -218,6 +222,8 @@ export function DownloadsPage() {
     [live.items, action, remove, captchaLinks],
   );
 
+  const speedSwitch = useSpeedSwitch();
+
   const table = useTable({
     features,
     data: rows,
@@ -243,14 +249,7 @@ export function DownloadsPage() {
   return (
     <>
       <PageHeader title={m.downloads_title()} subtitle={m.downloads_subtitle({ active, queued: waiting, failed })}>
-        <div className="speed-total">
-          <div className="value">
-            {speed(live.totalSpeed).replace('/s', '')} <small>/s</small>
-          </div>
-          <div className="hint">
-            {m.downloads_total()} · {stats?.speedLimitKib ? m.downloads_limit({ value: `${bytes(stats.speedLimitKib * 1024)}/s` }) : m.downloads_noLimit()}
-          </div>
-        </div>
+        <SpeedTotal change={speedSwitch} />
         <button
           type="button"
           className="btn"
@@ -267,20 +266,13 @@ export function DownloadsPage() {
       </PageHeader>
 
       <div className="content">
-        {action.error && (
-          <div className="notice" role="alert">
-            {action.error.message}
-          </div>
-        )}
-        {clear.error && (
-          <div className="notice" role="alert">
-            {clear.error.message}
-          </div>
-        )}
-        {remove.error && (
-          <div className="notice" role="alert">
-            {remove.error.message}
-          </div>
+        {Object.entries({ action, clear, remove, speedSwitch }).map(
+          ([name, { error }]) =>
+            error && (
+              <div key={name} className="notice" role="alert">
+                {error.message}
+              </div>
+            ),
         )}
         {noRoom && (
           <div className="notice" role="status">
@@ -341,8 +333,15 @@ export function DownloadsPage() {
         </div>
 
         <div className="table">
-          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard */}
-          <div className="table-scroll" role="table" aria-label={m.downloads_listAria()} aria-rowcount={table.getRowModel().rows.length + 1} tabIndex={0}>
+          <div
+            ref={list}
+            className="table-scroll"
+            role="table"
+            aria-label={m.downloads_listAria()}
+            aria-rowcount={table.getRowModel().rows.length + 1}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls sideways must be reachable by keyboard
+            tabIndex={0}
+          >
             <div className="rowgroup" role="rowgroup">
               <div className="trow head" role="row" aria-rowindex={1}>
                 {table.getHeaderGroups()[0].headers.map((h) => (
@@ -367,6 +366,7 @@ export function DownloadsPage() {
                       open={row.getIsExpanded()}
                       onToggle={row.getToggleExpandedHandler()}
                       onAction={(path, body) => action.mutate({ path, body })}
+                      onEdit={() => row.original.kind === 'pkg' && setEditing(row.original.pkg)}
                       onDelete={() => {
                         const pkg = row.original.kind === 'pkg' ? row.original.pkg : undefined;
                         if (pkg && confirm(m.downloads_confirmRemovePackage({ name: pkg.name, n: pkg.downloads.length }))) remove.mutate(`/packages/${pkg.id}`);
@@ -402,6 +402,16 @@ export function DownloadsPage() {
           </div>
         </div>
       </div>
+
+      <EditPackage
+        pkg={editing}
+        onClose={() => {
+          setEditing(null);
+          // The row it was opened from may be gone, filtered out or no longer drawn.
+          const at = document.activeElement;
+          if (at === document.body || at?.closest('dialog')) list.current?.focus({ preventScroll: true });
+        }}
+      />
 
       <footer className="footer">
         <span>

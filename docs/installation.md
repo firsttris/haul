@@ -326,6 +326,8 @@ Everything else is under **Settings** in the web UI and stored in the database.
 | Parallel downloads | 3 | 1–20; one that waits for a captcha does not count |
 | Connections per file | 4 | 1–16, hosters may allow fewer |
 | Bandwidth limit (KiB/s) | 0, no limit | over all downloads |
+| Slow limit (KiB/s) | 1024 | from 1; for the switch in **Downloads** and the times below, never more than the bandwidth limit |
+| Download slowly every day at these times | off, 08:00 to 22:00 | in the time zone of the browser that set them |
 | Retries | 5 | 0–50 |
 | Extract finished packages automatically | on | |
 | Delete archives after successful extraction | off | |
@@ -334,13 +336,27 @@ Everything else is under **Settings** in the web UI and stored in the database.
 | Verify the checksum after the download | on | |
 
 The same page holds the [archive password list](extraction.md), the [captcha userscript](captchas.md),
-the [Cloudflare solver](cloudflare.md), the [proxies](proxies.md) for packages, the [scripts](scripts.md) that run after a download, the API token for [Click'n'Load](click-n-load.md), the folders
+the [Cloudflare solver](cloudflare.md), the [proxies](proxies.md) for packages, the [notifications](notifications.md) on your phone, the [scripts](scripts.md) that run after a download, the API token for [Click'n'Load](click-n-load.md), the folders
 and extractors Haul found, and:
 
 - **Language**: German or English for this browser, including messages from the server and the
   hosters. It is also switchable at the bottom of the sidebar.
 - **Login**: change your password, or log out. In the [desktop mode](#desktop-appimage) the
   section **Desktop** takes its place: start at login, watch the clipboard for links, and quit Haul.
+
+## Backup
+
+**Settings → General → Backup** downloads the settings, accounts, proxies, archive passwords, the
+captcha service and the notifications as one encrypted file. It asks for your Haul password, and the
+file opens later only with that same password, also after you changed it in Haul. Behind single
+sign-on and in the desktop mode you choose a password for the file.
+
+**Restore a backup** on the same page puts it back, also on another server with another
+`APP_SECRET`. Settings, the captcha service and the notifications are replaced; accounts, proxies and
+archive passwords are added or updated, never deleted.
+
+Not in the file: the downloads and their list, Haul's login and API tokens, and your own plugins and scripts.
+To keep those too, back up `/config` as a whole. An API token cannot fetch or restore a backup.
 
 ## Health check
 
@@ -356,6 +372,10 @@ docker compose pull && docker compose up -d
 With Podman: `podman auto-update`, or `systemctl --user restart haul` after `podman pull`.
 Without Docker: run the [install script](#without-docker) again; it keeps `/etc/haul/haul.env`.
 Downloads in progress resume after the restart.
+
+Haul looks at the project's releases on GitHub once a day and shows a newer version in the sidebar,
+with a link to what is new. It installs nothing by itself and sends nothing but the request with its
+own version in the `User-Agent`. **Settings → General** switches it off.
 
 Tags: `latest` is the latest release, `1.2.3` and `1.2` pin a version.
 

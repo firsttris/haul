@@ -99,7 +99,7 @@ pub(super) async fn engine(dir: &std::path::Path) -> Arc<Engine> {
     engine_with(dir, PluginManager::new(vec![], None)).await
 }
 
-pub(super) async fn engine_with(dir: &std::path::Path, plugins: PluginManager) -> Arc<Engine> {
+pub(crate) async fn engine_with(dir: &std::path::Path, plugins: PluginManager) -> Arc<Engine> {
     let cfg = Config {
         cookie_secure: false,
         forward_auth: None,

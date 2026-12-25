@@ -158,3 +158,8 @@ export const IconMore = (p: P) => (
     <circle cx="19" cy="12" r="1" />
   </Svg>
 );
+export const IconGauge = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 14l4-4M3.5 19a10 10 0 1 1 17 0z" />
+  </Svg>
+);

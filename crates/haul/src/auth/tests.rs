@@ -30,7 +30,7 @@ pub(super) async fn app_with(
     .await
 }
 
-pub(super) async fn app_from(dir: &std::path::Path, change: impl FnOnce(&mut Config)) -> Arc<App> {
+pub(crate) async fn app_from(dir: &std::path::Path, change: impl FnOnce(&mut Config)) -> Arc<App> {
     let mut cfg = Config::from_env_with(Defaults {
         config_dir: dir.join("config"),
         tmp_dir: dir.join("tmp"),
@@ -259,4 +259,33 @@ async fn an_aborted_setup_can_be_repeated() {
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     engine.shutdown().await;
+}
+
+#[tokio::test]
+async fn switched_off_shows_no_new_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    let creds = json!({ "user": "admin", "password": "initial-password" });
+    let (_, set) = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(creds),
+        HeaderMap::new(),
+    )
+    .await;
+    engine.newer.set("999.0.1");
+    for (on, want) in [(true, json!("999.0.1")), (false, Value::Null)] {
+        let mut s = engine.settings();
+        s.check_version = on;
+        engine.update_settings(s).await.unwrap();
+        let req = Request::get("/settings")
+            .header(header::COOKIE, session_cookie(&set))
+            .body(Body::empty())
+            .unwrap();
+        let answer = r.clone().oneshot(req).await.unwrap().into_body();
+        let body = axum::body::to_bytes(answer, 1 << 20).await.unwrap();
+        let v: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(v["newVersion"], want, "check on: {on}");
+    }
 }

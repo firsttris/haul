@@ -2,69 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api, post, type SettingsView } from '../../api';
 import { IconFolder } from '../../components/icons';
-import { bytes } from '../../format';
 import * as m from '../../paraglide/messages';
-import { useSettingsForm } from './form';
-import { SaveBar, SettingCheck } from './SaveBar';
-
-function NumberField({
-  id,
-  label,
-  help,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  help?: string;
-  value: number;
-  min: number;
-  max?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input id={id} className="input mono" type="number" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      {help && <span className="help">{help}</span>}
-    </div>
-  );
-}
-
-function Limits() {
-  const form = useSettingsForm();
-  const { s, set } = form;
-  if (!s) return null;
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    form.save();
-  }
-  const limitHelp = s.speedLimitKib > 0 ? `${m.settings_limitHelp()} · ${s.speedLimitKib} KiB/s = ${bytes(s.speedLimitKib * 1024)}/s` : m.settings_limitHelp();
-  return (
-    <form className="card" onSubmit={submit} aria-labelledby="dl-title">
-      <h2 id="dl-title">{m.settings_downloads()}</h2>
-      <div className="grid-4">
-        <NumberField id="par" label={m.settings_parallel()} value={s.maxParallel} min={1} max={20} onChange={(v) => set({ maxParallel: v })} />
-        <NumberField
-          id="conn"
-          label={m.settings_connections()}
-          value={s.connectionsPerFile}
-          min={1}
-          max={16}
-          onChange={(v) => set({ connectionsPerFile: v })}
-        />
-        <NumberField id="limit" label={m.settings_limit()} help={limitHelp} value={s.speedLimitKib} min={0} onChange={(v) => set({ speedLimitKib: v })} />
-        <NumberField id="retries" label={m.settings_retries()} value={s.maxRetries} min={0} max={50} onChange={(v) => set({ maxRetries: v })} />
-      </div>
-      <div className="checks">
-        <SettingCheck form={form} name="verifyChecksums" label={m.settings_verifyChecksums()} />
-      </div>
-      <SaveBar form={form} />
-    </form>
-  );
-}
+import { Limits } from './Limits';
 
 /** Desktop: the download folder, changed here; Haul's own folder for running downloads. */
 function DesktopFolder({ data }: { data: SettingsView }) {

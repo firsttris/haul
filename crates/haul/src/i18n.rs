@@ -73,15 +73,29 @@ pub fn plain(text: &str) -> String {
     out
 }
 
-/// A text in German from `ui/messages/de.json`, for tests that check what the user reads.
-#[cfg(test)]
-pub fn german(text: &str) -> String {
-    use std::sync::OnceLock;
-    static TEXTS: OnceLock<serde_json::Map<String, serde_json::Value>> = OnceLock::new();
-    let texts = TEXTS.get_or_init(|| {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/messages/de.json");
-        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
-    });
+/// The UI's texts, for what leaves the server without a viewer (`notify`).
+fn texts(lang: &str) -> &'static serde_json::Map<String, serde_json::Value> {
+    use std::sync::LazyLock;
+    type Texts = LazyLock<serde_json::Map<String, serde_json::Value>>;
+    macro_rules! file {
+        ($path:literal) => {
+            LazyLock::new(|| serde_json::from_str(include_str!($path)).expect("checked by a test"))
+        };
+    }
+    static DE: Texts = file!("../../../ui/messages/de.json");
+    static EN: Texts = file!("../../../ui/messages/en.json");
+    static ZH: Texts = file!("../../../ui/messages/zh.json");
+    match lang {
+        "de" => &DE,
+        "zh" => &ZH,
+        _ => &EN,
+    }
+}
+
+/// The text in a language, as the UI shows it. A message whose text is missing or has plural
+/// forms, which only the UI knows, is its key.
+pub fn render(text: &str, lang: &str) -> String {
+    let texts = texts(lang);
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find(START) {
@@ -93,21 +107,50 @@ pub fn german(text: &str) -> String {
         };
         match serde_json::from_str::<(String, serde_json::Map<String, serde_json::Value>)>(body) {
             Ok((key, inputs)) => {
-                let mut t = texts[&key].as_str().expect("a plain text").to_string();
-                for (name, value) in &inputs {
-                    t = t.replace(
-                        &format!("{{{name}}}"),
-                        &german(value.as_str().unwrap_or_default()),
-                    );
-                }
-                out.push_str(&t.replace("\\{", "{").replace("\\}", "}"));
+                let text = texts.get(&key).and_then(|t| t.as_str()).unwrap_or(&key);
+                out.push_str(&fill(text, &inputs, lang));
             }
-            Err(_) => out.push_str(body.split_once(SEP).map_or(body, |(de, _)| de)),
+            Err(_) => out.push_str(body.split_once(SEP).map_or(body, |(de, en)| match lang {
+                "de" => de,
+                _ => en,
+            })),
         }
         rest = after;
     }
     out.push_str(rest);
     out
+}
+
+/// Puts the inputs into a text's `{name}`; `\{` is a brace.
+fn fill(text: &str, inputs: &serde_json::Map<String, serde_json::Value>, lang: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(['{', '\\']) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let name = rest.strip_prefix('{').and_then(|r| r.split_once('}'));
+        if let Some((name, after)) = name {
+            let value = inputs.get(name).and_then(|v| v.as_str());
+            out.push_str(&render(value.unwrap_or_default(), lang));
+            rest = after;
+        } else {
+            let mut chars = rest.chars();
+            let first = chars.next();
+            out.extend(match first {
+                Some('\\') => chars.next(),
+                other => other,
+            });
+            rest = chars.as_str();
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A text in German, for tests that check what the user reads.
+#[cfg(test)]
+pub fn german(text: &str) -> String {
+    render(text, "de")
 }
 
 #[cfg(test)]
@@ -141,6 +184,25 @@ mod tests {
             "File offline"
         );
         assert_eq!(plain("\u{2}Datei offline\u{1f}File off"), "File off");
+    }
+
+    #[test]
+    fn rendered_in_a_language() {
+        let error = crate::msg!("server_download_busy", status = 429);
+        let line = format!("a.bin: {error}");
+        assert!(render(&line, "de").starts_with("a.bin: ") && render(&line, "de").contains("429"));
+        assert_ne!(render(&line, "de"), render(&line, "en"));
+        assert_ne!(render(&line, "zh"), render(&line, "en"));
+        assert_eq!(render(&line, "fr"), render(&line, "en"));
+        // What a plugin sent, a key without a text, braces in an input.
+        assert_eq!(render("\u{2}weg\u{1f}gone\u{3}", "zh"), "gone");
+        assert_eq!(render(&msg("no_such_key", &[]), "de"), "no_such_key");
+        let inputs = [
+            ("a".to_string(), "{b}".into()),
+            ("b".to_string(), "x".into()),
+        ];
+        let inputs = inputs.into_iter().collect();
+        assert_eq!(fill("{a} \\{b\\} {b}", &inputs, "en"), "{b} {b} x");
     }
 
     /// Every key used in the server has a text in every language of the UI.

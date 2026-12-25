@@ -258,6 +258,9 @@ a {
   align-items: center;
   min-height: 24px;
 }
+.status-version.new {
+  color: var(--accent);
+}
 .status-version:hover {
   color: var(--text);
 }
@@ -341,6 +344,12 @@ a {
 .speed-total .hint {
   font-size: 12px;
   color: var(--dim);
+}
+
+/* On: downloads run at the slow limit */
+.slow-switch[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .content {
@@ -542,6 +551,22 @@ a {
   text-align: left;
   cursor: pointer;
 }
+.input[type="file"] {
+  padding: 5px;
+  font-size: 13px;
+}
+.input[type="file"]::file-selector-button {
+  height: 100%;
+  margin-right: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.input:disabled,
 .select:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1876,7 +1901,8 @@ pre.code {
 /* High contrast drops background and shadow: the chosen one keeps a frame */
 @media (forced-colors: active) {
   .settings-nav a.active,
-  .segments button.on {
+  .segments button.on,
+  .slow-switch[aria-pressed="true"] {
     outline: 1px solid CanvasText;
     outline-offset: -1px;
   }
