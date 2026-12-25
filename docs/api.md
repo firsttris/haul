@@ -73,7 +73,7 @@ when a package is added and leave them out of the list.
 | `…?source=myscript&externalId=42` | of these only the ones with its own id |
 
 Ask for your own packages instead of all of them: the full list can be large. A single package and these
-filters came with the version after 0.2.1; an older one answers `GET /api/packages/7` with `405` and ignores
+filters came with 0.2.2; an older one answers `GET /api/packages/7` with `405` and ignores
 the filters.
 
 Read `status` instead of working it out from the downloads:
@@ -121,7 +121,7 @@ An answer of `400` and above has a body such as
 an unknown id or route. A request Haul cannot read has the code `server_api_invalidRequest` and the reason
 in `message`. The Click'n'Load routes (`/api/cnl/…`) answer with the plain text web pages expect.
 
-`code` and `message` came with the version after 0.2.1; before, there was only `error`.
+`code` and `message` came with 0.2.2; before, there was only `error`.
 
 ## Live events
 
