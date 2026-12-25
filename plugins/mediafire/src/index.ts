@@ -38,6 +38,7 @@ import {
   OfflineError,
   PluginError,
   parseForms,
+  query,
   resolveUrl,
   TemporaryError,
   WRONG_PASSWORD,
@@ -127,10 +128,8 @@ interface ApiResponse {
 /** Error codes treated as "not there" (JD: 104, 110, 111, 114 → file not found). */
 const NOT_FOUND = [104, 110, 111, 114];
 
-async function api(ctx: Ctx, command: string, query: Record<string, string>): Promise<ApiResponse> {
-  const qs = Object.entries({ ...query, response_format: 'json' })
-    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
-    .join('&');
+async function api(ctx: Ctx, command: string, params: Record<string, string>): Promise<ApiResponse> {
+  const qs = query({ ...params, response_format: 'json' });
   let res: HttpResponse | undefined;
   for (let i = 0; i < 3; i++) {
     res = await ctx.http.get(`${API}/${command}.php?${qs}`, {
@@ -171,12 +170,10 @@ interface UserInfo {
 }
 
 /** An API call with the account's session token; `undefined` when the session is not valid. */
-async function sessionApi(ctx: Ctx, command: string, query: Record<string, string> = {}): Promise<Record<string, unknown> | undefined> {
+async function sessionApi(ctx: Ctx, command: string, params: Record<string, string> = {}): Promise<Record<string, unknown> | undefined> {
   const token = memo.get(ctx, SITE, 'mf_session');
   if (!token) return undefined;
-  const qs = Object.entries({ ...query, session_token: token, response_format: 'json' })
-    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
-    .join('&');
+  const qs = query({ ...params, session_token: token, response_format: 'json' });
   const res = await ctx.http.get(`${API}/${command}.php?${qs}`, {
     headers: { Accept: '*/*', 'X-Requested-With': 'XMLHttpRequest', 'User-Agent': USER_AGENTS[0] },
   });

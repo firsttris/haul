@@ -535,16 +535,37 @@ export function hosterLink(link: string): string {
   return link.replace(/^(https:\/\/mega\.nz\/folder\/[^&]+)&k=[\w-]+$/, '$1');
 }
 
+/** HTML's names for the characters from U+00A1 on, in order. */
+const LATIN1 =
+  'iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(
+    ' ',
+  );
+
+const ENTITIES = new Map([
+  ...LATIN1.map((name, i): [string, string] => [name, String.fromCharCode(0xa1 + i)]),
+  ...Object.entries({ quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', amp: '&', euro: '€', ndash: '–', mdash: '—', hellip: '…', bull: '•' }),
+  ...Object.entries({ lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„', trade: '™', OElig: 'Œ', oelig: 'œ', Scaron: 'Š', scaron: 'š' }),
+]);
+
+/** Decodes entities, each once; one it does not know stays as it is. */
 export function decodeHtml(s: string): string {
-  return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&');
+  return s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (entity, dec?: string, hex?: string, name?: string) => {
+    if (name) return ENTITIES.get(name) ?? entity;
+    const code = dec ? Number(dec) : parseInt(hex!, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+  });
+}
+
+/** `value` as the checksum of a file if it is an MD5; many APIs send none for some files. */
+export function md5Hash(value: unknown): FileHash | undefined {
+  return typeof value === 'string' && /^[a-f0-9]{32}$/i.test(value) ? { type: 'md5', value: value.toLowerCase() } : undefined;
+}
+
+/** `a=1&b=2` with encoded names and values. */
+export function query(params: Record<string, string>): string {
+  return Object.entries(params)
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join('&');
 }
 
 export interface HtmlForm {

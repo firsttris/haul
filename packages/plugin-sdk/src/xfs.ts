@@ -36,6 +36,7 @@ import {
   PluginError,
   parseForms,
   parseSize,
+  query,
   type Resolved,
   recaptchaKeyInCode,
   resolveUrl,
@@ -479,10 +480,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
 
   /** The API's whole answer (`server_time` sits next to `result`). */
   async function apiFull<T>(ctx: Ctx, path: string, params: Record<string, string>): Promise<{ result: T; server_time?: string }> {
-    const qs = Object.keys(params)
-      .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(params[k])}`)
-      .join('&');
-    const res = await ctx.http.get(`${cfg.apiBase}${path}?${qs}`);
+    const res = await ctx.http.get(`${cfg.apiBase}${path}?${query(params)}`);
     let data: { status?: number; msg?: string; result?: unknown; server_time?: string };
     try {
       data = res.json();

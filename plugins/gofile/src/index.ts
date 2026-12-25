@@ -26,8 +26,8 @@
  *   the folder's password, so an expired link can be listed again without asking.
  */
 
-import type { AccountInfo, CrawledFile, Ctx, FileHash, HttpResponse } from '@haul/plugin-sdk';
-import { AccountError, definePlugin, HosterLimitError, memo, OfflineError, PluginError, spaceRequests, TemporaryError } from '@haul/plugin-sdk';
+import type { AccountInfo, CrawledFile, Ctx, HttpResponse } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, HosterLimitError, md5Hash, memo, OfflineError, PluginError, spaceRequests, TemporaryError } from '@haul/plugin-sdk';
 
 const SITE = 'https://gofile.io';
 const API = 'https://api.gofile.io';
@@ -294,10 +294,6 @@ function checked(r: ApiResponse, token: string): { data: Item; token: string } {
   return { data, token };
 }
 
-/** The file's MD5 from the listing, checked by the core after the download (JD). */
-const md5Of = (item?: Item): FileHash | undefined =>
-  item?.md5 && /^[a-f0-9]{32}$/i.test(item.md5) ? { type: 'md5', value: item.md5.toLowerCase() } : undefined;
-
 /** Files of a folder listing; a listing of a single file is that file. */
 function filesOf(data: Item): Item[] {
   if (data.type === 'file') return [data];
@@ -335,7 +331,7 @@ function download(url: string, token: string, item?: Item) {
     size: item?.size,
     headers: { 'User-Agent': UA, Referer: `${SITE}/` },
     cookies: { [TOKEN_COOKIE]: token },
-    hash: md5Of(item),
+    hash: md5Hash(item?.md5),
     // JD: getMaxChunks() = -3, for free and premium.
     maxConnections: 3,
   };
@@ -382,7 +378,7 @@ async function accountInfo(ctx: Ctx): Promise<AccountInfo> {
 export default definePlugin({
   id: 'gofile',
   name: 'Gofile',
-  version: 6,
+  version: 7,
   domains: ['gofile.io'],
   matches: [LINK],
   accountRequired: false,
@@ -415,7 +411,7 @@ export default definePlugin({
       // The folder's short code, so an expired link can be listed again.
       const parent = data.type === 'folder' ? (data.code ?? code) : code;
       for (const item of filesOf(data)) {
-        files.push({ url: fileLink(ctx, parent, item, token), name: item.name, size: item.size, hash: md5Of(item) });
+        files.push({ url: fileLink(ctx, parent, item, token), name: item.name, size: item.size, hash: md5Hash(item?.md5) });
       }
       if (only) return;
       for (const [, sub] of Object.entries(data.children ?? {})) {
@@ -435,7 +431,7 @@ export default definePlugin({
     if (!listed) return { online: true };
     const file = pick(listed.data, link);
     if (!file) return { online: !f.file };
-    return { online: true, name: file.name, size: file.size, hash: md5Of(file) };
+    return { online: true, name: file.name, size: file.size, hash: md5Hash(file?.md5) };
   },
 
   async resolve(link, ctx) {

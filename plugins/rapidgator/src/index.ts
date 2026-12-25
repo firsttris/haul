@@ -37,11 +37,13 @@ import {
   definePlugin,
   findCaptcha,
   HosterLimitError,
+  md5Hash,
   memo,
   OfflineError,
   PluginError,
   parseForms,
   parseSize,
+  query,
   resolveUrl,
   TemporaryError,
 } from '@haul/plugin-sdk';
@@ -79,10 +81,7 @@ interface ApiAnswer {
 async function api(ctx: Ctx, method: string, params: Record<string, string>, post = false): Promise<ApiAnswer> {
   const url = `${API}/${method}`;
   const headers = { 'User-Agent': UA, Accept: 'application/json' };
-  const query = Object.entries(params)
-    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
-    .join('&');
-  const res = post ? await ctx.http.post(url, params, { headers }) : await ctx.http.get(`${url}?${query}`, { headers });
+  const res = post ? await ctx.http.post(url, params, { headers }) : await ctx.http.get(`${url}?${query(params)}`, { headers });
   let json: { status?: number; details?: string | null; response?: Record<string, unknown> | null };
   try {
     json = res.json();
@@ -127,11 +126,10 @@ function apiFailure(answer: ApiAnswer): never {
 
 function fileInfo(response: Record<string, unknown>) {
   const data = (response.file ?? {}) as Record<string, unknown>;
-  const md5 = typeof data.hash === 'string' && /^[a-f0-9]{32}$/i.test(data.hash) ? data.hash.toLowerCase() : undefined;
   return {
     name: typeof data.name === 'string' ? data.name : undefined,
     size: Number(data.size) || undefined,
-    hash: md5 ? { type: 'md5' as const, value: md5 } : undefined,
+    hash: md5Hash(data.hash),
   };
 }
 
@@ -263,7 +261,7 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
 export default definePlugin({
   id: 'rapidgator',
   name: 'RapidGator',
-  version: 5,
+  version: 6,
   domains: ['rapidgator.net', 'rg.to', 'rapidgator.asia'],
   matches: [FILE],
   accountRequired: false,

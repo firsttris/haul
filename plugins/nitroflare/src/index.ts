@@ -14,7 +14,7 @@
  * Website (free): the file page is posted with `goToFreePage`, `ajax/freeDownload.php` starts the
  * timer and, after the countdown and a captcha, gives the link. One connection, no resume.
  */
-import type { AccountInfo, CheckResult, CrawledFile, Ctx, FileHash } from '@haul/plugin-sdk';
+import type { AccountInfo, CheckResult, CrawledFile, Ctx } from '@haul/plugin-sdk';
 import {
   AccountError,
   CAPTCHA_FIELD,
@@ -22,9 +22,11 @@ import {
   findCaptcha,
   HosterLimitError,
   match,
+  md5Hash,
   OfflineError,
   PluginError,
   parseSize,
+  query,
   resolveUrl,
   TemporaryError,
 } from '@haul/plugin-sdk';
@@ -86,11 +88,6 @@ function apiFailed({ code, message }: Answer<unknown>): never {
   }
 }
 
-const query = (params: Record<string, string>) =>
-  Object.entries(params)
-    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
-    .join('&');
-
 /** The API's captcha (JD: code 12), solved by the user for the account. */
 async function solveApiCaptcha(ctx: Ctx, user: string): Promise<void> {
   const url = `${API}/solveCaptcha?${query({ user })}`;
@@ -129,8 +126,7 @@ async function infos(ctx: Ctx, ids: string[]): Promise<Map<string, FileInfo>> {
 const info = async (ctx: Ctx, id: string) => (await infos(ctx, [id])).get(id);
 
 function metadata(file: FileInfo) {
-  const hash: FileHash | undefined = file.md5 && /^[a-f0-9]{32}$/i.test(file.md5) ? { type: 'md5', value: file.md5.toLowerCase() } : undefined;
-  return { name: file.name, size: Number(file.size) || undefined, hash };
+  return { name: file.name, size: Number(file.size) || undefined, hash: md5Hash(file.md5) };
 }
 
 const found = (file?: FileInfo): CheckResult => (file ? { online: true, ...metadata(file) } : { online: false });

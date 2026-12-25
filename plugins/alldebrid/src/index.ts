@@ -24,7 +24,7 @@
  */
 
 import type { AccountInfo, Ctx, Resolved } from '@haul/plugin-sdk';
-import { AccountError, definePlugin, hosterLink, OfflineError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, hosterLink, OfflineError, query, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
 
 export const API = 'https://api.alldebrid.com/v4.1';
 const AGENT = 'Haul';
@@ -103,12 +103,6 @@ export function fail(code: string | undefined, message?: string): never {
 
 /** A protected link without the right password: `resolve` asks the user for it. */
 class PasswordError extends TemporaryError {}
-
-function query(params: Record<string, string>): string {
-  return Object.keys(params)
-    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(params[k])}`)
-    .join('&');
-}
 
 async function api<T>(ctx: Ctx, method: 'GET' | 'POST', path: string, form?: Record<string, string>): Promise<T> {
   const account = ctx.account.get();

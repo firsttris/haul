@@ -30,8 +30,8 @@
  * - Premium (login with its own captchas) is not done: this plugin is for free downloads.
  */
 
-import type { CheckResult, Ctx, FileHash, HttpResponse } from '@haul/plugin-sdk';
-import { checkCloudflare, definePlugin, HosterLimitError, OfflineError, PluginError, TemporaryError } from '@haul/plugin-sdk';
+import type { CheckResult, Ctx, HttpResponse } from '@haul/plugin-sdk';
+import { checkCloudflare, definePlugin, HosterLimitError, md5Hash, OfflineError, PluginError, TemporaryError } from '@haul/plugin-sdk';
 
 // keep2.cc is a dead domain (JD getDeadDomains); `/file/info/<id>` is JD's second link form.
 const LINK = /^https?:\/\/(?:www\.)?((?:k2s|keep2share|k2share|keep2s)\.cc|(?:fileboom|fboom|publish2)\.me|tezfiles\.com)\/file\/(?:info\/)?([a-z0-9]+)/i;
@@ -126,10 +126,7 @@ async function infos(ctx: Ctx, site: string, ids: string[]): Promise<FileInfo[]>
 const info = async (ctx: Ctx, { site, id }: Target) => available((await infos(ctx, site, [id]))[0]);
 
 const found = (file: FileInfo | null): CheckResult =>
-  file ? { online: true, name: file.name ?? undefined, size: file.size ?? undefined, hash: md5Of(file) } : { online: false };
-
-/** JD setMD5Hash; the API sends `null` for most files. */
-const md5Of = (f: FileInfo): FileHash | undefined => (f.md5 && /^[a-f0-9]{32}$/i.test(f.md5) ? { type: 'md5', value: f.md5.toLowerCase() } : undefined);
+  file ? { online: true, name: file.name ?? undefined, size: file.size ?? undefined, hash: md5Hash(file.md5) } : { online: false };
 
 const PREMIUM_ONLY = { de: 'Keep2Share: Datei nur mit Premium-Konto ladbar', en: 'Keep2Share: file can only be downloaded with a premium account' };
 const NEXT_DOWNLOAD = { de: 'Keep2Share: Wartezeit bis zum nächsten Download', en: 'Keep2Share: waiting for the next download' };
@@ -252,6 +249,6 @@ export default definePlugin({
     checkAccess(file);
     const url = await directUrl(ctx, wanted);
     // JD getMaxChunks: 1 for free downloads (the URL says `concurrency=1` too).
-    return { url, name: file.name ?? undefined, size: file.size ?? undefined, hash: md5Of(file), maxConnections: 1 };
+    return { url, name: file.name ?? undefined, size: file.size ?? undefined, hash: md5Hash(file.md5), maxConnections: 1 };
   },
 });

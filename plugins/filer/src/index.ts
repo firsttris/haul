@@ -16,7 +16,7 @@
  *   Authorization header, so it is not handed on. One connection per file (JD getMaxChunks).
  */
 import type { CheckResult, Ctx } from '@haul/plugin-sdk';
-import { AccountError, definePlugin, OfflineError, PluginError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, md5Hash, OfflineError, PluginError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
 
 const API = 'https://filer.net/api';
 const FILE = /^https?:\/\/(?:www\.)?filer\.net\/(?:app\.php\/)?(?:get|dl)\/([a-z0-9]{16,})(?:[/?#]|$)/i;
@@ -114,7 +114,7 @@ function metadata(data?: FileData) {
   return {
     name: data?.file_name,
     size: data?.file_size,
-    hash: data?.md5 && /^[a-f0-9]{32}$/i.test(data.md5) ? { type: 'md5' as const, value: data.md5.toLowerCase() } : undefined,
+    hash: md5Hash(data?.md5),
   };
 }
 
