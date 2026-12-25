@@ -204,6 +204,7 @@
   "downloads_limit": "限速 {value}",
   "downloads_noLimit": "不限速",
   "downloads_eta": "剩余 {time}，约 {clock} 完成",
+  "downloads_etaUnknown": "剩余时间未知",
   "downloads_pauseAll": "全部暂停",
   "downloads_resumeAll": "全部继续",
   "downloads_addLinks": "添加链接",

@@ -88,9 +88,9 @@ export function useLiveEvents(enabled: boolean) {
       };
       es.onerror = () => {
         // No news without the stream: the last speeds (and ETAs from them) would stand still
-        // as if they were current. The bytes done so far stay.
+        // as if they were current. The bytes done so far stay. An extraction may end unnoticed.
         const items = new Map([...snapshot.items].map(([id, p]) => [id, { ...p, speed: 0 }]));
-        publish({ connected: false, items, totalSpeed: 0 });
+        publish({ connected: false, items, totalSpeed: 0, extract: new Map() });
         es?.close();
         retry = setTimeout(connect, 3000);
       };

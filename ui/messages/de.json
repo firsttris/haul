@@ -204,6 +204,7 @@
   "downloads_limit": "Limit {value}",
   "downloads_noLimit": "kein Limit",
   "downloads_eta": "noch {time}, ca. {clock}",
+  "downloads_etaUnknown": "Restzeit noch unbekannt",
   "downloads_pauseAll": "Alle pausieren",
   "downloads_resumeAll": "Alle fortsetzen",
   "downloads_addLinks": "Links hinzufügen",

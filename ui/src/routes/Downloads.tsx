@@ -250,7 +250,7 @@ export function DownloadsPage() {
   return (
     <>
       <PageHeader title={m.downloads_title()} subtitle={m.downloads_subtitle({ active, queued: waiting, failed })}>
-        <SpeedTotal change={speedSwitch} eta={queueEta(all, live.items, live.totalSpeed)} />
+        <SpeedTotal change={speedSwitch} eta={queueEta(packages, live.items, live.totalSpeed)} />
         <button
           type="button"
           className="btn"

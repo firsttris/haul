@@ -17,7 +17,7 @@ export function useSpeedSwitch() {
 }
 
 /** The total speed with the limit that holds now and the time left for the queue, and the switch to the slow one. */
-export function SpeedTotal({ change, eta }: { change: ReturnType<typeof useSpeedSwitch>; eta: number | null }) {
+export function SpeedTotal({ change, eta }: { change: ReturnType<typeof useSpeedSwitch>; eta: number | null | undefined }) {
   const { totalSpeed } = useLive();
   const stats = useStats().data;
   const settings = useSettings().data;
@@ -33,7 +33,9 @@ export function SpeedTotal({ change, eta }: { change: ReturnType<typeof useSpeed
         <div className="hint">
           {m.downloads_total()} · {stats?.speedLimitKib ? m.downloads_limit({ value: `${bytes(stats.speedLimitKib * 1024)}/s` }) : m.downloads_noLimit()}
         </div>
-        {eta !== null && <div className="hint">{m.downloads_eta({ time: duration(eta), clock: clockIn(eta) })}</div>}
+        {eta !== undefined && (
+          <div className="hint">{eta === null ? m.downloads_etaUnknown() : m.downloads_eta({ time: duration(eta), clock: clockIn(eta) })}</div>
+        )}
       </div>
       <button
         type="button"

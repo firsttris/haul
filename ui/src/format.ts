@@ -42,11 +42,12 @@ export function duration(sec: number | null | undefined): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
 }
 
-/** The time of day in `sec` seconds, with the weekday if that is not today. */
+/** The time of day in `sec` seconds, with the weekday if that is not today, or the date from a week on. */
 export function clockIn(sec: number, now = Date.now()): string {
   const at = new Date(now + sec * 1000);
   const today = at.toDateString() === new Date(now).toDateString();
-  return at.toLocaleString(localeOf(), { weekday: today ? undefined : 'short', hour: '2-digit', minute: '2-digit' });
+  const day: Intl.DateTimeFormatOptions = today ? {} : sec < 6 * 86400 ? { weekday: 'short' } : { day: 'numeric', month: 'short' };
+  return at.toLocaleString(localeOf(), { ...day, hour: '2-digit', minute: '2-digit' });
 }
 
 export function percent(done: number, size: number | null | undefined): number {

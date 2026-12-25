@@ -62,6 +62,7 @@ export function PackageRow({
   const eta = packageEta(pkg.downloads, live);
   // An archive can be extracted while the rest still loads; the package is not `running` then.
   const extracting = pkg.extract === 'running' || extractPercent !== undefined;
+  const failed = pkg.extract === 'failed' && !extracting;
   const extract = extracting
     ? extractPercent !== undefined
       ? m.pkg_extractingPct({ pct: extractPercent })
@@ -86,16 +87,22 @@ export function PackageRow({
           <div className="meta">
             {from && `${from} · `}
             {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %{proxyName && ` · ${m.proxy_via({ name: proxyName })}`}
-            {eta !== null && <span title={m.pkg_etaTitle({ clock: clockIn(eta) })}> · {m.pkg_eta({ time: duration(eta) })}</span>}
+            {eta !== null && (
+              <span title={m.pkg_etaTitle({ clock: clockIn(eta) })}>
+                {' '}
+                · {m.pkg_eta({ time: duration(eta) })}
+                <span className="sr-only"> ({m.pkg_etaTitle({ clock: clockIn(eta) })})</span>
+              </span>
+            )}
             {extract && (
-              <span style={{ color: pkg.extract === 'failed' ? 'var(--err)' : undefined }} title={localize(pkg.extractError) ?? undefined}>
+              <span style={{ color: failed ? 'var(--err)' : undefined }} title={failed ? (localize(pkg.extractError) ?? undefined) : undefined}>
                 {' '}
                 · {extract}
               </span>
             )}
           </div>
           <div className="grow" />
-          {extracting && (
+          {pkg.extract === 'running' && (
             <div
               className="extract-bar"
               role="progressbar"
@@ -147,7 +154,7 @@ export function PackageRow({
           </div>
         </div>
       </div>
-      {pkg.extract === 'failed' && (
+      {failed && (
         <div className="pkg-error" role="row">
           <div className="pkg-cell" role="cell" aria-colspan={COLUMNS}>
             <span>{localize(pkg.extractError) ?? m.pkg_extractFailed()}</span>
