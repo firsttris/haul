@@ -340,6 +340,9 @@ impl Engine {
             {
                 errors.push(format!("{e:#}"));
             }
+            if attempts.hopeless {
+                break;
+            }
         }
         let error = (!errors.is_empty()).then(|| errors.join("\n"));
         sqlx::query("UPDATE packages SET extract = ?, extract_error = ? WHERE id = ?")

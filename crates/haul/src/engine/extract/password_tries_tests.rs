@@ -9,6 +9,7 @@ use crate::db::status;
 use crate::engine::early_tests::{download, package};
 use crate::engine::engine_tests::engine_with;
 use crate::engine::extract;
+use crate::engine::script_extract_tests::seven;
 use crate::plugins::PluginManager;
 
 const DAMAGED: &str = "film.bin             - checksum error";
@@ -70,4 +71,73 @@ async fn passwords_are_tried_only_where_one_can_help() {
     assert_eq!(runs((3, DAMAGED), (139, "")).await, (4, 4));
     // A full disk stays full.
     assert_eq!(runs((255, FULL), (2, "ERROR: E_FAIL")).await, (1, 0));
+}
+
+/// How often 7-Zip starts for a package's `archives` (folder and name) on a full disk.
+async fn runs_on_a_full_disk(archives: &[(&str, &str)]) -> usize {
+    let dir = tempfile::tempdir().unwrap();
+    let full = "errno=28 : No space left on device";
+    tool(dir.path(), "7z", 2, full);
+    std::env::set_var("HAUL_7Z", dir.path().join("7z"));
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let pkg = package(&e).await;
+    for (folder, name) in archives {
+        let path = e.cfg.done_dir.join("Season").join(folder);
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join(name), "zip").unwrap();
+        download(&e, pkg, name, status::FINISHED).await;
+        sqlx::query("UPDATE downloads SET subdir = ? WHERE name = ?")
+            .bind(folder)
+            .bind(name)
+            .execute(&e.db)
+            .await
+            .unwrap();
+    }
+    let result = e.extract_package(pkg).await;
+    std::env::remove_var("HAUL_7Z");
+    assert!(result.is_err());
+    e.shutdown().await;
+    let log = std::fs::read_to_string(dir.path().join("runs")).unwrap();
+    log.lines().count()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_disk_ends_the_run() {
+    let _path = extract::PATH_LOCK.lock().await;
+    assert_eq!(
+        runs_on_a_full_disk(&[("", "a.zip"), ("", "b.zip")]).await,
+        1
+    );
+    let folders = [("s1", "a.zip"), ("s2", "b.zip"), ("s3", "c.zip")];
+    assert_eq!(runs_on_a_full_disk(&folders).await, 1);
+}
+
+/// 7-Zip prints the archive's path: its name is not what went wrong.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archive_named_like_a_full_disk_opens_with_a_saved_password() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let saved = vec!["secret".into()];
+    e.set_archive_passwords(saved).await.unwrap();
+    let folder = e.cfg.done_dir.join("Season");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(dir.path().join("film.txt"), "film").unwrap();
+    let packed = std::process::Command::new(seven)
+        .current_dir(dir.path())
+        .args(["a", "-psecret"])
+        .arg(folder.join("No Space Left.7z"))
+        .arg("film.txt")
+        .output()
+        .unwrap();
+    assert!(packed.status.success());
+    let pkg = package(&e).await;
+    download(&e, pkg, "No Space Left.7z", status::FINISHED).await;
+    e.extract_package(pkg).await.unwrap();
+    assert!(folder.join("film.txt").exists());
+    e.shutdown().await;
 }

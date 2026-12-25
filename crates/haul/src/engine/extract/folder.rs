@@ -46,6 +46,7 @@ impl Engine {
                 Err(e) => {
                     errors.push(format!("{first}: {}", e.message));
                     if e.ends_run {
+                        attempts.hopeless = true;
                         break;
                     }
                 }

@@ -18,6 +18,8 @@ pub(in crate::engine) struct Attempts {
     pub(super) last_success: Option<String>,
     /// Nobody answered the question for a password: the next archive does not ask again.
     pub(super) unanswered: bool,
+    /// The next archive would fail like the last one (`Failed::ends_run`).
+    pub(in crate::engine) hopeless: bool,
 }
 
 /// The archive's name without volume and type (`x.part01.rar`, `x.7z.001` → `x`), which JD

@@ -86,7 +86,7 @@ pub(super) async fn extract_one(
             remove(&staging).await;
             let line = match run {
                 Ok(run) => {
-                    let c = causes(&run);
+                    let c = causes(&run, archive);
                     found.add(c);
                     round.add(c.as_told_by(tool));
                     log_failure(archive, tool, &run);

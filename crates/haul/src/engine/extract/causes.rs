@@ -66,10 +66,32 @@ fn error_lines(run: &Run) -> Vec<String> {
     lines
 }
 
-pub(super) fn causes(run: &Run) -> Causes {
+/// What the extractor itself says: the output in lower case without the archive's path and the
+/// names behind 7-Zip's reasons (`ERROR: CRC Failed : film.mkv`). The uploader chooses those.
+fn own_words(run: &Run, archive: &Path) -> String {
+    let path = archive.to_string_lossy().to_lowercase();
     let text = format!("{}\n{}", run.stdout, run.stderr).to_lowercase();
+    let mut words = String::new();
+    for line in text.replace(&path, "").lines() {
+        let system = ["error: can", "error: errno="];
+        let named = line.starts_with("error: ") && !system.iter().any(|s| line.starts_with(s));
+        let reason = line.split(" : ").next().filter(|_| named);
+        words.push_str(reason.unwrap_or(line));
+        words.push('\n');
+    }
+    words
+}
+
+pub(super) fn causes(run: &Run, archive: &Path) -> Causes {
+    // At the start of a line, where no name comes before it.
+    static NO_SPACE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?m)^(?:(?:error: )?(?:can ?not [a-z ]+ : )?errno=28 : )?(?:no space left on device|disk full)").unwrap()
+    });
+    let text = own_words(run, archive);
     // unrar asks what to do now, gets no answer and ends with 255.
-    let not_written = text.contains("write error in the file");
+    let not_written = text
+        .lines()
+        .any(|l| l.starts_with("write error in the file "));
     Causes {
         // A shell reports a signal as 128 + n (139 = segfault).
         crashed: run.signal.is_some() || (run.code.is_some_and(|c| c > 128) && !not_written),
@@ -78,7 +100,7 @@ pub(super) fn causes(run: &Run) -> Causes {
         // password", unar "requires a password".
         wrong_password: text.contains("password") || text.contains("encrypted file"),
         unsupported: text.contains("unsupported method") || text.contains("is not supported"),
-        no_space: text.contains("no space left") || text.contains("disk full"),
+        no_space: NO_SPACE.is_match(&text),
         not_written,
         damaged: text.contains("crc failed")
             || text.contains("checksum error")
@@ -190,6 +212,42 @@ mod tests {
         }
     }
 
+    fn causes_of(run: &Run) -> Causes {
+        causes(run, Path::new("/done/Film.7z"))
+    }
+
+    /// The uploader chooses the names in the output: only the extractor's own words count.
+    #[test]
+    fn names_in_the_output_are_no_causes() {
+        let archive = Path::new("/done/No space left/Disk full, CRC failed.7z");
+        let info = "Extracting archive: /done/No space left/Disk full, CRC failed.7z\n--\n\
+                    Path = /done/No space left/Disk full, CRC failed.7z";
+        for (line, damaged) in [
+            ("ERROR: Unsupported Method : No space left on device", false),
+            (
+                "ERROR: CRC Failed : errno=28 : No space left on device",
+                true,
+            ),
+            ("Write error in the file.mkv - checksum error", true),
+            ("ERROR: /done/No space left/Disk full, CRC failed.7z", false),
+            ("ERROR: Unsupported Method : data error.mkv", false),
+        ] {
+            let c = causes(&run(Some(2), None, info, line), archive);
+            assert!(!c.disk(), "{line}");
+            assert_eq!(c.damaged, damaged, "{line}");
+        }
+        for line in [
+            "System ERROR:\nerrno=28 : No space left on device",
+            "ERROR: Cannot open output file : errno=28 : No space left on device : ./a",
+            "ERROR: errno=28 : No space left on device",
+            "No space left on device",
+            "Write error in the file film.bin [R]etry, [A]bort",
+        ] {
+            let c = causes(&run(Some(2), None, info, line), archive);
+            assert!(c.disk(), "{line}");
+        }
+    }
+
     /// 7-Zip 23.01 where every chmod fails with EPERM.
     #[test]
     fn complete_files_without_their_permissions_are_a_success() {
@@ -221,7 +279,7 @@ mod tests {
             "Extracting archive: a.rar\nType = Rar\nSolid = -\nBlocks = 125\nMultivolume = -\nVolumes = 1",
             "",
         );
-        let c = causes(&r);
+        let c = causes_of(&r);
         assert!(c.crashed);
         let line = describe_run(&SEVEN, &r);
         assert_eq!(
@@ -242,7 +300,7 @@ mod tests {
                 .contains("unrar installieren")
         );
         // A shell reports the same crash as 139.
-        assert!(causes(&run(Some(139), None, "", "")).crashed);
+        assert!(causes_of(&run(Some(139), None, "", "")).crashed);
     }
 
     #[test]
@@ -253,7 +311,7 @@ mod tests {
             "Type = 7z\nSolid = +\nSub items Errors: 1\nArchives with Errors: 1",
             "ERROR: Data Error in encrypted file. Wrong password? : film.mkv",
         );
-        let c = causes(&r);
+        let c = causes_of(&r);
         assert!(c.wrong_password && !c.crashed);
         let line = crate::i18n::german(&describe_run(&SEVEN, &r));
         assert!(
@@ -270,10 +328,10 @@ mod tests {
             "CRC failed in the encrypted file x.mkv. Corrupt file or wrong password.",
         ] {
             assert!(
-                causes(&run(Some(11), None, "", out)).wrong_password,
+                causes_of(&run(Some(11), None, "", out)).wrong_password,
                 "{out}"
             );
         }
-        assert!(!causes(&run(Some(2), None, "", "Unexpected end of archive")).wrong_password);
+        assert!(!causes_of(&run(Some(2), None, "", "Unexpected end of archive")).wrong_password);
     }
 }
