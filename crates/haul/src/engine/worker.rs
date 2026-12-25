@@ -693,6 +693,9 @@ pub(super) async fn finish_file(
     // Read again: name and folder may have changed since the download started.
     let folder = engine.folder_lock(pkg.id);
     let folder = folder.read().await;
+    if db::get_download(&engine.db, id).await?.is_none() {
+        return Err(Failure::Cancelled);
+    }
     let pkg = db::get_package(&engine.db, pkg.id).await?.unwrap_or(pkg);
     let dest = engine.download_dir(&pkg, d).join(&name);
     let dest = engine
@@ -706,7 +709,7 @@ pub(super) async fn finish_file(
     // side may need to wait for.
     let telling = engine.script_state.telling.read().await;
     let mut tx = engine.db.begin().await?;
-    sqlx::query(
+    let finished = sqlx::query(
         "UPDATE downloads SET status = ?, size = ?, bytes_done = ?, finished_at = ?, error = NULL, name = ?,
          extracted = 0
          WHERE id = ?",
@@ -719,6 +722,11 @@ pub(super) async fn finish_file(
     .bind(id)
     .execute(&mut *tx)
     .await?;
+    if finished.rows_affected() == 0 {
+        // Deleted while the file moved.
+        tokio::fs::remove_file(&dest).await?;
+        return Err(Failure::Cancelled);
+    }
     // With the last file, in one step: a stop right here must not lose the extraction, and
     // nobody may see a finished package that is about to be extracted.
     let auto_extract = engine.settings().auto_extract;
