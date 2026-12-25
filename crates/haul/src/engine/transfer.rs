@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use futures::StreamExt;
 use reqwest::header::CONTENT_RANGE;
 use reqwest::{Response, StatusCode};
-use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncSeekExt, AsyncWriteExt, BufWriter};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
@@ -20,6 +20,9 @@ use super::worker::{cancellable, http_failure, net_failure, Failure, Source};
 use super::{Engine, Progress};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
+/// The network brings 8 to 16 KiB at a time, and each write is a trip to another thread. Per
+/// connection, so not larger than it helps.
+const WRITE_BUFFER: usize = 256 * 1024;
 const FLUSH_BYTES: u64 = 8 * 1024 * 1024;
 const SEGMENT_RETRIES: u32 = 3;
 /// A connection that brought this much before it broke off is no failed attempt: a large file on
@@ -167,10 +170,11 @@ pub async fn run_segment(
     seg: &Seg,
     mut first: Option<Answer>,
 ) -> Result<(), Failure> {
-    let mut file = tokio::fs::OpenOptions::new()
+    let file = tokio::fs::OpenOptions::new()
         .write(true)
         .open(&ctx.path)
         .await?;
+    let mut file = BufWriter::with_capacity(WRITE_BUFFER, file);
     let mut attempt = 0;
     loop {
         if seg.is_done() {
@@ -265,7 +269,7 @@ async fn pump(
     ctx: &Transfer,
     seg: &Seg,
     answer: Answer,
-    file: &mut tokio::fs::File,
+    file: &mut BufWriter<tokio::fs::File>,
 ) -> Result<(), Failure> {
     let mut stream = answer.stream();
     let mut unflushed = 0u64;
