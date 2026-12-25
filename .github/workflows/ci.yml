@@ -133,3 +133,24 @@ jobs:
         with:
           dockerfile: docker/Dockerfile
           tags: haul:ci
+      # Every program in it runs, and the server starts, here on another port than usual
+      - name: Start the image
+        timeout-minutes: 3
+        run: |
+          docker run --rm --entrypoint sh haul:ci -ec '
+            haul --version
+            7z i > /dev/null
+            unrar | grep -m 1 RAR
+            curl --version > /dev/null
+            ffmpeg -version > /dev/null
+            deno --version > /dev/null
+            /app/bin/yt-dlp --version'
+          docker run -d --name haul-ci --health-interval 2s -e HAUL_LISTEN=0.0.0.0:9000 haul:ci
+          for _ in $(seq 30); do
+            state=$(docker inspect -f '{{.State.Health.Status}}' haul-ci)
+            [ "$state" != healthy ] || exit 0
+            sleep 2
+          done
+          docker logs haul-ci
+          echo "::error::The image does not get healthy ($state)."
+          exit 1

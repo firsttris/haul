@@ -79,7 +79,7 @@ attribute once it is no longer needed.
 
 CI runs all of them on every pull request, and weekly on main. It builds the image only when the
 image's own files change (`docker/`, `Cargo.lock`, the package manifests), by hand and on the
-weekly run; the image's build cooks the Rust dependencies in a layer of their own with
+weekly run, then starts it and every program in it; the image's build cooks the Rust dependencies in a layer of their own with
 cargo-chef, so a code change compiles only the workspace crates. Its build cache lives in the
 registry (`ghcr.io/firsttris/haul-buildcache:linux-amd64`) and is shared with the release's amd64
 build, so either reuses what the other compiled.
