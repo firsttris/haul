@@ -59,7 +59,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Notifications | `crates/haul/src/notify/` | messages through ntfy or a Telegram bot, from the same events as the scripts', what happens within 15 seconds as one |
 | Scripts | `crates/haul/src/scripts/` | executable files in `/config/scripts`, started in the background on download and package events, runs kept in SQLite |
 | Done view | `crates/haul/src/files.rs` | browse, move, delete inside the done folder only |
-| Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |
+| Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start (`db/upgrade.rs`), after a copy of the database if an older version made it |
 | Live updates | `crates/haul/src/events.rs` | Server-Sent Events on `/api/events` |
 | New version | `crates/haul/src/release.rs` | asks GitHub once a day for the latest release, shown in the sidebar |
 | Click'n'Load | `crates/haul/src/cnl.rs`, `crates/haul-cnl` | listener on `:9666`, forwarder for the desktop |

@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{FromRow, SqlitePool};
 
+mod upgrade;
+
 pub type Db = SqlitePool;
 
 pub async fn connect(path: &Path) -> Result<Db> {
@@ -18,7 +20,7 @@ pub async fn connect(path: &Path) -> Result<Db> {
         .max_connections(8)
         .connect_with(opts)
         .await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    upgrade::run(&pool, path).await?;
     Ok(pool)
 }
 

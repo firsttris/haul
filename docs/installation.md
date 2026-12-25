@@ -378,6 +378,18 @@ Haul looks at the project's releases on GitHub once a day and shows a newer vers
 with a link to what is new. It installs nothing by itself and sends nothing but the request with its
 own version in the `User-Agent`. **Settings → General** switches it off.
 
+### Going back to an older version
+
+An older version cannot open a database that a newer one has changed. So before an update changes it, Haul
+copies it next to the original as `haul.db.before-<new version>` and keeps the last of these copies; the
+log names it. Not every version changes the database: without a new copy the older version just starts.
+
+1. Stop Haul.
+2. In the config folder, delete `haul.db`, `haul.db-wal` and `haul.db-shm`, and rename the copy to `haul.db`.
+3. Start the older version, for example with the tag `1.2.3` instead of `latest`.
+
+What you added or changed since the update is missing then; the downloaded files are untouched.
+
 Tags: `latest` is the latest release, `1.2.3` and `1.2` pin a version.
 
 ## Behind a reverse proxy
