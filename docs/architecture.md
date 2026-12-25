@@ -120,7 +120,8 @@ stateDiagram-v2
    name, and the package is extracted once all its downloads are done.
 
 When the server starts, everything that was resolving or downloading goes back to the queue, and the
-saved segment progress lets it continue where it stopped.
+saved segment progress lets it continue where it stopped. A download whose bytes are all there does not
+ask its hoster again: only step 6 is left, also when moving the file failed.
 
 ## Folder links
 

@@ -363,7 +363,7 @@ async fn execute(
     cancel: &CancellationToken,
     progress: &Arc<Progress>,
 ) -> Result<(), Failure> {
-    let d = db::get_download(&engine.db, id)
+    let mut d = db::get_download(&engine.db, id)
         .await?
         .ok_or(Failure::Cancelled)?;
     let pkg = db::get_package(&engine.db, d.package_id)
@@ -384,6 +384,16 @@ async fn execute(
     }
     engine.started_script_events(&pkg, &d);
     engine.events.changed(Topic::Downloads);
+
+    // With a wrong checksum it is asked: file or checksum may be corrected by now.
+    let loaded = loaded_before(engine, id).await?;
+    if let Some(size) = loaded.filter(|_| d.hash_ok != Some(false)) {
+        progress.slot.set_turn(false);
+        cancellable(cancel, engine.room_for(id, progress, size)).await??;
+        progress.done.store(size, Ordering::Relaxed);
+        start_loading(engine, &d, &d.name, Some(size), size).await?;
+        return complete(engine, &d, pkg, d.name.clone(), size, cancel, progress).await;
+    }
 
     // The package's route: every request of this download goes through it.
     let proxy = engine
@@ -551,19 +561,16 @@ async fn execute(
     progress
         .size
         .store(total.map(|t| t as i64).unwrap_or(-1), Ordering::Relaxed);
-    let res = sqlx::query("UPDATE downloads SET status = ?, name = ?, size = ?, bytes_done = ? WHERE id = ? AND status = ?")
-        .bind(status::DOWNLOADING)
-        .bind(&name)
-        .bind(total.map(|t| t as i64))
-        .bind(already as i64)
-        .bind(id)
-        .bind(status::RESOLVING)
-        .execute(&engine.db)
-        .await?;
-    if res.rows_affected() == 0 {
-        return Err(Failure::Cancelled);
+    // Saved now: once all bytes are there, the hoster is not asked again.
+    if let Some(hash) = resolved.hash.as_ref().filter(|h| h.usable()) {
+        d.hash = Some(hash.to_db());
+        sqlx::query("UPDATE downloads SET hash = ? WHERE id = ?")
+            .bind(&d.hash)
+            .bind(id)
+            .execute(&engine.db)
+            .await?;
     }
-    engine.events.changed(Topic::Downloads);
+    start_loading(engine, &d, &name, total, already).await?;
 
     // 4. Transfer. Without range support the probe response is the download itself.
     // The probe asked for `bytes=0-`: without range support, or when a fresh download uses a
@@ -626,14 +633,63 @@ async fn execute(
         }
     }
 
+    complete(engine, &d, pkg, name, written, cancel, progress).await
+}
+
+/// The size of the file, if all of it was loaded by an attempt before this one.
+async fn loaded_before(engine: &Engine, id: i64) -> Result<Option<u64>, Failure> {
+    // A segment without an end is one of a file whose size nobody knows.
+    let done: Option<i64> = sqlx::query_scalar(
+        "SELECT SUM(done) FROM segments WHERE download_id = ? HAVING COUNT(*) = COUNT(\"end\")",
+    )
+    .bind(id)
+    .fetch_optional(&engine.db)
+    .await?
+    .flatten();
+    let part = tokio::fs::metadata(engine.tmp_path(id)).await;
+    let size = part.map_or(0, |part| part.len());
+    Ok((size > 0 && done == Some(size as i64)).then_some(size))
+}
+
+/// Shows the download as loading, unless it was stopped meanwhile.
+async fn start_loading(
+    engine: &Engine,
+    d: &Download,
+    name: &str,
+    size: Option<u64>,
+    done: u64,
+) -> Result<(), Failure> {
+    let marked = sqlx::query("UPDATE downloads SET status = ?, name = ?, size = ?, bytes_done = ? WHERE id = ? AND status = ?")
+        .bind(status::DOWNLOADING)
+        .bind(name)
+        .bind(size.map(|s| s as i64))
+        .bind(done as i64)
+        .bind(d.id)
+        .bind(status::RESOLVING)
+        .execute(&engine.db)
+        .await?;
+    if marked.rows_affected() == 0 {
+        return Err(Failure::Cancelled);
+    }
+    engine.events.changed(Topic::Downloads);
+    Ok(())
+}
+
+/// What is left once all bytes are there: the checksum and the way into the package folder.
+async fn complete(
+    engine: &Arc<Engine>,
+    d: &Download,
+    pkg: db::Package,
+    name: String,
+    written: u64,
+    cancel: &CancellationToken,
+    progress: &Progress,
+) -> Result<(), Failure> {
+    let (id, path) = (d.id, engine.tmp_path(d.id));
     // 5. Checksum, if the hoster published one and checking is on (JD HashInfo, "CRC OK"). A
     //    mismatch loads the file once more from scratch; a second one fails.
-    let spec = resolved
-        .hash
-        .clone()
-        .filter(|h| h.usable())
-        .or_else(|| d.hash.as_deref().and_then(super::hash::HashSpec::from_db))
-        .filter(|h| h.usable());
+    let spec = d.hash.as_deref().and_then(super::hash::HashSpec::from_db);
+    let spec = spec.filter(|h| h.usable());
     if let Some(spec) = spec.filter(|_| engine.settings().verify_checksums) {
         progress.phase.store(PHASE_HASH_WAIT, Ordering::Relaxed);
         let _turn = cancellable(cancel, engine.hash_checks.acquire())
@@ -680,7 +736,7 @@ async fn execute(
     }
 
     // 6. Move into the package folder.
-    finish_file(engine, &d, pkg, &path, name, written).await
+    finish_file(engine, d, pkg, &path, name, written).await
 }
 
 /// Moves a finished download into its package folder (under a free name) and marks it
@@ -762,6 +818,10 @@ pub(super) fn has_extension(name: &str) -> bool {
             && ext.chars().all(|c| c.is_ascii_alphanumeric())
     })
 }
+
+#[cfg(test)]
+#[path = "complete_tests.rs"]
+mod complete_tests;
 
 #[cfg(test)]
 mod tests {
