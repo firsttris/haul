@@ -343,7 +343,7 @@ The same page holds the [archive password list](extraction.md), the [captcha use
 the [Cloudflare solver](cloudflare.md), the [proxies](proxies.md) for packages, the [notifications](notifications.md) on your phone, the [scripts](scripts.md) that run after a download, the API token for [Click'n'Load](click-n-load.md), the folders
 and extractors Haul found, and:
 
-- **Language**: German or English for this browser, including messages from the server and the
+- **Language**: German, English or Simplified Chinese for this browser, including messages from the server and the
   hosters. It is also switchable at the bottom of the sidebar.
 - **Login**: change your password, or log out. In the [desktop mode](#desktop-appimage) the
   section **Desktop** takes its place: start at login, watch the clipboard for links, and quit Haul.

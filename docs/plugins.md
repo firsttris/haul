@@ -148,7 +148,7 @@ Turbobit and Hitfile are one system too: `createTurbobitPlugin` from `@haul/plug
 
 ## Messages in two languages
 
-The UI is in German and English, including the messages of plugins:
+Plugins write their messages in German and English; whoever uses the UI in Chinese sees the English one:
 
 ```ts
 throw new OfflineError({ de: 'Datei gelöscht', en: 'File deleted' });
