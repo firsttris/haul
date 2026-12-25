@@ -203,3 +203,22 @@ async fn an_error_does_not_outlive_the_notifications_it_is_about() {
     futures::join!(test, change);
     assert_eq!(now().await, Value::Null);
 }
+
+/// Older versions kept a login in the proxy's address, readable for every program.
+#[tokio::test]
+async fn a_login_in_an_old_proxy_address_moves_into_the_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let haul = Haul::start(dir.path(), "one", PASSWORD).await;
+    let e = &haul.app.engine;
+    let (content, _) = super::content::Content::collect(e).await.unwrap();
+    let mut content = serde_json::to_value(&content).unwrap();
+    content["proxies"] = json!([{
+        "name": "old", "url": "http://me:SECRET@vpn:1", "username": null, "password": null,
+    }]);
+    let content: super::content::Content = serde_json::from_value(content).unwrap();
+    assert!(content.restore(&haul.app).await.is_ok());
+    let id = sqlx::query_scalar("SELECT id FROM proxies WHERE url = 'http://vpn:1/'");
+    let id: i64 = id.fetch_one(&e.db).await.unwrap();
+    let proxy = e.proxy_profile(Some(id)).await.unwrap().unwrap();
+    assert_eq!(proxy.password.as_deref(), Some("SECRET"));
+}

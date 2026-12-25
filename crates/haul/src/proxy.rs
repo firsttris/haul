@@ -80,10 +80,15 @@ impl ProxyProfile {
     /// The reqwest proxy for every scheme (`CONNECT` for https targets).
     pub fn to_reqwest(&self) -> reqwest::Proxy {
         let proxy = reqwest::Proxy::all(&self.url).expect("url validated in ProxyProfile::new");
-        match &self.username {
-            Some(user) => proxy.basic_auth(user, self.password.as_deref().unwrap_or_default()),
-            None => proxy,
+        if self.username.is_none() && self.password.is_none() {
+            return proxy;
         }
+        // reqwest puts them into the address and decodes them from there.
+        let encoded = |s: &Option<String>| {
+            let s = s.as_deref().unwrap_or_default();
+            percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
+        };
+        proxy.basic_auth(&encoded(&self.username), &encoded(&self.password))
     }
 
     /// Changes whenever the address or the login does, so cached clients are rebuilt.
@@ -306,11 +311,13 @@ async fn update(
     let stored = load(&e.db, &e.secrets, id)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let same = same_server(&stored.url, i.url.trim());
+    let no_user = i.username.as_deref().unwrap_or_default().trim().is_empty();
     let password = match i.password {
         Some(p) => Some(p),
-        // Without a user name it is not used.
-        None if i.username.as_deref().unwrap_or_default().trim().is_empty() => None,
-        None if stored.password.is_some() && !same_server(&stored.url, i.url.trim()) => {
+        // Without its user name the login is gone.
+        None if no_user && (stored.username.is_some() || !same) => None,
+        None if stored.password.is_some() && !same => {
             let message = crate::msg!("server_proxy_passwordAgain");
             return Err(ApiError::bad_request(message));
         }
