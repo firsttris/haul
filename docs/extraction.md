@@ -8,6 +8,8 @@ With **Extract each archive as soon as its parts are there** on, it does not wai
 the first episode of a season is extracted while the others still load.
 
 - [What is extracted](#what-is-extracted)
+- [The queue](#the-queue)
+- [Disk space](#disk-space)
 - [Incomplete archives](#incomplete-archives)
 - [Archive passwords](#archive-passwords)
 - [Settings](#settings)
@@ -27,6 +29,27 @@ For RAR, Haul prefers `unrar`: the RAR module of some 7-Zip versions crashes on 
 finds `7zz`, `7z`, `7za`, `unrar` and `unar` by itself, first next to its own program (where the
 AppImage keeps them), then on `PATH`; which ones it found is shown under
 **Settings → Extraction**.
+
+## The queue
+
+Two archives are extracted at a time, never two in one folder; the others wait for their turn. An archive
+that waits for you to enter its password lets the others pass.
+
+- An archive that two packages share is extracted once if it is deleted afterwards: the second package finds
+  nothing left to do.
+- Deleting a package ends its extraction. *Remove finished* does not: the extraction goes on.
+- When Haul stops, running extractions end too. After the start they begin again, together with those
+  that were still waiting.
+- An extractor that reads, writes and prints nothing for 30 minutes is stopped and the package shows an
+  error (on Linux and in Docker). A slow disk or NAS is not affected.
+
+## Disk space
+
+Before an archive is extracted, Haul adds up the sizes of the files in it. If they do not fit on the disk,
+nothing is extracted and the package says how much is needed and how much is free; a smaller archive of
+the package is still extracted. What an extraction left behind when Haul was killed is removed first. This
+needs a list that can be trusted: an archive whose file names are encrypted, or one with a comment, which can
+look like a part of the list, is simply tried.
 
 ## Incomplete archives
 
@@ -55,7 +78,9 @@ passwords it has already tried for that archive:
 3. the archive's name,
 4. the list under **Settings → Extraction → Archive passwords**.
 
-An archive that is damaged and not encrypted is not tried with further passwords.
+An archive that is damaged and not encrypted is not tried with further passwords. For a 7z that stores its
+files without compressing them, passwords are tried on its smallest file (up to 16 MB), so a wrong one
+does not write the whole archive to the disk first.
 
 If none fits, Haul asks in the banner at the top, up to three times. A question that nobody answers is
 not repeated for the package's other archives. Asking can be turned off. The

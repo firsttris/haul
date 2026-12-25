@@ -88,6 +88,10 @@ pub(super) enum Which {
 }
 
 impl Which {
+    fn probes_direct(&self) -> bool {
+        matches!(self, Self::All | Self::New { probe_direct: true })
+    }
+
     fn covers(&self, d: &Download, plugin: Option<&Plugin>) -> bool {
         let new = d.online == "unknown" && d.error.is_none();
         match self {
@@ -109,6 +113,9 @@ impl Engine {
         package_id: i64,
         which: Which,
     ) -> Result<()> {
+        if which.probes_direct() && self.package_proxy(package_id).await?.is_none() {
+            video::sort_out(self, package_id).await?;
+        }
         let downloads = db::package_downloads(&self.db, package_id)
             .await?
             .into_iter()

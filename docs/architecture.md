@@ -281,7 +281,8 @@ The error text stays with the download, so the UI shows why it waits or failed.
   file, so a restart in between does not lose the extraction. With *Extract each archive as soon as its
   parts are there* on, `engine/early.rs` looks after every file for complete sets and extracts them
   before that; it marks their downloads (`downloads.extracted`), so the extraction at the end leaves
-  them out.
+  them out. All extractions go through `engine/extract/queue.rs`: a folder for one of them at a time, a
+  turn per archive, and a token that ends the extractor's process group.
 - **Scripts**: executable files of `/config/scripts` that listen to the end of a file or a package,
   see [Scripts](#scripts).
 - **Done view**: shows the done folder as it is on disk. Every path from the browser is resolved
@@ -303,8 +304,8 @@ The events come from where the state is saved, not from `events.rs` (those are f
 | `download.failed` | `record_failure` in `engine/worker.rs`, when the outcome is `failed` (not a retry or a wait) |
 | `captcha.waiting` | `request_answer` in `captcha.rs`, when the solving service has no answer; the engine sets the callback (`on_waiting`) and finds the file by its link (`captcha_script_event`) |
 | `extract.started`, `extract.failed` | `extract_sets` in `engine/extract.rs`, after the claim (or `extract_early` in `engine/early.rs`, with the first archive), and after the error is stored on the package |
-| `package.finished` | `complete_package` in `engine/extract.rs`: after `extract_sets` returned (`Extraction::Nothing` or `Done`, not `Busy`), or at once with automatic extraction off |
-| `queue.finished` | `queue_finished_script_event`, called where a worker ends, a package's completion ends and an extraction ends: no worker, no package being completed, no extraction and no download queued, loading or paused |
+| `package.finished` | `complete_package` in `engine/extract.rs`: after `extract_sets` returned (`Extraction::Nothing` or `Done`, not `Busy`, which also stands for one that was stopped), or at once with automatic extraction off |
+| `queue.finished` | `check_queue_end`, called where a worker ends, a package's completion ends and an extraction ends: no worker, no package being completed, no extraction and no download queued, loading or paused |
 
 The memory for these is `scripts::hooks::State` (not the database): whether the queue is busy, how many
 finished downloads are still being completed (counted before their task starts, so the end of the last
@@ -315,15 +316,16 @@ that told `package.started`.
 file: two downloads that end together tell it once, and a file that finishes later tells it again.
 
 `Scripts::dispatch` returns at once: it puts the event into a queue (an unbounded channel) that one task
-(`sequence`) empties in order. For an event it reads the enabled scripts that listen to it and waits until
-all of them are done before it takes the next event, so scripts see `queue.started` before
-`package.started` and so on, however slow one of them is (up to the time limit). `Scripts::run` starts the
-scripts of one event when one of two slots is free (a semaphore, shared with the *Test* button): no shell, the done folder as
-working directory, a cleared environment (only `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR` and
-the `HAUL_*` variables), the JSON on stdin, its own process group. At the time limit
-(`scriptTimeoutSecs`, 5 minutes) the group gets `SIGKILL`. The last 200 lines of both streams, the exit code
-and the duration are stored in `script_runs` (the last ten per script). A failing script is logged and
-shown, and never changes a download.
+(`sequence` in `scripts/waiting.rs`) empties in order. Events about a finished or failed file or package are
+also saved in `script_events` until their scripts start, so they survive a restart. For an event it reads the
+enabled scripts that listen to it and waits until all of them are done before it takes the next event, so
+scripts see `queue.started` before `package.started` and so on, however slow one of them is (up to the time
+limit). `Scripts::run` starts the scripts of one event when one of two slots is free (a semaphore, shared with
+the *Test* button): no shell, the done folder as working directory, a cleared environment (only `PATH`,
+`HOME`, `USER`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR` and the `HAUL_*` variables), the JSON on stdin, its own
+process group. At the time limit (`scriptTimeoutSecs`, 5 minutes) the group gets `SIGKILL`. The last 200 lines
+of both streams, the exit code and the duration are stored in `script_runs` (the last ten per script). A
+failing script is logged and shown, and never changes a download.
 
 ## Live updates
 
@@ -353,7 +355,7 @@ Everything lives in `/config/haul.db`:
 | `proxies` | proxy profiles, passwords encrypted |
 | `finished_days` | files and bytes finished per day, for the statistics |
 | `settings` | key-value settings and the archive password list |
-| `scripts`, `script_runs` | which scripts are on and for which events; their last runs |
+| `scripts`, `script_runs`, `script_events` | which scripts are on and for which events; their last runs; the events that still wait |
 | `sessions` | hashes of login sessions |
 | `api_tokens` | hashes of the programs' API tokens |
 

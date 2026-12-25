@@ -2,10 +2,14 @@
 
 use std::path::Path;
 
+use tokio_util::sync::CancellationToken;
+
 use super::causes::{describe_run, failure_message, log_failure, only_permissions_failed, Causes};
 use super::full_disk::causes_there;
 use super::staging::{refuses_permissions, staging_dir, validate_and_merge};
-use super::tools::{available_tools, command, is_rar, run_tool, Kind, Tool};
+use super::tools::{
+    available_tools, command, is_rar, password_command, run_tool, Kind, Run, Stopped, Tool, STALLED,
+};
 
 /// Why an archive could not be extracted: the message for the UI, and whether a password
 /// is what is missing (then another one may still open it).
@@ -17,8 +21,76 @@ pub(super) struct Failed {
     pub(super) ends_run: bool,
 }
 
-/// Tries `candidates` in order (`""`: no password) with each extractor; the password that
-/// opened the archive.
+impl Failed {
+    fn ending_the_run(message: String) -> Self {
+        Self {
+            message,
+            wrong_password: false,
+            ends_run: true,
+        }
+    }
+
+    /// Its package was deleted or Haul ends; nobody reads the message.
+    pub(super) fn cancelled() -> Self {
+        Self::ending_the_run("cancelled".into())
+    }
+
+    /// Most likely the disk hangs, and with it the next archive.
+    fn stalled() -> Self {
+        let minutes = STALLED.as_secs() / 60;
+        let detail = crate::msg!("server_extract_stalled", minutes = minutes);
+        Self::ending_the_run(crate::msg!("server_extract_failed", detail = detail))
+    }
+}
+
+/// An archive that could be extracted.
+#[derive(Debug)]
+pub(super) struct Opened {
+    /// The one that opened it (`""`: none).
+    pub(super) password: String,
+    /// What came out of it, as named in the folder.
+    pub(super) names: Vec<String>,
+}
+
+/// Off the async runtime: removing a large extraction takes a while.
+pub(super) async fn remove(dir: &Path) {
+    let dir = dir.to_path_buf();
+    let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
+}
+
+/// Moves what was extracted into the folder; its names there.
+async fn move_out(staging: &Path, dest: &Path) -> Result<Vec<String>, Failed> {
+    let (from, to) = (staging.to_path_buf(), dest.to_path_buf());
+    let moved = tokio::task::spawn_blocking(move || validate_and_merge(&from, &to)).await;
+    let moved = moved.map_err(std::io::Error::other).and_then(|r| r);
+    moved.map_err(|e| Failed {
+        message: crate::msg!("server_extract_notMoved", error = e),
+        wrong_password: false,
+        ends_run: false,
+    })
+}
+
+/// One extractor with one password. With a `sample` (`Contents`) 7-Zip tries the password on that
+/// first.
+async fn extract_to(
+    staging: &Path,
+    (tool, archive): (&Tool, &Path),
+    (pw, sample): (&str, Option<&str>),
+    cancel: &CancellationToken,
+    on_progress: &mut (dyn FnMut(u8) + Send),
+) -> Result<Run, Stopped> {
+    if let (Kind::SevenZip, Some(file)) = (tool.kind, sample) {
+        let cmd = password_command(tool, archive, pw, file);
+        let opened = run_tool(cmd, cancel, STALLED, &mut |_| {}).await?;
+        if !opened.ok {
+            return Ok(opened);
+        }
+    }
+    let cmd = command(tool, archive, staging, pw, !refuses_permissions(staging));
+    run_tool(cmd, cancel, STALLED, on_progress).await
+}
+
+/// Tries `candidates` in order (`""`: no password) with each extractor.
 ///
 /// Every attempt extracts into `staging_dir` first, and only a successful one is moved into
 /// `dest`. 7-Zip with a wrong password leaves empty files behind (ZIP), and with `-y` it would
@@ -28,31 +100,23 @@ pub(super) async fn extract_one(
     archive: &Path,
     dest: &Path,
     candidates: &[String],
+    sample: Option<&str>,
+    cancel: &CancellationToken,
     on_progress: &mut (dyn FnMut(u8) + Send),
-) -> Result<String, Failed> {
+) -> Result<Opened, Failed> {
     // unrar handles RAR best (RAR5, volumes); 7-Zip builds without the RAR codec cannot.
     let tools: Vec<Tool> = available_tools()
         .into_iter()
         .filter(|t| t.kind != Kind::Unrar || is_rar(archive))
         .collect();
     if tools.is_empty() {
-        return Err(Failed {
-            message: crate::msg!("server_extract_noTool"),
-            wrong_password: false,
-            ends_run: true,
-        });
+        let message = crate::msg!("server_extract_noTool");
+        return Err(Failed::ending_the_run(message));
     }
     // Per tool, its first failure (without password) says the most; the others add causes.
     let mut failures: Vec<(Kind, String)> = Vec::new();
     let mut found = Causes::default();
     let staging = staging_dir(archive, dest);
-    // Removing a large extraction takes a while: off the async runtime.
-    let remove = |dir: &Path| {
-        let dir = dir.to_path_buf();
-        async move {
-            let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
-        }
-    };
     'passwords: for pw in candidates {
         let mut round = Causes::default();
         for tool in &tools {
@@ -64,23 +128,18 @@ pub(super) async fn extract_one(
                     ends_run: false,
                 });
             }
-            let cmd = command(tool, archive, &staging, pw, !refuses_permissions(&staging));
-            let run = run_tool(cmd, on_progress).await;
+            let (what, how) = ((tool, archive), (pw.as_str(), sample));
+            let run = extract_to(&staging, what, how, cancel, on_progress).await;
+            if let Err(Stopped::Stalled) = run {
+                // Without waiting: the disk may hang.
+                tokio::spawn(async move { remove(&staging).await });
+                return Err(Failed::stalled());
+            }
             if matches!(&run, Ok(r) if r.ok || only_permissions_failed(tool, r)) {
-                let (from, to) = (staging.clone(), dest.to_path_buf());
-                let moved = tokio::task::spawn_blocking(move || validate_and_merge(&from, &to))
-                    .await
-                    .map_err(std::io::Error::other)
-                    .and_then(|r| r);
+                let moved = move_out(&staging, dest).await;
                 remove(&staging).await;
-                return match moved {
-                    Ok(()) => Ok(pw.clone()),
-                    Err(e) => Err(Failed {
-                        message: crate::msg!("server_extract_notMoved", error = e),
-                        wrong_password: false,
-                        ends_run: false,
-                    }),
-                };
+                let password = pw.clone();
+                return moved.map(|names| Opened { password, names });
             }
             let line = match run {
                 Ok(run) => {
@@ -90,7 +149,11 @@ pub(super) async fn extract_one(
                     log_failure(archive, tool, &run);
                     describe_run(tool, &run)
                 }
-                Err(e) => format!("{}: {e}", tool.name()),
+                Err(Stopped::Error(e)) => format!("{}: {e}", tool.name()),
+                Err(_) => {
+                    remove(&staging).await;
+                    return Err(Failed::cancelled());
+                }
             };
             remove(&staging).await;
             if !failures.iter().any(|(k, _)| *k == tool.kind) {
@@ -143,10 +206,17 @@ mod tests {
         std::env::set_var("PATH", &bin);
         assert!(available_tools().is_empty());
         let none = [String::new()];
-        let err = extract_one(&archive, &out, &none, &mut |_| {})
-            .await
-            .unwrap_err()
-            .message;
+        let err = extract_one(
+            &archive,
+            &out,
+            &none,
+            None,
+            &Default::default(),
+            &mut |_| {},
+        )
+        .await
+        .unwrap_err()
+        .message;
         let err = crate::i18n::german(&err);
         assert!(err.contains("kein Entpacker gefunden"), "{err}");
         assert!(err.contains("apt install 7zip unrar"), "{err}");
@@ -168,9 +238,12 @@ mod tests {
         assert!(tools[0].describe().ends_with("/7zz"));
         let mut seen = Vec::new();
         assert_eq!(
-            extract_one(&archive, &out, &none, &mut |p| seen.push(p))
-                .await
-                .unwrap(),
+            extract_one(&archive, &out, &none, None, &Default::default(), &mut |p| {
+                seen.push(p)
+            })
+            .await
+            .unwrap()
+            .password,
             ""
         );
         assert_eq!(seen.last(), Some(&80), "{seen:?}");
@@ -190,7 +263,7 @@ mod tests {
         .unwrap();
         let rar = dir.path().join("a.rar");
         std::fs::write(&rar, b"Rar!").unwrap();
-        let err = extract_one(&rar, &out, &none, &mut |_| {})
+        let err = extract_one(&rar, &out, &none, None, &Default::default(), &mut |_| {})
             .await
             .unwrap_err();
         assert!(!err.wrong_password);
@@ -255,9 +328,16 @@ mod tests {
         std::fs::create_dir_all(dest.join("sub")).unwrap();
         std::fs::write(dest.join("sub/mine.txt"), "mine").unwrap();
 
-        let err = extract_one(&archive, &dest, &["".into(), "wrong".into()], &mut |_| {})
-            .await
-            .unwrap_err();
+        let err = extract_one(
+            &archive,
+            &dest,
+            &["".into(), "wrong".into()],
+            None,
+            &Default::default(),
+            &mut |_| {},
+        )
+        .await
+        .unwrap_err();
         assert!(err.wrong_password, "{}", err.message);
         assert_eq!(
             std::fs::read_to_string(dest.join("a.txt")).unwrap(),
@@ -272,15 +352,17 @@ mod tests {
         assert_eq!(names, ["Film.zip", "a.txt", "sub"]);
 
         // The right password: files replaced, folders merged, the staging folder gone.
-        let pw = extract_one(
+        let opened = extract_one(
             &archive,
             &dest,
             &["wrong".into(), "secret".into()],
+            None,
+            &Default::default(),
             &mut |_| {},
         )
         .await
         .unwrap();
-        assert_eq!(pw, "secret");
+        assert_eq!(opened.password, "secret");
         assert_eq!(
             std::fs::read_to_string(dest.join("a.txt")).unwrap(),
             "new a"

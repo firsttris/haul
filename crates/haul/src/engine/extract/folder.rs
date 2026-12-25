@@ -6,14 +6,23 @@ use anyhow::{anyhow, Result};
 
 use super::file_names;
 use super::passwords::Attempts;
-use super::volumes::{archive_sets, missing_volumes, ArchiveSet, Loading};
+use super::queue::Gone;
+use super::sets::{archive_sets, ArchiveSet, Loading};
+use super::volumes::missing_volumes;
 use crate::db::{self, status};
 use crate::engine::Engine;
+
+/// Whether an archive held a file called like its volume. On a file system that ignores case that file
+/// has taken the volume's place also when only the case differs.
+fn came_out(volume: &str, names: &[String]) -> bool {
+    let volume = volume.to_lowercase();
+    names.iter().any(|n| n.to_lowercase() == volume)
+}
 
 impl Engine {
     /// Extracts every archive set directly inside `dir` (or only the sets `only`: first volume
     /// and all volumes), reporting the overall percentage under `rel` (the folder relative to
-    /// the done folder).
+    /// the done folder). Waits while another extraction has the folder.
     pub(in crate::engine) async fn extract_dir(
         &self,
         dir: &Path,
@@ -28,6 +37,11 @@ impl Engine {
             Some(sets) => sets,
             None => archive_sets(&file_names(dir).await),
         };
+        let Ok(mut used) = attempts.job.folder(dir).await else {
+            return Err(anyhow!("cancelled"));
+        };
+        let gone = used.meanwhile(&attempts.job);
+        let sets = self.without_used(dir, sets, &gone, package_id).await;
         let (ready, mut errors) = self.complete_only(dir, sets).await;
         let n = ready.len().max(1) as u32;
         self.set_extract_progress(rel, package_id, Some(0));
@@ -42,7 +56,10 @@ impl Engine {
             };
             let run = self.extract_archive(dir, first, package, passwords, attempts, &mut report);
             match run.await {
-                Ok(()) => self.archive_extracted(dir, volumes, package).await,
+                Ok(names) => {
+                    let gone = self.archive_extracted(dir, volumes, &names, package).await;
+                    used.add(gone, &attempts.job);
+                }
                 Err(e) => {
                     errors.push(format!("{first}: {}", e.message));
                     if e.ends_run {
@@ -57,6 +74,29 @@ impl Engine {
             true => Ok(()),
             false => Err(anyhow!(errors.join("\n"))),
         }
+    }
+
+    /// Without the archives another extraction was done with while this one waited for the folder.
+    async fn without_used(
+        &self,
+        dir: &Path,
+        mut sets: Vec<ArchiveSet>,
+        used: &Gone,
+        package_id: Option<i64>,
+    ) -> Vec<ArchiveSet> {
+        if used.is_empty() {
+            return sets;
+        }
+        let there = file_names(dir).await;
+        let before = sets.len();
+        sets.retain(|(first, _)| match used.get(first) {
+            Some(replaced) => !replaced && there.contains(first),
+            None => true,
+        });
+        if sets.len() < before {
+            self.note_extracted(package_id).await;
+        }
+        sets
     }
 
     /// The sets with all their volumes, and what is wrong with the others (JD leaves an
@@ -95,17 +135,26 @@ impl Engine {
 
     /// Marks the package and, if that is on, removes the archive's files and downloads: at once,
     /// so a package of many archives needs less room, and one that fails keeps only its own.
+    /// `names` came out of the archive: one of them can have taken the place of a volume. Returns
+    /// the volumes that are not there any more.
     async fn archive_extracted(
         &self,
         dir: &Path,
         volumes: &[String],
+        names: &[String],
         package: Option<&db::Package>,
-    ) {
+    ) -> Gone {
         self.note_extracted(package.map(|p| p.id)).await;
         let settings = self.extraction_settings(package);
+        let mut gone: Gone = volumes
+            .iter()
+            .filter(|v| came_out(v, names))
+            .map(|v| (v.clone(), true))
+            .collect();
         if settings.delete_archives {
-            for name in volumes {
+            for name in volumes.iter().filter(|v| !came_out(v, names)) {
                 let _ = tokio::fs::remove_file(dir.join(name)).await;
+                gone.insert(name.clone(), false);
             }
         }
         // JD `isDeleteArchiveDownloadlinksAfterExtraction`: the extracted volumes' entries go
@@ -113,13 +162,14 @@ impl Engine {
         if settings.remove_archive_downloads {
             self.remove_finished(dir, volumes).await;
         }
+        gone
     }
 
-    /// Takes the finished downloads called `names` in `dir` off the list.
+    /// Takes the finished downloads called `names` in `dir` off the list. The extraction goes on.
     async fn remove_finished(&self, dir: &Path, names: &[String]) {
         let finished = self.finished_in_dir(dir, names).await;
         let ids: Vec<i64> = finished.into_iter().map(|d| d.id).collect();
-        if let Err(e) = self.delete(&ids).await {
+        if let Err(e) = self.take_off_list(&ids).await {
             tracing::warn!("extract: removing the archive downloads: {e:#}");
         }
     }
@@ -190,6 +240,6 @@ impl Engine {
     pub(super) async fn loading_in(&self, dir: &Path) -> Loading {
         let downloads = self.downloads_in_dir(dir).await.into_iter();
         let loading = downloads.filter(|d| d.status != status::FINISHED);
-        Loading::new(loading.map(|d| d.name))
+        Loading::new(loading.map(|d| d.name), &file_names(dir).await)
     }
 }

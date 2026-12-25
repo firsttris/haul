@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::extract::{
-    missing_volumes, package_passwords, rar_ends, ArchiveSet, Attempts, Loading, Sets,
+    file_names, missing_volumes, package_passwords, rar_ends, ArchiveSet, Attempts, Loading, Sets,
 };
 use super::worker::has_extension;
 use super::Engine;
@@ -45,7 +45,8 @@ impl Engine {
             ..pkg
         };
         let passwords = package_passwords(Some(&quiet));
-        let mut attempts = Attempts::default();
+        let job = self.extractions.begin(Some(package_id), &self.shutdown);
+        let mut attempts = Attempts::new(job);
         for (dir, sets) in self.package_sets(package_id, Sets::Left).await {
             let rel = files::relative(&self.done_dir(), &dir);
             for set in self.complete_sets(&dir, sets).await {
@@ -63,6 +64,8 @@ impl Engine {
                     self.extract_dir(&dir, &rel, Some(&quiet), &passwords, only, &mut attempts);
                 match run.await {
                     Ok(()) => self.mark_extracted(&dir, &volumes).await,
+                    // The package is gone, or goes on after the restart.
+                    Err(_) if attempts.job.cancelled() => return,
                     Err(e) => {
                         tracing::warn!(package_id, "extract early: {e:#}");
                         failed.insert(archive);
@@ -85,7 +88,7 @@ impl Engine {
         let named = loading
             .iter()
             .all(|d| d.online != "unknown" && has_extension(&d.name));
-        let loading = Loading::new(loading.into_iter().map(|d| d.name));
+        let loading = Loading::new(loading.into_iter().map(|d| d.name), &file_names(dir).await);
         sets.into_iter()
             .filter(|(_, volumes)| {
                 loading.volumes(volumes).is_none()

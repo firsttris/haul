@@ -142,7 +142,8 @@ pub(super) async fn wait_for(e: &Engine, id: i64, want: &str) -> Download {
 async fn extraction_guard_covers_parents_and_children() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path()).await;
-    e.extracting
+    e.extractions
+        .progress
         .lock()
         .unwrap()
         .insert("Pkg/Sub".into(), (None, 10));

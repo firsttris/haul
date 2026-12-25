@@ -110,3 +110,98 @@ async fn a_question_nobody_answers_comes_once() {
     );
     e.shutdown().await;
 }
+
+/// Packs `file`, which contains its own name, into `archive`.
+fn pack(seven: &str, dir: &Path, archive: &Path, file: &str) {
+    std::fs::write(dir.join(file), file).unwrap();
+    let ok = std::process::Command::new(seven)
+        .current_dir(dir)
+        .arg("a")
+        .arg(archive)
+        .arg(file)
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+}
+
+/// Two archives whose names differ only in case: both are extracted before "Delete archives"
+/// removes them.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn archives_that_differ_in_case_are_both_extracted() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = engine(dir.path()).await;
+    let settings = Settings {
+        delete_archives: true,
+        ..e.settings()
+    };
+    e.update_settings(settings).await.unwrap();
+    let folder = e.cfg.done_dir.join("Season");
+    let pkg = package(&e).await;
+    for (name, file) in [("A.zip", "one.txt"), ("a.zip", "two.txt")] {
+        pack(&seven, dir.path(), &folder.join(name), file);
+        download(&e, pkg, name, status::FINISHED).await;
+    }
+    e.extract_package(pkg).await.unwrap();
+    let mut files = crate::files::file_names(&folder);
+    files.sort();
+    assert_eq!(files, ["one.txt", "two.txt"]);
+    e.shutdown().await;
+}
+
+/// An archive with a file of its own name inside: what came out of it stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_named_like_its_archive_is_kept() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = engine(dir.path()).await;
+    let settings = Settings {
+        delete_archives: true,
+        ..e.settings()
+    };
+    e.update_settings(settings).await.unwrap();
+    let folder = e.cfg.done_dir.join("Season");
+    let pkg = package(&e).await;
+    pack(&seven, dir.path(), &folder.join("Film.7z"), "Film.7z");
+    download(&e, pkg, "Film.7z", status::FINISHED).await;
+    e.extract_package(pkg).await.unwrap();
+    let kept = std::fs::read_to_string(folder.join("Film.7z")).unwrap();
+    assert_eq!(kept, "Film.7z");
+    e.shutdown().await;
+}
+
+/// On a file system that ignores case `film.7z` out of `Film.7z` takes the archive's place: it
+/// is not deleted then, nor anywhere else.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_named_like_its_archive_but_for_the_case_is_kept() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = engine(dir.path()).await;
+    let settings = Settings {
+        delete_archives: true,
+        ..e.settings()
+    };
+    e.update_settings(settings).await.unwrap();
+    let folder = e.cfg.done_dir.join("Season");
+    let pkg = package(&e).await;
+    pack(&seven, dir.path(), &folder.join("Film.7z"), "film.7z");
+    download(&e, pkg, "Film.7z", status::FINISHED).await;
+    e.extract_package(pkg).await.unwrap();
+    assert!(folder.join("Film.7z").exists());
+    e.shutdown().await;
+}

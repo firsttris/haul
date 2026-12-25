@@ -12,7 +12,7 @@ so Haul lets it do that work.
 Add the video's address like any other link: in the link grabber, or with the
 [browser extension](browser-extension.md) (**Send page to Haul** on the video's page, or
 **Send link to Haul** on a link to it). A link that no hoster plugin takes is shown to yt-dlp
-once. When one of its sites knows the link, the download gets the video's title, its estimated
+once, the links of a package together. When one of its sites knows the link, the download gets the video's title, its estimated
 size and **yt-dlp** in the hoster column; a package holding only that link is named after the
 video. Any other link, a plain file for example, is downloaded the usual way.
 
@@ -63,7 +63,8 @@ current itself:
 - On the first start it copies the image's yt-dlp to `/config/bin/yt-dlp`. Without Docker it
   downloads the program for your system from yt-dlp's releases and checks it against the published
   SHA-256.
-- On every start it runs `yt-dlp -U`, which fetches the latest release when there is one.
+- On every start, and once a day while Haul runs, it runs `yt-dlp -U`, which fetches the latest release
+  when there is one. While a video loads, the daily update waits.
 - **Settings → Videos → Update now** does the same at once, for example when a site stopped
   working.
 

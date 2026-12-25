@@ -2,6 +2,7 @@
 
 mod attempt;
 mod causes;
+mod contents;
 mod folder;
 mod full_disk;
 mod manual;
@@ -10,7 +11,11 @@ mod package_extraction_tests;
 #[cfg(test)]
 mod password_tries_tests;
 mod passwords;
+mod queue;
+#[cfg(all(test, target_os = "linux"))]
+mod queue_tests;
 mod rar;
+mod sets;
 #[cfg(test)]
 mod several_archives_tests;
 mod staging;
@@ -24,11 +29,13 @@ use std::sync::Arc;
 use anyhow::{anyhow, Result};
 
 pub(super) use passwords::{package_passwords, Attempts};
+pub use queue::Queue;
+use sets::archive_sets;
+pub(super) use sets::Loading;
+pub use sets::{is_archive, ArchiveSet};
 pub use tools::available_tools;
 pub(crate) use tools::find_program;
-use volumes::archive_sets;
-pub use volumes::{is_archive, ArchiveSet};
-pub(super) use volumes::{missing_volumes, rar_ends, Loading};
+pub(super) use volumes::{missing_volumes, rar_ends};
 
 use super::Engine;
 use crate::db::{self, status};
@@ -37,7 +44,7 @@ use crate::files;
 use crate::scripts::Event;
 
 /// [`files::file_names`] off the async runtime.
-async fn file_names(dir: &Path) -> Vec<String> {
+pub(super) async fn file_names(dir: &Path) -> Vec<String> {
     let dir = dir.to_path_buf();
     tokio::task::spawn_blocking(move || files::file_names(&dir))
         .await
@@ -51,7 +58,8 @@ pub enum Extraction {
     Nothing,
     /// Its archives were extracted.
     Done,
-    /// Another extraction of the package is running; that one carries on.
+    /// Another extraction of the package is running; that one carries on. Or this one was
+    /// stopped: the package was deleted, or Haul ends.
     Busy,
 }
 
@@ -190,20 +198,6 @@ impl Engine {
         }
     }
 
-    pub(super) async fn resume_pending_extractions(self: Arc<Self>) {
-        let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM packages WHERE extract = 'pending'")
-            .fetch_all(&self.db)
-            .await
-            .unwrap_or_default();
-        for id in ids {
-            if self.waits_for_volumes(id).await {
-                self.drop_pending_extraction(id).await;
-                continue;
-            }
-            self.complete_package(id, true).await;
-        }
-    }
-
     /// The package's archive sets, per folder it downloaded into (its folder and the
     /// subfolders of a crawled folder, each extracted where it is): those with at least one
     /// file the package downloaded, with all their volumes. Another package's archives in the
@@ -264,7 +258,10 @@ impl Engine {
     /// Extracts the package's archives in its folder (see `package_sets`) and records the
     /// result on the package.
     pub async fn extract_package(&self, package_id: i64) -> Result<Extraction> {
-        self.extract_sets(package_id, Sets::All).await
+        let outcome = self.extract_sets(package_id, Sets::All).await;
+        // Also after one that was stopped: the queue may have waited for it.
+        self.check_queue_end().await;
+        outcome
     }
 
     /// Whether nothing is left for the extraction at the end of the package because its archives
@@ -295,9 +292,12 @@ impl Engine {
         .bind(package_id)
         .execute(&self.db)
         .await?;
+        self.events.changed(Topic::Downloads);
+        self.events.changed(Topic::Files);
         Ok(())
     }
 
+    /// For the caller to do afterwards: [`Self::check_queue_end`].
     async fn extract_sets(&self, package_id: i64, which: Sets) -> Result<Extraction> {
         // An archive being extracted early ends first; none starts once this counts as running.
         let mut early_failed = self.early.lock().await;
@@ -320,6 +320,8 @@ impl Engine {
         if groups.is_empty() {
             return Ok(Extraction::Nothing);
         }
+        // Before it counts as running: whoever deletes the package from now on stops it.
+        let mut attempts = Attempts::new(self.extractions.begin(Some(package_id), &self.shutdown));
         let claimed = sqlx::query(
             "UPDATE packages SET extract = 'running', extract_error = NULL
              WHERE id = ? AND (extract IS NULL OR extract != 'running')",
@@ -327,10 +329,10 @@ impl Engine {
         .bind(package_id)
         .execute(&self.db)
         .await?;
-        if claimed.rows_affected() == 0 {
+        if claimed.rows_affected() == 0 || attempts.job.cancelled() {
             return Ok(Extraction::Busy);
         }
-        let completing = self.script_state.completing();
+        let _completing = self.script_state.completing();
         drop(folder);
         drop(early_failed);
         self.events.changed(Topic::Downloads);
@@ -339,8 +341,9 @@ impl Engine {
         }
         let passwords = package_passwords(Some(&pkg));
         let mut errors = Vec::new();
-        let mut attempts = Attempts::default();
+        let mut left = groups.len();
         for (dir, sets) in groups {
+            left -= 1;
             let rel = files::relative(&self.done_dir(), &dir);
             if let Err(e) = self
                 .extract_dir(
@@ -355,24 +358,25 @@ impl Engine {
             {
                 errors.push(format!("{e:#}"));
             }
+            let all_out = left == 0 && errors.is_empty();
+            if attempts.job.cancelled() && !(all_out && self.shutdown.is_cancelled()) {
+                // Deleted; or Haul ends, and `running` goes on after the restart.
+                return Ok(Extraction::Busy);
+            }
             if attempts.hopeless {
                 break;
             }
         }
+        drop(attempts);
         let error = (!errors.is_empty()).then(|| errors.join("\n"));
         self.store_outcome(package_id, error.as_deref()).await?;
-        self.events.changed(Topic::Downloads);
-        self.events.changed(Topic::Files);
-        let outcome = match error {
+        match error {
             Some(e) => {
                 self.package_script_event(Event::ExtractFailed, &pkg, Some(&e));
                 Err(anyhow!(e))
             }
             None => Ok(Extraction::Done),
-        };
-        drop(completing);
-        self.check_queue_end().await;
-        outcome
+        }
     }
 }
 

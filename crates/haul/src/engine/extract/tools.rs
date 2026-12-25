@@ -1,11 +1,13 @@
 //! The extractors: which are installed, how they are called, and a run of one with its progress.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
-use anyhow::Result;
 use regex::Regex;
-use tokio::process::Command;
+use tokio::process::{Child, Command};
+use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -129,6 +131,17 @@ pub(super) fn command(
     cmd
 }
 
+/// Whether `pw` opens `file` in the archive, without writing anything.
+pub(super) fn password_command(tool: &Tool, archive: &Path, pw: &str, file: &str) -> Command {
+    let mut cmd = Command::new(&tool.path);
+    // -spd: no wildcards in the name.
+    cmd.args(["t", "-spd"])
+        .arg(format!("-p{pw}"))
+        .arg(format!("-i!{file}"))
+        .arg(archive);
+    cmd
+}
+
 /// Last `NN%` in a chunk of tool output (7-Zip `-bsp1` and unrar redraw it with `\b`/`\r`).
 fn last_percent(text: &str) -> Option<u8> {
     static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\d{1,3})%").unwrap());
@@ -159,16 +172,74 @@ fn clean(bytes: &[u8]) -> String {
         .join("\n")
 }
 
-/// Runs an extractor, reporting its percentage while it runs.
+/// An extractor without any progress for this long hangs. Generous: a slow NAS is no hang.
+pub(super) const STALLED: Duration = Duration::from_secs(30 * 60);
+/// How long a killed extractor gets to go; one that waits for a dead network drive stays.
+const KILL_TIME: Duration = Duration::from_secs(5);
+
+/// Why an extractor did not come to its own end.
+#[derive(Debug)]
+pub(super) enum Stopped {
+    Cancelled,
+    /// See [`STALLED`].
+    Stalled,
+    /// It did not start, or its output could not be read.
+    Error(std::io::Error),
+}
+
+impl From<std::io::Error> for Stopped {
+    fn from(e: std::io::Error) -> Self {
+        Self::Error(e)
+    }
+}
+
+/// Ends the extractor with everything it started.
+async fn kill(child: &mut Child) {
+    #[cfg(unix)]
+    if let Some(pid) = child.id() {
+        // SAFETY: signals the process group `run_tool` started; no memory involved.
+        unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
+    }
+    let _ = tokio::time::timeout(KILL_TIME, child.kill()).await;
+}
+
+/// Returns once the process neither printed (`printed`: how much it did), read nor wrote anything
+/// for `limit`. Never where the system does not tell what a process reads and writes.
+async fn stalled(pid: Option<u32>, printed: &AtomicUsize, limit: Duration) {
+    let activity = || {
+        let io = std::fs::read_to_string(format!("/proc/{}/io", pid?)).ok()?;
+        Some((io, printed.load(Ordering::Relaxed)))
+    };
+    let mut last = activity();
+    let mut since = Instant::now();
+    loop {
+        tokio::time::sleep(limit / 30).await;
+        let now = activity();
+        if now.is_none() || now != last {
+            last = now;
+            since = Instant::now();
+        } else if since.elapsed() >= limit {
+            return;
+        }
+    }
+}
+
+/// Runs an extractor, reporting its percentage while it runs. `cancel` ends it, and so do
+/// `limit` without any progress (see [`STALLED`]).
 pub(super) async fn run_tool(
     mut cmd: Command,
+    cancel: &CancellationToken,
+    limit: Duration,
     on_progress: &mut (dyn FnMut(u8) + Send),
-) -> Result<Run> {
+) -> Result<Run, Stopped> {
     use tokio::io::AsyncReadExt;
+    #[cfg(unix)]
+    cmd.process_group(0);
     let mut child = cmd
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
         .spawn()?;
     let mut stderr = child.stderr.take().expect("piped stderr");
     let err_task = tokio::spawn(async move {
@@ -178,21 +249,38 @@ pub(super) async fn run_tool(
     });
     let mut stdout = child.stdout.take().expect("piped stdout");
     let mut out = Vec::new();
-    let mut chunk = [0u8; 8192];
-    loop {
-        let n = stdout.read(&mut chunk).await?;
-        if n == 0 {
-            break;
+    let printed = AtomicUsize::new(0);
+    let pid = child.id();
+    let run = async {
+        let mut chunk = [0u8; 8192];
+        loop {
+            let n = stdout.read(&mut chunk).await?;
+            if n == 0 {
+                break;
+            }
+            printed.fetch_add(n, Ordering::Relaxed);
+            if let Some(p) = last_percent(&String::from_utf8_lossy(&chunk[..n])) {
+                on_progress(p);
+            }
+            out.extend_from_slice(&chunk[..n]);
+            if out.len() > 256 * 1024 {
+                out.drain(..out.len() - 64 * 1024);
+            }
         }
-        if let Some(p) = last_percent(&String::from_utf8_lossy(&chunk[..n])) {
-            on_progress(p);
+        Ok(child.wait().await?)
+    };
+    let ended = tokio::select! {
+        ended = run => ended,
+        () = cancel.cancelled() => Err(Stopped::Cancelled),
+        () = stalled(pid, &printed, limit) => Err(Stopped::Stalled),
+    };
+    let status = match ended {
+        Ok(status) => status,
+        Err(stopped) => {
+            kill(&mut child).await;
+            return Err(stopped);
         }
-        out.extend_from_slice(&chunk[..n]);
-        if out.len() > 256 * 1024 {
-            out.drain(..out.len() - 64 * 1024);
-        }
-    }
-    let status = child.wait().await?;
+    };
     let err = err_task.await.unwrap_or_default();
     #[cfg(unix)]
     let signal = std::os::unix::process::ExitStatusExt::signal(&status);
@@ -222,5 +310,26 @@ mod tests {
             Some(46)
         );
         assert_eq!(last_percent("Everything is Ok"), None);
+    }
+
+    async fn run(script: &str, limit: Duration) -> Result<Run, Stopped> {
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c").arg(script);
+        run_tool(cmd, &CancellationToken::new(), limit, &mut |_| {}).await
+    }
+
+    /// One that stands still is stopped; a slow one that prints, reads or writes is not.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn an_extractor_without_progress_is_stopped() {
+        let limit = Duration::from_millis(600);
+        let started = Instant::now();
+        let hung = run("sleep 60 & wait", limit).await;
+        assert!(matches!(hung, Err(Stopped::Stalled)));
+        assert!(started.elapsed() < Duration::from_secs(20));
+        let prints = "for i in 1 2 3 4 5 6; do echo $i; sleep 0.2; done";
+        assert!(run(prints, limit).await.is_ok_and(|r| r.ok));
+        let writes = "for i in 1 2 3 4 5 6; do echo $i > /dev/null; sleep 0.2; done";
+        assert!(run(writes, limit).await.is_ok_and(|r| r.ok));
     }
 }

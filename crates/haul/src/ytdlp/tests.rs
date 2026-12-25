@@ -238,3 +238,32 @@ async fn a_stalled_download_does_not_hang_the_refresh() {
     let s = done.expect("refresh still waits for the stalled download");
     assert!(s.error.is_some() && !s.busy);
 }
+
+/// Haul runs for weeks: its yt-dlp is updated all the same, but not under a video that loads.
+#[tokio::test]
+async fn a_running_haul_updates_yt_dlp_between_videos() {
+    let dir = tempfile::tempdir().unwrap();
+    let bundled = fake(dir.path(), "2026.12.01", "true");
+    let y = Arc::new(ytdlp(dir.path(), None, Some(bundled), None));
+    let updates = || {
+        let calls = calls(dir.path());
+        calls.iter().filter(|c| c.starts_with("-U")).count()
+    };
+    y.refresh().await;
+    let loading = y.program().await.unwrap();
+    let ms = Duration::from_millis;
+    let this = y.clone();
+    let keeper = tokio::spawn(async move { this.keep_current_every(ms(50), ms(20)).await });
+    tokio::time::sleep(ms(600)).await;
+    // The one on start; then the video is in the way.
+    assert_eq!(updates(), 2);
+    drop(loading);
+    for _ in 0..200 {
+        if updates() >= 4 {
+            break;
+        }
+        tokio::time::sleep(ms(25)).await;
+    }
+    assert!(updates() >= 4, "{}", updates());
+    keeper.abort();
+}

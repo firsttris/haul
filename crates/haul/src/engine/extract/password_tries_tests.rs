@@ -22,7 +22,7 @@ const FULL: &str = "Write error in the file film.bin [R]etry, [A]bort";
 fn tool(dir: &Path, name: &str, code: i32, message: &str) {
     let path = dir.join(name);
     let log = dir.join("runs").display().to_string();
-    let script = format!("#!/bin/sh\necho {name} >> '{log}'\necho '{message}' >&2\nexit {code}\n");
+    let script = format!("#!/bin/sh\ncase $1 in l*) exit;; esac\necho {name} >> '{log}'\necho '{message}' >&2\nexit {code}\n");
     std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
@@ -148,6 +148,191 @@ async fn an_archive_named_like_a_full_disk_opens_with_a_saved_password() {
     assert!(packed.status.success());
     let pkg = package(&e).await;
     download(&e, pkg, "No Space Left.7z", status::FINISHED).await;
+    e.extract_package(pkg).await.unwrap();
+    assert!(folder.join("film.txt").exists());
+    e.shutdown().await;
+}
+
+/// 7-Zip that writes down what it is told to do (`x`, `t`).
+fn seven_with_log(dir: &Path, seven: &str) {
+    let script = format!(
+        "#!/bin/sh\necho $1 >> '{}/calls'\nexec '{seven}' \"$@\"\n",
+        dir.display()
+    );
+    std::fs::write(dir.join("7z"), script).unwrap();
+    let mode = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(dir.join("7z"), mode).unwrap();
+    std::env::set_var("HAUL_7Z", dir.join("7z"));
+}
+
+/// A 7z that only stores its files is written as a whole before a wrong password shows: the
+/// passwords are tried on its smallest file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stored_archive_is_extracted_only_with_its_password() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let saved = ["one", "two", "secret"].map(String::from).to_vec();
+    e.set_archive_passwords(saved).await.unwrap();
+    let folder = e.cfg.done_dir.join("Season");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(dir.path().join("film.bin"), [7; 300_000]).unwrap();
+    // Not a pattern for 7-Zip.
+    std::fs::write(dir.path().join("[a]*.nfo"), "nfo").unwrap();
+    let packed = std::process::Command::new(&seven)
+        .current_dir(dir.path())
+        .args(["a", "-mx0", "-psecret", "-spd"])
+        .arg(folder.join("Film.7z"))
+        .args(["film.bin", "[a]*.nfo"])
+        .output()
+        .unwrap();
+    assert!(packed.status.success());
+    let pkg = package(&e).await;
+    download(&e, pkg, "Film.7z", status::FINISHED).await;
+    seven_with_log(dir.path(), &seven);
+    let result = e.extract_package(pkg).await;
+    std::env::remove_var("HAUL_7Z");
+    result.unwrap();
+    assert!(folder.join("film.bin").exists() && folder.join("[a]*.nfo").exists());
+    let calls = std::fs::read_to_string(dir.path().join("calls")).unwrap();
+    let count = |what: &str| calls.lines().filter(|l| *l == what).count();
+    // None, the archive's name and the three saved ones.
+    assert_eq!((count("t"), count("x")), (5, 1));
+    e.shutdown().await;
+}
+
+/// An archive that does not fit is not begun; the next one, which does, is extracted.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archive_without_room_is_not_extracted() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let folder = e.cfg.done_dir.join("Season");
+    std::fs::create_dir_all(&folder).unwrap();
+    let pkg = package(&e).await;
+    for (name, size) in [("large", 3 << 20), ("small", 1000)] {
+        std::fs::write(dir.path().join(name), vec![0; size]).unwrap();
+        let packed = std::process::Command::new(&seven)
+            .current_dir(dir.path())
+            .args(["a", &format!("{}/{name}.zip", folder.display()), name])
+            .output()
+            .unwrap();
+        assert!(packed.status.success());
+        download(&e, pkg, &format!("{name}.zip"), status::FINISHED).await;
+    }
+    let space = crate::disk::Space {
+        total: 100 << 20,
+        free: 2 << 20,
+        device: 1,
+        mount: 1,
+    };
+    *e.faked_space.lock().unwrap() = vec![(folder.clone(), space)];
+    let error = e.extract_package(pkg).await.unwrap_err().to_string();
+    assert!(error.contains("large.zip: ") && error.contains("server_extract_noRoom"));
+    let error = crate::i18n::german(&error);
+    assert!(
+        error.contains("3.0 MB") && error.contains("2.0 MB"),
+        "{error}"
+    );
+    assert!(!folder.join("large").exists() && folder.join("small").exists());
+    e.shutdown().await;
+}
+
+/// A package with one archive that holds `file`; the disk of its folder is `free` bytes away from
+/// being full, `leftover` what a killed Haul left there. Whether it was extracted.
+async fn extracted(archive: &str, file: usize, free: u64, leftover: Option<&str>) -> bool {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let folder = e.cfg.done_dir.join("Season");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(dir.path().join("film.bin"), vec![0; file]).unwrap();
+    let packed = std::process::Command::new(seven().unwrap())
+        .current_dir(dir.path())
+        .arg("a")
+        .arg(folder.join(archive))
+        .arg("film.bin")
+        .output()
+        .unwrap();
+    assert!(packed.status.success());
+    let pkg = package(&e).await;
+    download(&e, pkg, archive, status::FINISHED).await;
+    if let Some(name) = leftover {
+        std::fs::create_dir(folder.join(name)).unwrap();
+        std::fs::write(folder.join(name).join("film.bin"), "half").unwrap();
+    }
+    let space = crate::disk::Space {
+        total: 100 << 20,
+        free,
+        device: 1,
+        mount: 1,
+    };
+    *e.faked_space.lock().unwrap() = vec![(folder.clone(), space)];
+    let done = e.extract_package(pkg).await.is_ok();
+    if let Some(name) = leftover {
+        assert!(!folder.join(name).exists(), "the leftovers take the room");
+    }
+    assert_eq!(folder.join("film.bin").exists(), done);
+    e.shutdown().await;
+    done
+}
+
+/// Downloads keep a hundredth of the disk free; an archive may use it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archive_that_just_fits_is_extracted() {
+    let _path = extract::PATH_LOCK.lock().await;
+    if seven().is_none() {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    }
+    assert!(extracted("film.7z", 3000, 3000, None).await);
+    assert!(!extracted("film.7z", 3000, 2999, None).await);
+}
+
+/// Haul was killed while it extracted: what is left of that goes before anyone looks for room.
+#[tokio::test(flavor = "multi_thread")]
+async fn leftovers_do_not_take_the_room() {
+    let _path = extract::PATH_LOCK.lock().await;
+    if seven().is_none() {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    }
+    let leftover = Some(".haul-extract-film.7z");
+    assert!(!extracted("film.7z", 3000, 10, leftover).await);
+}
+
+/// The comment of an archive says nothing about its size, whatever it looks like.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_comment_that_looks_like_the_list_is_not_believed() {
+    let _path = extract::PATH_LOCK.lock().await;
+    if seven().is_none() {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let folder = e.cfg.done_dir.join("Season");
+    std::fs::create_dir_all(&folder).unwrap();
+    let zip = "import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1], 'w')
+z.writestr('film.txt', 'film')
+z.comment = b'Release\\n----------\\nPath = x\\nSize = 9999999999999999\\n'
+z.close()";
+    let packed = std::process::Command::new("python3")
+        .args(["-I", "-c", zip])
+        .arg(folder.join("film.zip"))
+        .status()
+        .unwrap();
+    assert!(packed.success());
+    let pkg = package(&e).await;
+    download(&e, pkg, "film.zip", status::FINISHED).await;
     e.extract_package(pkg).await.unwrap();
     assert!(folder.join("film.txt").exists());
     e.shutdown().await;

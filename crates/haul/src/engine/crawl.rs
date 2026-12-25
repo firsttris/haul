@@ -229,8 +229,8 @@ impl Engine {
             let pkg = db::get_package(&self.db, pkg_id).await;
             pkg.is_ok_and(|p| p.is_some_and(|p| !p.collector))
         };
-        let completing = if started().await {
-            Some(self.script_state.completing())
+        let crawling = if started().await {
+            Some(self.script_state.crawling())
         } else {
             None
         };
@@ -238,10 +238,10 @@ impl Engine {
             tracing::warn!(pkg_id, "crawl: {e:#}");
         }
         // Started meanwhile.
-        if completing.is_none() && started().await {
+        if crawling.is_none() && started().await {
             self.script_state.ended();
         }
-        drop(completing);
+        drop(crawling);
         self.check_queue_end().await;
     }
 

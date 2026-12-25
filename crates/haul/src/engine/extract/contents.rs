@@ -1,0 +1,242 @@
+//! What is in an archive, before anything is extracted: whether it fits on the disk, and a small
+//! file to try passwords on.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Stdio;
+use std::time::Duration;
+
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::Command;
+
+use super::attempt::Failed;
+use super::tools::{available_tools, is_rar, Kind, Tool};
+use crate::disk::human;
+use crate::engine::Engine;
+
+/// A list that takes longer is done without.
+const LIST_TIME: Duration = Duration::from_secs(60);
+/// A larger file would take as long as the archive itself.
+const SMALL: u64 = 16 << 20;
+
+/// Empty where the archive does not tell, e.g. because its names are encrypted, or where its list
+/// cannot be trusted.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Contents {
+    size: Option<u64>,
+    /// A small file whose password 7-Zip can check alone. In a 7z that only stores its files a wrong
+    /// password shows at the end of each: all of the archive is written before. (Compressed data
+    /// or a ZIP fails at once.)
+    pub(super) sample: Option<String>,
+}
+
+/// Reads the list of 7-Zip (`l -slt`) or unrar (`lt`) line by line.
+#[derive(Default)]
+struct List {
+    /// Past the header.
+    files: bool,
+    /// The archive or a file in it has a comment. It can look like the list, so nothing is
+    /// believed.
+    comment: bool,
+    solid: bool,
+    name: String,
+    /// By name: unrar lists a file once per volume it is in.
+    sizes: HashMap<String, u64>,
+    size: u64,
+    encrypted: bool,
+    sample: Option<(u64, String)>,
+}
+
+impl List {
+    fn line(&mut self, line: &str) {
+        let line = line.trim();
+        if !self.files {
+            self.comment |= line.starts_with("Comment =") || line == "Archive comment:";
+            self.solid |= line == "Solid = +";
+            self.files = line == "----------" || line.starts_with("Details: ");
+            return;
+        }
+        // unrar shows it again for each volume; 7-Zip puts one of several lines in braces.
+        self.comment |= line == "Archive comment:" || line == "{";
+        if let Some((key, value)) = line.split_once(" = ").or_else(|| line.split_once(": ")) {
+            match key {
+                "Path" | "Name" => {
+                    self.name = value.to_string();
+                    self.encrypted = false;
+                    self.size = 0;
+                }
+                "Size" => {
+                    self.size = value.parse().unwrap_or(0);
+                    self.sizes.insert(self.name.clone(), self.size);
+                }
+                "Comment" if line.contains(" = ") => self.comment = true,
+                "Encrypted" => self.encrypted = value == "+",
+                "Method" if value.starts_with("Copy") => self.stored(),
+                _ => {}
+            }
+        }
+    }
+
+    fn stored(&mut self) {
+        let smallest = self.sample.as_ref().is_none_or(|(s, _)| self.size < *s);
+        if self.encrypted && !self.solid && (1..=SMALL).contains(&self.size) && smallest {
+            self.sample = Some((self.size, self.name.clone()));
+        }
+    }
+
+    fn contents(self) -> Contents {
+        if self.comment {
+            return Contents::default();
+        }
+        let sum = |sum: u64, size: &u64| sum.saturating_add(*size);
+        Contents {
+            size: (!self.sizes.is_empty()).then(|| self.sizes.values().fold(0, sum)),
+            sample: self.sample.map(|(_, name)| name),
+        }
+    }
+}
+
+fn list_command(tool: &Tool, archive: &Path) -> Option<Command> {
+    let mut cmd = Command::new(&tool.path);
+    match tool.kind {
+        Kind::SevenZip => cmd.args(["l", "-slt", "-p"]),
+        // -v: with the files of the other volumes.
+        Kind::Unrar => cmd.args(["lt", "-v", "-p-"]),
+        Kind::Unar => return None,
+    };
+    cmd.arg(archive);
+    Some(cmd)
+}
+
+/// Only what the first extractor for the archive can list.
+pub(super) async fn contents(archive: &Path) -> Contents {
+    let list = async {
+        let mut tools = available_tools().into_iter();
+        let tool = tools.find(|t| t.kind != Kind::Unrar || is_rar(archive))?;
+        let mut child = list_command(&tool, archive)?
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .ok()?;
+        let mut lines = BufReader::new(child.stdout.take()?).split(b'\n');
+        let mut list = List::default();
+        while let Some(line) = lines.next_segment().await.ok()? {
+            list.line(&String::from_utf8_lossy(&line));
+        }
+        let listed = child.wait().await.ok()?.success();
+        listed.then(|| list.contents())
+    };
+    let list = tokio::time::timeout(LIST_TIME, list).await;
+    list.ok().flatten().unwrap_or_default()
+}
+
+impl Engine {
+    /// An archive that does not fit is not begun; a smaller one after it may still fit.
+    pub(super) async fn fits_into(&self, dir: &Path, contents: &Contents) -> Result<(), Failed> {
+        let (Some(needed), Some(free)) = (contents.size, self.free_in(dir).await) else {
+            return Ok(());
+        };
+        if needed <= free {
+            return Ok(());
+        }
+        Err(Failed {
+            message: crate::msg!(
+                "server_extract_noRoom",
+                path = dir.display(),
+                needed = human(needed),
+                free = human(free)
+            ),
+            wrong_password: false,
+            ends_run: false,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(text: &str) -> Contents {
+        let mut list = List::default();
+        text.lines().for_each(|l| list.line(l));
+        list.contents()
+    }
+
+    /// 7-Zip 23.01; p7zip 16.02 prints the same fields.
+    #[test]
+    fn list_of_7zip() {
+        let text = "Listing archive: p.7z\n--\nPath = p.7z\nType = 7z\nPhysical Size = 200241\n\
+                    Method = Copy 7zAES\nSolid = -\nBlocks = 2\n\n----------\nPath = film.bin\n\
+                    Size = 200000000\nPacked Size = 200000000\nEncrypted = +\nMethod = Copy 7zAES:19\n\
+                    Block = 0\n\nPath = sub/small = 1.nfo\nSize = 3\nPacked Size = 16\nEncrypted = +\n\
+                    Method = Copy 7zAES:19\nBlock = 1\n";
+        let small = Some("sub/small = 1.nfo".to_string());
+        let size = Some(200_000_003);
+        assert_eq!(
+            read(text),
+            Contents {
+                size,
+                sample: small
+            }
+        );
+        // In a solid block it comes only after the large one; compressed data fails at once.
+        for other in [
+            text.replace("Solid = -", "Solid = +"),
+            text.replace("Copy 7zAES", "LZMA2:24 7zAES"),
+            text.replace("Encrypted = +", "Encrypted = -"),
+        ] {
+            assert_eq!(read(&other), Contents { size, sample: None });
+        }
+    }
+
+    /// 7-Zip 23.01 on a ZIP: what a comment holds is not the list, also of a file in it.
+    #[test]
+    fn a_list_with_a_comment_is_not_believed() {
+        let list = |archive: &str, file: &str| {
+            read(&format!(
+                "--\nPath = a.zip\nType = zip\n{archive}\n----------\nPath = film.txt\n\
+                 Size = 5\nEncrypted = -\nComment = {file}\nMethod = Store\n"
+            ))
+        };
+        assert_eq!(list("", "").size, Some(5));
+        let several = "\n{\nRelease\n----------\nPath = x\nSize = 99\n}\n";
+        assert_eq!(
+            list(&format!("Comment = {several}"), ""),
+            Contents::default()
+        );
+        assert_eq!(list("Comment = Release\n", ""), Contents::default());
+        assert_eq!(list("", several), Contents::default());
+        assert_eq!(list("", "Size = 99"), Contents::default());
+    }
+
+    #[test]
+    fn sizes_past_any_disk_do_not_overflow() {
+        let max = u64::MAX;
+        let text = format!("----------\nPath = a\nSize = {max}\n\nPath = b\nSize = {max}\n");
+        assert_eq!(read(&text).size, Some(max));
+    }
+
+    /// unrar 6.11 and 7.00: a file in two volumes, a comment in front.
+    #[test]
+    fn list_of_unrar() {
+        let file = "        Name: film.bin\n        Type: File\n        Size: 200000\n Packed size: 99000\n";
+        let text = format!(
+            "UNRAR 7.00 freeware\n\nArchive: a.part1.rar\n\
+             Details: RAR 5, volume\n\n{file}\nArchive: a.part2.rar\nDetails: RAR 5, volume\n\n{file}\n\
+                     Name: small.nfo\n        Size: 3\n"
+        );
+        assert_eq!(read(&text).size, Some(200_003));
+        let comment =
+            "\nArchive comment:\nDetails: x\nName: x\nSize: 999999999999\n\nArchive: a.part";
+        for volume in ["1", "2"] {
+            let text = text.replace(
+                &format!("\nArchive: a.part{volume}"),
+                &format!("{comment}{volume}"),
+            );
+            assert_eq!(read(&text), Contents::default());
+        }
+        assert_eq!(read("Incorrect password for hp.rar\n"), Contents::default());
+    }
+}

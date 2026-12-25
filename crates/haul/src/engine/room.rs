@@ -136,6 +136,24 @@ impl Engine {
         self.faked_clones.load(Ordering::Relaxed)
     }
 
+    /// What is free for `dir`, down to the last byte, if its disk tells.
+    pub(super) async fn free_in(&self, dir: &Path) -> Option<u64> {
+        #[cfg(test)]
+        if let Some((_, s)) = self
+            .faked_space
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(p, _)| p == dir)
+        {
+            return Some(s.free);
+        }
+        let dir = dir.to_path_buf();
+        let look = tokio::task::spawn_blocking(move || crate::disk::space(&dir));
+        let space = tokio::time::timeout(DISK_TIMEOUT, look).await;
+        space.ok()?.ok()?.map(|s| s.free)
+    }
+
     #[cfg(not(test))]
     fn space(&self, path: &Path) -> Option<Space> {
         crate::disk::space(path)

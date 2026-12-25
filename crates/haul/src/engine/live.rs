@@ -15,7 +15,7 @@ impl Engine {
         package_id: Option<i64>,
         percent: Option<u8>,
     ) {
-        let mut map = self.extracting.lock().unwrap();
+        let mut map = self.extractions.progress.lock().unwrap();
         match percent {
             Some(p) => {
                 map.insert(rel.to_string(), (package_id, p));
@@ -27,7 +27,12 @@ impl Engine {
     }
 
     pub fn extract_progress_of(&self, rel: &str) -> Option<u8> {
-        self.extracting.lock().unwrap().get(rel).map(|(_, p)| *p)
+        self.extractions
+            .progress
+            .lock()
+            .unwrap()
+            .get(rel)
+            .map(|(_, p)| *p)
     }
 
     /// Whether an extraction runs in `rel` (relative to the done folder, as
@@ -36,16 +41,17 @@ impl Engine {
         let within = |inner: &str, outer: &str| {
             outer.is_empty() || inner == outer || inner.starts_with(&format!("{outer}/"))
         };
-        self.extracting
+        self.extractions
+            .progress
             .lock()
             .unwrap()
             .keys()
             .any(|k| within(k, rel) || within(rel, k))
     }
 
-    /// Whether any extraction runs.
+    /// Whether any extraction runs or waits for its turn.
     pub(crate) fn extraction_running(&self) -> bool {
-        !self.extracting.lock().unwrap().is_empty()
+        !self.extractions.is_empty() || !self.extractions.progress.lock().unwrap().is_empty()
     }
 
     pub(super) async fn progress_loop(self: Arc<Self>) {
@@ -93,7 +99,8 @@ impl Engine {
             }
             *self.speeds.lock().unwrap() = items.iter().map(|i| (i.id, i.speed)).collect();
             let extract: Vec<ExtractProgress> = self
-                .extracting
+                .extractions
+                .progress
                 .lock()
                 .unwrap()
                 .iter()

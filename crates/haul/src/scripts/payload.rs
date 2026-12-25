@@ -2,14 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{Event, PAYLOAD_VERSION};
 use crate::captcha::Waiting;
 use crate::db;
 use crate::util::now_ms;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PackageInfo {
     pub id: i64,
     pub name: String,
@@ -17,7 +17,7 @@ pub struct PackageInfo {
     pub folder: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileInfo {
     pub id: i64,
     pub name: String,
@@ -29,7 +29,7 @@ pub struct FileInfo {
     pub url: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CaptchaInfo {
     /// `recaptcha`, `hcaptcha`, `turnstile`, `image` or `grid`.
     pub kind: String,
@@ -41,11 +41,15 @@ pub struct CaptchaInfo {
     pub expires: String,
 }
 
+/// Not spelled out in `Payload`: serde would want to borrow it from the JSON.
+type EventName = &'static str;
+
 /// An event as a script gets it. Neither passwords nor account data are part of it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Payload {
     pub version: u32,
-    pub event: &'static str,
+    #[serde(deserialize_with = "known_event")]
+    pub event: EventName,
     /// UTC, ISO 8601.
     pub time: String,
     /// Not for `queue.*`, which belong to no package, nor for a captcha of a login.
@@ -63,11 +67,17 @@ pub struct Payload {
     #[serde(skip)]
     pub message: Option<String>,
     /// Set for a run started with the Test button.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub test: bool,
     /// Where the script runs: the done folder.
     #[serde(skip)]
     pub cwd: PathBuf,
+}
+
+fn known_event<'de, D: Deserializer<'de>>(d: D) -> Result<&'static str, D::Error> {
+    let name = String::deserialize(d)?;
+    let event = Event::parse(&name).map(Event::name);
+    event.ok_or_else(|| serde::de::Error::custom(name))
 }
 
 impl Payload {

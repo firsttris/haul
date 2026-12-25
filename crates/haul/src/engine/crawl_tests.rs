@@ -180,6 +180,23 @@ async fn crawl_respects_changes_made_meanwhile() {
     e.shutdown().await;
 }
 
+/// It starts over after the restart; waiting for it, a container would be killed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_does_not_wait_for_a_folder_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), folder_plugin(dir.path()).await).await;
+    e.add_links(AddLinks {
+        links: "https://folder.test/d/slow".into(),
+        start: true,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let stop = tokio::time::timeout(Duration::from_secs(5), e.shutdown()).await;
+    assert!(stop.is_ok(), "the stop waits");
+}
+
 /// A plugin whose `crawl` takes a second, like a slow hoster.
 async fn folder_plugin(dir: &std::path::Path) -> PluginManager {
     let plugin_dir = dir.join("plugins");
@@ -188,7 +205,7 @@ async fn folder_plugin(dir: &std::path::Path) -> PluginManager {
         plugin_dir.join("folder.js"),
         r#"var __plugin = { default: { id: "folder", version: 1, matches: [/https?:\/\/folder\.test\//],
             async crawl(link, ctx) {
-                await ctx.wait(1);
+                await ctx.wait(link.endsWith("/slow") ? 30 : 1);
                 if (link.endsWith("/gone")) { const e = new Error("Ordner gelöscht"); e.haulKind = "offline"; throw e; }
                 return { packageName: "My Folder", files: [
                     { url: "https://folder.test/f#file=1", name: "a.part1.rar", size: 100 },

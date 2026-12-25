@@ -6,7 +6,7 @@ use std::sync::Arc;
 use anyhow::{anyhow, Result};
 
 use super::passwords::{package_passwords, Attempts};
-use super::volumes::{archive_set, ArchiveSet};
+use super::sets::{archive_set, ArchiveSet};
 use crate::db;
 use crate::engine::Engine;
 use crate::events::Topic;
@@ -63,43 +63,61 @@ impl Engine {
                 ));
             }
         }
+        // All of them from now on: those that wait count as being extracted too.
+        for (dir, _) in &jobs {
+            let folder = files::relative(&self.done_dir(), dir);
+            self.set_extract_progress(&folder, None, Some(0));
+        }
         let this = self.clone();
         tokio::spawn(async move {
-            for (dir, set) in jobs {
+            let mut jobs = std::collections::VecDeque::from(jobs);
+            while let Some((dir, set)) = jobs.pop_front() {
                 let folder = files::relative(&this.done_dir(), &dir);
-                let package = this.package_for_dir(&dir).await;
-                let result = match (package, set) {
-                    (Some(id), None) => this.extract_package(id).await.map(|_| ()),
-                    (package, set) => {
-                        let package = match package {
-                            Some(id) => db::get_package(&this.db, id).await.ok().flatten(),
-                            None => None,
-                        };
-                        let passwords = package_passwords(package.as_ref());
-                        let only = set.map(|s| vec![s]);
-                        this.extract_dir(
-                            &dir,
-                            &folder,
-                            package.as_ref(),
-                            &passwords,
-                            only,
-                            &mut Attempts::default(),
-                        )
-                        .await
-                    }
-                };
-                let mut errors = this.folder_errors.lock().unwrap();
-                match result {
-                    Ok(()) => errors.remove(&folder),
-                    Err(e) => errors.insert(folder.clone(), format!("{e:#}")),
-                };
-                drop(errors);
+                this.extract_selected(&dir, &folder, set).await;
+                let more = jobs.iter().any(|(d, _)| *d == dir);
+                this.set_extract_progress(&folder, None, more.then_some(0));
                 this.events.changed(Topic::Files);
             }
             // The queue may have waited for it.
             this.check_queue_end().await;
         });
         Ok(())
+    }
+
+    /// One folder, or one archive in it, and what the Done view says about it afterwards.
+    async fn extract_selected(&self, dir: &Path, folder: &str, set: Option<ArchiveSet>) {
+        let package = self.package_for_dir(dir).await;
+        let result = match (package, set) {
+            (Some(id), None) => self.extract_package(id).await.map(|_| ()),
+            (package, set) => {
+                let package = match package {
+                    Some(id) => db::get_package(&self.db, id).await.ok().flatten(),
+                    None => None,
+                };
+                let passwords = package_passwords(package.as_ref());
+                let only = set.map(|s| vec![s]);
+                let id = package.as_ref().map(|p| p.id);
+                let mut attempts = Attempts::new(self.extractions.begin(id, &self.shutdown));
+                let run = self.extract_dir(
+                    dir,
+                    folder,
+                    package.as_ref(),
+                    &passwords,
+                    only,
+                    &mut attempts,
+                );
+                let result = run.await;
+                if attempts.job.cancelled() {
+                    return;
+                }
+                result
+            }
+        };
+        let mut errors = self.folder_errors.lock().unwrap();
+        match result {
+            Ok(()) => errors.remove(folder),
+            Err(e) => errors.insert(folder.to_string(), format!("{e:#}")),
+        };
     }
 
     /// The package whose folder `dir` is, if any.

@@ -16,15 +16,16 @@ mod run;
 pub(crate) mod tests;
 #[cfg(test)]
 mod tests_languages;
+mod waiting;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Weak};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
 use sqlx::FromRow;
 use tokio::sync::{mpsc, Semaphore};
-use tokio::task::JoinSet;
 
 pub use api::routes;
 pub use payload::Payload;
@@ -133,44 +134,24 @@ struct Inner {
     events: Events,
     dir: PathBuf,
     slots: Semaphore,
-    queue: mpsc::UnboundedSender<Job>,
-}
-
-/// An event waiting for its scripts to run.
-struct Job {
-    payload: Payload,
-    timeout: Duration,
-}
-
-/// Takes the queued events one at a time: the scripts of one event (at most [`CONCURRENT`] at
-/// once) all end before the next event starts. It stops once the `Scripts` are gone.
-async fn sequence(scripts: Weak<Inner>, mut jobs: mpsc::UnboundedReceiver<Job>) {
-    while let Some(Job { payload, timeout }) = jobs.recv().await {
-        let Some(inner) = scripts.upgrade() else {
-            return;
-        };
-        let this = Scripts(inner);
-        let mut running = JoinSet::new();
-        for script in this.listeners(payload.event).await {
-            running.spawn(this.clone().run(script, payload.clone(), timeout));
-        }
-        while running.join_next().await.is_some() {}
-    }
+    queue: mpsc::UnboundedSender<waiting::Incoming>,
+    stopping: AtomicBool,
 }
 
 impl Scripts {
     pub fn new(db: Db, events: Events, dir: PathBuf) -> Self {
         // So the folder is there to put scripts into (a volume mounted at /config shows it).
         let _ = std::fs::create_dir_all(&dir);
-        let (queue, jobs) = mpsc::unbounded_channel();
+        let (queue, events_in) = mpsc::unbounded_channel();
         let inner = Arc::new(Inner {
             db,
             events,
             dir,
             slots: Semaphore::new(CONCURRENT),
             queue,
+            stopping: AtomicBool::new(false),
         });
-        tokio::spawn(sequence(Arc::downgrade(&inner), jobs));
+        waiting::start(Arc::downgrade(&inner), events_in);
         Self(inner)
     }
 
@@ -211,7 +192,10 @@ impl Scripts {
     /// script sees `queue.started` before `package.started` and `download.started` before
     /// `download.finished`.
     pub fn dispatch(&self, payload: Payload, timeout: Duration) {
-        let _ = self.0.queue.send(Job { payload, timeout });
+        let _ = self
+            .0
+            .queue
+            .send(waiting::Incoming::Event(Box::new(payload), timeout));
     }
 
     /// The scripts that are enabled and listen to an event, in the folder's order.

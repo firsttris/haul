@@ -6,20 +6,66 @@ use std::sync::LazyLock;
 use anyhow::Result;
 use regex::Regex;
 
-use super::attempt::{extract_one, Failed};
+use super::attempt::{extract_one, remove, Failed, Opened};
+use super::contents::{contents, Contents};
+use super::queue::Job;
+use super::staging::staging_dir;
 use crate::db;
 use crate::engine::Engine;
 use crate::events::Topic;
 
 /// What the archives of one extraction learn from each other.
-#[derive(Default)]
 pub(in crate::engine) struct Attempts {
+    pub(in crate::engine) job: Job,
     /// The password that opened the last archive.
     pub(super) last_success: Option<String>,
     /// Nobody answered the question for a password: the next archive does not ask again.
     pub(super) unanswered: bool,
     /// The next archive would fail like the last one (`Failed::ends_run`).
     pub(in crate::engine) hopeless: bool,
+}
+
+impl Attempts {
+    pub(in crate::engine) fn new(job: Job) -> Self {
+        Self {
+            job,
+            last_success: None,
+            unanswered: false,
+            hopeless: false,
+        }
+    }
+
+    async fn look_into(&self, archive: &Path) -> Result<Contents, Failed> {
+        let Ok(_turn) = self.job.turn().await else {
+            return Err(Failed::cancelled());
+        };
+        let list = self.job.or_cancelled(contents(archive)).await;
+        list.map_err(|_| Failed::cancelled())
+    }
+
+    /// Tries the passwords when it is this archive's turn.
+    async fn try_all(
+        &self,
+        archive: &Path,
+        dir: &Path,
+        passwords: &[String],
+        contents: &Contents,
+        on_progress: &mut (dyn FnMut(u8) + Send),
+    ) -> Result<Opened, Failed> {
+        let Ok(_turn) = self.job.turn().await else {
+            return Err(Failed::cancelled());
+        };
+        let sample = contents.sample.as_deref();
+        extract_one(
+            archive,
+            dir,
+            passwords,
+            sample,
+            &self.job.cancel,
+            on_progress,
+        )
+        .await
+    }
 }
 
 /// The archive's name without volume and type (`x.part01.rar`, `x.7z.001` → `x`), which JD
@@ -83,6 +129,7 @@ impl Engine {
     /// ExtractPasswordDialog in ExtractionListenerList). JD asks once; Haul asks again after a
     /// wrong answer, up to three times like for download passwords. The password that opened
     /// it goes to the front of the archive password list (JD ExtractionExtension.addPassword).
+    /// Returns what came out of the archive.
     pub(super) async fn extract_archive(
         &self,
         dir: &Path,
@@ -91,18 +138,19 @@ impl Engine {
         package_passwords: &[String],
         attempts: &mut Attempts,
         on_progress: &mut (dyn FnMut(u8) + Send),
-    ) -> Result<(), Failed> {
+    ) -> Result<Vec<String>, Failed> {
         let archive = dir.join(file);
+        let contents = attempts.look_into(&archive).await?;
+        // What a killed Haul left of this archive would take its room.
+        remove(&staging_dir(&archive, dir)).await;
+        self.fits_into(dir, &contents).await?;
         let mut known = candidates(package_passwords, file, &self.archive_passwords().await);
         prefer_success(&mut known, attempts.last_success.as_deref());
-        let mut failed = match extract_one(&archive, dir, &known, on_progress).await {
-            Ok(pw) => {
-                self.remember_archive_password(&pw).await;
-                if !pw.is_empty() {
-                    attempts.last_success = Some(pw);
-                }
-                return Ok(());
-            }
+        let mut failed = match attempts
+            .try_all(&archive, dir, &known, &contents, on_progress)
+            .await
+        {
+            Ok(opened) => return Ok(self.opened(opened, attempts).await),
             Err(f) => f,
         };
         let ask = self.extraction_settings(package).ask_archive_password && !attempts.unanswered;
@@ -114,22 +162,27 @@ impl Engine {
         }
         let name = package.map(|p| p.name.as_str());
         for attempt in 0..3 {
-            let pw = match asker.ask_archive_password(file, name, attempt > 0).await {
-                Ok(pw) => pw,
+            let asked = asker.ask_archive_password(file, name, attempt > 0);
+            let pw = match attempts.job.or_cancelled(asked).await {
+                Err(_) => return Err(Failed::cancelled()),
+                Ok(Ok(pw)) => pw,
                 // Cancelled or no answer in time: the failure as it was.
-                Err(_) => {
+                Ok(Err(_)) => {
                     attempts.unanswered = true;
                     break;
                 }
             };
-            match extract_one(&archive, dir, std::slice::from_ref(&pw), on_progress).await {
-                Ok(pw) => {
-                    self.remember_archive_password(&pw).await;
-                    if !pw.is_empty() {
-                        attempts.last_success = Some(pw);
-                    }
-                    return Ok(());
-                }
+            match attempts
+                .try_all(
+                    &archive,
+                    dir,
+                    std::slice::from_ref(&pw),
+                    &contents,
+                    on_progress,
+                )
+                .await
+            {
+                Ok(opened) => return Ok(self.opened(opened, attempts).await),
                 Err(f) => {
                     let again = f.wrong_password;
                     failed = f;
@@ -140,6 +193,14 @@ impl Engine {
             }
         }
         Err(failed)
+    }
+
+    async fn opened(&self, opened: Opened, attempts: &mut Attempts) -> Vec<String> {
+        self.remember_archive_password(&opened.password).await;
+        if !opened.password.is_empty() {
+            attempts.last_success = Some(opened.password);
+        }
+        opened.names
     }
 
     /// The archive password list (Settings → Archive passwords).

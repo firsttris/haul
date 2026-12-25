@@ -149,8 +149,23 @@ impl Engine {
         )
     }
 
-    /// Removes downloads and their partial files. Finished files stay on disk.
+    /// Removes downloads and their partial files. Finished files stay on disk; the extraction of
+    /// a package that is gone with them ends.
     pub async fn delete(&self, ids: &[i64]) -> Result<()> {
+        let packages = self.take_off_list(ids).await?;
+        let mut gone = Vec::new();
+        for package in packages {
+            if db::get_package(&self.db, package).await?.is_none() {
+                gone.push(package);
+            }
+        }
+        self.extractions.cancel(&gone);
+        Ok(())
+    }
+
+    /// [`Self::delete`] for what is done: a running extraction goes on. Returns the packages the
+    /// downloads were in.
+    pub(super) async fn take_off_list(&self, ids: &[i64]) -> Result<Vec<i64>> {
         // The rows first, all at once: while the workers stop, nothing can start one of them
         // again, and the slot of the first does not go to the next that waits.
         let mut tx = self.db.begin().await?;
@@ -202,7 +217,7 @@ impl Engine {
         self.forget_parts(&done).await?;
         self.check_queue_end().await;
         self.events.changed(Topic::Downloads);
-        Ok(())
+        Ok(packages.iter().map(|p| p.id).collect())
     }
 
     /// Removes what a deleted download has loaded so far, `copy` too. Returns whether all is gone.
@@ -252,7 +267,8 @@ impl Engine {
             let only: HashSet<_> = only.iter().collect();
             ids.retain(|id| only.contains(id));
         }
-        self.delete(&ids).await
+        self.take_off_list(&ids).await?;
+        Ok(())
     }
 }
 
