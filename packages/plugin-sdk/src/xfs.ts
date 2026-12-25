@@ -244,6 +244,13 @@ export function parseDate(text: string | undefined): number | undefined {
   return undefined;
 }
 
+/** Path and `op` of an address for an error text; the rest of the query can hold a key. */
+function pagePath(url: string): string {
+  const path = url.replace(/^https?:\/\/[^/]+/, '').replace(/[?#].*$/, '');
+  const op = match(url, /[?&](op=\w+)/);
+  return op ? `${path}?${op}` : path;
+}
+
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -458,7 +465,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     }
     const siteError = match(html, /class=["'][^"']*(?:\berr\b|alert-danger)[^"']*["'][^>]*>\s*([^<]{3,})</i);
     const path = steps.join(' → ');
-    const hops = redirects.map((r) => r.replace(/^https?:\/\/[^/]+/, '')).join(' → ');
+    const hops = redirects.map(pagePath).join(' → ');
     throw new TemporaryError({
       de:
         `${cfg.name}: Direktlink nicht gefunden (${steps.length ? `nach ${path}` : 'kein Download-Formular'}, HTTP ${res.status}` +
@@ -520,7 +527,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     }
     // Like JD: sites comment out the logout button for expired sessions, so ignore comments and scripts.
     if (res.status === 200 && !/op=login|\/login/i.test(res.url) && loggedIn(res)) return res;
-    const where = `HTTP ${res.status}, ${res.url.replace(/^https?:\/\/[^/]+/, '')}`;
+    const where = `HTTP ${res.status}, ${pagePath(res.url)}`;
     lastAccountDetail = { de: `Kontoseite: ${where}`, en: `account page: ${where}` };
     return null;
   }
@@ -1005,7 +1012,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
           if (!isSitePage(target) || directs.some((p) => p.test(`"${target}"`))) return direct(target);
           if (/[?&]op=payments|\/upgrade|\/premium/i.test(target)) {
             // JD's isPremiumOnlyURL: the site does not treat this session as premium right now.
-            const where = target.replace(/^https?:\/\/[^/]+/, '');
+            const where = pagePath(target);
             throw new AccountError({
               de:
                 `${cfg.name} leitet zur Premium-Kaufseite um (${where}): ` +

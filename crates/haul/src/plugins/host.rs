@@ -274,7 +274,10 @@ async fn fetch_image(
         .and_then(|v| v.to_str().ok())
         .map(|v| v.split(';').next().unwrap_or("").trim().to_lowercase());
     let mut bytes = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(hide_address)? {
+    // The error of a piece does not know its address.
+    let at = resp.url().clone();
+    let broken = |e: reqwest::Error| hide_address(e.with_url(at.clone()));
+    while let Some(chunk) = resp.chunk().await.map_err(broken)? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() > MAX_CAPTCHA_IMAGE {
             return Err(anyhow!("too big (over {MAX_CAPTCHA_IMAGE} bytes)"));
