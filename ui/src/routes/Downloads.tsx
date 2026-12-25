@@ -61,9 +61,9 @@ export function DownloadsPage() {
   const remove = useMutation({ mutationFn: (path: string) => api(path, { method: 'DELETE' }) });
   // Only what the filter shows: the finished packages of a program are not cleared with one's own.
   const clear = useMutation({
-    mutationFn: async () => {
-      if (origin === ANY_ORIGIN) return post('/downloads/clear-finished');
-      for (const d of shown) if (d.status === 'finished') await api(`/downloads/${d.id}`, { method: 'DELETE' });
+    mutationFn: () => {
+      const downloadIds = shown.filter((d) => d.status === 'finished').map((d) => d.id);
+      return post('/downloads/clear-finished', origin === ANY_ORIGIN ? undefined : { downloadIds });
     },
   });
 

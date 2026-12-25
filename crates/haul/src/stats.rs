@@ -69,6 +69,10 @@ pub struct Stats {
     slots: u32,
     connections_per_file: u32,
     queued: i64,
+    /// The links in the queue that are not finished, and those in the Linksammler: what the UI's
+    /// menu shows on every page.
+    queue_links: i64,
+    collector_links: i64,
     queued_bytes: i64,
     finished_today: i64,
     finished_today_bytes: i64,
@@ -135,6 +139,18 @@ pub async fn finished_days(db: &Db, now: i64, offset: i64) -> sqlx::Result<Vec<F
         .collect())
 }
 
+/// The unfinished links in the queue, and all in the Linksammler.
+async fn link_counts(db: &Db) -> sqlx::Result<(i64, i64)> {
+    sqlx::query_as(
+        "SELECT COUNT(*) FILTER (WHERE p.collector = 0 AND d.status != ?),
+                COUNT(*) FILTER (WHERE p.collector = 1)
+         FROM downloads d JOIN packages p ON p.id = d.package_id",
+    )
+    .bind(status::FINISHED)
+    .fetch_one(db)
+    .await
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatsQuery {
@@ -156,6 +172,7 @@ pub async fn stats(
     .bind(status::QUEUED)
     .fetch_one(db)
     .await?;
+    let (queue_links, collector_links) = link_counts(db).await?;
     // No clock is further than 14 hours from UTC.
     let offset = q.utc_offset.clamp(-14 * 60, 14 * 60) * 60_000;
     let finished_days = finished_days(db, now_ms(), offset).await?;
@@ -175,6 +192,8 @@ pub async fn stats(
         slots: settings.max_parallel,
         connections_per_file: settings.connections_per_file,
         queued,
+        queue_links,
+        collector_links,
         queued_bytes,
         finished_today: today.0,
         finished_today_bytes: today.1,
@@ -243,6 +262,24 @@ mod tests {
             }
         );
         assert_eq!(days.iter().map(|d| d.files).sum::<i64>(), 3);
+    }
+
+    #[tokio::test]
+    async fn links_are_counted_per_list() {
+        let (_dir, db) = db().await;
+        assert_eq!(link_counts(&db).await.unwrap(), (0, 0));
+        sqlx::raw_sql(
+            "INSERT INTO packages(id, name, target_dir, source, collector, created_at)
+             VALUES (1, 'a', 'a', 'manual', 0, 0), (2, 'b', 'b', 'manual', 1, 0);
+             INSERT INTO downloads(package_id, url, status, name, created_at)
+             VALUES (1, 'u', 'finished', 'n', 0), (1, 'u', 'failed', 'n', 0),
+                    (1, 'u', 'queued', 'n', 0), (2, 'u', 'collected', 'n', 0),
+                    (2, 'u', 'collected', 'n', 0), (2, 'u', 'crawling', 'n', 0)",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        assert_eq!(link_counts(&db).await.unwrap(), (2, 3));
     }
 
     #[tokio::test]

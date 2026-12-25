@@ -8,7 +8,7 @@ use super::check::Which;
 use super::crawl::Rename;
 use super::Engine;
 use crate::db::status;
-use crate::events::Topic;
+use crate::events::View;
 use crate::util::{self, now_ms};
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -150,7 +150,7 @@ impl Engine {
             .await?;
         }
         tx.commit().await?;
-        self.events.changed(Topic::Downloads);
+        self.events.list_changed(View::of(!req.start));
         if req.start {
             self.wake();
         }

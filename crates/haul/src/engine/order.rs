@@ -4,7 +4,7 @@ use anyhow::Result;
 use serde::Deserialize;
 
 use super::Engine;
-use crate::events::Topic;
+use crate::events::View;
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -54,7 +54,7 @@ impl Engine {
                 .await?;
         }
         tx.commit().await?;
-        self.events.changed(Topic::Downloads);
+        self.events.list_changed(View::Queue);
         self.wake();
         Ok(true)
     }

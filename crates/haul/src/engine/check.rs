@@ -1,19 +1,29 @@
 //! Asking the hosters whether links are online, their names and sizes.
 
+mod found;
+#[cfg(test)]
+mod news_tests;
+#[cfg(test)]
+mod tests;
+
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use futures::StreamExt;
-use sqlx::SqliteConnection;
+use tokio::time::MissedTickBehavior;
 
+use self::found::{store, Found};
 use super::{video, worker, Engine};
 use crate::db::{self, status, Download};
-use crate::events::Topic;
-use crate::plugins::{CheckResult, ErrorKind, Plugin, PluginManager, CHECK_MANY};
+use crate::events::View;
+use crate::plugins::{ErrorKind, Plugin, PluginManager, CHECK_MANY};
 use crate::proxy::ProxyProfile;
-use crate::util;
+
+/// How often a running check tells its results: with each the UI fetches the whole list.
+const NEWS_EVERY: Duration = Duration::from_secs(2);
 
 /// How many links of a package are checked at once.
 const PARALLEL: usize = 4;
@@ -88,43 +98,6 @@ impl Which {
     }
 }
 
-/// What a check found out about a link.
-struct Found {
-    online: &'static str,
-    name: Option<String>,
-    size: Option<i64>,
-    hash: Option<String>,
-    error: Option<String>,
-}
-
-impl Found {
-    fn nothing(online: &'static str, error: Option<String>) -> Self {
-        Self {
-            online,
-            name: None,
-            size: None,
-            hash: None,
-            error,
-        }
-    }
-}
-
-impl From<CheckResult> for Found {
-    fn from(r: CheckResult) -> Self {
-        Self {
-            online: if r.online.unwrap_or(true) {
-                "online"
-            } else {
-                "offline"
-            },
-            name: r.name.map(|n| util::sanitize_filename(&n)),
-            size: r.size,
-            hash: r.hash.filter(|h| h.usable()).map(|h| h.to_db()),
-            error: None,
-        }
-    }
-}
-
 impl Engine {
     /// Online check for all downloads of a package: plugin `check` or an HTTP probe.
     pub async fn check_package(self: &Arc<Self>, package_id: i64) -> Result<()> {
@@ -141,14 +114,41 @@ impl Engine {
             .into_iter()
             .filter(|d| d.status != status::CRAWLING)
             .filter(|d| which.covers(d, self.plugins.find_for(&d.url).as_deref()));
-        let result = self.check_in_rounds(package_id, downloads.collect()).await;
-        self.events.changed(Topic::Downloads);
+        let news = AtomicBool::new(false);
+        let checks = self.check_in_rounds(package_id, downloads.collect(), &news);
+        tokio::pin!(checks);
+        let mut news_due = tokio::time::interval(NEWS_EVERY);
+        news_due.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        news_due.tick().await; // the first one comes at once
+        let result = loop {
+            tokio::select! {
+                result = &mut checks => break result,
+                _ = news_due.tick() => if news.swap(false, Ordering::Relaxed) {
+                    self.tell_checked(package_id).await?;
+                }
+            }
+        };
+        self.tell_checked(package_id).await?;
         result
     }
 
+    /// The package may have been started or removed while its links are checked.
+    async fn tell_checked(&self, package_id: i64) -> Result<()> {
+        if let Some(pkg) = db::get_package(&self.db, package_id).await? {
+            self.events.list_changed(View::of(pkg.collector));
+        }
+        Ok(())
+    }
+
     /// Asks about `links`. A hoster that says it is limited is left alone for the rest of the
-    /// round; its links that remain get another round once the wait it named is over.
-    async fn check_in_rounds(&self, package_id: i64, mut links: Vec<Download>) -> Result<()> {
+    /// round; its links that remain get another round once the wait it named is over. Sets `news`
+    /// with every result.
+    async fn check_in_rounds(
+        &self,
+        package_id: i64,
+        mut links: Vec<Download>,
+        news: &AtomicBool,
+    ) -> Result<()> {
         // Per hoster: when it may be asked again, and how many waits in a row were in vain.
         let mut waits: HashMap<String, (Instant, usize)> = HashMap::new();
         while !links.is_empty() {
@@ -164,7 +164,7 @@ impl Engine {
             // Before each round: a proxy the package got meanwhile is not to be gone around.
             let proxy = self.package_proxy(package_id).await?;
             let asked = limits.per_hoster(&due);
-            let left = self.check_round(due, proxy.as_ref(), &limits).await;
+            let left = self.check_round(due, proxy.as_ref(), &limits, news).await;
             let open = limits.per_hoster(&left);
             let limited = limits.waits.lock().unwrap().clone();
             for (hoster, limit) in &limited {
@@ -184,7 +184,6 @@ impl Engine {
             let Some(next) = later.iter().filter_map(until).min() else {
                 return Ok(());
             };
-            self.events.changed(Topic::Downloads);
             tokio::select! {
                 () = self.shutdown.cancelled() => return Ok(()),
                 () = tokio::time::sleep_until(next.into()) => {}
@@ -200,9 +199,10 @@ impl Engine {
         links: Vec<Download>,
         proxy: Option<&ProxyProfile>,
         limits: &Limits<'_>,
+        news: &AtomicBool,
     ) -> Vec<Download> {
         futures::stream::iter(self.grouped(links))
-            .map(|group| self.check_group(group, proxy, limits))
+            .map(|group| self.check_group(group, proxy, limits, news))
             .buffer_unordered(PARALLEL)
             .flat_map(futures::stream::iter)
             .collect()
@@ -231,6 +231,7 @@ impl Engine {
         group: Vec<Download>,
         proxy: Option<&ProxyProfile>,
         limits: &Limits<'_>,
+        news: &AtomicBool,
     ) -> Vec<Download> {
         let mut left = Vec::new();
         for links in group.chunks(CHECK_MANY) {
@@ -242,6 +243,7 @@ impl Engine {
                 [d] => self.check_download(d, proxy).await,
                 _ => self.check_many(links, proxy).await,
             };
+            news.store(true, Ordering::Relaxed);
             match checked {
                 Ok(None) => {}
                 Ok(Some(wait)) => {
@@ -286,7 +288,6 @@ impl Engine {
             }
         };
         tx.commit().await?;
-        self.events.changed(Topic::Downloads);
         Ok(limited.map(Duration::from_secs))
     }
 
@@ -359,34 +360,3 @@ impl Engine {
         Ok(limited.map(Duration::from_secs))
     }
 }
-
-/// Saves what was found. Name, size and checksum stay once something of the file is loaded: they
-/// are those of the file then, and another size would start it over. A queued link that waits for
-/// its next try keeps the reason.
-async fn store(
-    db: &mut SqliteConnection,
-    d: &Download,
-    plugin: Option<&Plugin>,
-    found: Found,
-) -> Result<()> {
-    sqlx::query(
-        "UPDATE downloads SET online = ?1, plugin_id = ?2,
-         name = CASE WHEN bytes_done > 0 OR status IN ('downloading','paused','finished') THEN name ELSE COALESCE(?3, name) END,
-         size = CASE WHEN bytes_done > 0 OR status IN ('downloading','paused','finished') THEN size ELSE COALESCE(?4, size) END,
-         hash = CASE WHEN bytes_done > 0 OR status IN ('downloading','paused','finished') THEN hash ELSE COALESCE(?5, hash) END,
-         error = CASE WHEN status = 'collected' OR (status = 'queued' AND retry_at IS NULL) THEN ?6 ELSE error END WHERE id = ?7",
-    )
-    .bind(found.online)
-    .bind(plugin.map(|p| p.id.clone()))
-    .bind(found.name)
-    .bind(found.size)
-    .bind(found.hash)
-    .bind(found.error)
-    .bind(d.id)
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests;
