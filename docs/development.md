@@ -205,7 +205,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `GET` / `POST` | `/tokens` | API tokens of programs: `{ name }` creates one and answers `{ id, token }`, shown once |
 | `DELETE` | `/tokens/{id}` | remove one |
 | `POST` | `/settings/api-token` | a new token for the browser extension and `haul-cnl`, shown once; replaces their old one |
-| `POST` | `/auth/password` | change the login password |
+| `POST` | `/auth/password` | change the login password; only from the web interface, not with an API token |
 | `GET` | `/captchas` | captchas and questions waiting for the user |
 | `POST` | `/captchas/{id}/cancel` | cancel one |
 | `POST` | `/cnl/flash/add\|addcrypted2` | Click'n'Load through `haul-cnl` |

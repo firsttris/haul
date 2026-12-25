@@ -16,8 +16,8 @@ mod setup;
 
 pub use confirm::{confirm, Person};
 pub use forward::ForwardAuth;
+use hashing::hash_off_thread;
 pub use hashing::hash_permit;
-use hashing::{hash_off_thread, verify_off_thread};
 pub use setup::{setup, SetupCode};
 
 use crate::api::{ApiError, ApiResult, App};
@@ -312,16 +312,10 @@ pub struct PasswordChange {
 
 pub async fn change_password(
     State(app): State<Arc<App>>,
+    _: Person,
     Json(p): Json<PasswordChange>,
 ) -> ApiResult<StatusCode> {
-    let hash = db::get_setting(&app.engine.db, "auth.password")
-        .await?
-        .unwrap_or_default();
-    if !verify_off_thread(p.current.clone(), hash).await {
-        return Err(ApiError::bad_request(crate::msg!(
-            "server_auth_wrongCurrentPassword"
-        )));
-    }
+    confirm(&app, &p.current).await?;
     if p.new.len() < 8 {
         return Err(ApiError::bad_request(crate::msg!(
             "server_auth_newPasswordTooShort"

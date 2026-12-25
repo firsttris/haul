@@ -811,6 +811,8 @@
   "server_proxy_badUrl": "Die Proxy-Adresse muss wie http://host:port aussehen.",
   "server_proxy_nameMissing": "Der Proxy braucht einen Namen.",
   "server_proxy_nameTaken": "Ein Proxy mit diesem Namen gibt es schon.",
+  "server_proxy_passwordAgain": "Der Proxy hat eine neue Adresse. Gib sein Passwort noch einmal ein.",
+  "server_solver_keyAgain": "Der Dienst hat eine neue Adresse. Gib den API-Schlüssel noch einmal ein.",
   "server_proxy_gone": "Der Proxy dieses Pakets wurde entfernt. Wähle einen anderen für das Paket.",
   "server_proxy_unreachable": "Proxy {proxy} ist nicht erreichbar. Neuer Versuch folgt.",
   "server_proxy_cloudflare": "Die Cloudflare-Prüfung lässt sich nicht über Proxy {proxy} bestehen: Der Solver nutzt ihn nicht.",

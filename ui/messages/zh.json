@@ -779,6 +779,8 @@
   "server_proxy_badUrl": "代理地址必须形如 http://host:port。",
   "server_proxy_nameMissing": "代理需要一个名称。",
   "server_proxy_nameTaken": "已存在同名代理。",
+  "server_proxy_passwordAgain": "代理地址已更改，请重新输入密码。",
+  "server_solver_keyAgain": "服务地址已更改，请重新输入 API 密钥。",
   "server_proxy_gone": "此包裹的代理已被删除。请为包裹选择其他代理。",
   "server_proxy_unreachable": "无法连接代理 {proxy}，稍后重试。",
   "server_proxy_cloudflare": "无法通过代理 {proxy} 通过 Cloudflare 检查：求解器不使用该代理。",

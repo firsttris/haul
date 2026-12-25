@@ -19,7 +19,7 @@ use crate::crypto::SecretBox;
 use crate::db::Db;
 use crate::engine::Engine;
 use crate::events::Topic;
-use crate::util::now_ms;
+use crate::util::{now_ms, same_server};
 
 /// A proxy profile with its password decrypted, ready to build HTTP clients.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,7 +212,8 @@ struct Input {
     name: String,
     url: String,
     username: Option<String>,
-    /// `None` keeps the stored password on an update; an empty string removes it.
+    /// `None` keeps the stored password on an update, for the same proxy only; an empty string
+    /// removes it.
     password: Option<String>,
 }
 
@@ -262,7 +263,13 @@ async fn update(
         .ok_or_else(ApiError::not_found)?;
     let password = match i.password {
         Some(p) => Some(p),
-        None => stored.password.clone(),
+        // Without a user name it is not used.
+        None if i.username.as_deref().unwrap_or_default().trim().is_empty() => None,
+        None if stored.password.is_some() && !same_server(&stored.url, i.url.trim()) => {
+            let message = crate::msg!("server_proxy_passwordAgain");
+            return Err(ApiError::bad_request(message));
+        }
+        None => stored.password,
     };
     let profile = ProxyProfile::new(
         id,

@@ -71,7 +71,7 @@ curl -X POST http://server.local:8080/api/links \
 `proxy` is the id of a profile. `0` is direct, a field that is left out takes the **default** of
 the settings, an id that does not exist is refused with an error. The ids come from
 `GET /api/proxies` (`[{"id": 2, "name": "vpn-fr", "url": "…", "username": null, "hasPassword": false}]`;
-the password is never returned). `PATCH /api/packages/{id}` with `{"proxy": 1}` changes the proxy
+the password is never returned, and has to be sent again when `url` changes to another server). `PATCH /api/packages/{id}` with `{"proxy": 1}` changes the proxy
 of a package later, `{"proxy": 0}` makes it direct. The Click'n'Load form of the extension
 (`/api/cnl/flash/add`) takes the same id as the `proxy` field.
 

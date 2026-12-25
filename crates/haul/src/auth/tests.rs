@@ -289,3 +289,46 @@ async fn switched_off_shows_no_new_version() {
         assert_eq!(v["newVersion"], want, "check on: {on}");
     }
 }
+
+/// A program with an API token must not find out the password, nor set one.
+#[tokio::test]
+async fn an_api_token_does_not_change_the_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    let token = crate::crypto::sha256_hex("token");
+    crate::db::set_setting(&engine.db, "auth.api_token", &token)
+        .await
+        .unwrap();
+    let bearer = HeaderMap::from_iter([(header::AUTHORIZATION, "Bearer token".parse().unwrap())]);
+    for current in ["wrong-password", "initial-password"] {
+        let change = json!({ "current": current, "new": "a-longer-password" });
+        let to = "/auth/password";
+        let (status, _) = send(&r, Method::POST, to, Some(change), bearer.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+}
+
+/// Wrong ones count towards the lock of the login, also for who holds a session.
+#[tokio::test]
+async fn the_current_password_cannot_be_guessed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, _engine) = app(dir.path()).await;
+    let creds = json!({ "user": "admin", "password": "initial-password" });
+    let login = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(creds),
+        HeaderMap::new(),
+    );
+    let (_, headers) = login.await;
+    let cookie = session_cookie(&headers).parse().unwrap();
+    let cookie = HeaderMap::from_iter([(header::COOKIE, cookie)]);
+    let mut last = StatusCode::OK;
+    for _ in 0..12 {
+        let change = json!({ "current": "wrong-password", "new": "a-longer-password" });
+        let to = "/auth/password";
+        (last, _) = send(&r, Method::POST, to, Some(change), cookie.clone()).await;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+}
