@@ -133,6 +133,5 @@
 1 ui/src/live.ts let flush
 1 ui/src/live.ts let retry
 1 ui/src/live.ts let snapshot
-1 ui/src/routes/Collector.tsx let k
 1 ui/src/routes/Done.tsx let to
 1 ui/src/theme.ts let mode
