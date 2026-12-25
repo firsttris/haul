@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::auth;
@@ -26,7 +26,7 @@ pub struct App {
     pub setup_code: auth::SetupCode,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ApiError {
     status: StatusCode,
     message: String,
@@ -407,8 +407,15 @@ async fn clear_finished(State(app): State<Arc<App>>) -> ApiResult<StatusCode> {
 
 // ---- events ----------------------------------------------------------------------
 
-async fn events(State(app): State<Arc<App>>) -> Response {
-    crate::events::stream(app.engine.events.subscribe(), app.engine.stopping())
+async fn events(State(app): State<Arc<App>>, Extension(login): Extension<auth::Login>) -> Response {
+    let events = app.engine.events.subscribe();
+    let stopping = app.engine.stopping();
+    crate::events::stream(events, async move {
+        tokio::select! {
+            () = stopping => {}
+            () = login.ended(app) => {}
+        }
+    })
 }
 
 // ---- accounts ----------------------------------------------------------------------
@@ -939,6 +946,10 @@ async fn put_settings(
     Json(sent): Json<serde_json::Map<String, serde_json::Value>>,
 ) -> ApiResult<Json<Settings>> {
     let s = changed_settings(&app.engine.settings(), sent)?;
+    // Where new packages go out is up to a person, as the proxies themselves (`proxy.rs`).
+    if s.default_proxy != app.engine.settings().default_proxy {
+        person.as_ref().map_err(Clone::clone)?;
+    }
     // The solver gets the cookies of the hosters: a program must not send them elsewhere.
     let solver = s.cloudflare_solver.trim();
     if person.is_err() && !solver.is_empty() && solver != app.engine.settings().cloudflare_solver {

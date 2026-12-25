@@ -348,6 +348,10 @@ Everything lives in `/config/haul.db`:
   (`auth/confirm.rs`). Wrong passwords count towards the login's lock.
 - **Logins** are checked against an Argon2 hash. A session ends 30 days after its last use (it is
   renewed once less than half of that is left), and only its hash is stored.
+- **API tokens** can be taken back, so what outlasts them is up to a person (`auth/confirm.rs`): the
+  password, other tokens, the backup, proxy profiles and the default one, the Cloudflare solver, the
+  captcha solving service, the notifications and the download folder of the desktop mode. The live events
+  end with the token or session they were opened with (`auth/live.rs`).
 - **The first login** is created with `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code
   that only the log shows (`auth/setup.rs`). The code is kept in memory, new at every start until
   there is a user; wrong ones count towards the login lock.

@@ -31,7 +31,7 @@ pub enum Event {
     Clipboard { links: usize },
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Topic {
     Downloads,
@@ -100,7 +100,7 @@ const OPENING_BYTES: usize = 2048;
 /// The events as Server-Sent Events. A reverse proxy may hold the response back until its first
 /// bytes; with nothing to report that was the first keep-alive after 15 s, and the UI said
 /// "disconnected" until then. So the stream opens with a comment, which clients ignore.
-/// It ends with `stop`: an open page must not hold up the end of the server.
+/// It ends with `stop`, the end of the server or of the login.
 pub fn stream(
     rx: broadcast::Receiver<Event>,
     stop: impl Future<Output = ()> + Send + 'static,

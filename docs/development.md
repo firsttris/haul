@@ -187,7 +187,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `POST` | `/speed` | `{ slow }`: download slowly or not from now on, until the times in the settings change it |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
 | `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | |
-| `GET` | `/events` | SSE: `changed` and `progress` |
+| `GET` | `/events` | SSE: `changed` and `progress`; the stream ends when its token is removed or its session is over |
 | `GET` | `/stats?utcOffset=60` | slots, queue, disk space, premium traffic; `utcOffset` (minutes ahead of UTC, 0 without it) decides which day counts as today |
 | `GET` / `POST` | `/accounts` | list / add |
 | `PATCH` / `DELETE` | `/accounts/{id}` | change / delete |
@@ -196,12 +196,15 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `POST` | `/files/delete\|delete-archives\|extract\|move\|mkdir` | Done view actions, paths relative to the done folder |
 | `GET` / `POST` | `/plugins`, `/plugins/reload` | |
 | `GET` | `/plugins/export` | The plugins' code for clients that run them themselves, see [plugins.md](plugins.md#running-plugins-outside-haul) |
-| `GET` / `PUT` | `/settings` | `PUT` takes the settings to change; the ones left out stay as they are |
+| `GET` / `PUT` | `/settings` | `PUT` takes the settings to change; the ones left out stay as they are. An API token can change neither `defaultProxy` nor the address in `cloudflareSolver` |
+| `GET` / `PUT` | `/settings/notifications`, `/settings/captcha-solver` | the message service, the captcha solving service; `PUT` not with an API token |
+| `GET` / `POST` | `/proxies` | proxy profiles, see [proxies.md](proxies.md#api); `POST` not with an API token |
+| `PATCH` / `DELETE` | `/proxies/{id}` | change / delete; not with an API token |
 | `GET` / `PUT` | `/settings/archive-passwords` | the archive password list |
 | `PUT` | `/desktop/autostart` | desktop mode: `{ enabled }`, start at login on or off; 404 on a server |
 | `PUT` | `/desktop/clipboard` | desktop mode: `{ enabled }`, take copied hoster links into the link grabber; 404 on a server |
 | `POST` | `/desktop/quit` | desktop mode: quit Haul; 404 on a server |
-| `PUT` | `/desktop/download-folder` | desktop mode: `{ path }` (null: the default), the folder finished downloads go to from now on; refused while `HAUL_DONE_DIR` is set or an extraction runs; 404 on a server |
+| `PUT` | `/desktop/download-folder` | desktop mode: `{ path }` (null: the default), the folder finished downloads go to from now on; refused while `HAUL_DONE_DIR` is set or an extraction runs; not with an API token; 404 on a server |
 | `POST` | `/desktop/open-folder` | desktop mode: show the download folder in the file manager (`xdg-open`); 404 on a server |
 | `GET` / `POST` | `/tokens` | API tokens of programs: `{ name }` creates one and answers `{ id, token }`, shown once. Creating and removing works only with the login of the web interface, not with an API token |
 | `DELETE` | `/tokens/{id}` | remove one |

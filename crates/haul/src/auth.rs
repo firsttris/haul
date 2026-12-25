@@ -12,17 +12,20 @@ use serde::{Deserialize, Serialize};
 mod confirm;
 mod forward;
 mod hashing;
+mod live;
 mod setup;
 
 pub use confirm::{confirm, Person};
 pub use forward::ForwardAuth;
 use hashing::hash_off_thread;
 pub use hashing::hash_permit;
+pub use live::Login;
 pub use setup::{setup, SetupCode};
 
 use crate::api::{ApiError, ApiResult, App};
 use crate::crypto::{constant_time_eq, hash_password, random_token, sha256_hex, verify_password};
 use crate::db;
+use crate::events::Topic;
 use crate::util::now_ms;
 
 pub const SESSION_COOKIE: &str = "haul_session";
@@ -104,12 +107,14 @@ pub async fn token_valid(app: &App, token: &str) -> bool {
 pub async fn require_auth(
     State(app): State<Arc<App>>,
     jar: CookieJar,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Response {
     if let Some(c) = jar.get(SESSION_COOKIE) {
         if let Some(end) = session_end(&app, c.value()).await {
             let renewed = renewed(&app, req.headers(), c.value(), end).await;
+            req.extensions_mut()
+                .insert(Login::Session(c.value().into()));
             let resp = next.run(req).await;
             return match renewed {
                 Some(cookie) => (CookieJar::new().add(cookie), resp).into_response(),
@@ -125,11 +130,14 @@ pub async fn require_auth(
         .map(str::to_string);
     if let Some(token) = bearer {
         if token_valid(&app, token.trim()).await {
+            req.extensions_mut()
+                .insert(Login::Token(token.trim().into()));
             return next.run(req).await;
         }
     }
     if forward::proxy_user(&app, req.headers(), req.extensions()).is_some() {
         if forward::from_own_page(&req) {
+            req.extensions_mut().insert(Login::Proxy);
             return next.run(req).await;
         }
         let message = crate::msg!("server_auth_otherWebsite");
@@ -327,6 +335,7 @@ pub async fn logout(
             .bind(sha256_hex(c.value()))
             .execute(&app.engine.db)
             .await?;
+        app.engine.events.changed(Topic::Settings);
     }
     Ok((
         jar.remove(Cookie::build(SESSION_COOKIE).path("/")),
@@ -357,6 +366,7 @@ pub async fn change_password(
     sqlx::query("DELETE FROM sessions")
         .execute(&app.engine.db)
         .await?;
+    app.engine.events.changed(Topic::Settings);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -371,6 +381,7 @@ pub struct NewToken {
 pub async fn rotate_token(State(app): State<Arc<App>>, _: Person) -> ApiResult<Json<NewToken>> {
     let token = random_token();
     db::set_setting(&app.engine.db, "auth.api_token", &sha256_hex(&token)).await?;
+    app.engine.events.changed(Topic::Settings);
     Ok(Json(NewToken { token }))
 }
 
@@ -378,3 +389,5 @@ pub async fn rotate_token(State(app): State<Arc<App>>, _: Person) -> ApiResult<J
 mod session_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod token_tests;
