@@ -16,6 +16,8 @@ use anyhow::{anyhow, Context, Result};
 use reqwest::Client;
 use serde::Deserialize;
 
+use crate::plugins::host::hide_address;
+
 /// How long the solver may take for one page; a check usually passes in 5–20 seconds.
 const SOLVE_TIMEOUT: Duration = Duration::from_secs(90);
 
@@ -172,6 +174,13 @@ impl SolvedCookie {
     }
 }
 
+/// `https://host` of an address.
+fn site_of(url: &str) -> String {
+    reqwest::Url::parse(url)
+        .map(|u| u.origin().ascii_serialization())
+        .unwrap_or_default()
+}
+
 /// Has the solver open `url` and pass the check. `cookies` (`a=1; b=2`) go along, so the page
 /// sees the session the plugin has. Remembers the User-Agent for the cleared site.
 pub async fn solve(client: &Client, solver: &str, url: &str, cookies: &str) -> Result<Solution> {
@@ -192,13 +201,19 @@ pub async fn solve(client: &Client, solver: &str, url: &str, cookies: &str) -> R
         .json(&body)
         .send()
         .await
+        .map_err(hide_address)
         .context("Cloudflare solver not reachable")?
         .json()
         .await
+        .map_err(hide_address)
         .context("Cloudflare solver: unexpected answer")?;
     let solution = match (answer.status.as_str(), answer.solution) {
         ("ok", Some(s)) => s,
-        (_, _) => return Err(anyhow!("Cloudflare solver: {}", answer.message)),
+        // Its browser's errors name the page's address, which can hold a password or key.
+        (_, _) => {
+            let message = answer.message.replace(url, &site_of(url));
+            return Err(anyhow!("Cloudflare solver: {message}"));
+        }
     };
     if !solution.user_agent.is_empty() {
         let host = reqwest::Url::parse(&solution.url)
