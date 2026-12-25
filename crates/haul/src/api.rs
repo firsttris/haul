@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
-use axum::middleware;
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Extension, Json, Router};
@@ -128,6 +128,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::desktop::routes())
         .merge(crate::scripts::routes())
         .nest("/cnl", crate::cnl::router(app.engine.clone()))
+        .route_layer(middleware::from_fn(to_the_end))
         .route_layer(middleware::from_fn_with_state(
             app.clone(),
             auth::require_auth,
@@ -151,6 +152,16 @@ pub fn router(app: Arc<App>) -> Router {
         .fallback(async || ApiError::not_found())
         .layer(middleware::from_fn(errors::uniform))
         .with_state(app)
+}
+
+/// What changes something runs in a task of its own: a client that hangs up drops the request's
+/// future, and with it half of what "clear finished" or moving some files still had to do.
+async fn to_the_end(req: Request, next: Next) -> Response {
+    if req.method().is_safe() {
+        return next.run(req).await;
+    }
+    let done = tokio::spawn(next.run(req)).await;
+    done.unwrap_or_else(|e| ApiError::from(e).into_response())
 }
 
 // ---- packages & downloads ----------------------------------------------------------

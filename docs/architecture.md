@@ -114,7 +114,8 @@ stateDiagram-v2
    enabled. The plugin returns the direct URL, and optionally headers, a file name, a checksum, a key to
    decrypt the file and a connection limit.
 5. **Downloading**: the worker probes the URL, looks whether the file fits on the disks (`engine/room.rs`; if not, it
-   waits and looks again every minute without resolving the link), plans the segments and streams them into
+   waits and looks again every minute without resolving the link; meanwhile, others that do not fit by the size in
+   the list wait too, apart from a few a minute, as that size can be wrong), plans the segments and streams them into
    `<tmp>/<id>.part`.
 6. **Finished**: the checksum is verified if there is one, the file moves to `<done>/<package folder>/` under a free
    name, and the package is extracted once all its downloads are done.
@@ -209,7 +210,8 @@ connection, the download goes on as before and does not ask again. Per attempt t
 take-overs as connections, since some links stand only so many requests. An answer with another
 range than asked for is never written.
 
-A segment that fails is retried up to 3 times on its own. If the hoster refuses extra connections
+A segment that fails is retried up to 3 times on its own, and the count starts over whenever a connection
+brought at least 1 MiB; the attempts of the download do the same when it gets further than before. If the hoster refuses extra connections
 (429 or 503) while another segment is loading, the refused one waits and asks again later, so the
 download continues with fewer connections. A link without a plugin that is refused while another
 download loads from the same host goes back to the queue for 15 seconds, without using up an
@@ -250,7 +252,7 @@ A failed attempt ends in one of these outcomes:
 
 | Outcome | Example | What happens |
 |---|---|---|
-| Retry | network error, server busy | back to the queue with backoff from 10 s doubling up to 10 min, until the setting *Retries* is used up |
+| Retry | network error, server busy | back to the queue with backoff from 10 s doubling up to 10 min, until the setting *Retries* is used up by attempts that got nowhere |
 | Wait | free download limit, countdown, proxy unreachable | queued until the time the hoster named, without using up an attempt |
 | Hoster wait | IP blocked by the hoster | like Wait, for every download from that hoster |
 | Offline | file deleted | failed, marked offline |

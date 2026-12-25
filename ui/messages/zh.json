@@ -615,6 +615,7 @@
   "server_api_targetNotAFolder": "目标不是文件夹",
   "server_api_alreadyExists": "此处已存在“{name}”",
   "server_download_noRoom": "{path} 空间不足：需要 {needed}，可用 {free}。Haul 会等待空间释放。",
+  "server_download_noRoomListed": "{path} 空间不足：约需要 {needed}，可用 {free}。Haul 会等待空间释放。",
   "server_download_diskFull": "磁盘已满。Haul 会等待空间释放。",
   "server_download_fileError": "文件错误：{error}",
   "server_download_databaseError": "数据库错误：{error}",

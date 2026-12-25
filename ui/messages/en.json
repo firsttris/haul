@@ -647,6 +647,7 @@
   "server_api_targetNotAFolder": "the target is not a folder",
   "server_api_alreadyExists": "“{name}” already exists here",
   "server_download_noRoom": "Not enough space in {path}: {needed} needed, {free} free. Haul waits until there is room.",
+  "server_download_noRoomListed": "Not enough space in {path}: about {needed} needed, {free} free. Haul waits until there is room.",
   "server_download_diskFull": "The disk is full. Haul waits until there is room.",
   "server_download_fileError": "File error: {error}",
   "server_download_databaseError": "Database error: {error}",
