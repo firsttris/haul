@@ -45,6 +45,11 @@ group('a full disk', () => {
     expect(describe({ ...waiting, retryAt: 90_000 }, undefined, undefined, 0).label).toBe(m.status_noRoom());
   });
 
+  it('is told for a size from the list too', () => {
+    const listed = { ...waiting, error: error.replace('noRoom', 'noRoomListed') };
+    expect(describe({ ...listed, retryAt: 90_000 }, undefined, undefined, 0).label).toBe(m.status_noRoom());
+  });
+
   it('is no longer told once they load', () => {
     expect(diskFull([{ ...waiting, status: 'downloading' }])).toBeNull();
   });

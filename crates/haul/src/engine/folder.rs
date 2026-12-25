@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Result};
 use tokio::sync::RwLock;
@@ -23,6 +23,8 @@ pub struct Folders {
     /// Per package: read while its folder is used, written while it changes.
     locks: Mutex<HashMap<i64, Arc<RwLock<()>>>>,
     pub placing: Placing,
+    /// When a server last told a size there is no room for (`room.rs`).
+    pub told_no_room: Mutex<Option<Instant>>,
 }
 
 /// `lock`, or an error if somebody holds it for long.
