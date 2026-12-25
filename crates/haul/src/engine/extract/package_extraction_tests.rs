@@ -3,9 +3,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use super::engine_tests::engine_with;
-use super::{extract, AddLinks, Engine};
 use crate::db::{self, status, Settings};
+use crate::engine::engine_tests::engine_with;
+use crate::engine::{extract, AddLinks, Engine};
 use crate::plugins::PluginManager;
 
 fn seven() -> Option<String> {

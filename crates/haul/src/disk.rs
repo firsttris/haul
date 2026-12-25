@@ -16,6 +16,15 @@ pub struct Space {
     pub mount: u64,
 }
 
+/// Never filled up: a disk at zero stops the database too. A hundredth of the disk at most.
+const KEEP_FREE: u64 = 100 << 20;
+
+impl Space {
+    pub fn usable(&self) -> u64 {
+        self.free.saturating_sub(KEEP_FREE.min(self.total / 100))
+    }
+}
+
 /// The space at `path`, or at the closest folder above that exists. `None` where the file
 /// system does not tell. Can hang on a network drive that went away: not for the async runtime.
 pub fn space(path: &Path) -> Option<Space> {

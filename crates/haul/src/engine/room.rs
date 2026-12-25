@@ -21,8 +21,6 @@ const LOOK_AGAIN_SECS: u64 = 60;
 /// How long it waits after a write failed because the disk was full, although there was room:
 /// the next try resolves the link again.
 pub(super) const DISK_FULL_SECS: u64 = 10 * 60;
-/// Never filled up: a disk at zero stops the database too. A hundredth of the disk at most.
-const KEEP_FREE: u64 = 100 << 20;
 /// A network drive that went away hangs; a download does not wait for the answer.
 const DISK_TIMEOUT: Duration = Duration::from_secs(5);
 /// The message once the server told the size.
@@ -152,10 +150,7 @@ impl Engine {
 }
 
 fn fits(space: Space, needed: u64, booked: u64, path: &Path, listed: bool) -> Result<(), Failure> {
-    let usable = space
-        .free
-        .saturating_sub(KEEP_FREE.min(space.total / 100))
-        .saturating_sub(booked);
+    let usable = space.usable().saturating_sub(booked);
     if needed == 0 || needed <= usable {
         return Ok(());
     }

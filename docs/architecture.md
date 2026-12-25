@@ -53,7 +53,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Download workers | `crates/haul/src/engine/worker.rs`, `transfer.rs`, `take_over.rs`, `segments.rs` | reqwest with a cookie jar per account, range segments |
 | Plugin host | `crates/haul/src/plugins/` | TypeScript bundled with esbuild, run in rquickjs |
 | Captchas and questions | `crates/haul/src/captcha.rs`, `solver/` | challenges the UI answers, the userscript for token captchas, an optional solving service first |
-| Extraction | `crates/haul/src/engine/extract.rs` | `unrar` for RAR, `7z` for everything else and as fallback |
+| Extraction | `crates/haul/src/engine/extract.rs`, `extract/` | `unrar` for RAR, `7z` for everything else and as fallback |
 | yt-dlp | `crates/haul/src/ytdlp/` | finds, installs and updates yt-dlp for [video sites](videos.md) |
 | Checksums and decryption | `engine/hash.rs`, `engine/crypt.rs` | MD5, SHA-1, SHA-256, MEGA MAC; AES-CTR for MEGA |
 | Notifications | `crates/haul/src/notify/` | messages through ntfy or a Telegram bot, from the same events as the scripts', what happens within 15 seconds as one |

@@ -5,7 +5,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use super::extract::{missing_volumes, package_passwords, rar_ends, ArchiveSet, Sets};
+use super::extract::{
+    missing_volumes, package_passwords, rar_ends, ArchiveSet, Attempts, Loading, Sets,
+};
 use super::worker::has_extension;
 use super::Engine;
 use crate::db::{self, status};
@@ -43,7 +45,7 @@ impl Engine {
             ..pkg
         };
         let passwords = package_passwords(Some(&quiet));
-        let mut last_success = None;
+        let mut attempts = Attempts::default();
         for (dir, sets) in self.package_sets(package_id, Sets::Left).await {
             let rel = files::relative(&self.done_dir(), &dir);
             for set in self.complete_sets(&dir, sets).await {
@@ -57,14 +59,8 @@ impl Engine {
                 }
                 let volumes = set.1.clone();
                 let only = Some(vec![set]);
-                let run = self.extract_dir(
-                    &dir,
-                    &rel,
-                    Some(&quiet),
-                    &passwords,
-                    only,
-                    &mut last_success,
-                );
+                let run =
+                    self.extract_dir(&dir, &rel, Some(&quiet), &passwords, only, &mut attempts);
                 match run.await {
                     Ok(()) => self.mark_extracted(&dir, &volumes).await,
                     Err(e) => {
@@ -89,10 +85,10 @@ impl Engine {
         let named = loading
             .iter()
             .all(|d| d.online != "unknown" && has_extension(&d.name));
-        let names: Vec<String> = loading.into_iter().map(|d| d.name).collect();
+        let loading = Loading::new(loading.into_iter().map(|d| d.name));
         sets.into_iter()
             .filter(|(_, volumes)| {
-                self.loading_volumes(volumes, &names).is_none()
+                loading.volumes(volumes).is_none()
                     && missing_volumes(dir, volumes).is_empty()
                     && (named || rar_ends(dir, volumes))
             })
@@ -101,10 +97,7 @@ impl Engine {
 
     /// The package's own extraction leaves these volumes out.
     async fn mark_extracted(&self, dir: &Path, volumes: &[String]) {
-        for d in self.downloads_in_dir(dir).await {
-            if d.status != status::FINISHED || !volumes.contains(&d.name) {
-                continue;
-            }
+        for d in self.finished_in_dir(dir, volumes).await {
             let marked = sqlx::query("UPDATE downloads SET extracted = 1 WHERE id = ?")
                 .bind(d.id)
                 .execute(&self.db)

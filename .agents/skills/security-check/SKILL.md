@@ -14,7 +14,7 @@ merge are those of `tdd-review`; this skill adds where and how to look.
 - **Pull request:** when the diff touches one of these:
   - login, sessions, setup code, API tokens, forward auth (`auth*`, `api_tokens*`, `login_limit.rs`)
   - data from outside: API routes, Click'n'Load (`cnl.rs`), hoster pages, link containers, uploads
-  - file names and paths, extraction (`engine/extract.rs`), calls of other programs (7-Zip, unrar, yt-dlp,
+  - file names and paths, extraction (`engine/extract.rs`, `engine/extract/`), calls of other programs (7-Zip, unrar, yt-dlp,
     ffmpeg), scripts
   - the plugin runtime (`plugins/`) and what `ctx` offers a plugin
   - secrets (`crypto.rs`), logs, error messages
