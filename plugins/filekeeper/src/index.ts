@@ -21,7 +21,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'filekeeper',
     name: 'Filekeeper',
-    version: 5,
+    version: 6,
     domains: ['filekeeper.net'],
     fileIdLength: 12,
     accountRequired: false,

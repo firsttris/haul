@@ -33,6 +33,7 @@ import type { AccountInfo, Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk'
 import {
   bilingual,
   CAPTCHA_FIELD,
+  checkAnswered,
   definePlugin,
   findCaptcha,
   HosterLimitError,
@@ -153,6 +154,11 @@ function secondsToMidnight(): number {
 
 /** pyLoad check_errors and PREMIUM_ONLY_PATTERN. */
 export function checkErrors(res: HttpResponse): void {
+  checkTexts(res);
+  checkAnswered(res, 'RapidGator');
+}
+
+function checkTexts(res: HttpResponse): void {
   const html = res.body;
   if (isOffline(res)) throw new OfflineError({ de: 'RapidGator: Datei nicht gefunden', en: 'RapidGator: file not found' });
   if (/You can download files up to|This file can be downloaded by premium only\s*</i.test(html)) {
@@ -173,9 +179,6 @@ export function checkErrors(res: HttpResponse): void {
     const unit = delay[2].toLowerCase();
     const seconds = Number(delay[1]) * (unit === 'hour' ? 3600 : unit === 'min' ? 60 : 1);
     throw new HosterLimitError({ de: 'RapidGator: Wartezeit zwischen Downloads', en: 'RapidGator: delay between downloads' }, seconds);
-  }
-  if (res.status >= 500) {
-    throw new TemporaryError({ de: `RapidGator: Serverfehler ${res.status}`, en: `RapidGator: server error ${res.status}` }, 5 * 60);
   }
 }
 
@@ -238,7 +241,14 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
     }
     link = freeLink(res.body);
     if (!link) {
-      checkErrors(res);
+      checkTexts(res);
+      // Without a wait, so that it counts as an attempt: each one costs somebody a captcha.
+      if (res.status >= 400) {
+        throw new TemporaryError({
+          de: `RapidGator: Serverfehler ${res.status} nach dem Captcha`,
+          en: `RapidGator: server error ${res.status} after the captcha`,
+        });
+      }
       throw new PluginError('fatal', { de: 'RapidGator: kein Download-Link nach dem Captcha', en: 'RapidGator: no download link after the captcha' });
     }
   }
@@ -253,7 +263,7 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
 export default definePlugin({
   id: 'rapidgator',
   name: 'RapidGator',
-  version: 4,
+  version: 5,
   domains: ['rapidgator.net', 'rg.to', 'rapidgator.asia'],
   matches: [FILE],
   accountRequired: false,
@@ -301,6 +311,7 @@ export default definePlugin({
     }
     const res = await page(ctx, url);
     if (isOffline(res)) return { online: false };
+    checkAnswered(res, 'RapidGator');
     return { online: true, ...pageInfo(res.body) };
   },
 

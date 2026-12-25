@@ -46,7 +46,7 @@ export default definePlugin({
   ...createXfsPlugin({
     id: 'filejoker',
     name: 'FileJoker',
-    version: 1,
+    version: 2,
     domains: ['filejoker.net'],
     fileIdLength: 12,
     accountRequired: false,

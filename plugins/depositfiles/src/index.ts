@@ -20,7 +20,7 @@
  */
 
 import type { Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk';
-import { checkCloudflare, decodeHtml, definePlugin, HosterLimitError, OfflineError, PluginError, parseSize, TemporaryError } from '@haul/plugin-sdk';
+import { checkAnswered, decodeHtml, definePlugin, HosterLimitError, OfflineError, PluginError, parseSize, TemporaryError } from '@haul/plugin-sdk';
 
 const FILE = /^https?:\/\/(?:www\.)?(?:depositfiles\.(?:com|org)|dfiles\.(?:com|eu|ru))\/(?:[a-z]{2}\/)?files\/([a-z0-9]{6,})(?:[/?#]|$)/i;
 const SITE = 'https://dfiles.com';
@@ -65,12 +65,27 @@ function checkLimits(html: string): void {
   }
 }
 
-async function page(ctx: Ctx, url: string, init?: { form?: Record<string, string>; referer?: string; xhr?: boolean }): Promise<HttpResponse> {
+interface Step {
+  form?: Record<string, string>;
+  referer?: string;
+  xhr?: boolean;
+  /** The request hands in a solved captcha. */
+  solved?: boolean;
+}
+
+/** The file's page, or with `init` a step of its download: only the former can say "offline". */
+async function page(ctx: Ctx, url: string, init?: Step): Promise<HttpResponse> {
   const headers: Record<string, string> = { Referer: init?.referer ?? url };
   if (init?.xhr) headers['X-Requested-With'] = 'XMLHttpRequest';
   const res = init?.form ? await ctx.http.post(url, init.form, { headers }) : await ctx.http.get(url, { headers });
-  checkCloudflare(res, 'DepositFiles');
-  if (res.status >= 500) throw new TemporaryError({ de: `DepositFiles: Serverfehler ${res.status}`, en: `DepositFiles: server error ${res.status}` }, 5 * 60);
+  if (isOffline(res.body)) return res;
+  // A limit names its own wait, whatever the status it comes with.
+  if (res.status >= 400) checkLimits(res.body);
+  if (init && (init.solved ? res.status >= 400 : res.status === 404 || res.status === 410)) {
+    // Without a wait, so that it counts as an attempt: the next one may cost somebody a captcha again.
+    throw new TemporaryError({ de: `DepositFiles: Serverfehler ${res.status}`, en: `DepositFiles: server error ${res.status}` });
+  }
+  checkAnswered(res, 'DepositFiles');
   return res;
 }
 
@@ -82,7 +97,7 @@ export function downloadLink(html: string): string | undefined {
 export default definePlugin({
   id: 'depositfiles',
   name: 'DepositFiles',
-  version: 1,
+  version: 2,
   domains: ['depositfiles.com', 'depositfiles.org', 'dfiles.com', 'dfiles.eu', 'dfiles.ru'],
   matches: [FILE],
   accountRequired: false,
@@ -117,11 +132,15 @@ export default definePlugin({
       if (!siteKey) throw new PluginError('fatal', { de: 'DepositFiles: unbekannte Prüfung', en: 'DepositFiles: unknown verification' });
       // The user solves the Turnstile in the browser on dfiles.com (docs/captchas.md).
       const token = await ctx.captcha.solve({ kind: 'turnstile', siteKey, pageUrl: url });
-      res = await page(ctx, `${getFile}?fid=${fid}&g-recaptcha-response=null&cf-turnstile-response=${encodeURIComponent(token)}`, { referer: url, xhr: true });
+      res = await page(ctx, `${getFile}?fid=${fid}&g-recaptcha-response=null&cf-turnstile-response=${encodeURIComponent(token)}`, {
+        referer: url,
+        xhr: true,
+        solved: true,
+      });
       direct = downloadLink(res.body);
       if (!direct) {
         checkLimits(res.body);
-        throw new TemporaryError({ de: 'DepositFiles: Captcha nicht angenommen', en: 'DepositFiles: captcha not accepted' }, 60);
+        throw new TemporaryError({ de: 'DepositFiles: Captcha nicht angenommen', en: 'DepositFiles: captcha not accepted' });
       }
     }
     return { url: direct, headers: { Referer: url }, name: info.name, size: info.size, maxConnections: 1 };

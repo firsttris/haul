@@ -42,7 +42,7 @@ async fn failed_plugin_leaves_its_pages_with_debug_logging() {
     let code = format!(
         r#"var __plugin = {{ default: {{ id: "pg", version: 1, matches: [/https?:\/\/pg\.test\//],
             async resolve(link, ctx) {{
-                await ctx.http.get("{hoster}/f/abc");
+                await ctx.http.get("{hoster}/f/abc?key=S3cret");
                 await ctx.http.post("{hoster}/f/abc/next", "op=download1");
                 throw new Error("direct link not found");
             }},
