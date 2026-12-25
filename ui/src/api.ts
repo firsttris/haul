@@ -25,6 +25,16 @@ export interface Download {
   subdir: string | null;
   /** `video`: yt-dlp fetches it; `file`: the usual way; null: not looked at yet. */
   kind: 'video' | 'file' | null;
+  /** Other links of the same file on other hosters, tried when this link is limited or fails. */
+  mirrors: Mirror[];
+}
+
+/** Another link of the same file as a download, on another hoster. */
+interface Mirror {
+  id: number;
+  url: string;
+  pluginId: string | null;
+  online: 'unknown' | 'online' | 'offline';
 }
 
 /** What fetches a download, for the hoster column: its plugin, yt-dlp, or plain HTTP. */

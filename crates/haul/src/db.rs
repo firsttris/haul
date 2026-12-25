@@ -112,6 +112,25 @@ pub struct Download {
     /// Its archive was extracted while the package still loaded (`engine/early.rs`).
     #[serde(skip)]
     pub extracted: bool,
+    /// Other links of the same file (same name and size in the package), tried when this link is
+    /// limited or fails (`engine/mirror.rs`).
+    #[sqlx(skip)]
+    pub mirrors: Vec<Mirror>,
+    /// Waits until the online check that looks for mirrors has run (not for the UI).
+    #[serde(skip)]
+    pub hold: bool,
+}
+
+/// Another link of the same file as a download, on another hoster (`engine/mirror.rs`).
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Mirror {
+    pub id: i64,
+    #[serde(skip)]
+    pub download_id: i64,
+    pub url: String,
+    pub plugin_id: Option<String>,
+    pub online: String,
 }
 
 /// `Download::kind` of a link that yt-dlp downloads.

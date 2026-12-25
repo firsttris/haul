@@ -117,7 +117,7 @@ impl Engine {
                  JOIN packages p ON p.id = d.package_id
              )
              SELECT d.id, d.plugin_id, d.hoster, d.proxy_id FROM queue d
-             WHERE d.status = ? AND (d.retry_at IS NULL OR d.retry_at <= ?)
+             WHERE d.status = ? AND d.hold = 0 AND (d.retry_at IS NULL OR d.retry_at <= ?)
                AND NOT EXISTS (SELECT 1 FROM json_each(?) held
                                WHERE held.value ->> 'hoster' = d.hoster
                                  AND held.value ->> 'proxy_id' IS d.proxy_id)

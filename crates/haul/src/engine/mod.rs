@@ -32,6 +32,7 @@ mod keep;
 mod limiter;
 mod links;
 mod live;
+mod mirror;
 mod multihoster;
 #[cfg(test)]
 mod multihoster_tests;
@@ -205,6 +206,8 @@ pub struct Engine {
     multihoster_skips: Mutex<HashMap<(i64, String), (i64, String)>>,
     /// Serializes changes to the archive password list (JD: `PWLOCK`).
     archive_passwords: tokio::sync::Mutex<()>,
+    /// Serializes grouping a package's mirrors and making a mirror its main link.
+    mirror_lock: tokio::sync::Mutex<()>,
     /// Archives extracted while their package still loads.
     early: early::Early,
     /// One checksum check at a time, the others wait (JD GeneralSettings
@@ -251,6 +254,7 @@ impl Engine {
         sqlx::query("UPDATE packages SET extract = 'pending' WHERE extract = 'running'")
             .execute(&db)
             .await?;
+        mirror::release_holds_after_stop(&db).await?;
         let ytdlp = Arc::new(crate::ytdlp::Ytdlp::new(
             &cfg,
             plugins.direct_clients(None).follow,
@@ -287,6 +291,7 @@ impl Engine {
             hoster_waits: Mutex::new(HashMap::new()),
             multihoster_skips: Mutex::new(HashMap::new()),
             archive_passwords: tokio::sync::Mutex::new(()),
+            mirror_lock: Default::default(),
             early: Default::default(),
             hash_checks: tokio::sync::Semaphore::new(1),
         });

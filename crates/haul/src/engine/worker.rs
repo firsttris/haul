@@ -420,7 +420,7 @@ async fn execute(
         resolved,
         client,
         max_conns,
-    } = super::resolve::resolve(engine, &d, proxy, &progress.slot, cancel).await?;
+    } = super::resolve::resolve(engine, &mut d, proxy, &progress.slot, cancel).await?;
     progress.slot.set_turn(false);
     let mut headers = HeaderMap::new();
     for (k, v) in &resolved.headers {

@@ -35,12 +35,18 @@ One call makes one package and answers with its id: `{"packageId": 7}`. Only `li
 | Field | |
 |---|---|
 | `links` | text with one link per line |
+| `packageId` | add the links to this existing package instead of making a new one. Links of a file already there (same name and size, another hoster) become its mirrors and load when the main link is limited or fails. Haul checks them in the background |
 | `start` | `true` downloads at once; without it the package waits in the **link grabber** |
 | `packageName`, `targetDir` | the name, and the folder inside the download folder; otherwise Haul takes them from the files |
 | `password` | for protected files and for the archive. Apart from each other: `downloadPassword`, and `passwords` with one archive password per line |
 | `proxy` | the id of a [proxy profile](proxies.md#api); `0` is direct |
 | `autoExtract`, `deleteArchives`, `removeArchiveDownloads`, `askArchivePassword` | `true` or `false` for this package alone, instead of the setting |
 | `source`, `category`, `externalId` | see below |
+
+With `packageId`, `packageName`, `targetDir`, `password` and the package settings are left alone. New
+links follow the package: they stay in the link grabber when it is there, and start when it has already
+started. Such new links wait for the check that groups mirrors before they load, so a mirror cannot
+load next to its main link. `start` is ignored with `packageId`.
 
 ### Packages of a program
 
@@ -89,7 +95,10 @@ Read `status` instead of working it out from the downloads:
 `folder` is the package folder on the server, `speed` is in bytes per second. `eta` is the seconds until
 all files are loaded, without failed and offline ones; it is `null` while nothing loads or a size is
 unknown. `downloads` has the single files, with their own `status`, `size`, `bytesDone` and `error`. An
-`error` can be a message for the UI, as [below](#errors).
+`error` can be a message for the UI, as [below](#errors). `mirrors` of a download are the other links
+of the same file on other hosters (`url`, `pluginId`, `online`, `id`); they are not in `downloads` as
+files of their own. `url` and `pluginId` of the download are the link that last resolved, so after a
+mirror took over they name that hoster.
 
 A finished package stays until somebody removes it: the user, the program, or Haul itself if the settings
 say **Remove finished packages from the list after (days)** or **Remove the downloads from the list after

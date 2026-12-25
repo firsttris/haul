@@ -85,6 +85,9 @@ pub(super) enum Which {
     },
     /// Of those only the ones a plugin asks about many at a time.
     NewInBatches,
+    /// New links, and plugin links without a size yet: names a link before mirrors are grouped
+    /// when links are added to a package that has already started.
+    NewAndSizeless,
 }
 
 impl Which {
@@ -98,6 +101,9 @@ impl Which {
             Self::All => true,
             Self::New { probe_direct } => new && (*probe_direct || plugin.is_some()),
             Self::NewInBatches => new && plugin.is_some_and(|p| p.has_check_many),
+            // A link waiting for its hoster's limit may still have no size: its check can
+            // name it without touching the limit of the download.
+            Self::NewAndSizeless => plugin.is_some() && (new || d.size.is_none()),
         }
     }
 }
@@ -138,8 +144,10 @@ impl Engine {
                 }
             }
         };
+        let settled = super::mirror::settle_after_check(self, package_id).await;
         self.events.changed(Topic::Downloads);
-        result
+        result?;
+        settled
     }
 
     /// Asks about `links`. A hoster that says it is limited is left alone for the rest of the

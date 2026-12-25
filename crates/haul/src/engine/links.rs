@@ -7,7 +7,7 @@ use anyhow::{anyhow, Result};
 use super::check::Which;
 use super::crawl::Rename;
 use super::Engine;
-use crate::db::status;
+use crate::db::{self, status};
 use crate::events::View;
 use crate::util::{self, now_ms};
 
@@ -15,6 +15,8 @@ use crate::util::{self, now_ms};
 #[serde(rename_all = "camelCase", default)]
 pub struct AddLinks {
     pub links: String,
+    /// Add the links to this existing package instead of making a new one.
+    pub package_id: Option<i64>,
     pub package_name: Option<String>,
     pub target_dir: Option<String>,
     /// Queue immediately instead of keeping the links in the Linksammler.
@@ -82,6 +84,14 @@ impl Engine {
             .iter()
             .map(|l| util::filename_from_url(l).unwrap_or_else(|| "download".into()))
             .collect();
+        let existing = match req.package_id {
+            Some(id) => Some(
+                db::get_package(&self.db, id)
+                    .await?
+                    .ok_or_else(|| anyhow!(crate::msg!("server_package_notFound")))?,
+            ),
+            None => None,
+        };
         let category = label(req.category, MAX_CATEGORY)?;
         let external_id = label(req.external_id, MAX_EXTERNAL_ID)?;
         let given_name = req.package_name.filter(|n| !n.trim().is_empty());
@@ -97,31 +107,40 @@ impl Engine {
         // network (to anything, `http://192.168.1.1/…` included), so those wait until the user
         // checks or starts the package; hoster links only go to their plugin's hoster.
         let probe_direct = req.source.as_deref() != Some("cnl");
-        let proxy_id = self.choose_proxy(req.proxy).await?;
+        let proxy_id = match existing {
+            Some(_) => None,
+            None => self.choose_proxy(req.proxy).await?,
+        };
+        let collector = existing.as_ref().map_or(!req.start, |p| p.collector);
+        let started = !collector;
+        let existing_started = existing.is_some() && started;
         let now = now_ms();
         let mut tx = self.db.begin().await?;
-        let pkg_id: i64 = sqlx::query_scalar(
-            "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, proxy_id,
-             auto_extract, delete_archives, remove_archive_downloads, ask_archive_password,
-             category, external_id, created_at)
-             VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        )
-        .bind(&name)
-        .bind(&target_dir)
-        .bind(req.source.as_deref().unwrap_or("manual"))
-        .bind(&req.source_page)
-        .bind(req.passwords.as_deref().filter(|p| !p.trim().is_empty()))
-        .bind(!req.start)
-        .bind(proxy_id)
-        .bind(req.auto_extract)
-        .bind(req.delete_archives)
-        .bind(req.remove_archive_downloads)
-        .bind(req.ask_archive_password)
-        .bind(category)
-        .bind(external_id)
-        .bind(now)
-        .fetch_one(&mut *tx)
-        .await?;
+        let pkg_id: i64 = match &existing {
+            Some(pkg) => pkg.id,
+            None => sqlx::query_scalar(
+                "INSERT INTO packages(name, target_dir, source, source_page, passwords, collector, proxy_id,
+                 auto_extract, delete_archives, remove_archive_downloads, ask_archive_password,
+                 category, external_id, created_at)
+                 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            )
+            .bind(&name)
+            .bind(&target_dir)
+            .bind(req.source.as_deref().unwrap_or("manual"))
+            .bind(&req.source_page)
+            .bind(req.passwords.as_deref().filter(|p| !p.trim().is_empty()))
+            .bind(!req.start)
+            .bind(proxy_id)
+            .bind(req.auto_extract)
+            .bind(req.delete_archives)
+            .bind(req.remove_archive_downloads)
+            .bind(req.ask_archive_password)
+            .bind(category)
+            .bind(external_id)
+            .bind(now)
+            .fetch_one(&mut *tx)
+            .await?,
+        };
         let mut crawls = false;
         let password = req.download_password.as_deref().filter(|p| !p.is_empty());
         for (link, fname) in links.iter().zip(names) {
@@ -130,14 +149,17 @@ impl Engine {
             crawls |= crawl;
             let status = if crawl {
                 status::CRAWLING
-            } else if req.start {
+            } else if started {
                 status::QUEUED
             } else {
                 status::COLLECTED
             };
+            // Links added to a started package wait for the check that names them, so mirrors
+            // of its files are grouped before any of the new links loads.
+            let hold = existing.is_some() && started;
             sqlx::query(
-                "INSERT INTO downloads(package_id, url, plugin_id, status, name, password, created_at)
-                 VALUES(?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO downloads(package_id, url, plugin_id, status, name, password, hold, created_at)
+                 VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(pkg_id)
             .bind(link)
@@ -145,30 +167,32 @@ impl Engine {
             .bind(status)
             .bind(fname)
             .bind(password)
+            .bind(hold)
             .bind(now)
             .execute(&mut *tx)
             .await?;
         }
         tx.commit().await?;
-        self.events.list_changed(View::of(!req.start));
-        if req.start {
+        self.events.list_changed(View::of(collector));
+        if started {
             self.wake();
         }
+        let rename = Rename {
+            name: (existing.is_none() && !named_by_user).then(|| name.clone()),
+            dir: (existing.is_none() && !dir_by_user).then(|| target_dir.clone()),
+        };
         let this = self.clone();
         // A task of its own: it must not end with the request that added the links.
         tokio::spawn(async move {
             if crawls {
-                let rename = Rename {
-                    name: (!named_by_user).then(|| name.clone()),
-                    dir: (!dir_by_user).then(|| target_dir.clone()),
-                };
                 this.crawl_for_queue(pkg_id, rename).await;
             }
-            // Files from a folder crawl are known already; checking each one again would only
-            // cost the hoster's rate limit. Started links learn the rest when they are loaded.
-            let which = match req.start {
-                true => Which::NewInBatches,
-                false => Which::New { probe_direct },
+            // Links added to a started package are checked (with the package's links still
+            // without a size) so that mirrors can be grouped before the new ones load.
+            let which = match (existing_started, started) {
+                (true, _) => Which::NewAndSizeless,
+                (false, true) => Which::NewInBatches,
+                (false, false) => Which::New { probe_direct },
             };
             if let Err(e) = this.check_downloads(pkg_id, which).await {
                 tracing::warn!("online check: {e:#}");

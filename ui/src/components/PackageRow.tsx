@@ -38,6 +38,7 @@ export function PackageRow({
   onToggle,
   onAction,
   onEdit,
+  onAddLinks,
   onDelete,
 }: {
   pkg: Package;
@@ -50,6 +51,7 @@ export function PackageRow({
   onToggle: () => void;
   onAction: (path: string, body?: unknown) => void;
   onEdit: () => void;
+  onAddLinks: () => void;
   onDelete: () => void;
 }) {
   const total = pkg.downloads.reduce((n, d) => n + (progressOf(d, live).size ?? 0), 0);
@@ -140,7 +142,11 @@ export function PackageRow({
             </button>
             <Menu
               label={m.pkg_more({ name: pkg.name })}
-              items={[...queueMoves(place, (to) => onAction(`/packages/${pkg.id}/move`, { to })), { label: m.pkg_edit(), onPick: onEdit }]}
+              items={[
+                ...queueMoves(place, (to) => onAction(`/packages/${pkg.id}/move`, { to })),
+                { label: m.pkg_addLinks(), onPick: onAddLinks },
+                { label: m.pkg_edit(), onPick: onEdit },
+              ]}
             />
             <button
               type="button"
