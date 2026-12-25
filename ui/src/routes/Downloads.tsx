@@ -13,6 +13,7 @@ import { useMemo, useRef, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
 import { EditPackage } from '../components/EditPackage';
+import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
 import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
 import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
@@ -249,7 +250,7 @@ export function DownloadsPage() {
   return (
     <>
       <PageHeader title={m.downloads_title()} subtitle={m.downloads_subtitle({ active, queued: waiting, failed })}>
-        <SpeedTotal change={speedSwitch} />
+        <SpeedTotal change={speedSwitch} eta={queueEta(all, live.items, live.totalSpeed)} />
         <button
           type="button"
           className="btn"
