@@ -133,8 +133,8 @@ export const DEFAULT_OFFLINE = [
 ];
 
 /**
- * Seconds of free countdowns one call waits out, all steps together. The host ends a call after
- * 300 s; what is left is for the requests.
+ * Seconds of free countdowns one call waits out, all steps together. A longer one goes back to the
+ * queue, so that the download does not keep its place for it.
  */
 const MAX_COUNTDOWN = 180;
 
@@ -796,9 +796,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     const post = (u: string, fields: Record<string, string>, headers?: Record<string, string>) =>
       ctx.http.post(u, fields, { followRedirects: false, headers: headers ? { ...cfg.headers, ...headers } : cfg.headers });
     const countdownOf = (html: string) => hooks.countdown?.(html) ?? countdown(html);
-    // The host ends a call after 5 minutes (time with a captcha or password question not
-    // counted): longer countdowns go back to the queue with the wait, like 1fichier's, instead
-    // of ending as a "plugin timeout" that is tried again at once.
+    // Longer countdowns go back to the queue with the wait, like 1fichier's.
     let waitBudget = MAX_COUNTDOWN;
     const waitOut = async (seconds: number) => {
       if (seconds > waitBudget) {

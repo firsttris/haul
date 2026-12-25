@@ -151,7 +151,7 @@ and a broken call cannot affect the next one. Limits per call:
 
 | Limit | Value |
 |---|---|
-| Time per call, without the time a captcha waits for you | 5 minutes |
+| Time per call, without the time a captcha waits for you and up to 10 minutes of countdowns | 5 minutes |
 | Memory | 64 MiB |
 | Stack | 1 MiB |
 

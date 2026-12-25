@@ -3,6 +3,8 @@
 //! account): PBKDF2-SHA512 (v2 accounts), MEGA's old password key (v1), AES encryption, RSA
 //! (modular power) for the session id, and the Hashcash proof of work.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use aes::cipher::{BlockCipherEncrypt, KeyInit};
 use anyhow::{anyhow, Result};
 use base64::Engine;
@@ -22,9 +24,9 @@ fn key16(v: &Value, name: &str) -> Result<[u8; 16]> {
         .map_err(|_| anyhow!("{name} must be 16 bytes"))
 }
 
-/// Runs one operation; returns the result as hex (or base64url for the hashcash nonce).
+/// Runs one operation until it is done or `stop` is set; returns the result as hex (or base64url for the hashcash nonce).
 #[expect(clippy::too_many_lines, reason = "older than the check, to be split")]
-pub fn run(op: &str, args: &Value) -> Result<String> {
+pub fn run(op: &str, args: &Value, stop: &AtomicBool) -> Result<String> {
     match op {
         "pbkdf2Sha512" => {
             let password = args["password"]
@@ -124,7 +126,7 @@ pub fn run(op: &str, args: &Value) -> Result<String> {
             if easiness > 255 {
                 return Err(anyhow!("easiness out of range"));
             }
-            mega_hashcash(challenge, easiness as u32)
+            mega_hashcash(challenge, easiness as u32, stop)
         }
         other => Err(anyhow!("unknown crypto operation {other}")),
     }
@@ -208,7 +210,7 @@ pub fn mega_user_hash_v1(email: &[u8], key: &[u8; 16]) -> String {
 
 /// pyLoad MegaCrypto.solve_hashcash: a 4-byte nonce so that SHA-256(nonce ‖ token×262144)
 /// starts with a number below the threshold. Returns the nonce as base64url.
-pub fn mega_hashcash(challenge: &str, easiness: u32) -> Result<String> {
+pub fn mega_hashcash(challenge: &str, easiness: u32, stop: &AtomicBool) -> Result<String> {
     let mut token = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(challenge.trim_end_matches('='))
         .map_err(|e| anyhow!("challenge: {e}"))?;
@@ -222,7 +224,7 @@ pub fn mega_hashcash(challenge: &str, easiness: u32) -> Result<String> {
         chunk.copy_from_slice(&token);
     }
     let mut nonce: u32 = 0;
-    loop {
+    while !stop.load(Ordering::Relaxed) {
         nonce = nonce.wrapping_add(1);
         buffer[..4].copy_from_slice(&nonce.to_le_bytes());
         let hash = Sha256::digest(&buffer);
@@ -234,6 +236,7 @@ pub fn mega_hashcash(challenge: &str, easiness: u32) -> Result<String> {
             return Err(anyhow!("hashcash not solvable"));
         }
     }
+    Err(anyhow!("stopped"))
 }
 
 #[cfg(test)]
@@ -254,6 +257,7 @@ mod tests {
         let r = run(
             "modPow",
             &serde_json::json!({ "base": "4", "exp": "d", "mod": "1f1" }),
+            &AtomicBool::new(false),
         )
         .unwrap();
         assert_eq!(r, "1bd"); // 4^13 mod 497 = 445
@@ -261,6 +265,7 @@ mod tests {
         let e = run(
             "aesEncrypt",
             &serde_json::json!({ "mode": "ecb", "key": "000102030405060708090a0b0c0d0e0f", "data": "00112233445566778899aabbccddeeff" }),
+            &AtomicBool::new(false),
         )
         .unwrap();
         assert_eq!(e, "69c4e0d86a7b0430d8cdb78070b4c55a");
@@ -276,7 +281,8 @@ mod tests {
         assert_eq!(
             mega_hashcash(
                 "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4v",
-                180
+                180,
+                &AtomicBool::new(false)
             )
             .unwrap(),
             "BAAAAA"
@@ -293,6 +299,7 @@ mod tests {
         let r = run(
             "modPow",
             &serde_json::json!({ "base": "4", "exp": "d", "mod": ["7", "47"] }),
+            &AtomicBool::new(false),
         )
         .unwrap();
         assert_eq!(r, "1bd");

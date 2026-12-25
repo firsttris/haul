@@ -2,6 +2,8 @@ mod crypto;
 pub mod host;
 #[cfg(test)]
 mod network_tests;
+#[cfg(test)]
+mod time_tests;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

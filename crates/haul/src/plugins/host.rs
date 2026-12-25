@@ -3,6 +3,7 @@
 //! survive (logins) lives in the per-account cookie jar on the Rust side.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,9 @@ use serde::{Deserialize, Serialize};
 pub const PRELUDE: &str = include_str!("prelude.js");
 const MAX_BODY: usize = 16 * 1024 * 1024;
 const CALL_TIMEOUT: Duration = Duration::from_secs(300);
+/// How long the waits of a call (`ctx.wait`, a hoster's countdown) are not counted against
+/// [`CALL_TIMEOUT`], all together.
+const MAX_WAITING: Duration = Duration::from_secs(600);
 /// Loading a plugin only defines its functions; anything slower is a broken plugin.
 const META_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -246,7 +250,7 @@ async fn fetch_image(
     for (k, v) in &req.headers {
         rb = rb.header(k, v);
     }
-    let resp = rb.send().await?;
+    let mut resp = rb.send().await?;
     if !resp.status().is_success() {
         return Err(anyhow!("HTTP {}", resp.status()));
     }
@@ -255,12 +259,15 @@ async fn fetch_image(
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .map(|v| v.split(';').next().unwrap_or("").trim().to_lowercase());
-    let bytes = resp.bytes().await?;
-    if bytes.len() > MAX_CAPTCHA_IMAGE {
-        return Err(anyhow!("too big ({} bytes)", bytes.len()));
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() > MAX_CAPTCHA_IMAGE {
+            return Err(anyhow!("too big (over {MAX_CAPTCHA_IMAGE} bytes)"));
+        }
     }
     // By the bytes when the server sends no image type (XFS sends .jpg).
-    let sniffed = match bytes.as_ref() {
+    let sniffed = match bytes.as_slice() {
         [0xFF, 0xD8, ..] => Some("image/jpeg"),
         [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
         [b'G', b'I', b'F', ..] => Some("image/gif"),
@@ -567,8 +574,30 @@ pub async fn invoke_with(
     .await
 }
 
+/// When a call has to be done; moves on while a person or a countdown is waited for.
+type Deadline = Arc<std::sync::Mutex<tokio::time::Instant>>;
+
+/// Waits for `what`, up to `extra` of it not counted against the call's time.
+async fn uncounted<T>(deadline: &Deadline, extra: Duration, what: impl Future<Output = T>) -> T {
+    *deadline.lock().unwrap() += extra;
+    let started = tokio::time::Instant::now();
+    let out = what.await;
+    *deadline.lock().unwrap() -= extra.saturating_sub(started.elapsed());
+    out
+}
+
+/// Tells the work on another thread that nobody waits for it any more.
+#[derive(Default)]
+struct StopOnDrop(Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
-async fn invoke_timed(
+pub(super) async fn invoke_timed(
     plugin_id: &str,
     code: &str,
     method: &str,
@@ -578,7 +607,7 @@ async fn invoke_timed(
     asker: Option<crate::captcha::Asker>,
     timeout: Duration,
 ) -> std::result::Result<serde_json::Value, PluginError> {
-    // The time limit does not count time spent waiting for the user to solve a captcha.
+    // The time limit does not count time spent waiting for the user or a countdown.
     let deadline = Arc::new(std::sync::Mutex::new(tokio::time::Instant::now() + timeout));
     let fut = invoke_inner(
         plugin_id,
@@ -651,7 +680,7 @@ async fn invoke_inner(
     env: serde_json::Value,
     clients: HttpClients,
     asker: Option<crate::captcha::Asker>,
-    deadline: Arc<std::sync::Mutex<tokio::time::Instant>>,
+    deadline: Deadline,
 ) -> Result<String> {
     let (rt, ctx) = new_context().await?;
     // The timeout in `invoke_with` only fires when the script yields at an `await`;
@@ -737,13 +766,11 @@ async fn invoke_inner(
                                 return serde_json::json!({ "error": format!("captcha image: {e:#}") }).to_string();
                             }
                         }
-                        {
-                            // The person's time, and before that the solving service's.
-                            let mut d = deadline.lock().unwrap();
-                            *d += crate::captcha::TIMEOUT + crate::solver::LIMIT;
-                        }
+                        // The person's time, and before that the solving service's.
+                        let extra = crate::captcha::TIMEOUT + crate::solver::LIMIT;
                         let page = req.page_url.clone();
-                        match asker.captchas.request_answer(&asker, req).await {
+                        let answer = asker.captchas.request_answer(&asker, req);
+                        match uncounted(&deadline, extra, answer).await {
                             Ok(answer) => {
                                 if let Some(ua) = &answer.user_agent {
                                     clients.agents.remember(&page, ua);
@@ -782,11 +809,8 @@ async fn invoke_inner(
                         if mode == "forget" {
                             return "{}".to_string();
                         }
-                        {
-                            let mut d = deadline.lock().unwrap();
-                            *d += crate::captcha::TIMEOUT;
-                        }
-                        match asker.captchas.ask_password(&asker, wrong).await {
+                        let answer = asker.captchas.ask_password(&asker, wrong);
+                        match uncounted(&deadline, crate::captcha::TIMEOUT, answer).await {
                             Ok(p) => {
                                 password.set(Some(p.clone()));
                                 serde_json::json!({ "password": p }).to_string()
@@ -796,10 +820,22 @@ async fn invoke_inner(
                     }
                 })),
             )?;
+            let d = deadline.clone();
+            let waiting = Arc::new(std::sync::Mutex::new(MAX_WAITING));
             g.set(
                 "__host_sleep",
-                Func::from(Async(|ms: f64| async move {
-                    tokio::time::sleep(Duration::from_millis(ms.clamp(0.0, 600_000.0) as u64)).await;
+                Func::from(Async(move |ms: f64| {
+                    let (deadline, waiting) = (d.clone(), waiting.clone());
+                    async move {
+                        let wait = Duration::from_millis(ms.clamp(0.0, 600_000.0) as u64);
+                        let extra = {
+                            let mut left = waiting.lock().unwrap();
+                            let extra = wait.min(*left);
+                            *left -= extra;
+                            extra
+                        };
+                        uncounted(&deadline, extra, tokio::time::sleep(wait)).await;
+                    }
                 })),
             )?;
             let id = plugin_id.clone();
@@ -832,9 +868,11 @@ async fn invoke_inner(
                 "__host_crypto",
                 // Off the async runtime: PBKDF2 and the hashcash take a while.
                 Func::from(Async(|op: String, args: String| async move {
+                    let call = StopOnDrop::default();
+                    let stop = call.0.clone();
                     let result = tokio::task::spawn_blocking(move || {
                         let args: serde_json::Value = serde_json::from_str(&args)?;
-                        super::crypto::run(&op, &args)
+                        super::crypto::run(&op, &args, &stop)
                     })
                     .await;
                     match result {

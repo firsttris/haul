@@ -76,7 +76,7 @@ one from `crawl` or `check`.
 | `ctx.password.get({ wrong? })` | the download password; asks the user if none is stored. `wrong: true` forgets the rejected one and asks again. `withPassword(ctx, name, attempt)` gives up to three attempts. |
 | `ctx.password.saved()`, `forget()` | the stored password without asking, or `null`; forget a rejected one without asking |
 | `ctx.captcha.solve(...)` | see [Captchas](captchas.md) |
-| `ctx.wait(seconds)` | a countdown |
+| `ctx.wait(seconds)` | a countdown; up to 10 minutes per call do not count against its time limit |
 | `ctx.hash.sha256(text)` | hex SHA-256, computed in Rust (QuickJS has no crypto) |
 | `ctx.crypto.aesDecrypt({ mode, key, iv?, data })` | AES-128 ECB or CBC without padding, hex in and out |
 | `ctx.crypto.run(op, args)` | heavier crypto in Rust, async: `pbkdf2Sha512`, `aesEncrypt`, `modPow`, `megaPrepareKey`, `megaUserHashV1`, `megaHashcash` |
