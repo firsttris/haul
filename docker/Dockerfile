@@ -69,10 +69,12 @@ RUN sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.li
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl p7zip-full unrar tini ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=server /haul /usr/local/bin/haul
-COPY --from=web /src/plugins/dist /app/plugins
+# Before what every release changes: these 85 MB then stay the same layers, and an update downloads
+# only the new ones.
 COPY --from=video /video/yt-dlp /app/bin/yt-dlp
 COPY --from=video /video/deno /usr/local/bin/deno
+COPY --from=server /haul /usr/local/bin/haul
+COPY --from=web /src/plugins/dist /app/plugins
 
 ENV HAUL_CONFIG_DIR=/config \
     HAUL_TMP_DIR=/downloads/tmp \
