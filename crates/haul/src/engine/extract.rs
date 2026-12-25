@@ -279,6 +279,21 @@ impl Engine {
         Ok(true)
     }
 
+    async fn store_outcome(&self, package_id: i64, error: Option<&str>) -> Result<()> {
+        sqlx::query(
+            "UPDATE packages SET extract = ?, extract_error = ?, extract_ended_at = ? WHERE id = ?",
+        )
+        .bind(if error.is_some() { "failed" } else { "done" })
+        .bind(error)
+        .bind(crate::util::now_ms())
+        .bind(package_id)
+        .execute(&self.db)
+        .await?;
+        self.events.changed(Topic::Downloads);
+        self.events.changed(Topic::Files);
+        Ok(())
+    }
+
     async fn extract_sets(&self, package_id: i64, which: Sets) -> Result<Extraction> {
         // An archive being extracted early ends first; none starts once this counts as running.
         let mut early_failed = self.early.lock().await;
@@ -347,7 +362,7 @@ impl Engine {
         }
         drop(attempts);
         let error = (!errors.is_empty()).then(|| errors.join("\n"));
-        self.save_outcome(package_id, error.as_deref()).await?;
+        self.store_outcome(package_id, error.as_deref()).await?;
         let outcome = match error {
             Some(e) => {
                 self.package_script_event(Event::ExtractFailed, &pkg, Some(&e));
@@ -358,18 +373,6 @@ impl Engine {
         drop(completing);
         self.check_queue_end().await;
         outcome
-    }
-
-    async fn save_outcome(&self, package_id: i64, error: Option<&str>) -> Result<()> {
-        sqlx::query("UPDATE packages SET extract = ?, extract_error = ? WHERE id = ?")
-            .bind(if error.is_some() { "failed" } else { "done" })
-            .bind(error)
-            .bind(package_id)
-            .execute(&self.db)
-            .await?;
-        self.events.changed(Topic::Downloads);
-        self.events.changed(Topic::Files);
-        Ok(())
     }
 }
 
