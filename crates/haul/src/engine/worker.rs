@@ -557,6 +557,10 @@ async fn execute(
         .connections_per_file
         .min(max_conns.unwrap_or(u32::MAX))
         .max(1);
+    if !reuse {
+        // Before the file: stopped in between, the new empty one would count as what was loaded.
+        segments::forget(&engine.db, id).await?;
+    }
     let file = tokio::fs::OpenOptions::new()
         .create(true)
         .write(true)

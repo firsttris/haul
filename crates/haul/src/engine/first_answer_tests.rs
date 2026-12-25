@@ -9,6 +9,7 @@ use axum::routing::get;
 
 use super::super::engine_tests::{engine, wait_for};
 use super::super::AddLinks;
+use super::complete_tests::{again, refuse_new_plans, waiting};
 use crate::db::status;
 
 const MIB: usize = 1 << 20;
@@ -26,6 +27,8 @@ enum Later {
     Range,
     /// With the whole file.
     Whole,
+    /// The same, but only once, and the database refuses the plan to start over.
+    WholeOnce,
     /// With other bytes, and says so, but only once.
     Elsewhere,
     /// Without saying how large the file is.
@@ -51,7 +54,8 @@ async fn serve(size: usize, later: Later) -> (String, Arc<Mutex<Vec<usize>>>) {
             let refused = answer.status(StatusCode::RANGE_NOT_SATISFIABLE);
             return refused.body(Body::empty()).unwrap();
         }
-        if start > 0 && later == Later::Whole {
+        let whole = later == Later::Whole || (later == Later::WholeOnce && first);
+        if start > 0 && whole {
             return answer.body(Body::from(content(size))).unwrap();
         }
         let mut total = size.to_string();
@@ -116,9 +120,21 @@ async fn resume(size: usize, later: Later, done: [usize; 2]) -> Vec<usize> {
         .unwrap();
     // What the check of the link asked for does not count.
     asked.lock().unwrap().clear();
+    let refused = later == Later::WholeOnce;
+    if refused {
+        refuse_new_plans(&e).await;
+    }
     e.start_package(pkg).await.unwrap();
+    if refused {
+        waiting(&e, id, 1).await;
+        sqlx::raw_sql("DROP TRIGGER no")
+            .execute(&e.db)
+            .await
+            .unwrap();
+        again(&e).await;
+    }
     let d = wait_for(&e, id, status::FINISHED).await;
-    assert_eq!(d.attempts, 0, "{later:?}");
+    assert_eq!(d.attempts, i64::from(refused), "{later:?}");
     let file = std::fs::read(dir.path().join("done/P/file.bin")).unwrap();
     assert!(file == content(size), "the file differs: {later:?} {size}");
     e.shutdown().await;
@@ -141,6 +157,12 @@ async fn a_resume_goes_on_with_the_first_answer() {
 async fn a_server_that_no_longer_resumes_is_asked_once() {
     let asked = resume(OLD, Later::Whole, [MIB, 0]).await;
     assert_eq!(asked, [MIB]);
+}
+
+/// Stopped while it starts over: what was loaded before is still in the file, or no longer counts.
+#[tokio::test(flavor = "multi_thread")]
+async fn starting_over_leaves_no_old_ranges_for_the_new_file() {
+    resume(OLD, Later::WholeOnce, [3 * MIB, 3 * MIB]).await;
 }
 
 /// Then the first answer does not fit what is there, and the file is asked for from its start.

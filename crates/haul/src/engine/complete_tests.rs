@@ -40,6 +40,34 @@ async fn add(e: &Arc<Engine>) -> i64 {
     e.package_ids(pkg).await.unwrap()[0]
 }
 
+/// Waits until this many attempts have failed.
+pub(super) async fn waiting(e: &Engine, id: i64, attempts: i64) {
+    for _ in 0..400 {
+        let d = db::get_download(&e.db, id).await.unwrap().unwrap();
+        if (d.status.as_str(), d.attempts) == (status::QUEUED, attempts) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("{:?}", db::get_download(&e.db, id).await.unwrap());
+}
+
+/// The next attempt, without its pause.
+pub(super) async fn again(e: &Engine) {
+    sqlx::query("UPDATE downloads SET retry_at = 0")
+        .execute(&e.db)
+        .await
+        .unwrap();
+    e.wake();
+}
+
+/// Until `DROP TRIGGER no`.
+pub(super) async fn refuse_new_plans(e: &Engine) {
+    let refuse = "CREATE TRIGGER no BEFORE DELETE ON segments
+         BEGIN SELECT RAISE(ABORT, 'full'); END";
+    sqlx::raw_sql(refuse).execute(&e.db).await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_that_could_not_be_moved_is_not_asked_for_again() {
     let data = Arc::new(vec![7; 9 << 20]);
@@ -51,32 +79,46 @@ async fn a_file_that_could_not_be_moved_is_not_asked_for_again() {
     let blocked = dir.path().join("done");
     std::fs::write(&blocked, "").unwrap();
     let id = add(&e).await;
-    let waiting = async |attempts: i64| {
-        for _ in 0..400 {
-            let d = db::get_download(&e.db, id).await.unwrap().unwrap();
-            if (d.status.as_str(), d.attempts) == (status::QUEUED, attempts) {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-        panic!("{:?}", db::get_download(&e.db, id).await.unwrap());
-    };
-    let again = async || {
-        sqlx::query("UPDATE downloads SET retry_at = 0")
-            .execute(&e.db)
-            .await
-            .unwrap();
-        e.wake();
-    };
-    waiting(1).await;
+    waiting(&e, id, 1).await;
     let asked = requests.load(Ordering::SeqCst);
-    again().await;
-    waiting(2).await;
+    again(&e).await;
+    waiting(&e, id, 2).await;
     std::fs::remove_file(&blocked).unwrap();
-    again().await;
+    again(&e).await;
     let d = wait_for(&e, id, status::FINISHED).await;
     assert_eq!(requests.load(Ordering::SeqCst), asked);
     assert_eq!((d.name.as_str(), d.size), ("file.bin", Some(9 << 20)));
+    assert!(std::fs::read(blocked.join("P/file.bin")).unwrap() == *data);
+    e.shutdown().await;
+}
+
+/// The part got lost, and the server stops, or its database refuses, once there is a new empty
+/// file: that one is not the loaded file, however large it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_empty_file_does_not_count_as_loaded() {
+    let data = Arc::new(vec![7; 9 << 20]);
+    let base = range_server(data.clone(), Arc::default()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path(), &base, &data).await;
+    let blocked = dir.path().join("done");
+    std::fs::write(&blocked, "").unwrap();
+    let id = add(&e).await;
+    // Without the checksum, which would notice it.
+    let mut settings = e.settings();
+    settings.verify_checksums = false;
+    e.update_settings(settings).await.unwrap();
+    waiting(&e, id, 1).await;
+    std::fs::remove_file(e.tmp_path(id)).unwrap();
+    std::fs::remove_file(&blocked).unwrap();
+    refuse_new_plans(&e).await;
+    again(&e).await;
+    waiting(&e, id, 2).await;
+    sqlx::raw_sql("DROP TRIGGER no")
+        .execute(&e.db)
+        .await
+        .unwrap();
+    again(&e).await;
+    wait_for(&e, id, status::FINISHED).await;
     assert!(std::fs::read(blocked.join("P/file.bin")).unwrap() == *data);
     e.shutdown().await;
 }
