@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::future::Future;
 use std::time::Duration;
 
 use axum::http::{header, HeaderName};
@@ -30,7 +31,7 @@ pub enum Event {
     Clipboard { links: usize },
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Topic {
     Downloads,
@@ -111,7 +112,11 @@ const OPENING_BYTES: usize = 2048;
 /// The events as Server-Sent Events. A reverse proxy may hold the response back until its first
 /// bytes; with nothing to report that was the first keep-alive after 15 s, and the UI said
 /// "disconnected" until then. So the stream opens with a comment, which clients ignore.
-pub fn stream(rx: broadcast::Receiver<Event>) -> Response {
+/// It ends with `stop`, the end of the server or of the login.
+pub fn stream(
+    rx: broadcast::Receiver<Event>,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> Response {
     let opening = sse::Event::default().comment(" ".repeat(OPENING_BYTES));
     let events = BroadcastStream::new(rx).map(|msg| match msg {
         Ok(e) => vec![e],
@@ -125,6 +130,7 @@ pub fn stream(rx: broadcast::Receiver<Event>) -> Response {
     let all = tokio_stream::once(opening)
         .chain(events)
         .map(Ok::<_, Infallible>);
+    let all = futures::StreamExt::take_until(all, stop);
     (
         // For the proxies on the way: do not compress or collect the events
         [
@@ -144,7 +150,7 @@ mod tests {
     #[tokio::test]
     async fn the_stream_opens_at_once() {
         let events = Events::new();
-        let resp = stream(events.subscribe());
+        let resp = stream(events.subscribe(), std::future::pending());
         assert_eq!(resp.headers()["content-type"], "text/event-stream");
         assert_eq!(resp.headers()["cache-control"], "no-cache, no-transform");
         assert_eq!(resp.headers()["x-accel-buffering"], "no");
@@ -172,7 +178,9 @@ mod tests {
         for _ in 0..300 {
             events.changed(Topic::Files);
         }
-        let mut body = stream(rx).into_body().into_data_stream();
+        let mut body = stream(rx, std::future::pending())
+            .into_body()
+            .into_data_stream();
         let mut sent = String::new();
         while !sent.contains("scripts") {
             let next = tokio::time::timeout(Duration::from_secs(2), body.next()).await;

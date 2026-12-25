@@ -142,9 +142,10 @@ pub struct Change {
 }
 
 /// `PUT /api/desktop/download-folder`: moves the download folder for everything that finishes
-/// from now on (desktop mode only). Files already downloaded stay where they are.
+/// from now on (desktop mode only, and only for a person). Files already downloaded stay where they are.
 pub async fn put(
     State(app): State<Arc<App>>,
+    _: crate::auth::Person,
     Json(body): Json<Change>,
 ) -> ApiResult<Json<Option<FolderView>>> {
     let cfg = &app.engine.cfg;

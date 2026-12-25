@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{FromRow, SqlitePool};
 
+mod upgrade;
+
 pub type Db = SqlitePool;
 
 pub async fn connect(path: &Path) -> Result<Db> {
@@ -21,8 +23,20 @@ pub async fn connect(path: &Path) -> Result<Db> {
         .max_connections(8)
         .connect_with(opts)
         .await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    upgrade::run(&pool, path).await?;
     Ok(pool)
+}
+
+/// Closes the database before Haul ends. SQLite then moves what is still in `haul.db-wal` into
+/// `haul.db`: whoever copies only that file gets everything.
+pub async fn close(db: &Db) {
+    // What still uses a connection must not hold up the end for long
+    if tokio::time::timeout(std::time::Duration::from_secs(5), db.close())
+        .await
+        .is_err()
+    {
+        tracing::warn!("the database was still in use at the end");
+    }
 }
 
 pub mod status {

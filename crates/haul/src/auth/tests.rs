@@ -363,6 +363,7 @@ async fn an_api_token_does_not_redirect_the_cloudflare_solver() {
     assert_eq!(put(&person, "http://byparr:8191", 3).await, StatusCode::OK);
     let refused = put(&program, "http://other:8191", 3).await;
     assert_eq!(refused, StatusCode::FORBIDDEN);
+    assert_eq!(put(&program, "", 3).await, StatusCode::FORBIDDEN);
     assert_eq!(put(&program, "http://byparr:8191", 7).await, StatusCode::OK);
     let now = engine.settings();
     assert_eq!(now.cloudflare_solver, "http://byparr:8191");

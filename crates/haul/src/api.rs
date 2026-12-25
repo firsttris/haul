@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::auth;
@@ -17,6 +17,8 @@ use crate::events::Topic;
 use crate::plugins::{LoadError, Plugin};
 use crate::util::now_ms;
 
+mod errors;
+
 pub struct App {
     pub engine: Arc<Engine>,
     pub captchas: Arc<crate::captcha::Captchas>,
@@ -24,7 +26,7 @@ pub struct App {
     pub setup_code: auth::SetupCode,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ApiError {
     status: StatusCode,
     message: String,
@@ -61,11 +63,7 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(serde_json::json!({ "error": self.message })),
-        )
-            .into_response()
+        errors::answer(self.status, &self.message)
     }
 }
 
@@ -151,6 +149,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/captcha/solve", post(solve_captcha))
         .route("/captcha/haul-captcha.user.js", get(captcha_userscript))
         .merge(protected)
+        .fallback(async || ApiError::not_found())
+        .layer(middleware::from_fn(errors::uniform))
         .with_state(app)
 }
 
@@ -418,8 +418,15 @@ async fn clear_finished(State(app): State<Arc<App>>) -> ApiResult<StatusCode> {
 
 // ---- events ----------------------------------------------------------------------
 
-async fn events(State(app): State<Arc<App>>) -> Response {
-    crate::events::stream(app.engine.events.subscribe())
+async fn events(State(app): State<Arc<App>>, Extension(login): Extension<auth::Login>) -> Response {
+    let events = app.engine.events.subscribe();
+    let stopping = app.engine.stopping();
+    crate::events::stream(events, async move {
+        tokio::select! {
+            () = stopping => {}
+            () = login.ended(app) => {}
+        }
+    })
 }
 
 // ---- accounts ----------------------------------------------------------------------
@@ -640,19 +647,15 @@ async fn list_files(
         let (root, dir) = (root.clone(), dir.clone());
         tokio::task::spawn_blocking(move || {
             let listing = crate::files::list(&root, &dir)?;
-            let real_dirs: Vec<Option<std::path::PathBuf>> =
-                package_dirs.iter().map(|d| d.canonicalize().ok()).collect();
+            let owners = crate::files::owners(&dir, &package_dirs);
             let listing: Vec<(crate::files::Entry, Option<usize>, usize)> = listing
                 .into_iter()
                 .map(|entry| {
                     if !entry.dir {
                         return (entry, None, 0);
                     }
-                    let full = root.join(&entry.path);
-                    let real = full.canonicalize().ok();
-                    let package = real
-                        .as_ref()
-                        .and_then(|r| real_dirs.iter().position(|d| d.as_ref() == Some(r)));
+                    let full = dir.join(&entry.name);
+                    let package = owners.get(&full).copied();
                     let names = crate::files::file_names(&full);
                     let archives = crate::engine::extract::find_archives(&names).1.len();
                     (entry, package, archives)
@@ -932,14 +935,41 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
     }))
 }
 
+/// What a program leaves out stays as it is. The default instead would take away the proxy of new
+/// packages, for example.
+fn changed_settings(
+    now: &Settings,
+    sent: serde_json::Map<String, serde_json::Value>,
+) -> ApiResult<Settings> {
+    let serde_json::Value::Object(mut all) = serde_json::to_value(now)? else {
+        unreachable!("settings are an object");
+    };
+    // One after the other: the error of all together does not say which one is wrong.
+    for (name, value) in sent {
+        all.insert(name.clone(), value);
+        serde_json::from_value::<Settings>(all.clone().into()).map_err(|e| {
+            let reason = format!("{name}: {e}");
+            let message = crate::msg!("server_api_invalidRequest", reason = reason);
+            ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, message)
+        })?;
+    }
+    Ok(serde_json::from_value(all.into())?)
+}
+
 async fn put_settings(
     State(app): State<Arc<App>>,
     person: ApiResult<auth::Person>,
-    Json(s): Json<Settings>,
+    Json(sent): Json<serde_json::Map<String, serde_json::Value>>,
 ) -> ApiResult<Json<Settings>> {
+    let _change = app.engine.settings_change.lock().await;
+    let now = app.engine.settings();
+    let s = changed_settings(&now, sent)?;
+    // Where new packages go out is up to a person, as the proxies themselves (`proxy.rs`).
+    if s.default_proxy != now.default_proxy {
+        person.as_ref().map_err(Clone::clone)?;
+    }
     // The solver gets the cookies of the hosters: a program must not send them elsewhere.
-    let solver = s.cloudflare_solver.trim();
-    if person.is_err() && !solver.is_empty() && solver != app.engine.settings().cloudflare_solver {
+    if person.is_err() && s.cloudflare_solver.trim() != now.cloudflare_solver {
         let message = crate::msg!("server_cloudflare_personOnly");
         return Err(ApiError::new(StatusCode::FORBIDDEN, message));
     }
@@ -1062,3 +1092,5 @@ async fn captcha_userscript() -> impl IntoResponse {
 
 #[cfg(test)]
 mod error_tests;
+#[cfg(test)]
+mod files_tests;

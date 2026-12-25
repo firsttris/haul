@@ -9,6 +9,8 @@ services:
     image: tristanteu/haul:latest
     container_name: haul
     restart: unless-stopped
+    # Time to save the progress of running downloads before Docker kills it
+    stop_grace_period: 30s
     ports:
       # Port taken? Change the left number.
       - "8080:8080"
