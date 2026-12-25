@@ -105,7 +105,7 @@ fn slow_by_time(s: &Settings, now: Timestamp) -> bool {
         return false;
     }
     let zone = TimeZone::get(&s.time_zone).unwrap_or(TimeZone::UTC);
-    let local = now.to_zoned(zone);
+    let local = now.to_zoned_datetime(zone);
     let minute = local.hour() as u16 * 60 + local.minute() as u16;
     if s.slow_from < s.slow_to {
         (s.slow_from..s.slow_to).contains(&minute)
