@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadCollapsed, parseCollapsed, pruneCollapsed, saveCollapsed, toggled } from './collapsed';
+import { expandedRows, loadCollapsed, parseCollapsed, pruneCollapsed, saveCollapsed, toggled } from './collapsed';
 
 describe('collapsed packages in the Linksammler', () => {
   it('ignores broken values', () => {
@@ -23,5 +23,14 @@ describe('collapsed packages in the Linksammler', () => {
   it('works without browser storage', () => {
     expect(loadCollapsed()).toEqual(new Set());
     expect(() => saveCollapsed(new Set([1]))).not.toThrow();
+  });
+});
+
+describe('collapsed packages in the downloads', () => {
+  const packages = [{ id: 1 }, { id: 2 }, { id: 3 }];
+
+  it('leaves every other package open, also one the filter hides or that comes later', () => {
+    expect(expandedRows(packages, new Set())).toEqual({ p1: true, p2: true, p3: true });
+    expect(expandedRows([...packages, { id: 4 }], new Set([2]))).toEqual({ p1: true, p3: true, p4: true });
   });
 });

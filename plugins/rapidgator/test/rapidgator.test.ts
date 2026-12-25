@@ -309,3 +309,15 @@ describe('rapidgator premium', () => {
     expect((await plugin.resolve(LINK, ctx)).url).toBe(DIRECT);
   });
 });
+
+describe('rapidgator captcha for nothing', () => {
+  it.each([
+    ['429', { status: 429, body: '<h1>Too Many Requests</h1>' }],
+    ['a Cloudflare check', { status: 403, headers: { 'cf-mitigated': 'challenge' }, body: '<title>Just a moment...</title>' }],
+  ])('uses up an attempt when the solved captcha is answered with %s', async (_, a) => {
+    const ctx = fakeCtx(freeRoutes({ 'POST https://rapidgator.net/download/captcha': a }));
+    const e = await plugin.resolve(LINK, ctx).catch((e) => e);
+    expect(ctx.captchas).toHaveLength(1);
+    expect({ kind: e.haulKind, wait: e.haulWait }).toMatchObject({ wait: undefined });
+  });
+});

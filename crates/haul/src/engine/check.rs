@@ -189,7 +189,7 @@ impl Engine {
                 () = self.shutdown.cancelled() => return Ok(()),
                 () = tokio::time::sleep_until(next.into()) => {}
             }
-            links = self.still_waiting(later).await;
+            links = self.still_waiting(package_id, later).await;
         }
         Ok(())
     }
@@ -290,12 +290,16 @@ impl Engine {
         Ok(limited.map(Duration::from_secs))
     }
 
-    /// `links` as they are after a wait, without those deleted or started meanwhile.
-    async fn still_waiting(&self, links: Vec<Download>) -> Vec<Download> {
+    /// `links` as they are after a wait, without those deleted, started or moved to
+    /// another package (which may have another proxy) meanwhile.
+    async fn still_waiting(&self, package_id: i64, links: Vec<Download>) -> Vec<Download> {
         let mut out = Vec::new();
         for d in links {
             match db::get_download(&self.db, d.id).await {
-                Ok(Some(d)) if [status::COLLECTED, status::QUEUED].contains(&&*d.status) => {
+                Ok(Some(d))
+                    if d.package_id == package_id
+                        && [status::COLLECTED, status::QUEUED].contains(&&*d.status) =>
+                {
                     out.push(d)
                 }
                 _ => {}

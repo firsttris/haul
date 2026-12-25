@@ -462,10 +462,17 @@ export function checkCloudflare(res: HttpResponse, hoster: string): void {
   );
 }
 
+/** A 404 that is no answer about the file: a maintenance page or one of Cloudflare's. */
+export function outage404(res: HttpResponse): boolean {
+  return (
+    res.status === 404 && /cf-chl|Just a moment|challenge-platform|cf-error-details|maintenance mode|under maintenance|Technical Maintenance/i.test(res.body)
+  );
+}
+
 /**
  * Throws unless `res` is a page about the file: "offline" for 404 and 410, else a temporary error for
- * Cloudflare's browser check, too many requests, a refusal or a server error. Call it after the
- * hoster's own "file not found" and, where it sends 404 during an outage, after sorting that out.
+ * Cloudflare's browser check, too many requests, a refusal, a server error or a 404 during an outage.
+ * Call it on the file's page, after the hoster's own "file not found".
  * Only what passes by itself gets a wait: one uses up no attempt, so anything else would never end.
  */
 export function checkAnswered(res: HttpResponse, hoster: string): void {
@@ -474,7 +481,7 @@ export function checkAnswered(res: HttpResponse, hoster: string): void {
     // The wait as in JD's DdownloadCom.checkResponseCodeErrors.
     throw new HosterLimitError({ de: `${hoster}: zu viele Anfragen`, en: `${hoster}: too many requests` }, 60);
   }
-  if (res.status === 404 || res.status === 410) throw new OfflineError();
+  if ((res.status === 404 && !outage404(res)) || res.status === 410) throw new OfflineError();
   if (res.status >= 400) {
     const passes = res.status === 403 || res.status >= 500;
     throw new TemporaryError({ de: `${hoster}: Serverfehler ${res.status}`, en: `${hoster}: server error ${res.status}` }, passes ? 5 * 60 : undefined);

@@ -14,7 +14,7 @@ take.
   [JDownloader](https://github.com/mycodedoesnotcompile2/jdownloader_mirror) *and*
   [pyLoad](https://github.com/pyload/pyload), for anything else the official documentation. Say where they differ.
 - **Docs** in the same pull request, if the behaviour they describe changes.
-- **Texts** in German and English.
+- **Texts** in German, English and Simplified Chinese (`ui/messages`); plugins in German and English.
 - **Screenshots** before and after, if the look changes.
 - **No secrets:** no account data, cookies or private links, not in fixtures either.
 
