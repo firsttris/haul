@@ -3,6 +3,7 @@
 mod attempt;
 mod causes;
 mod folder;
+mod full_disk;
 mod manual;
 #[cfg(test)]
 mod package_extraction_tests;

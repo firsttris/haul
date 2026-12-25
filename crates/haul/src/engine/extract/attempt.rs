@@ -2,9 +2,8 @@
 
 use std::path::Path;
 
-use super::causes::{
-    causes_there, describe_run, failure_message, log_failure, only_permissions_failed, Causes,
-};
+use super::causes::{describe_run, failure_message, log_failure, only_permissions_failed, Causes};
+use super::full_disk::causes_there;
 use super::staging::{refuses_permissions, staging_dir, validate_and_merge};
 use super::tools::{available_tools, command, is_rar, run_tool, Kind, Tool};
 
