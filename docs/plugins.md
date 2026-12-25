@@ -180,7 +180,7 @@ reach. The session or API token is enough, like for the other routes:
 | `prelude` | `prelude.js`, evaluated before the plugin |
 | `plugins` | `id`, `name`, `version`, `matches`, `domains`, `account` (the sign-in form), flags such as `hasCheck` or `multihoster`, and the `code` |
 
-It contains no logins, Haul never hands them out. `GET /api/accounts` says which accounts exist. A client
+It contains no logins. `GET /api/accounts` says which accounts exist. A client
 that wants to use one asks for the login itself and checks it with `checkAccount`. Proxy profiles are not
 part of the export either: the client uses its own IP address.
 

@@ -2,7 +2,7 @@
 //! prelude they run on. For a script, a second Haul or any other client. It runs the plugins in a
 //! JavaScript engine of its own and provides the `__host_*` functions of `plugins/host.rs`.
 //!
-//! No logins: they never leave Haul. A client that wants to use an account asks for it itself.
+//! No logins: a client that wants to use an account asks for them itself.
 
 use std::sync::Arc;
 

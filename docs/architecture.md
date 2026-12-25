@@ -363,8 +363,8 @@ Everything lives in `/config/haul.db`:
   as `Authorization: Bearer <token>`.
 - **Export** (`export.rs`): `GET /api/plugins/export` hands a client what it needs to resolve links by
   itself: the plugins' code, `prelude.js` and the user agent
-  ([contract](plugins.md#running-plugins-outside-haul)). It contains no accounts; no route returns a
-  login. `format` counts up when a client has to change.
+  ([contract](plugins.md#running-plugins-outside-haul)). It contains no accounts and no
+  logins. `format` counts up when a client has to change.
 
 ## Click'n'Load
 
