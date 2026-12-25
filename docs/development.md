@@ -196,7 +196,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `POST` | `/files/delete\|delete-archives\|extract\|move\|mkdir` | Done view actions, paths relative to the done folder |
 | `GET` / `POST` | `/plugins`, `/plugins/reload` | |
 | `GET` | `/plugins/export` | The plugins' code for clients that run them themselves, see [plugins.md](plugins.md#running-plugins-outside-haul) |
-| `GET` / `PUT` | `/settings` | |
+| `GET` / `PUT` | `/settings` | `PUT` takes the settings to change; the ones left out stay as they are |
 | `GET` / `PUT` | `/settings/archive-passwords` | the archive password list |
 | `PUT` | `/desktop/autostart` | desktop mode: `{ enabled }`, start at login on or off; 404 on a server |
 | `PUT` | `/desktop/clipboard` | desktop mode: `{ enabled }`, take copied hoster links into the link grabber; 404 on a server |
@@ -210,6 +210,11 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `GET` | `/captchas` | captchas and questions waiting for the user |
 | `POST` | `/captchas/{id}/cancel` | cancel one |
 | `POST` | `/cnl/flash/add\|addcrypted2` | Click'n'Load through `haul-cnl` |
+
+An error answers with `{ error, code, message }`: `code` is for a program to act on (the message key, such
+as `server_api_notFound`, or `null`), `message` is the text in English, and `error` is for the UI, which
+renders it in the viewer's language. A request Haul cannot read has the code `server_api_invalidRequest`
+and the reason in `message`. Click'n'Load (`/cnl/…`) keeps the plain text web pages expect.
 
 A program that follows its packages reads the package's `status` instead of working it out from the
 downloads:

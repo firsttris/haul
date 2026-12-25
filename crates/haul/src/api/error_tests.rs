@@ -1,6 +1,10 @@
-//! What an internal error tells the client.
+//! What an error tells the client.
 
 use anyhow::{anyhow, Context};
+use axum::body::Body;
+use axum::http::Request;
+use serde_json::{json, Value};
+use tower::ServiceExt;
 
 use super::ApiError;
 
@@ -25,4 +29,119 @@ fn internal_details_are_not_sent() {
         .unwrap_err()
         .into();
     assert_eq!(e.message, msg);
+}
+
+/// The API as `main.rs` serves it, for somebody who is logged in.
+async fn call(dir: &std::path::Path, requests: &[(&str, &str, &str)]) -> Vec<(u16, Value)> {
+    let app = crate::auth::tests::app_from(dir, |cfg| cfg.initial_user = None).await;
+    sqlx::query("INSERT INTO sessions(token_hash, expires_at) VALUES(?, ?)")
+        .bind(crate::crypto::sha256_hex("person"))
+        .bind(crate::util::now_ms() + 86_400_000 * 30)
+        .execute(&app.engine.db)
+        .await
+        .unwrap();
+    let router = axum::Router::new()
+        .nest("/api", super::router(app))
+        .fallback(crate::ui::serve);
+    let mut answers = Vec::new();
+    for (method, uri, body) in requests {
+        let req = Request::builder()
+            .method(*method)
+            .uri(format!("/api{uri}"))
+            .header("cookie", "haul_session=person")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let resp = router.clone().oneshot(req).await.unwrap();
+        let status = resp.status().as_u16();
+        let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let answer = serde_json::from_str(&text).unwrap_or_else(|_| text.into());
+        answers.push((status, answer));
+    }
+    answers
+}
+
+/// A program cannot render the UI's messages: it gets a code to act on and an English text.
+#[tokio::test]
+async fn every_error_has_a_code_and_a_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let requests = [
+        ("PATCH", "/packages/99", "{}"),
+        ("POST", "/links", r#"{"links":"none"}"#),
+        ("GET", "/no-such-route", ""),
+        ("POST", "/links", "{"),
+        ("POST", "/links", r#"{"links":1}"#),
+        ("DELETE", "/packages/abc", ""),
+        ("PUT", "/packages", ""),
+    ];
+    let answers = call(dir.path(), &requests).await;
+    let codes: Vec<_> = answers
+        .iter()
+        .map(|(status, a)| (*status, a["code"].as_str().unwrap_or("none")))
+        .collect();
+    let invalid = "server_api_invalidRequest";
+    let want = [
+        (404, "server_api_notFound"),
+        (400, "server_links_noneValid"),
+        (404, "server_api_notFound"),
+        (400, invalid),
+        (422, invalid),
+        (400, invalid),
+        (405, invalid),
+    ];
+    assert_eq!(codes, want, "{answers:#?}");
+    assert_eq!(answers[0].1["message"], "not found");
+    let reason = answers[4].1["message"].as_str().unwrap();
+    assert!(reason.contains("links: invalid type"), "{reason}");
+    // The UI's own form stays
+    let error = answers[0].1["error"].as_str().unwrap();
+    assert_eq!(error, crate::msg!("server_api_notFound"));
+}
+
+/// Web pages and `haul-cnl` expect the plain text of Click'n'Load.
+#[tokio::test]
+async fn click_n_load_keeps_its_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = crate::auth::tests::app_from(dir.path(), |_| {}).await;
+    let token = crate::crypto::sha256_hex("program");
+    crate::db::set_setting(&app.engine.db, "auth.api_token", &token)
+        .await
+        .unwrap();
+    let req = Request::post("/cnl/flash/add")
+        .header("authorization", "Bearer program")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(Body::from("urls="))
+        .unwrap();
+    let resp = super::router(app).oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), 400);
+    let body = axum::body::to_bytes(resp.into_body(), 1024).await.unwrap();
+    assert_eq!(&body[..], b"failed: no links\r\n");
+}
+
+/// The default proxy would be gone, and new packages would go out directly.
+#[tokio::test]
+async fn settings_left_out_stay_as_they_are() {
+    let dir = tempfile::tempdir().unwrap();
+    let proxy = r#"{"name":"vpn","url":"http://127.0.0.1:1"}"#;
+    let requests = [
+        ("POST", "/proxies", proxy),
+        ("PUT", "/settings", r#"{"defaultProxy":1,"maxRetries":9}"#),
+        ("PUT", "/settings", r#"{"maxParallel":7}"#),
+        ("PUT", "/settings", r#"{"maxParallel":"many"}"#),
+        ("PUT", "/settings", r#"{"defaultProxy":null}"#),
+    ];
+    let answers = call(dir.path(), &requests).await;
+    let after = &answers[2].1;
+    let kept = [
+        &after["defaultProxy"],
+        &after["maxRetries"],
+        &after["maxParallel"],
+    ];
+    assert_eq!(kept, [&json!(1), &json!(9), &json!(7)], "{answers:#?}");
+    assert_eq!(answers[3].0, 422);
+    assert_eq!(answers[4].1["defaultProxy"], Value::Null);
+    assert_eq!(answers[4].1["maxParallel"], 7);
 }

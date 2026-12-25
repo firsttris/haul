@@ -17,6 +17,8 @@ use crate::events::Topic;
 use crate::plugins::{LoadError, Plugin};
 use crate::util::now_ms;
 
+mod errors;
+
 pub struct App {
     pub engine: Arc<Engine>,
     pub captchas: Arc<crate::captcha::Captchas>,
@@ -61,11 +63,7 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(serde_json::json!({ "error": self.message })),
-        )
-            .into_response()
+        errors::answer(self.status, &self.message)
     }
 }
 
@@ -150,6 +148,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/captcha/solve", post(solve_captcha))
         .route("/captcha/haul-captcha.user.js", get(captcha_userscript))
         .merge(protected)
+        .fallback(async || ApiError::not_found())
+        .layer(middleware::from_fn(errors::uniform))
         .with_state(app)
 }
 
@@ -921,11 +921,28 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
     }))
 }
 
+/// What a program leaves out stays as it is. The default instead would take away the proxy of new
+/// packages, for example.
+fn changed_settings(
+    now: &Settings,
+    sent: serde_json::Map<String, serde_json::Value>,
+) -> ApiResult<Settings> {
+    let serde_json::Value::Object(mut all) = serde_json::to_value(now)? else {
+        unreachable!("settings are an object");
+    };
+    all.extend(sent);
+    serde_json::from_value(all.into()).map_err(|e| {
+        let message = crate::msg!("server_api_invalidRequest", reason = e);
+        ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, message)
+    })
+}
+
 async fn put_settings(
     State(app): State<Arc<App>>,
     person: ApiResult<auth::Person>,
-    Json(s): Json<Settings>,
+    Json(sent): Json<serde_json::Map<String, serde_json::Value>>,
 ) -> ApiResult<Json<Settings>> {
+    let s = changed_settings(&app.engine.settings(), sent)?;
     // The solver gets the cookies of the hosters: a program must not send them elsewhere.
     let solver = s.cloudflare_solver.trim();
     if person.is_err() && !solver.is_empty() && solver != app.engine.settings().cloudflare_solver {

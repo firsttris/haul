@@ -18,9 +18,6 @@ pub async fn serve(uri: Uri, headers: HeaderMap) -> Response {
         };
         return embedded(&headers, file, mime.as_ref(), cache);
     }
-    if path.starts_with("api/") {
-        return StatusCode::NOT_FOUND.into_response();
-    }
     match Assets::get("index.html") {
         Some(index) => embedded(&headers, index, "text/html; charset=utf-8", "no-cache"),
         None => match std::env::var("HAUL_DEV_UI").ok().filter(|v| !v.is_empty()) {

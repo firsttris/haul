@@ -637,6 +637,7 @@
   "server_crypto_cannotDecrypt": "Account-Passwort nicht entschlüsselbar; wurde APP_SECRET geändert?",
   "server_api_notFound": "nicht gefunden",
   "server_api_internalError": "Interner Serverfehler",
+  "server_api_invalidRequest": "Ungültige Anfrage: {reason}",
   "server_api_unknownPlugin": "unbekanntes Plugin",
   "server_api_secretMissing": "Passwort oder API-Key fehlt",
   "server_api_pluginNotLoaded": "Plugin {plugin} nicht geladen",
