@@ -8,6 +8,7 @@ use url::Url;
 use super::Kind;
 use crate::crypto::SecretBox;
 use crate::db::{self, Db};
+use crate::util::same_server;
 
 /// Settings key of the stored row.
 pub const SETTING: &str = "notifications";
@@ -159,8 +160,7 @@ pub async fn view(db: &Db) -> Result<View> {
 
 /// Whether the saved token may go on with the new settings: only to the server it was for.
 fn same_receiver(old: &Stored, new: &Stored) -> bool {
-    let origin = |s: &Stored| Url::parse(&s.address).ok().map(|url| url.origin());
-    old.service == new.service && (new.service != "ntfy" || origin(old) == origin(new))
+    old.service == new.service && (new.service != "ntfy" || same_server(&old.address, &new.address))
 }
 
 pub async fn save(db: &Db, secrets: &SecretBox, input: Input) -> Result<()> {

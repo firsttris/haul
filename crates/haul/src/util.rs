@@ -88,6 +88,13 @@ pub fn filename_from_disposition(value: &str) -> Option<String> {
     plain
 }
 
+/// Whether two addresses lead to the same server: a saved password or key goes only there, or
+/// changing the address would hand it to somebody else.
+pub fn same_server(a: &str, b: &str) -> bool {
+    let origin = |address: &str| url::Url::parse(address).ok().map(|url| url.origin());
+    origin(a) == origin(b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -811,6 +811,8 @@
   "server_proxy_badUrl": "The proxy address must look like http://host:port.",
   "server_proxy_nameMissing": "The proxy needs a name.",
   "server_proxy_nameTaken": "A proxy with this name exists already.",
+  "server_proxy_passwordAgain": "The proxy has a new address. Enter its password again.",
+  "server_solver_keyAgain": "The service has a new address. Enter the API key again.",
   "server_proxy_gone": "The proxy of this package was removed. Choose another one for the package.",
   "server_proxy_unreachable": "Proxy {proxy} is unreachable. Trying again.",
   "server_proxy_cloudflare": "The Cloudflare check cannot be passed through proxy {proxy}: the solver does not use it.",
