@@ -319,6 +319,8 @@
   "collector_startSome": "开始 {n}/{total} 个",
   "collector_startChecked": "开始已勾选项",
   "collector_checkAll": "全部文件",
+  "collector_collapseAll": "全部折叠",
+  "collector_expandAll": "全部展开",
   "collector_checkedOf": "已勾选 {n}/{total} 个",
   "collector_include": "下载 {name}",
   "collector_partialArchive": "{name}：仅勾选了 {n}/{total} 个分卷，无法按此状态解压。",
