@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
 
 /// How much is copied between two looks whether the copy is still wanted.
 const PIECE: u64 = 64 << 20;
@@ -34,6 +35,19 @@ impl Placing {
         to: &Path,
         taken: Taken,
     ) -> std::io::Result<PathBuf> {
+        let never = CancellationToken::new();
+        self.place_unless(&never, id, from, to, taken).await
+    }
+
+    /// The same; a copy that is cancelled ends at once with `Interrupted` and leaves nothing.
+    pub async fn place_unless(
+        &self,
+        cancel: &CancellationToken,
+        id: i64,
+        from: &Path,
+        to: &Path,
+        taken: Taken,
+    ) -> std::io::Result<PathBuf> {
         let dir = to.parent().unwrap_or(Path::new("/"));
         // Another file system (tmp and done on two volumes): copy into the folder under a hidden
         // name and rename it into place, so an interrupted copy never shows up as a cut-off file
@@ -57,7 +71,14 @@ impl Placing {
             return Ok(free);
         }
         let placed = async {
-            copy_contents(from, &partial, copy.given_up.clone()).await?;
+            // Only the copy: what follows is quick and belongs together.
+            tokio::select! {
+                copied = copy_contents(from, &partial, copy.given_up.clone()) => copied?,
+                () = cancel.cancelled() => {
+                    copy.given_up.store(true, Ordering::Relaxed);
+                    return Err(ErrorKind::Interrupted.into());
+                }
+            }
             let _alone = self.0.lock().await;
             let free = free_name(to, taken).await?;
             tokio::fs::rename(&partial, &free).await?;
@@ -158,7 +179,8 @@ async fn copy_contents(from: &Path, to: &Path, given_up: Arc<AtomicBool>) -> std
     let (from, to) = (from.to_path_buf(), to.to_path_buf());
     tokio::task::spawn_blocking(move || {
         let source = std::fs::File::open(from)?;
-        let mut target = std::fs::File::create(to)?;
+        // Made by `place`. If it is gone again, nobody wants it any more.
+        let mut target = std::fs::OpenOptions::new().write(true).open(to)?;
         // Piece by piece to look whether it is still wanted. `io::copy` leaves each to the kernel,
         // which shares the blocks where the file system can.
         while std::io::copy(&mut (&source).take(PIECE), &mut target)? > 0 {
@@ -302,6 +324,8 @@ mod tests {
         std::fs::write(&from, "content").unwrap();
         std::fs::set_permissions(&from, std::fs::Permissions::from_mode(0o700)).unwrap();
 
+        // As `place` makes it.
+        std::fs::File::create(&to).unwrap();
         copy_contents(&from, &to, Arc::default()).await.unwrap();
         assert_eq!(std::fs::read(&to).unwrap(), b"content");
         assert_eq!(mode(&to), mode(&fresh));

@@ -768,7 +768,7 @@ async fn complete(
     }
 
     // 6. Move into the package folder.
-    finish_file(engine, d, pkg, &path, name, written).await
+    finish_file(engine, d, pkg, &path, name, written, cancel).await
 }
 
 /// Moves a finished download into its package folder (under a free name) and marks it
@@ -780,6 +780,7 @@ pub(super) async fn finish_file(
     path: &Path,
     name: String,
     written: u64,
+    cancel: &CancellationToken,
 ) -> Result<(), Failure> {
     let id = d.id;
     // Read again: name and folder may have changed since the download started.
@@ -790,11 +791,12 @@ pub(super) async fn finish_file(
     }
     let pkg = db::get_package(&engine.db, pkg.id).await?.unwrap_or(pkg);
     let dest = engine.download_dir(&pkg, d).join(&name);
-    let dest = engine
-        .folders
-        .placing
-        .place(id, path, &dest, Taken::Rename)
-        .await?;
+    let placing = &engine.folders.placing;
+    let placed = placing.place_unless(cancel, id, path, &dest, Taken::Rename);
+    let dest = placed.await.map_err(|e| match e.kind() {
+        std::io::ErrorKind::Interrupted if cancel.is_cancelled() => Failure::Cancelled,
+        _ => e.into(),
+    })?;
     // Before it counts as finished: nothing comes back for the leftovers of a finished video.
     super::video::remove_work(engine, id).await;
     // Held until the event is out; taken before the transaction, which the holder of the other

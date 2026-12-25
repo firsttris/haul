@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
 use super::super::engine_tests::{engine, range_server, wait_for};
+use super::super::worker::{finish_file, Failure};
 use super::super::{Active, AddLinks, HosterRoute};
 use super::*;
 
@@ -242,11 +243,47 @@ async fn a_deleted_download_does_not_reach_its_folder() {
     let part = e.tmp_path(1);
     std::fs::create_dir_all(part.parent().unwrap()).unwrap();
     std::fs::write(&part, "a").unwrap();
-    let ended = super::super::worker::finish_file(&e, &d, pkg, &part, "a".into(), 1).await;
-    assert!(matches!(
-        ended,
-        Err(super::super::worker::Failure::Cancelled)
-    ));
+    let cancel = CancellationToken::new();
+    let ended = finish_file(&e, &d, pkg, &part, "a".into(), 1, &cancel).await;
+    assert!(matches!(ended, Err(Failure::Cancelled)));
     assert!(!dir.path().join("done/P/a").exists());
+    e.shutdown().await;
+}
+
+/// Pausing or deleting must not wait for a large file on its way to another disk.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_ends_when_it_is_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let shm = tempfile::tempdir_in("/dev/shm").unwrap();
+    let e = engine(dir.path()).await;
+    let insert = "INSERT INTO packages(id, name, target_dir, created_at) VALUES (1, 'P', 'P', 0);
+         INSERT INTO downloads(id, package_id, url, status, name, created_at)
+         VALUES (1, 1, 'http://x.test/1', 'paused', 'a', 0)";
+    sqlx::raw_sql(insert).execute(&e.db).await.unwrap();
+    let d = db::get_download(&e.db, 1).await.unwrap().unwrap();
+    let pkg = db::get_package(&e.db, 1).await.unwrap().unwrap();
+    // The copy lasts until somebody writes to the pipe.
+    let pipe = shm.path().join("a");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let cancel = CancellationToken::new();
+    let copy = finish_file(&e, &d, pkg, &pipe, "a".into(), 1, &cancel);
+    let stop = async {
+        while std::fs::read_dir(dir.path().join("done/P")).map_or(0, |d| d.count()) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        cancel.cancel();
+    };
+    let stopped = async { tokio::join!(copy, stop).0 };
+    let stopped = tokio::time::timeout(Duration::from_secs(5), stopped).await;
+    // Lets the thread that copies end.
+    std::fs::write(&pipe, "a").unwrap();
+    let ended = stopped.expect("it goes on");
+    assert!(matches!(ended, Err(Failure::Cancelled)), "{ended:?}");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let left = std::fs::read_dir(dir.path().join("done/P")).unwrap();
+    assert_eq!(left.count(), 0);
+    assert!(pipe.exists(), "to be moved once it is resumed");
     e.shutdown().await;
 }

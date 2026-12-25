@@ -117,7 +117,8 @@ stateDiagram-v2
    the list wait too, apart from a few a minute, as that size can be wrong), plans the segments and streams them into
    `<tmp>/<id>.part`.
 6. **Finished**: the checksum is verified if there is one, the file moves to `<done>/<package folder>/` under a free
-   name, and the package is extracted once all its downloads are done.
+   name, and the package is extracted once all its downloads are done. If the folder is on another disk, the
+   file is copied; a pause ends the copy, and resuming starts it again.
 
 When the server starts, everything that was resolving or downloading goes back to the queue, and the
 saved segment progress lets it continue where it stopped. A download whose bytes are all there does not

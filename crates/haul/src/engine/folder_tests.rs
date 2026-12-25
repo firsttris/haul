@@ -299,7 +299,7 @@ async fn copying(
         .success());
     let e = e.clone();
     tokio::spawn(async move {
-        super::worker::finish_file(&e, &d, p, &fifo, name.into(), 1)
+        super::worker::finish_file(&e, &d, p, &fifo, name.into(), 1, &Default::default())
             .await
             .is_ok()
     })

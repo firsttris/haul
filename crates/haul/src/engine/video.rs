@@ -214,7 +214,7 @@ pub(super) async fn run(
             let written = tokio::fs::File::open(&file).await?;
             let _ = written.sync_all().await;
             let size = written.metadata().await?.len();
-            finish_file(engine, d, pkg, &file, name, size).await
+            finish_file(engine, d, pkg, &file, name, size, cancel).await
         }
         _ => Err(failure(&errors)),
     }
