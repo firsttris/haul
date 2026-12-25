@@ -18,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 use super::place::Taken;
 use super::room::DISK_FULL_SECS;
 use super::segments::{self, Seg};
-use super::transfer::Transfer;
+use super::transfer::{is_range_from, Transfer};
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
 use crate::events::Topic;
@@ -570,7 +570,9 @@ async fn execute(
     // single connection, it already is the whole transfer. Some hosters (ddownload) allow only
     // one connection per file, so a second request would be refused.
     let fresh_single = segs.len() == 1 && segs[0].pos() == 0;
-    let first = if !ranges || fresh_single {
+    // Bytes of another place are not the start of the file.
+    let odd = resp.status() == StatusCode::PARTIAL_CONTENT && !is_range_from(&resp, 0);
+    let first = if !ranges || (fresh_single && !odd) {
         Some(resp)
     } else {
         // Closed before the segments connect: kept open, it would be one connection more than
@@ -585,6 +587,7 @@ async fn execute(
         path: path.clone(),
         segs: Mutex::new(segs),
         conns: conns as usize,
+        taken_over: Default::default(),
         queue: Default::default(),
         taking: Default::default(),
         fixed: AtomicBool::new(!ranges),

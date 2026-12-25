@@ -39,8 +39,8 @@ pub struct Queue(Mutex<State>);
 
 #[derive(Default)]
 struct State {
-    /// Segments without a connection.
-    waiting: Vec<Arc<Seg>>,
+    /// Segments without a connection, and whether they come from a take-over.
+    waiting: Vec<(Arc<Seg>, bool)>,
     /// Connections that will still look here.
     connections: usize,
 }
@@ -49,17 +49,18 @@ impl Queue {
     /// Returns the segments to start with.
     pub fn start(&self, mut segs: Vec<Arc<Seg>>, connections: usize) -> Vec<Arc<Seg>> {
         let mut state = self.0.lock().unwrap();
-        state.waiting = segs.split_off(connections.min(segs.len()));
+        let rest = segs.split_off(connections.min(segs.len()));
+        state.waiting = rest.into_iter().map(|seg| (seg, false)).collect();
         state.connections = segs.len();
         segs
     }
 
-    fn next(&self) -> Option<Arc<Seg>> {
+    fn next(&self) -> Option<(Arc<Seg>, bool)> {
         self.0.lock().unwrap().waiting.pop()
     }
 
     /// The connection ends, unless a segment has come in meanwhile.
-    fn leave(&self) -> Option<Arc<Seg>> {
+    fn leave(&self) -> Option<(Arc<Seg>, bool)> {
         let mut state = self.0.lock().unwrap();
         let next = state.waiting.pop();
         if next.is_none() {
@@ -68,14 +69,14 @@ impl Queue {
         next
     }
 
-    /// The connection ends and leaves its segment to the others, if there are any.
+    /// The connection ends and leaves its taken segment to the others, if there are any.
     fn hand_back(&self, seg: Arc<Seg>) -> bool {
         let mut state = self.0.lock().unwrap();
         if state.connections < 2 {
             return false;
         }
         state.connections -= 1;
-        state.waiting.push(seg);
+        state.waiting.push((seg, true));
         true
     }
 }
@@ -103,13 +104,12 @@ impl Transfer {
                 }
                 Err(e) => return Err(e),
             }
-            taken = false;
             if let Some(next) = self.queue.next() {
-                seg = next;
+                (seg, taken) = next;
             } else if let Some((next, answer)) = self.take_over().await? {
                 (seg, first, taken) = (next, Some(answer), true);
             } else if let Some(next) = self.queue.leave() {
-                seg = next;
+                (seg, taken) = next;
             } else {
                 return Ok(());
             }
@@ -121,8 +121,8 @@ impl Transfer {
     async fn take_over(&self) -> Result<Option<(Arc<Seg>, Answer)>, Failure> {
         let _alone = cancellable(&self.cancel, self.taking.lock()).await?;
         // A link may stand only so many requests, and a retry needs one too.
-        let taken_over = self.segs().len() >= 2 * self.conns;
-        if taken_over || self.fixed.load(Ordering::Relaxed) {
+        let enough = self.taken_over.load(Ordering::Relaxed) >= self.conns;
+        if enough || self.fixed.load(Ordering::Relaxed) {
             return Ok(None);
         }
         let rests = self.segs().into_iter().filter_map(|s| Some((s.rest()?, s)));
@@ -142,6 +142,7 @@ impl Transfer {
             self.fixed.store(true, Ordering::Relaxed);
             return Ok(None);
         };
+        self.taken_over.fetch_add(1, Ordering::Relaxed);
         let seg = self.split(&from, mid, rest.end).await?;
         Ok(Some((seg, answer)))
     }
@@ -182,13 +183,16 @@ mod tests {
     #[test]
     fn no_more_connections_than_allowed_and_no_segment_is_left() {
         let seg = |idx| Arc::new(Seg::new(idx, 0, Some(1), 0));
-        let idx = |seg: Option<Arc<Seg>>| seg.map(|seg| seg.idx);
+        let idx = |seg: Option<(Arc<Seg>, bool)>| seg.map(|(seg, taken)| (seg.idx, taken));
         let queue = Queue::default();
         let first = queue.start(vec![seg(0), seg(1), seg(2)], 2);
         assert_eq!(first.len(), 2);
-        assert_eq!((idx(queue.next()), idx(queue.next())), (Some(2), None));
+        assert_eq!(
+            (idx(queue.next()), idx(queue.next())),
+            (Some((2, false)), None)
+        );
         assert!(queue.hand_back(seg(3)), "the other one takes it");
-        assert_eq!(idx(queue.leave()), Some(3), "so that one stays");
+        assert_eq!(idx(queue.leave()), Some((3, true)), "so that one stays");
         assert!(!queue.hand_back(seg(4)), "nobody else is there");
         assert_eq!(idx(queue.leave()), None);
     }

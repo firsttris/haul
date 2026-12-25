@@ -38,8 +38,12 @@ enum Odd {
     BreaksOff,
     /// Breaks off after a while and refuses the next.
     BreaksOffLater,
+    /// Breaks off after a while and refuses all that follow.
+    BreaksOffForGood,
     /// Sends other bytes, and says so.
     OtherRange,
+    /// The same for the look at the file.
+    OtherStart,
     /// Refuses the second connection at first; the one that loads is even slower.
     OnlyOne,
 }
@@ -59,20 +63,21 @@ async fn serve(State(s): State<Server>, headers: HeaderMap) -> Response {
         refused.body(Body::empty()).unwrap()
     };
     match (s.odd, count) {
-        (Odd::Refuses, 4) | (Odd::BreaksOff, 5..) | (Odd::BreaksOffLater, 5) => {
-            return refuse(StatusCode::FORBIDDEN)
-        }
+        (Odd::Refuses, 4)
+        | (Odd::BreaksOff, 5..)
+        | (Odd::BreaksOffForGood, 6..)
+        | (Odd::BreaksOffLater, 5) => return refuse(StatusCode::FORBIDDEN),
         (Odd::OnlyOne, 2 | 3) if start > 0 => return refuse(StatusCode::TOO_MANY_REQUESTS),
         (Odd::Hangs, 4) => std::future::pending().await,
         _ => {}
     }
     let breaks_at = match (s.odd, count) {
         (Odd::BreaksOff, 4) => start,
-        (Odd::BreaksOffLater, 4) => start + 2 * MIB,
+        (Odd::BreaksOffLater, 4) | (Odd::BreaksOffForGood, 5) => start + MIB,
         _ => usize::MAX,
     };
     let start = match (s.odd, count) {
-        (Odd::OtherRange, 4) => start + MIB,
+        (Odd::OtherRange, 4) | (Odd::OtherStart, 1) => start + MIB,
         _ => start,
     };
     let pause = Duration::from_millis(match start {
@@ -130,10 +135,13 @@ impl Server {
     }
 }
 
-/// Over two connections.
 async fn download(e: &Arc<Engine>, url: String) -> Download {
+    download_over(e, url, 2).await
+}
+
+async fn download_over(e: &Arc<Engine>, url: String, connections: u32) -> Download {
     let mut settings = e.settings();
-    settings.connections_per_file = 2;
+    settings.connections_per_file = connections;
     e.update_settings(settings).await.unwrap();
     let links = AddLinks {
         links: url,
@@ -192,6 +200,38 @@ async fn an_odd_answer_does_not_harm_the_running_download() {
         assert_eq!(server.asked().len(), requests, "asked once and not again");
         e.shutdown().await;
     }
+}
+
+/// The half that broke off goes to the next free connection. If the server refuses that one too, the
+/// slow one still loads its own to the end.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_half_handed_back_does_not_stop_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, url) = Server::start(Odd::BreaksOffForGood).await;
+    let e = engine(dir.path()).await;
+    let mut settings = e.settings();
+    settings.max_retries = 0;
+    e.update_settings(settings).await.unwrap();
+    let d = download_over(&e, url, 3).await;
+    wait_for(&e, d.id, status::FAILED).await;
+    let slow: (i64, i64) = sqlx::query_as("SELECT \"end\", done FROM segments WHERE start = 0")
+        .fetch_one(&e.db)
+        .await
+        .unwrap();
+    assert_eq!(slow.0, slow.1, "it was cancelled");
+    e.shutdown().await;
+}
+
+/// An odd server; the bytes would make a broken file of the right size.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_answer_is_the_start_of_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (server, url) = Server::start(Odd::OtherStart).await;
+    let e = engine(dir.path()).await;
+    let d = download_over(&e, url, 1).await;
+    wait_for(&e, d.id, status::FINISHED).await;
+    server.assert_complete(dir.path());
+    e.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

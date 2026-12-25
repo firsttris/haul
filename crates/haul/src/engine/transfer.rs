@@ -3,7 +3,7 @@
 
 use std::io::SeekFrom;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -37,6 +37,8 @@ pub struct Transfer {
     pub taking: tokio::sync::Mutex<()>,
     /// Nothing is taken over any more: the server has refused a connection.
     pub fixed: AtomicBool,
+    /// How often one has taken over.
+    pub taken_over: AtomicUsize,
     pub progress: Arc<Progress>,
     pub cancel: CancellationToken,
     pub ranges: bool,
@@ -341,6 +343,7 @@ mod tests {
             path: "/dev/full".into(),
             segs: Mutex::new(vec![seg.clone()]),
             conns: 1,
+            taken_over: Default::default(),
             queue: Default::default(),
             taking: Default::default(),
             fixed: AtomicBool::new(true),
