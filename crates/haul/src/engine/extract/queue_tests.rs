@@ -372,3 +372,20 @@ async fn an_archive_of_two_packages_is_extracted_once() {
     }
     e.shutdown().await;
 }
+
+/// Only who waited has old names in hand: whoever comes later means the file that is there now.
+#[tokio::test]
+async fn an_archive_is_used_up_for_those_that_waited() {
+    let dir = tempfile::tempdir().unwrap();
+    let queue = Arc::new(super::Queue::default());
+    let begin = || queue.begin(None, &Default::default());
+    let (first, waiting) = (begin(), begin());
+    let mut folder = first.folder(dir.path()).await.unwrap();
+    let next = waiting.folder(dir.path());
+    tokio::pin!(next);
+    assert!(futures::poll!(&mut next).is_pending());
+    folder.add([("film.7z".to_string(), true)].into(), &first);
+    let later = begin();
+    assert_eq!(folder.meanwhile(&waiting).get("film.7z"), Some(&true));
+    assert!(folder.meanwhile(&later).is_empty());
+}

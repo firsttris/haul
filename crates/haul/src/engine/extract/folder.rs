@@ -6,7 +6,7 @@ use anyhow::{anyhow, Result};
 
 use super::file_names;
 use super::passwords::Attempts;
-use super::queue::Used;
+use super::queue::Gone;
 use super::sets::{archive_sets, ArchiveSet, Loading};
 use super::volumes::missing_volumes;
 use crate::db::{self, status};
@@ -40,7 +40,8 @@ impl Engine {
         let Ok(mut used) = attempts.job.folder(dir).await else {
             return Err(anyhow!("cancelled"));
         };
-        let sets = self.without_used(dir, sets, &used, package_id).await;
+        let gone = used.meanwhile(&attempts.job);
+        let sets = self.without_used(dir, sets, &gone, package_id).await;
         let (ready, mut errors) = self.complete_only(dir, sets).await;
         let n = ready.len().max(1) as u32;
         self.set_extract_progress(rel, package_id, Some(0));
@@ -57,7 +58,7 @@ impl Engine {
             match run.await {
                 Ok(names) => {
                     let gone = self.archive_extracted(dir, volumes, &names, package).await;
-                    used.extend(gone);
+                    used.add(gone, &attempts.job);
                 }
                 Err(e) => {
                     errors.push(format!("{first}: {}", e.message));
@@ -80,7 +81,7 @@ impl Engine {
         &self,
         dir: &Path,
         mut sets: Vec<ArchiveSet>,
-        used: &Used,
+        used: &Gone,
         package_id: Option<i64>,
     ) -> Vec<ArchiveSet> {
         if used.is_empty() {
@@ -142,10 +143,10 @@ impl Engine {
         volumes: &[String],
         names: &[String],
         package: Option<&db::Package>,
-    ) -> Used {
+    ) -> Gone {
         self.note_extracted(package.map(|p| p.id)).await;
         let settings = self.extraction_settings(package);
-        let mut gone: Used = volumes
+        let mut gone: Gone = volumes
             .iter()
             .filter(|v| came_out(v, names))
             .map(|v| (v.clone(), true))

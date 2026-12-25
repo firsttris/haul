@@ -28,9 +28,28 @@ pub struct Queue {
     pub(in crate::engine) progress: Mutex<HashMap<String, (Option<i64>, u8)>>,
 }
 
-/// The archives that were extracted while others waited for their folder and are not there any more:
-/// deleted (`false`), or a file out of them has their name now (`true`).
-pub(super) type Used = HashMap<String, bool>;
+/// The archives of an extraction that are not there any more: deleted (`false`), or a file out of
+/// them has their name now (`true`).
+pub(super) type Gone = HashMap<String, bool>;
+
+/// What is [`Gone`] of a folder, for the extractions that waited for it meanwhile; with the number of
+/// the first job that came later and looked at the folder as it is now.
+#[derive(Default)]
+pub(super) struct Used(HashMap<String, (bool, u64)>);
+
+impl Used {
+    pub(super) fn add(&mut self, gone: Gone, job: &Job) {
+        let later = job.queue.last_job.load(Ordering::Relaxed);
+        let gone = gone.into_iter();
+        self.0.extend(gone.map(|(name, by)| (name, (by, later))));
+    }
+
+    /// What was gone while `job` waited.
+    pub(super) fn meanwhile(&self, job: &Job) -> Gone {
+        let used = self.0.iter().filter(|(_, (_, later))| job.id < *later);
+        used.map(|(name, (by, _))| (name.clone(), *by)).collect()
+    }
+}
 
 impl Default for Queue {
     fn default() -> Self {
