@@ -1,15 +1,33 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type InputHTMLAttributes, useEffect, useState } from 'react';
-import { api, type NotifySettings as Notify, type NotifyKind, post } from '../api';
+import { api, post } from '../api';
 import { localize } from '../i18n';
 import * as m from '../paraglide/messages';
 import { getLocale } from '../paraglide/runtime';
 import { Select } from './Select';
 
-const KEY = ['notifications'];
-const KINDS: NotifyKind[] = ['finished', 'failed', 'captcha'];
+type Kind = 'finished' | 'failed' | 'captcha';
 
-const kindName = (k: NotifyKind) => ({ finished: m.notify_kindFinished(), failed: m.notify_kindFailed(), captcha: m.notify_kindCaptcha() })[k];
+/** Messages to the phone (`GET /api/settings/notifications`); never the token itself. */
+interface Notify {
+  /** Empty: off. */
+  service: '' | 'ntfy' | 'telegram';
+  /** ntfy: the topic's address. */
+  address: string;
+  /** Telegram: the chat's id. */
+  chat: string;
+  kinds: Kind[];
+  /** Where a tap leads. */
+  link: string;
+  keySet: boolean;
+  /** Why the last message could not be sent. */
+  error: string | null;
+}
+
+const KEY = ['notifications'];
+const KINDS: Kind[] = ['finished', 'failed', 'captcha'];
+
+const kindName = (k: Kind) => ({ finished: m.notify_kindFinished(), failed: m.notify_kindFailed(), captcha: m.notify_kindCaptcha() })[k];
 
 type Form = Pick<Notify, 'service' | 'address' | 'chat' | 'kinds' | 'link'> & { key: string; dropKey: boolean };
 
@@ -78,7 +96,7 @@ function ServiceFields({ form, saved, onChange }: { form: Form; saved: Notify; o
             type="url"
             required
             value={form.address}
-            placeholder="https://ntfy.sh/…"
+            placeholder={m.notify_addressExample()}
             onChange={(address) => onChange({ address })}
           />
           <Field id="notify-key" label={m.notify_token()} help={moved && !form.key ? m.notify_tokenAgain() : m.notify_tokenHelp()} {...secret} />
@@ -147,7 +165,7 @@ export function NotifySettings() {
   });
   if (!data || !form) return null;
   const change = (patch: Partial<Form>) => setForm({ ...form, ...patch });
-  const toggle = (k: NotifyKind, on: boolean) => change({ kinds: KINDS.filter((x) => (x === k ? on : form.kinds.includes(x))) });
+  const toggle = (k: Kind, on: boolean) => change({ kinds: KINDS.filter((x) => (x === k ? on : form.kinds.includes(x))) });
   function submit(e: FormEvent) {
     e.preventDefault();
     if (form) save.mutate(form);
@@ -165,8 +183,8 @@ export function NotifySettings() {
             onChange={(service) => change({ service, key: '', dropKey: false })}
             options={[
               { value: '', label: m.notify_off() },
-              { value: 'ntfy', label: 'ntfy' },
-              { value: 'telegram', label: 'Telegram' },
+              { value: 'ntfy', label: m.notify_ntfy() },
+              { value: 'telegram', label: m.notify_telegram() },
             ]}
           />
         </div>

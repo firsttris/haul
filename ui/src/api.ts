@@ -292,24 +292,6 @@ export interface YtdlpState {
   deno: string | null;
 }
 
-export type NotifyKind = 'finished' | 'failed' | 'captcha';
-
-/** Messages to the phone (`GET /api/settings/notifications`); never the token itself. */
-export interface NotifySettings {
-  /** Empty: off. */
-  service: '' | 'ntfy' | 'telegram';
-  /** ntfy: the topic's address. */
-  address: string;
-  /** Telegram: the chat's id. */
-  chat: string;
-  kinds: NotifyKind[];
-  /** Where a tap leads. */
-  link: string;
-  keySet: boolean;
-  /** Why the last message could not be sent. */
-  error: string | null;
-}
-
 export type SolverKind = 'turnstile' | 'recaptcha' | 'hcaptcha' | 'image';
 
 /** A captcha solving service Haul knows (solver/presets.rs). */
