@@ -27,6 +27,14 @@ fn tool(dir: &Path, name: &str, code: i32, message: &str) {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+/// An archive larger than any disk, with holes.
+fn huge(path: &Path) {
+    std::fs::File::create(path)
+        .unwrap()
+        .set_len(8 << 40)
+        .unwrap();
+}
+
 /// Runs of `unrar` and `7z` for a RAR with two saved passwords (and its name as a third).
 async fn runs(unrar: (i32, &str), seven: (i32, &str)) -> (usize, usize) {
     let dir = tempfile::tempdir().unwrap();
@@ -39,7 +47,10 @@ async fn runs(unrar: (i32, &str), seven: (i32, &str)) -> (usize, usize) {
     e.set_archive_passwords(passwords).await.unwrap();
     let folder = e.cfg.done_dir.join("Season");
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("film.rar"), "rar").unwrap();
+    match unrar.1 == FULL {
+        true => huge(&folder.join("film.rar")),
+        false => std::fs::write(folder.join("film.rar"), "rar").unwrap(),
+    }
     let pkg = package(&e).await;
     download(&e, pkg, "film.rar", status::FINISHED).await;
     let result = e.extract_package(pkg).await;
@@ -84,7 +95,7 @@ async fn runs_on_a_full_disk(archives: &[(&str, &str)]) -> usize {
     for (folder, name) in archives {
         let path = e.cfg.done_dir.join("Season").join(folder);
         std::fs::create_dir_all(&path).unwrap();
-        std::fs::write(path.join(name), "zip").unwrap();
+        huge(&path.join(name));
         download(&e, pkg, name, status::FINISHED).await;
         sqlx::query("UPDATE downloads SET subdir = ? WHERE name = ?")
             .bind(folder)

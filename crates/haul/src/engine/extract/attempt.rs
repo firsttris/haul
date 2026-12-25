@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use super::causes::{
-    causes, describe_run, failure_message, log_failure, only_permissions_failed, Causes,
+    causes_there, describe_run, failure_message, log_failure, only_permissions_failed, Causes,
 };
 use super::staging::{refuses_permissions, staging_dir, validate_and_merge};
 use super::tools::{available_tools, command, is_rar, run_tool, Kind, Tool};
@@ -83,10 +83,9 @@ pub(super) async fn extract_one(
                     }),
                 };
             }
-            remove(&staging).await;
             let line = match run {
                 Ok(run) => {
-                    let c = causes(&run, archive);
+                    let c = causes_there(&run, archive, &staging).await;
                     found.add(c);
                     round.add(c.as_told_by(tool));
                     log_failure(archive, tool, &run);
@@ -94,10 +93,11 @@ pub(super) async fn extract_one(
                 }
                 Err(e) => format!("{}: {e}", tool.name()),
             };
+            remove(&staging).await;
             if !failures.iter().any(|(k, _)| *k == tool.kind) {
                 failures.push((tool.kind, line));
             }
-            if round.disk() {
+            if round.no_space {
                 break 'passwords;
             }
         }
@@ -109,8 +109,8 @@ pub(super) async fn extract_one(
     let lines = failures.into_iter().map(|(_, l)| l).collect();
     Err(Failed {
         message: failure_message(is_rar(archive), has_unrar, found, lines),
-        wrong_password: found.wrong_password && !found.disk(),
-        ends_run: found.disk(),
+        wrong_password: found.wrong_password && !found.no_space,
+        ends_run: found.no_space,
     })
 }
 

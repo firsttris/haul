@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use super::tools::{Kind, Run, Tool};
+use super::volumes::archive_set;
 
 /// What went wrong in a failed run, as far as it can be told from the output.
 #[derive(Default, Clone, Copy)]
@@ -13,9 +14,10 @@ pub(super) struct Causes {
     pub(super) crashed: bool,
     pub(super) wrong_password: bool,
     pub(super) unsupported: bool,
+    /// The output sounds like a full disk; names in it can too, so [`disk_full`] decides.
+    pub(super) maybe_full: bool,
+    /// The disk is full.
     pub(super) no_space: bool,
-    /// unrar does not say why it cannot write; mostly the disk is full.
-    pub(super) not_written: bool,
     pub(super) damaged: bool,
 }
 
@@ -25,7 +27,7 @@ impl Causes {
         self.wrong_password |= other.wrong_password;
         self.unsupported |= other.unsupported;
         self.no_space |= other.no_space;
-        self.not_written |= other.not_written;
+        self.maybe_full |= other.maybe_full;
         self.damaged |= other.damaged;
     }
 
@@ -35,10 +37,6 @@ impl Causes {
             damaged: self.damaged && tool.kind != Kind::Unar,
             ..self
         }
-    }
-
-    pub(super) fn disk(self) -> bool {
-        self.no_space || self.not_written
     }
 
     /// Damaged for certain: with a wrong password every extractor names the password too, also
@@ -66,32 +64,76 @@ fn error_lines(run: &Run) -> Vec<String> {
     lines
 }
 
-/// What the extractor itself says: the output in lower case without the archive's path and the
-/// names behind 7-Zip's reasons (`ERROR: CRC Failed : film.mkv`). The uploader chooses those.
+/// What the extractor itself says: its errors in lower case without the archive's path and the
+/// names behind 7-Zip's reasons (`ERROR: CRC Failed : film.mkv`). The uploader chooses those, and
+/// the comment on stdout, where nothing is that 7-Zip and unrar do not say on stderr too.
 fn own_words(run: &Run, archive: &Path) -> String {
     let path = archive.to_string_lossy().to_lowercase();
-    let text = format!("{}\n{}", run.stdout, run.stderr).to_lowercase();
     let mut words = String::new();
-    for line in text.replace(&path, "").lines() {
-        let system = ["error: can", "error: errno="];
-        let named = line.starts_with("error: ") && !system.iter().any(|s| line.starts_with(s));
-        let reason = line.split(" : ").next().filter(|_| named);
+    for line in errors(run).to_lowercase().replace(&path, "").lines() {
+        let reason = line.split(" : ").next();
+        let reason = reason.filter(|_| line.starts_with("error: "));
         words.push_str(reason.unwrap_or(line));
         words.push('\n');
     }
     words
 }
 
-pub(super) fn causes(run: &Run, archive: &Path) -> Causes {
-    // At the start of a line, where no name comes before it.
-    static NO_SPACE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?m)^(?:(?:error: )?(?:can ?not [a-z ]+ : )?errno=28 : )?(?:no space left on device|disk full)").unwrap()
-    });
+fn errors(run: &Run) -> &str {
+    match run.stderr.is_empty() {
+        true => &run.stdout,
+        false => &run.stderr,
+    }
+}
+
+/// Whether the disk has no room for the archive: next to nothing is free after the run that failed,
+/// whose output is still in `staging`, or (unrar removes the file it could not write) less than the
+/// archive itself takes, which is about the least that comes out of it.
+fn disk_full(archive: &Path, staging: &Path) -> bool {
+    let Some(space) = crate::disk::space(staging) else {
+        return false;
+    };
+    let dir = archive.parent().unwrap_or(staging);
+    let name = archive.file_name().unwrap_or_default().to_string_lossy();
+    let set = archive_set(&crate::files::file_names(dir), &name);
+    let volumes = set.map(|(_, volumes)| volumes).unwrap_or_default();
+    let packed: u64 = volumes
+        .iter()
+        .filter_map(|v| std::fs::metadata(dir.join(v)).ok())
+        .map(|m| m.len())
+        .sum();
+    let free = space.usable();
+    free == 0 || free + occupied_below(staging) < packed
+}
+
+fn occupied_below(dir: &Path) -> u64 {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    entries
+        .map(|e| match e.file_type().is_ok_and(|t| t.is_dir()) {
+            true => occupied_below(&e.path()),
+            false => crate::disk::occupied(&e.path()),
+        })
+        .sum()
+}
+
+/// [`causes`], with a look at the disk where the output sounds like a full one.
+pub(super) async fn causes_there(run: &Run, archive: &Path, staging: &Path) -> Causes {
+    let mut causes = causes(run, archive);
+    if causes.maybe_full {
+        let (archive, staging) = (archive.to_path_buf(), staging.to_path_buf());
+        let look = tokio::task::spawn_blocking(move || disk_full(&archive, &staging));
+        causes.no_space = look.await.unwrap_or(false);
+    }
+    causes
+}
+
+fn causes(run: &Run, archive: &Path) -> Causes {
     let text = own_words(run, archive);
+    let all = errors(run).to_lowercase();
     // unrar asks what to do now, gets no answer and ends with 255.
-    let not_written = text
-        .lines()
-        .any(|l| l.starts_with("write error in the file "));
+    let not_written = all.contains("write error in the file");
+    // p7zip only says E_FAIL.
+    let full = ["no space left", "disk full", "not enough space", "e_fail"];
     Causes {
         // A shell reports a signal as 128 + n (139 = segfault).
         crashed: run.signal.is_some() || (run.code.is_some_and(|c| c > 128) && !not_written),
@@ -100,8 +142,8 @@ pub(super) fn causes(run: &Run, archive: &Path) -> Causes {
         // password", unar "requires a password".
         wrong_password: text.contains("password") || text.contains("encrypted file"),
         unsupported: text.contains("unsupported method") || text.contains("is not supported"),
-        no_space: NO_SPACE.is_match(&text),
-        not_written,
+        maybe_full: not_written || full.iter().any(|f| all.contains(f)),
+        no_space: false,
         damaged: text.contains("crc failed")
             || text.contains("checksum error")
             || text.contains("data error")
@@ -216,35 +258,52 @@ mod tests {
         causes(run, Path::new("/done/Film.7z"))
     }
 
-    /// The uploader chooses the names in the output: only the extractor's own words count.
+    /// The uploader chooses the names in the output and the comment 7-Zip prints on stdout.
     #[test]
-    fn names_in_the_output_are_no_causes() {
-        let archive = Path::new("/done/No space left/Disk full, CRC failed.7z");
-        let info = "Extracting archive: /done/No space left/Disk full, CRC failed.7z\n--\n\
-                    Path = /done/No space left/Disk full, CRC failed.7z";
+    fn only_the_extractors_own_words_count() {
+        let archive = Path::new("/done/Password/Data error.7z");
+        let info = "Extracting archive: /done/Password/Data error.7z\n--\n\
+                    Comment = Hello\nPassword: site.org\nNo space left on device";
         for (line, damaged) in [
-            ("ERROR: Unsupported Method : No space left on device", false),
-            (
-                "ERROR: CRC Failed : errno=28 : No space left on device",
-                true,
-            ),
-            ("Write error in the file.mkv - checksum error", true),
-            ("ERROR: /done/No space left/Disk full, CRC failed.7z", false),
             ("ERROR: Unsupported Method : data error.mkv", false),
+            ("ERROR: CRC Failed : password.txt", true),
+            ("film.bin             - checksum error", true),
+            ("ERROR: /done/Password/Data error.7z", false),
         ] {
             let c = causes(&run(Some(2), None, info, line), archive);
-            assert!(!c.disk(), "{line}");
-            assert_eq!(c.damaged, damaged, "{line}");
+            assert_eq!((c.wrong_password, c.damaged), (false, damaged), "{line}");
+            assert!(!c.maybe_full, "{line}");
         }
-        for line in [
-            "System ERROR:\nerrno=28 : No space left on device",
-            "ERROR: Cannot open output file : errno=28 : No space left on device : ./a",
-            "ERROR: errno=28 : No space left on device",
-            "No space left on device",
-            "Write error in the file film.bin [R]etry, [A]bort",
-        ] {
-            let c = causes(&run(Some(2), None, info, line), archive);
-            assert!(c.disk(), "{line}");
+    }
+
+    /// What 7-Zip 23.01, p7zip 16.02 and unrar 6.11 and 7.00 say on a full disk. A name can say
+    /// so as well: it counts only if the disk is full.
+    #[tokio::test]
+    async fn a_full_disk_counts_only_if_it_is_full() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("Film.rar");
+        for full in [false, true] {
+            // Larger than any disk, with holes.
+            let file = std::fs::File::create(&archive).unwrap();
+            file.set_len(if full { 8 << 40 } else { 1 }).unwrap();
+            for (code, line) in [
+                (2, "System ERROR:\nerrno=28 : No space left on device"),
+                (2, "ERROR: E_FAIL"),
+                (
+                    255,
+                    "No space left on deviceWrite error in the file a [R]etry, [A]bort",
+                ),
+                (
+                    255,
+                    "Inappropriate ioctl for deviceWrite error in the file a [R]etry, [A]bort",
+                ),
+                (3, "Disk full.mkv             - checksum error"),
+            ] {
+                let run = run(Some(code), None, "", line);
+                let c = causes_there(&run, &archive, dir.path()).await;
+                assert_eq!(c.no_space, full, "{line}");
+                assert!(!c.crashed, "{line}");
+            }
         }
     }
 
