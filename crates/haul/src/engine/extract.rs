@@ -906,6 +906,8 @@ impl Engine {
     /// finished. A failed extraction is `extract.failed` instead, and one that another run
     /// has in hand ends there.
     async fn complete_package(&self, package_id: i64, extract: bool) {
+        // Before the extraction: it may take the downloads, and the package, off the list.
+        let finished = self.finished_package(package_id).await;
         if extract {
             match self.extract_package(package_id).await {
                 Ok(Extraction::Busy) => return,
@@ -920,7 +922,9 @@ impl Engine {
             // Switched off since the last file ended.
             self.drop_pending_extraction(package_id).await;
         }
-        self.package_finished_script_event(package_id).await;
+        if let Some(finished) = finished {
+            self.package_finished_script_event(finished).await;
+        }
     }
 
     pub(super) async fn resume_pending_extractions(self: Arc<Self>) {

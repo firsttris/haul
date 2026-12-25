@@ -60,6 +60,8 @@ mod script_order_tests;
 #[cfg(test)]
 mod script_queue_tests;
 #[cfg(test)]
+mod script_removed_tests;
+#[cfg(test)]
 mod script_tests;
 mod segments;
 mod slot;

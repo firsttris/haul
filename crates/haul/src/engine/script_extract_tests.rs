@@ -10,7 +10,12 @@ use crate::db::{self, status, Settings};
 use crate::plugins::PluginManager;
 
 /// A package whose archive is already in its folder, its download finished.
-async fn package_with_archive(e: &Engine, seven: &str, dir: &Path, archive_ok: bool) -> i64 {
+pub(super) async fn package_with_archive(
+    e: &Engine,
+    seven: &str,
+    dir: &Path,
+    archive_ok: bool,
+) -> i64 {
     let pkg = sqlx::query(
         "INSERT INTO packages(name, target_dir, collector, created_at) VALUES ('Film', 'Film', 0, 0)",
     )
@@ -49,7 +54,7 @@ async fn package_with_archive(e: &Engine, seven: &str, dir: &Path, archive_ok: b
     pkg
 }
 
-fn seven() -> Option<String> {
+pub(super) fn seven() -> Option<String> {
     extract::available_tools()
         .into_iter()
         .map(|t| t.describe())
