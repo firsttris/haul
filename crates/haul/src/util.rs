@@ -95,9 +95,24 @@ pub fn same_server(a: &str, b: &str) -> bool {
     origin(a) == origin(b)
 }
 
+/// An address without login and query, which can hold a password or key.
+pub fn page_of(url: &str) -> String {
+    match url::Url::parse(url) {
+        Ok(url) if url.origin().is_tuple() => url.origin().ascii_serialization() + url.path(),
+        _ => "…".into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_without_their_secrets() {
+        let url = "https://me:pw@x.org:8443/a/b?key=S3cret#frag";
+        assert_eq!(page_of(url), "https://x.org:8443/a/b");
+        assert_eq!(page_of("no address"), "…");
+    }
 
     #[test]
     fn filenames() {

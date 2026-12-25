@@ -429,7 +429,7 @@ function download(url: string, ua: string, referer: string) {
 export default definePlugin({
   id: 'mediafire',
   name: 'Mediafire',
-  version: 6,
+  version: 7,
   domains: ['mediafire.com', 'mfi.re'],
   matches: [new RegExp(`^https?://${HOSTS}/.+`, 'i'), /^https?:\/\/download\d+\.mediafire(?:cdn)?\.com\//i],
   accountRequired: false,
@@ -584,9 +584,11 @@ export default definePlugin({
     const url = findDownloadLink(res.body);
     if (!url) {
       pageErrors(res);
+      // Without the query, which can hold a session's key.
+      const page = res.url.replace(/[?#].*$/, '');
       throw new PluginError('fatal', {
-        de: `Mediafire: Download-Link nicht gefunden (${res.url})`,
-        en: `Mediafire: download link not found (${res.url})`,
+        de: `Mediafire: Download-Link nicht gefunden (${page})`,
+        en: `Mediafire: download link not found (${page})`,
       });
     }
     return { ...download(url, ua, res.url), name: info.filename, size: sizeOf(info), hash: hashOf(info) };
