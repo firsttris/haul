@@ -95,8 +95,6 @@ fn init_logging() {
         .init();
 }
 
-/// Everything Haul runs, until SIGINT/SIGTERM: the web UI and API on `listener`, Click'n'Load
-/// and the download engine.
 async fn serve_cnl(addr: std::net::SocketAddr, engine: Arc<Engine>) {
     match TcpListener::bind(addr).await {
         Ok(l) => {
@@ -112,6 +110,8 @@ async fn serve_cnl(addr: std::net::SocketAddr, engine: Arc<Engine>) {
     }
 }
 
+/// Everything Haul runs, until SIGINT/SIGTERM: the web UI and API on `listener`, Click'n'Load
+/// and the download engine.
 async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
     serve_until(cfg, listener, shutdown_signal()).await
 }
