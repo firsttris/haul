@@ -195,3 +195,41 @@ async fn a_told_package_is_not_told_again_when_emptied() {
     assert!(!dir.path().join("out/count").exists());
     e.shutdown().await;
 }
+
+/// Another end of the package is told while the volumes leave the list, the newest one first.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_package_told_while_it_is_emptied_is_not_told_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = removing_engine(dir.path()).await;
+    let pkg = sqlx::query(
+        "INSERT INTO packages(name, target_dir, collector, created_at) VALUES ('Film', 'Film', 0, 0)",
+    )
+    .execute(&e.db)
+    .await
+    .unwrap()
+    .last_insert_rowid();
+    let mut ids = Vec::new();
+    for finished_at in [9, 5] {
+        let added = sqlx::query(
+            "INSERT INTO downloads(package_id, url, status, name, finished_at, created_at)
+             VALUES (?, 'https://x.test/' || ?3, ?2, 'film.7z', ?3, 0)",
+        )
+        .bind(pkg)
+        .bind(status::FINISHED)
+        .bind(finished_at)
+        .execute(&e.db)
+        .await
+        .unwrap();
+        ids.push(added.last_insert_rowid());
+    }
+    let extracting = e.finished_package(pkg).await.unwrap();
+    e.delete(&ids[..1]).await.unwrap();
+    let other = e.finished_package(pkg).await.unwrap();
+    e.package_finished_script_event(other).await;
+    e.delete(&ids[1..]).await.unwrap();
+    e.package_finished_script_event(extracting).await;
+    settle().await;
+    let count = appears(dir.path().join("out/count")).await;
+    assert_eq!(count, "Film\n");
+    e.shutdown().await;
+}

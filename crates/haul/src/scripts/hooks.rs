@@ -22,9 +22,9 @@ pub struct State {
     completing: AtomicUsize,
     /// Packages that told `package.started`, until they are finished.
     started_packages: Mutex<HashSet<i64>>,
-    /// The newest finish told of each package (`finished_notified`), for one that is off the
-    /// list by the time another end of it is told.
-    finished_packages: Mutex<HashMap<i64, i64>>,
+    /// How often each package told `package.finished`, for one that is off the list by the time
+    /// another end of it is told. Changes only while `telling` is written.
+    finishes_told: Mutex<HashMap<i64, u32>>,
     /// Read while a file is saved as finished until `download.finished` is told, written while a
     /// package is looked at: whoever sees all its files finished finds them all told.
     pub(crate) telling: tokio::sync::RwLock<()>,
@@ -126,6 +126,7 @@ impl Engine {
 
     /// The package as it is before its extraction, for `package_finished_script_event`.
     pub(crate) async fn finished_package(&self, package_id: i64) -> Option<Finished> {
+        let _telling = self.script_state.telling.read().await;
         let package = db::get_package(&self.db, package_id).await.ok()??;
         let newest = self.newest_finish(package_id).await;
         let told: Option<i64> =
@@ -135,7 +136,8 @@ impl Engine {
                 .await
                 .ok()??;
         Some(Finished {
-            untold: newest.filter(|&n| told.is_none_or(|t| t < n)),
+            untold: newest.is_some_and(|n| told.is_none_or(|t| t < n)),
+            told: self.finishes_told(package_id),
             package,
             newest,
         })
@@ -170,9 +172,11 @@ impl Engine {
                 }
                 None => false,
             },
-            None => before.untold.is_some_and(|n| self.remember_finish(id, n)),
+            None => before.untold && before.told == self.finishes_told(id),
         };
         if first {
+            let told = &self.script_state.finishes_told;
+            *told.lock().unwrap().entry(id).or_default() += 1;
             self.script_state
                 .started_packages
                 .lock()
@@ -194,16 +198,11 @@ impl Engine {
         .execute(&self.db)
         .await
         .is_ok_and(|r| r.rows_affected() == 1)
-            && self.remember_finish(package_id, newest)
     }
 
-    /// Whether this run of Haul has not told the finish at `newest` yet; it counts as told now.
-    fn remember_finish(&self, package_id: i64, newest: i64) -> bool {
-        let mut told = self.script_state.finished_packages.lock().unwrap();
-        let last = told.entry(package_id).or_insert(i64::MIN);
-        let first = *last < newest;
-        *last = newest.max(*last);
-        first
+    fn finishes_told(&self, package_id: i64) -> u32 {
+        let told = self.script_state.finishes_told.lock().unwrap();
+        told.get(&package_id).copied().unwrap_or_default()
     }
 }
 
@@ -212,8 +211,10 @@ pub(crate) struct Finished {
     package: db::Package,
     /// When its newest file finished; none while a file is still missing.
     newest: Option<i64>,
-    /// The same if `package.finished` did not come for that file yet.
-    untold: Option<i64>,
+    /// `package.finished` did not come for that file yet.
+    untold: bool,
+    /// How often it came by then (`State::finishes_told`).
+    told: u32,
 }
 
 impl Engine {
