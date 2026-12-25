@@ -221,6 +221,29 @@ impl Engine {
         Ok(())
     }
 
+    /// Crawls a package. If it is started, that is work of the queue, and maybe its last: a crawl
+    /// that queued nothing.
+    pub(super) async fn crawl_for_queue(self: &Arc<Self>, pkg_id: i64, rename: Rename) {
+        let started = async || {
+            let pkg = db::get_package(&self.db, pkg_id).await;
+            pkg.is_ok_and(|p| p.is_some_and(|p| !p.collector))
+        };
+        let completing = if started().await {
+            Some(self.script_state.completing())
+        } else {
+            None
+        };
+        if let Err(e) = self.crawl_package(pkg_id, rename).await {
+            tracing::warn!(pkg_id, "crawl: {e:#}");
+        }
+        // Started meanwhile.
+        if completing.is_none() && started().await {
+            self.script_state.ended();
+        }
+        drop(completing);
+        self.check_queue_end().await;
+    }
+
     /// Crawls cut short by a restart start over.
     pub(super) async fn resume_crawls(self: Arc<Self>) {
         let pkgs: Vec<i64> =
@@ -241,11 +264,8 @@ impl Engine {
                 name: None,
                 dir: None,
             };
-            if let Err(e) = self.crawl_package(pkg, rename).await {
-                tracing::warn!(pkg, "crawl: {e:#}");
-            }
+            self.crawl_for_queue(pkg, rename).await;
         }
-        self.queue_finished_script_event().await;
     }
 }
 

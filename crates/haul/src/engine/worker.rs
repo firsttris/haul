@@ -758,7 +758,7 @@ pub(super) async fn finish_file(
     tokio::spawn(async move {
         e.clone().on_download_finished(pkg.id).await;
         e.script_state.end_completing();
-        e.queue_finished_script_event().await;
+        e.check_queue_end().await;
     });
     Ok(())
 }

@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use super::{Event, Payload};
@@ -16,8 +16,7 @@ use crate::engine::Engine;
 /// nothing of it is saved, and after a restart a package that goes on starts again.
 #[derive(Default)]
 pub struct State {
-    /// A download started and the queue has not ended yet.
-    queue_busy: AtomicBool,
+    queue: Mutex<Queue>,
     /// Finished downloads whose package (and its extraction) is still being completed.
     completing: AtomicUsize,
     /// Packages that told `package.started`, until they are finished.
@@ -33,7 +32,38 @@ pub struct State {
     pub(crate) stall: Mutex<Option<std::time::Duration>>,
 }
 
+#[derive(Default, Clone, Copy)]
+struct Queue {
+    /// A download started and the queue has not ended yet.
+    busy: bool,
+    /// How many downloads started.
+    started: u64,
+    /// How many downloads, packages, extractions and folder links ended by themselves, so not
+    /// because they were paused or deleted.
+    ended: u64,
+    /// As many of them ended while others were still open: the end of the queue is not theirs.
+    settled: u64,
+}
+
 impl State {
+    /// Something of the queue ended by itself. Before it no longer counts as running, so whoever
+    /// finds the queue empty then knows.
+    pub fn ended(&self) {
+        self.queue.lock().unwrap().ended += 1;
+    }
+
+    /// Until it is dropped, the queue is not done.
+    pub fn completing(&self) -> impl Drop + '_ {
+        struct Completing<'a>(&'a State);
+        impl Drop for Completing<'_> {
+            fn drop(&mut self) {
+                self.0.end_completing();
+            }
+        }
+        self.begin_completing();
+        Completing(self)
+    }
+
     #[cfg(test)]
     pub(crate) async fn stall(&self) {
         let time = self.stall.lock().unwrap().take();
@@ -49,6 +79,7 @@ impl State {
     }
 
     pub fn end_completing(&self) {
+        self.ended();
         self.completing.fetch_sub(1, Ordering::SeqCst);
     }
 }
@@ -222,7 +253,15 @@ impl Engine {
     /// first of its package and `queue.started` when the queue was idle.
     pub(crate) fn started_script_events(&self, package: &db::Package, download: &db::Download) {
         let state = &self.script_state;
-        if !state.queue_busy.swap(true, Ordering::SeqCst) {
+        let idle = {
+            let mut queue = state.queue.lock().unwrap();
+            queue.started += 1;
+            if !queue.busy {
+                queue.settled = queue.ended;
+            }
+            !std::mem::replace(&mut queue.busy, true)
+        };
+        if idle {
             self.script_event(Payload::queue(Event::QueueStarted, &self.done_dir()));
         }
         if state.started_packages.lock().unwrap().insert(package.id) {
@@ -237,27 +276,15 @@ impl Engine {
     /// runs. Called wherever one of those ends. Paused downloads count as waiting: pausing
     /// everything must not look like the end (a script that shuts the machine down would run).
     /// So does a crawling link: its files are about to be queued.
-    pub(crate) async fn queue_finished_script_event(&self) {
-        if self.queue_ends().await {
-            self.script_event(Payload::queue(Event::QueueFinished, &self.done_dir()));
-        }
-    }
-
-    /// The same after downloads were deleted, but nobody is told: a script that shuts the machine
-    /// down must not run because of a wrong link.
-    pub(crate) async fn end_queue_quietly(&self) {
-        self.queue_ends().await;
-    }
-
-    /// Whether the queue was busy and is done now; the next download starts it anew.
-    async fn queue_ends(&self) -> bool {
+    ///
+    /// Whoever finds the queue empty ends it. It is told if something ended by itself since there
+    /// was other work; if only the rest was deleted, it is not: a wrong link taken off the list
+    /// must not shut the machine down.
+    pub(crate) async fn check_queue_end(&self) {
         let state = &self.script_state;
-        if !state.queue_busy.load(Ordering::SeqCst)
-            || self.active_count() > 0
-            || state.completing.load(Ordering::SeqCst) > 0
-            || self.extraction_running()
-        {
-            return false;
+        let before = *state.queue.lock().unwrap();
+        if !before.busy {
+            return;
         }
         let open: Result<i64, _> = sqlx::query_scalar(
             "SELECT COUNT(*) FROM downloads d WHERE d.status IN (?, ?, ?, ?)
@@ -271,6 +298,25 @@ impl Engine {
         .bind(status::CRAWLING)
         .fetch_one(&self.db)
         .await;
-        open.is_ok_and(|n| n == 0) && state.queue_busy.swap(false, Ordering::SeqCst)
+        let Ok(open) = open else { return };
+        // Those running without an open row end soon and look again.
+        let running = self.active_count() > 0
+            || state.completing.load(Ordering::SeqCst) > 0
+            || self.extraction_running();
+        let told = {
+            let mut queue = state.queue.lock().unwrap();
+            if open > 0 {
+                queue.settled = queue.settled.max(before.ended);
+                return;
+            }
+            if running || !queue.busy || queue.started != before.started {
+                return;
+            }
+            queue.busy = false;
+            queue.ended > queue.settled
+        };
+        if told {
+            self.script_event(Payload::queue(Event::QueueFinished, &self.done_dir()));
+        }
     }
 }
