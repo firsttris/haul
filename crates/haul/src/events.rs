@@ -46,6 +46,18 @@ pub enum Topic {
     Scripts,
 }
 
+impl Topic {
+    const ALL: [Topic; 7] = [
+        Topic::Downloads,
+        Topic::Accounts,
+        Topic::Plugins,
+        Topic::Settings,
+        Topic::Files,
+        Topic::Captchas,
+        Topic::Scripts,
+    ];
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgressItem {
@@ -107,12 +119,14 @@ pub fn stream(
 ) -> Response {
     let opening = sse::Event::default().comment(" ".repeat(OPENING_BYTES));
     let events = BroadcastStream::new(rx).map(|msg| match msg {
-        Ok(e) => sse::Event::default().json_data(&e).unwrap_or_default(),
+        Ok(e) => vec![e],
         // A slow client missed events: tell it to refetch everything.
         Err(BroadcastStreamRecvError::Lagged(_)) => {
-            sse::Event::default().data(r#"{"type":"changed","topic":"downloads"}"#)
+            Topic::ALL.map(|topic| Event::Changed { topic }).to_vec()
         }
     });
+    let events = futures::StreamExt::flat_map(events, tokio_stream::iter)
+        .map(|e| sse::Event::default().json_data(&e).unwrap_or_default());
     let all = tokio_stream::once(opening)
         .chain(events)
         .map(Ok::<_, Infallible>);
@@ -154,5 +168,33 @@ mod tests {
             &next[..],
             b"data: {\"type\":\"changed\",\"topic\":\"downloads\"}\n\n"
         );
+    }
+
+    /// Any of the events it missed may have been about any list.
+    #[tokio::test]
+    async fn a_client_that_missed_events_asks_for_every_list() {
+        let events = Events::new();
+        let rx = events.subscribe();
+        for _ in 0..300 {
+            events.changed(Topic::Files);
+        }
+        let mut body = stream(rx).into_body().into_data_stream();
+        let mut sent = String::new();
+        while !sent.contains("scripts") {
+            let next = tokio::time::timeout(Duration::from_secs(2), body.next()).await;
+            let next = next.expect("not every topic").unwrap().unwrap();
+            sent.push_str(std::str::from_utf8(&next).unwrap());
+        }
+        for topic in [
+            "downloads",
+            "accounts",
+            "plugins",
+            "settings",
+            "files",
+            "captchas",
+            "scripts",
+        ] {
+            assert!(sent.contains(&format!(r#""topic":"{topic}""#)), "{topic}");
+        }
     }
 }

@@ -21,6 +21,8 @@ mod files;
 mod headers;
 mod i18n;
 mod login_limit;
+#[cfg(test)]
+mod needed_tools_tests;
 mod notify;
 mod plugins;
 mod probe;

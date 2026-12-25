@@ -9,7 +9,7 @@
 
 ## Setup
 
-Requirements: Rust (stable), [Bun](https://bun.sh/) 1.4 (the version in `packageManager` of package.json), and for extraction `7zip` and `unrar`
+Requirements: Rust (stable), [Bun](https://bun.sh/) (the version in `packageManager` of package.json), and for extraction `7zip` and `unrar`
 (Debian/Ubuntu: `sudo apt install 7zip unrar`, unrar is in `non-free`/`multiverse`).
 
 ```bash
@@ -79,7 +79,7 @@ attribute once it is no longer needed.
 
 CI runs all of them on every pull request, and weekly on main. It builds the image only when the
 image's own files change (`docker/`, `Cargo.lock`, the package manifests), by hand and on the
-weekly run; the image's build cooks the Rust dependencies in a layer of their own with
+weekly run, then starts it and every program in it; the image's build cooks the Rust dependencies in a layer of their own with
 cargo-chef, so a code change compiles only the workspace crates. Its build cache lives in the
 registry (`ghcr.io/firsttris/haul-buildcache:linux-amd64`) and is shared with the release's amd64
 build, so either reuses what the other compiled.
@@ -138,7 +138,7 @@ How the server, the queue, the plugins and the downloads fit together is describ
 
 ### Texts
 
-All texts of the UI and the server live in `ui/messages/{de,en}.json`
+All texts of the UI and the server live in `ui/messages/{de,en,zh}.json`
 ([Paraglide JS](https://inlang.com/m/gerre34r/library-inlang-paraglideJs)); keys follow
 `area_group_name` (`settings_title`, `server_extract_noSpace`). `bun run --filter @haul/ui i18n` compiles
 them to `ui/src/paraglide` (dev, build, typecheck and test do that on their own). Components call them
@@ -150,7 +150,7 @@ and its inputs, and the UI renders them with `localize()` in the viewer's langua
 stored long ago. Logs show messages as `key {inputs}` (`i18n::plain`). Plugins still write both texts
 side by side (`bilingual()` from the plugin SDK), and the browser extension keeps its own `_locales`.
 
-`ui/src/i18n.test.ts` checks that both languages have the same keys and placeholders, that every
+`ui/src/i18n.test.ts` checks that all languages have the same keys and placeholders, that every
 message is used (UI and server) and every used key exists; `cargo test` checks the server's keys too.
 
 ## Repository layout
@@ -201,6 +201,15 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `GET` / `POST` | `/proxies` | proxy profiles, see [proxies.md](proxies.md#api); `POST` not with an API token |
 | `PATCH` / `DELETE` | `/proxies/{id}` | change / delete; not with an API token |
 | `GET` / `PUT` | `/settings/archive-passwords` | the archive password list |
+| `GET` / `PUT` | `/settings/notifications` | ntfy and Telegram; `POST` `/settings/notifications/test` sends a test message |
+| `GET` / `PUT` | `/settings/captcha-solver` | the solving service; `POST` `…/balance` asks for the balance, `POST` `…/resume` ends its pause |
+| `POST` | `/settings/cloudflare-test` | `{ address }`: whether a Cloudflare solver answers there |
+| `GET` / `POST` | `/proxies` | proxy profiles: list / add `{ name, url, username?, password? }` |
+| `PATCH` / `DELETE` | `/proxies/{id}` | change / delete |
+| `GET` | `/scripts` | the scripts in `/config/scripts` with their last runs |
+| `PUT` / `POST` | `/scripts/{name}`, `/scripts/{name}/test` | `{ enabled, events }`; a run with a made-up event |
+| `GET` / `POST` | `/ytdlp`, `/ytdlp/update` | yt-dlp's version; update it now |
+| `POST` | `/backup`, `/backup/restore` | save and restore the [backup](installation.md#backup); only from the web interface, not with an API token |
 | `PUT` | `/desktop/autostart` | desktop mode: `{ enabled }`, start at login on or off; 404 on a server |
 | `PUT` | `/desktop/clipboard` | desktop mode: `{ enabled }`, take copied hoster links into the link grabber; 404 on a server |
 | `POST` | `/desktop/quit` | desktop mode: quit Haul; 404 on a server |
