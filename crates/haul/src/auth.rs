@@ -337,7 +337,8 @@ pub struct NewToken {
 
 /// Creates a new API token for the browser extension and haul-cnl, instead of their old one;
 /// other programs have their own (`api_tokens.rs`). Only its hash is stored; the token is shown once.
-pub async fn rotate_token(State(app): State<Arc<App>>) -> ApiResult<Json<NewToken>> {
+/// Only for a person, as with those (`Person`).
+pub async fn rotate_token(State(app): State<Arc<App>>, _: Person) -> ApiResult<Json<NewToken>> {
     let token = random_token();
     db::set_setting(&app.engine.db, "auth.api_token", &sha256_hex(&token)).await?;
     Ok(Json(NewToken { token }))

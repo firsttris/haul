@@ -203,9 +203,9 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `POST` | `/desktop/quit` | desktop mode: quit Haul; 404 on a server |
 | `PUT` | `/desktop/download-folder` | desktop mode: `{ path }` (null: the default), the folder finished downloads go to from now on; refused while `HAUL_DONE_DIR` is set or an extraction runs; 404 on a server |
 | `POST` | `/desktop/open-folder` | desktop mode: show the download folder in the file manager (`xdg-open`); 404 on a server |
-| `GET` / `POST` | `/tokens` | API tokens of programs: `{ name }` creates one and answers `{ id, token }`, shown once |
+| `GET` / `POST` | `/tokens` | API tokens of programs: `{ name }` creates one and answers `{ id, token }`, shown once. Creating and removing works only with the login of the web interface, not with an API token |
 | `DELETE` | `/tokens/{id}` | remove one |
-| `POST` | `/settings/api-token` | a new token for the browser extension and `haul-cnl`, shown once; replaces their old one |
+| `POST` | `/settings/api-token` | a new token for the browser extension and `haul-cnl`, shown once; replaces their old one. Not with an API token |
 | `POST` | `/auth/password` | change the login password; only from the web interface, not with an API token |
 | `GET` | `/captchas` | captchas and questions waiting for the user |
 | `POST` | `/captchas/{id}/cancel` | cancel one |
