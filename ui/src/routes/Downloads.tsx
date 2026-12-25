@@ -1,18 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import {
-  createColumnHelper,
-  createExpandedRowModel,
-  type ExpandedState,
-  flexRender,
-  rowExpandingFeature,
-  tableFeatures,
-  useTable,
-} from '@tanstack/react-table';
+import { createColumnHelper, createExpandedRowModel, flexRender, rowExpandingFeature, tableFeatures, useTable } from '@tanstack/react-table';
 import { useMemo, useRef, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
 import { drawCell } from '../components/cell';
+import { expandedRows, toggled } from '../components/collapsed';
 import { EditPackage } from '../components/EditPackage';
 import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
@@ -60,7 +53,8 @@ export function DownloadsPage() {
   const [origin, setOrigin] = useState(ANY_ORIGIN);
   const [editing, setEditing] = useState<Package | null>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState<ExpandedState>(true);
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const expanded = useMemo(() => expandedRows(packages, collapsed), [packages, collapsed]);
 
   const action = useMutation({ mutationFn: ({ path, body }: { path: string; body?: unknown }) => post(path, body) });
   const remove = useMutation({ mutationFn: (path: string) => api(path, { method: 'DELETE' }) });
@@ -231,7 +225,6 @@ export function DownloadsPage() {
     data: rows,
     columns,
     state: { expanded },
-    onExpandedChange: setExpanded,
     // The table resets the expanded rows whenever the data changes, i.e. on every SSE update; the
     // row ids are stable (getRowId), so keep what the user opened and closed (#56).
     autoResetExpanded: false,
@@ -366,7 +359,7 @@ export function DownloadsPage() {
                       live={live.items}
                       place={wholeQueue ? { first: row.original.pkg === packages[0], last: row.original.pkg === packages.at(-1) } : undefined}
                       open={row.getIsExpanded()}
-                      onToggle={row.getToggleExpandedHandler()}
+                      onToggle={() => row.original.kind === 'pkg' && setCollapsed(toggled(collapsed, row.original.pkg.id))}
                       onAction={(path, body) => action.mutate({ path, body })}
                       onEdit={() => row.original.kind === 'pkg' && setEditing(row.original.pkg)}
                       onDelete={() => {
