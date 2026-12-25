@@ -10,7 +10,7 @@ import { EditPackage } from '../components/EditPackage';
 import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
 import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
-import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
+import { NOT_YET, PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
 import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
 import { Select } from '../components/Select';
@@ -233,7 +233,7 @@ export function DownloadsPage() {
 
   return (
     <>
-      <PageHeader title={m.downloads_title()} subtitle={m.downloads_subtitle({ active, queued: waiting, failed })}>
+      <PageHeader title={m.downloads_title()} subtitle={isPending ? NOT_YET : m.downloads_subtitle({ active, queued: waiting, failed })}>
         <SpeedTotal change={speedSwitch} eta={queueEta(packages, live.items, live.totalSpeed)} />
         <button
           type="button"
@@ -276,7 +276,10 @@ export function DownloadsPage() {
             {m.downloads_noExtractorThen()}
           </div>
         )}
-        <StatCards stats={stats} counts={{ active, queued: waiting, paused: all.filter((d) => d.status === 'paused').length, failed }} />
+        <StatCards
+          stats={stats}
+          counts={isPending ? undefined : { active, queued: waiting, paused: all.filter((d) => d.status === 'paused').length, failed }}
+        />
 
         <div className="toolbar" role="group" aria-label={m.downloads_filterAria()}>
           {filters.map((f) => (
@@ -287,7 +290,7 @@ export function DownloadsPage() {
               aria-pressed={filter === f.id}
               onClick={() => setFilter(f.id)}
             >
-              {pickMsg(msgGroup.downloads_filters, f.id)} {counts[f.id]}
+              {pickMsg(msgGroup.downloads_filters, f.id)} {!isPending && counts[f.id]}
             </button>
           ))}
           {origins.length > 0 && (

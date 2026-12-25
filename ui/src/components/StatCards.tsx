@@ -5,13 +5,13 @@ import * as m from '../paraglide/messages';
 import type { Stats } from '../stats';
 import { DayBars, Segments, Shares } from './charts';
 
-/** The queue's downloads by state, counted from the list (live, like the page's header) */
+/** The queue's downloads by state, counted from the list (live, like the page's header); absent until it is loaded */
 export type QueueCounts = { active: number; queued: number; paused: number; failed: number };
 
 const dayName = (ms: number) => new Date(ms).toLocaleDateString(localeOf(), { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
 
-function ActiveCard({ stats, counts }: { stats?: Stats; counts: QueueCounts }) {
-  const active = stats?.active ?? counts.active;
+function ActiveCard({ stats, counts }: { stats?: Stats; counts?: QueueCounts }) {
+  const active = stats?.active ?? counts?.active ?? 0;
   const slots = stats?.slots ?? 0;
   const parts = Array.from({ length: slots }, (_, i) => ({
     name: i < active ? m.downloads_slotBusy({ n: i + 1 }) : m.downloads_slotFree({ n: i + 1 }),
@@ -31,24 +31,27 @@ function ActiveCard({ stats, counts }: { stats?: Stats; counts: QueueCounts }) {
   );
 }
 
-function QueueCard({ stats, counts }: { stats?: Stats; counts: QueueCounts }) {
+function QueueCard({ stats, counts }: { stats?: Stats; counts?: QueueCounts }) {
+  const { queued, paused, failed } = counts ?? { queued: 0, paused: 0, failed: 0 };
   const parts = [
-    { name: m.downloads_queuePartQueued({ n: counts.queued }), value: counts.queued, color: 'var(--text)' },
-    { name: m.downloads_queuePartPaused({ n: counts.paused }), value: counts.paused, color: 'var(--wait-bar)' },
-    { name: m.downloads_queuePartFailed({ n: counts.failed }), value: counts.failed, color: 'var(--err)' },
+    { name: m.downloads_queuePartQueued({ n: queued }), value: queued, color: 'var(--text)' },
+    { name: m.downloads_queuePartPaused({ n: paused }), value: paused, color: 'var(--wait-bar)' },
+    { name: m.downloads_queuePartFailed({ n: failed }), value: failed, color: 'var(--err)' },
   ];
   return (
     <div className="stat">
       <div className="k">{m.downloads_statQueue()}</div>
       <div className="v">
-        {stats?.queued ?? counts.queued} {!!stats?.queuedBytes && <small>· {bytes(stats.queuedBytes)}</small>}
+        {stats?.queued ?? counts?.queued ?? '–'} {!!stats?.queuedBytes && <small>· {bytes(stats.queuedBytes)}</small>}
       </div>
       <Shares parts={parts} />
       <div className="stat-note">
-        {parts
-          .filter((p, i) => i === 0 || p.value > 0)
-          .map((p) => p.name)
-          .join(' · ')}
+        {counts
+          ? parts
+              .filter((p, i) => i === 0 || p.value > 0)
+              .map((p) => p.name)
+              .join(' · ')
+          : '\u00a0'}
       </div>
     </div>
   );
@@ -104,7 +107,7 @@ function PremiumCard({ stats }: { stats?: Stats }) {
 }
 
 /** The four figures at the top of the downloads page, each with a small chart where one adds something */
-export function StatCards({ stats, counts }: { stats?: Stats; counts: QueueCounts }) {
+export function StatCards({ stats, counts }: { stats?: Stats; counts?: QueueCounts }) {
   return (
     <div className="grid-4 stats">
       <ActiveCard stats={stats} counts={counts} />
