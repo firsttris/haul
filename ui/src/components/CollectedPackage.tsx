@@ -72,7 +72,13 @@ export function CollectedPackage({
   }
 
   const startButton = (
-    <button type="button" className="btn primary small" disabled={startable === 0 || start.isPending} onClick={() => start.mutate()}>
+    <button
+      type="button"
+      className="btn primary small"
+      aria-describedby={open ? undefined : `head-${pkg.id}`}
+      disabled={startable === 0 || start.isPending}
+      onClick={() => start.mutate()}
+    >
       <IconPlay size={16} />
       {!allChecked ? m.collector_startSome({ n: startable, total: online }) : offline > 0 ? m.collector_startN({ n: startable }) : m.collector_start()}
     </button>
@@ -84,9 +90,26 @@ export function CollectedPackage({
         <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
           <IconChevron size={14} strokeWidth={2.5} open={open} />
         </button>
-        <h2 title={pkg.name}>{pkg.name}</h2>
-        {!open && (
+        {open ? (
+          <div className="meta grow">
+            {sourceName(pkg.source)}
+            {pkg.category && ` · ${pkg.category}`}
+            {pkg.sourcePage && (
+              <>
+                {' '}
+                {m.collector_from()} <span className="mono">{pkg.sourcePage}</span>
+              </>
+            )}
+            {' · '}
+            {m.common_files({ n: pkg.downloads.length })} · {bytes(total)}
+            {pkg.hasPasswords && ` · ${m.collector_withPassword()}`}
+            {offline > 0 && <span style={{ color: 'var(--err)' }}> · {m.collector_offline({ n: offline })}</span>}
+          </div>
+        ) : (
           <>
+            <h2 id={`head-${pkg.id}`} title={pkg.name}>
+              {pkg.name}
+            </h2>
             <div className="meta">
               {m.common_files({ n: pkg.downloads.length })} · {bytes(total)}
               {offline > 0 && <span style={{ color: 'var(--err)' }}> · {m.collector_offline({ n: offline })}</span>} ·{' '}
@@ -121,20 +144,6 @@ export function CollectedPackage({
             </div>
           </div>
           <ProxyPicker id={`proxy-${pkg.id}`} value={pkg.proxyId ?? 0} onChange={(proxy) => save.mutate({ proxy })} />
-          <div className="subtitle" style={{ fontSize: 13 }}>
-            {sourceName(pkg.source)}
-            {pkg.category && ` · ${pkg.category}`}
-            {pkg.sourcePage && (
-              <>
-                {' '}
-                {m.collector_from()} <span className="mono">{pkg.sourcePage}</span>
-              </>
-            )}
-            {' · '}
-            {m.common_files({ n: pkg.downloads.length })} · {bytes(total)}
-            {pkg.hasPasswords && ` · ${m.collector_withPassword()}`}
-            {offline > 0 && <span style={{ color: 'var(--err)' }}> · {m.collector_offline({ n: offline })}</span>}
-          </div>
           <div className="list">
             {pkg.downloads.length > 1 && (
               <label className="list-row pick-all">
@@ -212,24 +221,24 @@ export function CollectedPackage({
               }}
             />
           </div>
-          {partial.map((a) => (
-            <div className="notice" role="status" key={a.label}>
-              {m.collector_partialArchive({ name: a.label, n: a.checked, total: a.total })}{' '}
-              <button
-                type="button"
-                className="btn small"
-                onClick={() => {
-                  const next = new Set(unchecked);
-                  for (const id of a.ids) next.delete(id);
-                  setUnchecked(next);
-                }}
-              >
-                {m.collector_checkAllParts()}
-              </button>
-            </div>
-          ))}
         </>
       )}
+      {partial.map((a) => (
+        <div className="notice" role="status" key={a.label}>
+          {m.collector_partialArchive({ name: a.label, n: a.checked, total: a.total })}{' '}
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => {
+              const next = new Set(unchecked);
+              for (const id of a.ids) next.delete(id);
+              setUnchecked(next);
+            }}
+          >
+            {m.collector_checkAllParts()}
+          </button>
+        </div>
+      ))}
       {failed && (
         <div className="notice" role="alert">
           {localize(failed.message)}
