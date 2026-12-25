@@ -88,6 +88,7 @@ ENV HAUL_CONFIG_DIR=/config \
 
 VOLUME ["/config", "/downloads/tmp", "/downloads/done"]
 EXPOSE 8080 9666
-HEALTHCHECK --interval=30s --timeout=5s CMD ["/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ok <&3"]
+# On the address and port of HAUL_LISTEN
+HEALTHCHECK --interval=30s --timeout=5s CMD ["/bin/bash", "-c", "l=${HAUL_LISTEN:-0.0.0.0:8080}; h=${l%:*}; h=${h#[}; h=${h%]}; case $h in 0.0.0.0|::) h=127.0.0.1 ;; esac; exec 3<>\"/dev/tcp/$h/${l##*:}\" && printf 'GET /api/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"ok\"' <&3"]
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["haul"]

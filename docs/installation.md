@@ -362,7 +362,7 @@ To keep those too, back up `/config` as a whole. An API token cannot fetch or re
 ## Health check
 
 `GET /api/health` answers `{"status":"ok"}` without a login. The image uses it as its Docker
-`HEALTHCHECK`, and you can point an uptime monitor at it.
+`HEALTHCHECK`, on the port of `HAUL_LISTEN`, and you can point an uptime monitor at it.
 
 ## Updating
 
