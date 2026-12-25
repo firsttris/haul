@@ -108,3 +108,24 @@ describe('XFS free downloads: what is final', () => {
     await expect(plugin.resolve(LINK, premium)).rejects.toMatchObject({ haulKind: 'fatal' });
   });
 });
+
+describe('XFS pages that are no answer', () => {
+  const plugin = createXfsPlugin({ id: 'x', name: 'X', version: 1, domains: ['x.example'], accountRequired: false, free: true });
+  const LINK = 'https://x.example/abcdefghijkl';
+
+  it('trusts the name on a page of a server in maintenance (JD isServerUnderMaintenance)', async () => {
+    const page = '<h1>Technical Maintenance</h1><input type="hidden" name="fname" value="f.rar">';
+    const ctx = fakeCtx({ [`GET ${LINK}`]: { status: 500, body: `<form name="F1">${page}</form>` } });
+    expect(await plugin.check!(LINK, ctx)).toMatchObject({ online: true, name: 'f.rar' });
+  });
+
+  it('keeps a page without a name online, and tells a refusal apart from it', async () => {
+    expect(await plugin.check!(LINK, fakeCtx({ [`GET ${LINK}`]: { body: '<p>Welcome</p>' } }))).toMatchObject({ online: true });
+    await expect(plugin.check!(LINK, fakeCtx({ [`GET ${LINK}`]: { status: 403, body: 'Forbidden' } }))).rejects.toMatchObject({ haulKind: 'temporary' });
+  });
+
+  it('does not call a short link dead because of too many requests', async () => {
+    const link = 'https://x.example/d/abcd';
+    await expect(plugin.check!(link, fakeCtx({ [`GET ${link}`]: { status: 429 } }))).rejects.toMatchObject({ haulKind: 'temporary', haulScope: 'hoster' });
+  });
+});

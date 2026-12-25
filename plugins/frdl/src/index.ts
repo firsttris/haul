@@ -17,7 +17,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'frdl',
     name: 'FreeDlink',
-    version: 1,
+    version: 2,
     domains: ['frdl.my', 'freedl.ink', 'frdl.io', 'frdl.is', 'frdl.to', 'frdl.hk'],
     accountRequired: false,
     free: true,

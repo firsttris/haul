@@ -177,7 +177,8 @@ pub async fn probe_direct(client: &Client, url: &str) -> Result<Probe> {
         .header(RANGE, "bytes=0-0")
         .timeout(Duration::from_secs(30))
         .send()
-        .await?;
+        .await
+        .map_err(reqwest::Error::without_url)?;
     if !resp.status().is_success() {
         anyhow::bail!("HTTP {}", resp.status().as_u16());
     }
@@ -335,7 +336,13 @@ pub(super) async fn save_plugin_pages(
             .cfg
             .tmp_dir
             .join(format!("{id}.plugin-{}.html", n + 1));
-        let text = format!("<!-- {} {} {} -->\n{}", p.method, p.status, p.url, p.body);
+        let text = format!(
+            "<!-- {} {} {} -->\n{}",
+            p.method,
+            p.status,
+            util::page_of(&p.url),
+            p.body
+        );
         if tokio::fs::write(&file, text).await.is_ok() {
             files.push(file.display().to_string());
         }
@@ -456,7 +463,8 @@ async fn execute(
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("text/html"));
     if html && resp.headers().get(CONTENT_DISPOSITION).is_none() {
-        let resp_url = resp.url().to_string();
+        // Without the path: a direct link can hold its token there.
+        let site = crate::cloudflare::site_of(resp.url().as_str());
         // Only the start: the "page" may be the whole file with a wrong type.
         let body = cancellable(cancel, page_start(resp)).await?;
         let text: String = body
@@ -466,11 +474,11 @@ async fn execute(
             .take(6)
             .collect::<Vec<_>>()
             .join(" ");
-        tracing::debug!(id, url = %resp_url, "direct link returned HTML: {body:.2000}");
+        tracing::debug!(id, url = %site, "direct link returned HTML: {body:.2000}");
         // With debug logging the whole page goes to a file, to see what the hoster wants.
         if tracing::enabled!(tracing::Level::DEBUG) {
             let file = engine.cfg.tmp_dir.join(format!("{id}.page.html"));
-            if tokio::fs::write(&file, format!("<!-- {resp_url} -->\n{body}"))
+            if tokio::fs::write(&file, format!("<!-- {site} -->\n{body}"))
                 .await
                 .is_ok()
             {

@@ -192,7 +192,9 @@ describe('mediafire resolve', () => {
     await expect(plugin.resolve(LINK, page({ body: '<p class="error-title">Temporarily Unavailable</p>' }))).rejects.toMatchObject({
       haulKind: 'temporary',
     });
-    await expect(plugin.resolve(LINK, page({ body: '<html>nothing</html>' }))).rejects.toThrow(/Download-Link nicht gefunden/);
+    await expect(
+      plugin.resolve(LINK, page({ url: 'https://www.mediafire.com/file/q1w2e3r4t5y6u7i?session_token=S3cret', body: '<html>nothing</html>' })),
+    ).rejects.toThrow(/Download-Link nicht gefunden \(https:\/\/www\.mediafire\.com\/file\/q1w2e3r4t5y6u7i\)/);
   });
 
   describe('password-protected files (JD handlePW)', () => {

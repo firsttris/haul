@@ -76,7 +76,7 @@ one from `crawl` or `check`.
 | `ctx.password.get({ wrong? })` | the download password; asks the user if none is stored. `wrong: true` forgets the rejected one and asks again. `withPassword(ctx, name, attempt)` gives up to three attempts. |
 | `ctx.password.saved()`, `forget()` | the stored password without asking, or `null`; forget a rejected one without asking |
 | `ctx.captcha.solve(...)` | see [Captchas](captchas.md) |
-| `ctx.wait(seconds)` | a countdown |
+| `ctx.wait(seconds)` | a countdown; up to 10 minutes per call do not count against its time limit |
 | `ctx.hash.sha256(text)` | hex SHA-256, computed in Rust (QuickJS has no crypto) |
 | `ctx.crypto.aesDecrypt({ mode, key, iv?, data })` | AES-128 ECB or CBC without padding, hex in and out |
 | `ctx.crypto.run(op, args)` | heavier crypto in Rust, async: `pbkdf2Sha512`, `aesEncrypt`, `modPow`, `megaPrepareKey`, `megaUserHashV1`, `megaHashcash` |
@@ -97,6 +97,7 @@ one from `crawl` or `check`.
 | `cookiesFrom(res)` | the cookies a response set |
 | `findCaptcha(html)`, `recaptchaKeyInCode(html)`, `CAPTCHA_FIELD` | find a reCaptcha, hCaptcha or Turnstile widget and its site key; the form field for the token |
 | `isCloudflareChallenge(res)`, `checkCloudflare(res, hoster)` | Cloudflare's browser check left on a page (no [Cloudflare solver](cloudflare.md) set up, or it failed); `checkCloudflare` throws a temporary error that says how to set one up. With a solver, GET requests pass the check in the core and the plugin gets the page. |
+| `checkAnswered(res, hoster)` | for `check`, after the hoster's own "file not found": throws "offline" for 404 and 410 (not for a 404 during an outage, `outage404(res)`), and a temporary error when the page says nothing about the file (Cloudflare's check, 429, any other error status). A link reported as `online` or offline is not asked about again. |
 | `withPassword(ctx, name, attempt)`, `WRONG_PASSWORD` | up to three password attempts; `attempt` returns `WRONG_PASSWORD` when the hoster rejects one |
 | `memo.get(ctx, site, key)`, `memo.set(ctx, site, key, value, maxAgeSeconds?)` | small values kept between calls, stored in the account's cookie jar |
 | `spaceRequests(ctx, site, ms)` | keeps at least `ms` between requests to a site, also across calls |
@@ -112,6 +113,9 @@ one from `crawl` or `check`.
 | `HosterLimitError(message, seconds)` | the whole hoster is limited (IP limit, free slots); all its downloads wait |
 | `AccountError` | the account is wrong or expired; during a download Haul then runs `checkAccount` again and drops the account if that fails too |
 | `PluginError('fatal', message)` | give up |
+
+A request that gets no answer (no connection, broken off, the Cloudflare solver failed) throws a temporary
+error by itself; do not catch it for that. Any other JavaScript error counts as fatal.
 
 ## Multihosters
 
@@ -199,10 +203,10 @@ Objects go in and out as JSON text. Functions marked with * return a promise. Th
 
 | Function | Takes | Returns |
 | --- | --- | --- |
-| `__host_http`* | `method`, `url`, `headers`, `followRedirects`, `timeoutMs`, `page`, and one of `body`, `form`, `json` | `status`, `url`, `headers` (lower-case names; several `set-cookie` joined with a line break, others with `, `), `body`, `file` (a download, body not read) |
+| `__host_http`* | `method`, `url`, `headers`, `followRedirects`, `timeoutMs`, `page`, and one of `body`, `form`, `json` | `status`, `url`, `headers` (lower-case names; several `set-cookie` joined with a line break, others with `, `), `body`, `file` (a download, body not read); with an error `temporary: true` when no answer came and a later try can work |
 | `__host_captcha`* | `kind`, `siteKey`, `pageUrl`, `enterprise`, `imageUrl`, `imageUrls`, `columns`, `headers` | `token`, or an error: `cancelled`, `timeout` or a text for the user |
 | `__host_password`* | `get`, `wrong`, `forget` or `saved` as plain text | `password` for `get` and `wrong`, or an error: `cancelled`, `timeout` or `unavailable` (nobody to ask). `saved` never asks: no `password` or `null` if there is none. `forget`: `{}` |
-| `__host_sleep`* | Milliseconds | Nothing |
+| `__host_sleep`* | Milliseconds. In Haul a call may take 5 minutes; up to 10 minutes of sleep do not count, nor does the time for a captcha or password | Nothing |
 | `__host_crypto`* | Name of the operation and its arguments, see `plugins/crypto.rs` | `data` |
 | `__host_aes` | `mode` (`ecb`, `cbc`), `key`, `iv` (`cbc`, zeros if left out), `data` as hex | `data` as hex, decrypted with AES-128, padding left in |
 | `__host_sha256` | Text | Hex |

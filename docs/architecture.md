@@ -103,7 +103,8 @@ stateDiagram-v2
    the link grabber (`collected`) unless they were added with *start*. Click'n'Load links always stay
    there.
 2. **Online check**: plugins with a `check` function report name, size, checksum and whether the file
-   is online, before anything is downloaded.
+   is online, before anything is downloaded. When a hoster says it is limited, its other links wait for that
+   long (up to 30 minutes, three times in a row at most) instead of being asked about; the rest stays unknown.
 3. **Queued**: the scheduler starts downloads in package order (as added, or as moved in the UI), as many as
    the setting *Parallel downloads* allows, and skips those whose `retry_at` lies in the future. A hoster that serves one link at a
    time (`serial`) gets one at a time per proxy profile. A download that waits for a person (captcha, password)
@@ -151,7 +152,7 @@ and a broken call cannot affect the next one. Limits per call:
 
 | Limit | Value |
 |---|---|
-| Time per call, without the time a captcha waits for you | 5 minutes |
+| Time per call, without the time a captcha waits for you and up to 10 minutes of countdowns | 5 minutes |
 | Memory | 64 MiB |
 | Stack | 1 MiB |
 

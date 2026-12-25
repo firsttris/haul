@@ -136,7 +136,8 @@ impl Engine {
                     ..NewLink::keep(&d)
                 }],
                 Err(e) => {
-                    tracing::warn!(url = %d.url, "crawl: {}", crate::i18n::plain(&e.message));
+                    let site = crate::cloudflare::site_of(&d.url);
+                    tracing::warn!(id = d.id, url = %site, "crawl: {}", crate::i18n::plain(&e.message));
                     vec![NewLink {
                         online: if e.kind == ErrorKind::Offline {
                             "offline"
