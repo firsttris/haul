@@ -320,7 +320,9 @@ shown, and never changes a download.
 The UI keeps one Server-Sent Events connection to `/api/events` with two kinds of events:
 
 - `changed` with a topic (`downloads`, `accounts`, `plugins`, `settings`, `files`, `captchas`, `scripts`): the UI
-  refetches that list with TanStack Query.
+  refetches that list with TanStack Query, one fetch at a time: a change during a fetch leads to one more after it.
+  A client that was too slow and missed events is told all topics, and the UI refetches everything after
+  the connection was lost.
 - `progress`, about once a second: bytes and speed of every running download, the total speed, and
   the extraction progress of each package.
 
