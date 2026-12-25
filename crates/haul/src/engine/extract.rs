@@ -352,7 +352,38 @@ struct Causes {
     wrong_password: bool,
     unsupported: bool,
     no_space: bool,
+    /// unrar does not say why it cannot write; mostly the disk is full.
+    not_written: bool,
     damaged: bool,
+}
+
+impl Causes {
+    fn add(&mut self, other: Causes) {
+        self.crashed |= other.crashed;
+        self.wrong_password |= other.wrong_password;
+        self.unsupported |= other.unsupported;
+        self.no_space |= other.no_space;
+        self.not_written |= other.not_written;
+        self.damaged |= other.damaged;
+    }
+
+    /// unar can call a wrong password damage.
+    fn as_told_by(self, tool: &Tool) -> Self {
+        Self {
+            damaged: self.damaged && tool.kind != Kind::Unar,
+            ..self
+        }
+    }
+
+    fn disk(self) -> bool {
+        self.no_space || self.not_written
+    }
+
+    /// Damaged for certain: with a wrong password every extractor names the password too, also
+    /// for a RAR4, where it can only tell by the checksum ("Corrupt file or wrong password").
+    fn only_damaged(self) -> bool {
+        self.damaged && !self.wrong_password && !self.crashed
+    }
 }
 
 /// The lines of a failed run that say what went wrong: everything on stderr, and the lines
@@ -375,16 +406,21 @@ fn error_lines(run: &Run) -> Vec<String> {
 
 fn causes(run: &Run) -> Causes {
     let text = format!("{}\n{}", run.stdout, run.stderr).to_lowercase();
+    // unrar asks what to do now, gets no answer and ends with 255.
+    let not_written = text.contains("write error in the file");
     Causes {
         // A shell reports a signal as 128 + n (139 = segfault).
-        crashed: run.signal.is_some() || run.code.is_some_and(|c| c > 128),
+        crashed: run.signal.is_some() || (run.code.is_some_and(|c| c > 128) && !not_written),
         // Any mention of a password, like pyLoad's UnRar extractor (`_RE_BADPWD = "password"`):
         // unrar says "The specified password is incorrect." or "wrong password", 7-Zip "Wrong
         // password", unar "requires a password".
         wrong_password: text.contains("password") || text.contains("encrypted file"),
         unsupported: text.contains("unsupported method") || text.contains("is not supported"),
         no_space: text.contains("no space left") || text.contains("disk full"),
+        not_written,
         damaged: text.contains("crc failed")
+            || text.contains("checksum error")
+            || text.contains("data error")
             || text.contains("is corrupt")
             || text.contains("unexpected end"),
     }
@@ -668,6 +704,18 @@ fn merge_into(from: &Path, to: &Path) -> std::io::Result<()> {
     })
 }
 
+fn log_failure(archive: &Path, tool: &Tool, run: &Run) {
+    let tail = format!("{}\n{}", run.stdout, run.stderr);
+    let tail = &tail[tail.floor_char_boundary(tail.len().saturating_sub(4000))..];
+    tracing::warn!(
+        archive = %archive.display(),
+        tool = %tool.describe(),
+        code = ?run.code,
+        signal = ?run.signal,
+        "extractor failed, its output:\n{tail}"
+    );
+}
+
 /// Tries `candidates` in order (`""`: no password) with each extractor; the password that
 /// opened the archive.
 ///
@@ -704,7 +752,8 @@ async fn extract_one(
             let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
         }
     };
-    for pw in candidates {
+    'passwords: for pw in candidates {
+        let mut round = Causes::default();
         for tool in &tools {
             remove(&staging).await;
             if let Err(e) = tokio::fs::create_dir_all(&staging).await {
@@ -736,20 +785,9 @@ async fn extract_one(
             let line = match run {
                 Ok(run) => {
                     let c = causes(&run);
-                    found.crashed |= c.crashed;
-                    found.wrong_password |= c.wrong_password;
-                    found.unsupported |= c.unsupported;
-                    found.no_space |= c.no_space;
-                    found.damaged |= c.damaged;
-                    let tail: String = format!("{}\n{}", run.stdout, run.stderr);
-                    let tail = &tail[tail.floor_char_boundary(tail.len().saturating_sub(4000))..];
-                    tracing::warn!(
-                        archive = %archive.display(),
-                        tool = %tool.describe(),
-                        code = ?run.code,
-                        signal = ?run.signal,
-                        "extractor failed, its output:\n{tail}"
-                    );
+                    found.add(c);
+                    round.add(c.as_told_by(tool));
+                    log_failure(archive, tool, &run);
                     describe_run(tool, &run)
                 }
                 Err(e) => format!("{}: {e}", tool.name()),
@@ -757,14 +795,20 @@ async fn extract_one(
             if !failures.iter().any(|(k, _)| *k == tool.kind) {
                 failures.push((tool.kind, line));
             }
+            if round.disk() {
+                break 'passwords;
+            }
+        }
+        if round.only_damaged() {
+            break;
         }
     }
     let has_unrar = tools.iter().any(|t| t.kind == Kind::Unrar);
     let lines = failures.into_iter().map(|(_, l)| l).collect();
     Err(Failed {
         message: failure_message(is_rar(archive), has_unrar, found, lines),
-        wrong_password: found.wrong_password && !found.no_space,
-        ends_run: found.no_space,
+        wrong_password: found.wrong_password && !found.disk(),
+        ends_run: found.disk(),
     })
 }
 

@@ -46,6 +46,8 @@ pub mod package_state;
 mod package_state_tests;
 #[cfg(test)]
 mod password_tests;
+#[cfg(test)]
+mod password_tries_tests;
 mod place;
 #[cfg(test)]
 mod proxy_tests;

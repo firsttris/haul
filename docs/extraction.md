@@ -55,6 +55,8 @@ passwords it has already tried for that archive:
 3. the archive's name,
 4. the list under **Settings → Extraction → Archive passwords**.
 
+An archive that is damaged and not encrypted is not tried with further passwords.
+
 If none fits, Haul asks in the banner at the top, up to three times. A question that nobody answers is
 not repeated for the package's other archives. Asking can be turned off. The
 password that opened an archive moves to the top of the saved list. A new extraction run starts
