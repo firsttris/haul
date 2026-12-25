@@ -26,7 +26,9 @@ use crate::db;
 use crate::util::now_ms;
 
 pub const SESSION_COOKIE: &str = "haul_session";
+/// Since its last use; see `renewed`.
 const SESSION_DAYS: i64 = 30;
+const SESSION_MS: i64 = SESSION_DAYS * 86_400_000;
 /// Slows down wrong credentials (and hides the time Argon2 took); short in tests.
 const WRONG_LOGIN_DELAY: Duration = if cfg!(test) {
     Duration::from_millis(5)
@@ -50,14 +52,44 @@ pub async fn ensure_initial_user(app: &App) -> anyhow::Result<()> {
 }
 
 async fn session_valid(app: &App, token: &str) -> bool {
-    sqlx::query_scalar::<_, i64>("SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at > ?")
+    session_end(app, token).await.is_some()
+}
+
+/// When a valid session ends, in ms.
+async fn session_end(app: &App, token: &str) -> Option<i64> {
+    sqlx::query_scalar("SELECT expires_at FROM sessions WHERE token_hash = ? AND expires_at > ?")
         .bind(sha256_hex(token))
         .bind(now_ms())
         .fetch_optional(&app.engine.db)
         .await
         .ok()
         .flatten()
-        .is_some()
+}
+
+/// The cookie again with the full time, once less than half of it is left: who uses Haul stays
+/// logged in. None if the session ended meanwhile (logout, new password).
+async fn renewed(app: &App, headers: &HeaderMap, token: &str, end: i64) -> Option<Cookie<'static>> {
+    let now = now_ms();
+    if end - now >= SESSION_MS / 2 {
+        return None;
+    }
+    let renewed = sqlx::query("UPDATE sessions SET expires_at = ? WHERE token_hash = ?")
+        .bind(now + SESSION_MS)
+        .bind(sha256_hex(token))
+        .execute(&app.engine.db)
+        .await;
+    let there = renewed.is_ok_and(|r| r.rows_affected() == 1);
+    there.then(|| cookie(token.to_string(), cookie_secure(app, headers)))
+}
+
+fn cookie(token: String, secure: bool) -> Cookie<'static> {
+    Cookie::build((SESSION_COOKIE, token))
+        .path("/")
+        .http_only(true)
+        .same_site(SameSite::Lax)
+        .secure(secure)
+        .max_age(time_days(SESSION_DAYS))
+        .build()
 }
 
 pub async fn token_valid(app: &App, token: &str) -> bool {
@@ -76,8 +108,13 @@ pub async fn require_auth(
     next: Next,
 ) -> Response {
     if let Some(c) = jar.get(SESSION_COOKIE) {
-        if session_valid(&app, c.value()).await {
-            return next.run(req).await;
+        if let Some(end) = session_end(&app, c.value()).await {
+            let renewed = renewed(&app, req.headers(), c.value(), end).await;
+            let resp = next.run(req).await;
+            return match renewed {
+                Some(cookie) => (CookieJar::new().add(cookie), resp).into_response(),
+                None => resp,
+            };
         }
     }
     let bearer = req
@@ -169,21 +206,14 @@ async fn new_session(app: &App, jar: CookieJar, secure: bool) -> ApiResult<Cooki
     let token = random_token();
     sqlx::query("INSERT INTO sessions(token_hash, expires_at) VALUES(?, ?)")
         .bind(sha256_hex(&token))
-        .bind(now_ms() + SESSION_DAYS * 86_400_000)
+        .bind(now_ms() + SESSION_MS)
         .execute(&app.engine.db)
         .await?;
     sqlx::query("DELETE FROM sessions WHERE expires_at < ?")
         .bind(now_ms())
         .execute(&app.engine.db)
         .await?;
-    let cookie = Cookie::build((SESSION_COOKIE, token))
-        .path("/")
-        .http_only(true)
-        .same_site(SameSite::Lax)
-        .secure(secure)
-        .max_age(time_days(SESSION_DAYS))
-        .build();
-    Ok(jar.add(cookie))
+    Ok(jar.add(cookie(token, secure)))
 }
 
 /// Checks a sign-in and counts a wrong one while it holds the permit: guesses sent all at once
@@ -344,5 +374,7 @@ pub async fn rotate_token(State(app): State<Arc<App>>, _: Person) -> ApiResult<J
     Ok(Json(NewToken { token }))
 }
 
+#[cfg(test)]
+mod session_tests;
 #[cfg(test)]
 pub(crate) mod tests;

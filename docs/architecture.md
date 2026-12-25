@@ -346,8 +346,8 @@ Everything lives in `/config/haul.db`:
 - **The backup** (`backup.rs`) holds the stored logins, encrypted with a key made by Argon2 from the
   password the user types. Only a person logged in to the UI gets it, never an API token
   (`auth/confirm.rs`). Wrong passwords count towards the login's lock.
-- **Logins** are checked against an Argon2 hash. A session cookie lasts 30 days, and only its hash is
-  stored.
+- **Logins** are checked against an Argon2 hash. A session ends 30 days after its last use (it is
+  renewed once less than half of that is left), and only its hash is stored.
 - **The first login** is created with `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code
   that only the log shows (`auth/setup.rs`). The code is kept in memory, new at every start until
   there is a user; wrong ones count towards the login lock.
