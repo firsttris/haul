@@ -199,16 +199,22 @@ impl Content {
 impl Proxy {
     async fn restore(&self, e: &Engine, tx: &mut SqliteConnection) -> Result<()> {
         let (username, password) = (self.username.as_deref(), self.password.as_deref());
-        ProxyProfile::new(0, &self.name, &self.url, username, password)?;
+        // A backup from an older version may have the login in the address.
+        let profile = ProxyProfile::new(0, &self.name, &self.url, username, password)?;
         sqlx::query(
             "INSERT INTO proxies(name, url, username, password, created_at) VALUES(?, ?, ?, ?, ?)
              ON CONFLICT(name) DO UPDATE SET url = excluded.url, username = excluded.username,
                  password = excluded.password",
         )
         .bind(&self.name)
-        .bind(&self.url)
-        .bind(username)
-        .bind(password.map(|p| e.secrets.encrypt(p)).transpose()?)
+        .bind(&profile.url)
+        .bind(&profile.username)
+        .bind(
+            profile
+                .password
+                .map(|p| e.secrets.encrypt(&p))
+                .transpose()?,
+        )
         .bind(now_ms())
         .execute(tx)
         .await?;

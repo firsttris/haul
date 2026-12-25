@@ -922,8 +922,15 @@ async fn get_settings(State(app): State<Arc<App>>) -> ApiResult<Json<SettingsVie
 
 async fn put_settings(
     State(app): State<Arc<App>>,
+    person: ApiResult<auth::Person>,
     Json(s): Json<Settings>,
 ) -> ApiResult<Json<Settings>> {
+    // The solver gets the cookies of the hosters: a program must not send them elsewhere.
+    let solver = s.cloudflare_solver.trim();
+    if person.is_err() && !solver.is_empty() && solver != app.engine.settings().cloudflare_solver {
+        let message = crate::msg!("server_cloudflare_personOnly");
+        return Err(ApiError::new(StatusCode::FORBIDDEN, message));
+    }
     // A default that does not exist would fail every package added without a choice.
     app.engine
         .proxy_profile(s.default_proxy)

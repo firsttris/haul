@@ -39,7 +39,8 @@ limits are per IP.
 
 2. **Settings → Network → Proxies → Add proxy**: a name (`vpn-fr`) and the address
    (`http://gluetun-fr:8888`), a user and password if the proxy wants a login. The password is
-   stored encrypted, like account passwords.
+   stored encrypted, like account passwords; a login inside the address
+   (`http://user:password@host:port`) moves into these two fields.
 3. Optional: choose a **default** for new packages. Without one, packages go out directly.
 
 ## Choosing a proxy

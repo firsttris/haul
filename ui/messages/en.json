@@ -920,6 +920,7 @@
   "notify_testSent": "Sent",
   "notify_lastError": "Last message: {error}",
   "server_auth_personOnly": "This works only in the web interface, not with an API token",
+  "server_cloudflare_personOnly": "The address of the Cloudflare solver can be changed only in the web interface, not with an API token.",
   "server_backup_notOne": "This is not a backup from Haul",
   "server_backup_newer": "The backup is from a newer version ({version}). Update Haul first",
   "server_backup_wrongPassword": "The password does not fit this backup",
