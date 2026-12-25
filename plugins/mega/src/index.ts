@@ -28,7 +28,8 @@
  *   `uq` gives the account type, expiry and transfer quota like JD computes it.
  * - Folders (`/folder/<id>#<key>`, pyLoad MegaCoNzFolder, JD crawler): `a:"f", c:1, r:1, ca:1`
  *   with `n=<id>` lists all nodes; a file's key is `<root>:<key>` in `k`, AES-ECB encrypted with
- *   the folder key. Files become `/folder/<id>#<key>/file/<node>`; `/folder/<id>#<key>/folder/
+ *   the folder key. Files become `/folder/<id>#<key>/file/<node>&k=<file key>`, so that a download needs no
+ *   listing (JD keeps the key with the link too, property `fk`); `/folder/<id>#<key>/folder/
  *   <sub>` takes only that subfolder.
  */
 
@@ -333,13 +334,15 @@ interface Target {
   /** The key from the link (file: 32 bytes; folder file: the folder's 16). */
   key?: string;
   folder?: string;
+  /** The key of a file in a folder, as `crawl` adds it to the link. */
+  fileKey?: string;
 }
 
 export function parseLink(link: string): Target | undefined {
   const f = FILE.exec(link);
   if (f) return { id: f[1] ?? f[3], key: f[2] ?? f[4] };
   const d = FOLDER.exec(link);
-  if (d && d[5]?.toLowerCase() === 'file') return { id: d[6], key: d[2] ?? d[4], folder: d[1] ?? d[3] };
+  if (d && d[5]?.toLowerCase() === 'file') return { id: d[6], key: d[2] ?? d[4], folder: d[1] ?? d[3], fileKey: /&k=([a-zA-Z0-9_-]+)/.exec(link)?.[1] };
   return undefined;
 }
 
@@ -420,6 +423,20 @@ async function probe(ctx: Ctx, url: string): Promise<void> {
   }
 }
 
+/** The key of a file in a folder and its name: with the key in the link, else from the folder's listing. */
+async function folderFile(ctx: Ctx, t: Target, folder: string, at: string): Promise<{ key: number[]; name?: string }> {
+  const known = validFileKey(t.fileKey) ? b64(t.fileKey!) : undefined;
+  const attr = known && decryptAttr(ctx, at, fileCipher(known).k);
+  if (known && attr) return { key: known, name: attr.n };
+  const folderKey = folderKeyOf(t.key);
+  const nodes = await listFolder(ctx, folder, 'download');
+  const node = nodes.find((n) => n.h === t.id && n.t === 0);
+  if (!node) throw new OfflineError({ de: 'MEGA: Datei nicht mehr im Ordner', en: 'MEGA: the file is no longer in the folder' });
+  const key = nodeKey(ctx, node, rootOf(nodes), folderKey);
+  if (key?.length !== 32) throw new PluginError('fatal', { de: 'MEGA: Schlüssel der Datei nicht lesbar', en: 'MEGA: file key not readable' });
+  return { key, name: decryptAttr(ctx, at, fileCipher(key).k)?.n };
+}
+
 async function resolveFile(ctx: Ctx, t: Target): Promise<Resolved> {
   const cmd = { a: 'g', g: 1, v: 1, ssl: 1, ...(t.folder ? { n: t.id } : { p: t.id }) };
   // JD: with an account the request carries its session, so its transfer quota counts.
@@ -431,14 +448,7 @@ async function resolveFile(ctx: Ctx, t: Target): Promise<Resolved> {
   let key: number[];
   let name: string | undefined;
   if (t.folder) {
-    const folderKey = folderKeyOf(t.key);
-    const nodes = await listFolder(ctx, t.folder, 'download');
-    const node = nodes.find((n) => n.h === t.id && n.t === 0);
-    if (!node) throw new OfflineError({ de: 'MEGA: Datei nicht mehr im Ordner', en: 'MEGA: the file is no longer in the folder' });
-    const k = nodeKey(ctx, node, rootOf(nodes), folderKey);
-    if (k?.length !== 32) throw new PluginError('fatal', { de: 'MEGA: Schlüssel der Datei nicht lesbar', en: 'MEGA: file key not readable' });
-    key = k;
-    name = decryptAttr(ctx, at, fileCipher(key).k)?.n;
+    ({ key, name } = await folderFile(ctx, t, t.folder, at));
   } else {
     // JD: the key from the link; missing or wrong, the user is asked (up to 3 times).
     const fromLink = validFileKey(t.key) ? b64(t.key!) : undefined;
@@ -505,7 +515,7 @@ async function crawlFolder(ctx: Ctx, link: string) {
     const k = nodeKey(ctx, n, root, folderKey);
     if (k?.length !== 32) continue;
     const name = n.a ? decryptAttr(ctx, n.a, fileCipher(k).k)?.n : undefined;
-    files.push({ url: `https://mega.nz/folder/${folder}#${keyText}/file/${n.h}`, name, size: typeof n.s === 'number' ? n.s : undefined });
+    files.push({ url: `https://mega.nz/folder/${folder}#${keyText}/file/${n.h}&k=${b64url(k)}`, name, size: typeof n.s === 'number' ? n.s : undefined });
   }
   return { packageName, files };
 }
@@ -513,7 +523,7 @@ async function crawlFolder(ctx: Ctx, link: string) {
 export default definePlugin({
   id: 'mega',
   name: 'MEGA',
-  version: 4,
+  version: 5,
   domains: ['mega.nz', 'mega.co.nz'],
   matches: [FILE, FOLDER],
   accountRequired: false,
@@ -542,7 +552,8 @@ export default definePlugin({
     const info = await api(ctx, { a: 'g', ...(t.folder ? { n: t.id } : { p: t.id }) }, 'check', t.folder);
     const size = typeof info.s === 'number' ? info.s : undefined;
     let name: string | undefined;
-    if (!t.folder && validFileKey(t.key) && typeof info.at === 'string') name = decryptAttr(ctx, info.at, fileCipher(b64(t.key!)).k)?.n;
+    const key = t.folder ? t.fileKey : t.key;
+    if (validFileKey(key) && typeof info.at === 'string') name = decryptAttr(ctx, info.at, fileCipher(b64(key!)).k)?.n;
     return { online: true, name, size };
   },
 

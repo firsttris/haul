@@ -24,7 +24,7 @@
  */
 
 import type { AccountInfo, Ctx, Resolved } from '@haul/plugin-sdk';
-import { AccountError, definePlugin, OfflineError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, hosterLink, OfflineError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
 
 export const API = 'https://api.alldebrid.com/v4.1';
 const AGENT = 'Haul';
@@ -180,7 +180,7 @@ async function streamLink(ctx: Ctx, unlocked: Unlocked): Promise<Resolved> {
 
 /** `link/unlock` with the download's password; `WRONG_PASSWORD` while the link wants another one. */
 async function unlock(ctx: Ctx, link: string, password: string | null): Promise<Unlocked | typeof WRONG_PASSWORD> {
-  const form: Record<string, string> = { link };
+  const form: Record<string, string> = { link: hosterLink(link) };
   if (password) form.password = password;
   try {
     return await api<Unlocked>(ctx, 'POST', 'link/unlock', form);
@@ -193,7 +193,7 @@ async function unlock(ctx: Ctx, link: string, password: string | null): Promise<
 export default definePlugin({
   id: 'alldebrid',
   name: 'AllDebrid',
-  version: 1,
+  version: 2,
   matches: [],
   domains: ['alldebrid.com'],
   multihoster: true,

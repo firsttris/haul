@@ -16,7 +16,7 @@
  */
 
 import type { AccountInfo, Ctx, Resolved } from '@haul/plugin-sdk';
-import { AccountError, definePlugin, OfflineError, TemporaryError } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, hosterLink, OfflineError, TemporaryError } from '@haul/plugin-sdk';
 
 export const API = 'https://debrid-link.com/api/v2';
 const HOUR = 3600;
@@ -98,7 +98,7 @@ async function api<T>(ctx: Ctx, method: 'GET' | 'POST', path: string, form?: Rec
 export default definePlugin({
   id: 'debrid-link',
   name: 'Debrid-Link',
-  version: 1,
+  version: 2,
   matches: [],
   domains: ['debrid-link.com'],
   multihoster: true,
@@ -113,7 +113,7 @@ export default definePlugin({
   },
 
   async resolve(link: string, ctx: Ctx): Promise<Resolved> {
-    const added = await api<Added>(ctx, 'POST', '/downloader/add', { url: link });
+    const added = await api<Added>(ctx, 'POST', '/downloader/add', { url: hosterLink(link) });
     if (!added.downloadUrl) fail(undefined, 'no downloadUrl');
     return {
       url: added.downloadUrl,

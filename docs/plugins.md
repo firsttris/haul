@@ -93,6 +93,7 @@ one from `crawl` or `check`.
 |---|---|
 | `match(text, ...patterns)` | first capture group of the first matching pattern, HTML entities decoded and trimmed |
 | `parseForms(html)` | every `<form>` with its inputs, selects and text areas |
+| `hosterLink(link)` | for a multihoster: the link as its hoster writes it, without what a plugin of Haul added (the file key in links from a MEGA folder). Send this one to the service |
 | `decodeHtml(s)`, `resolveUrl(base, href)` | HTML entities; relative links |
 | `parseSize(text)` | `"1.5 GB"`, `"700,2 MB"` to bytes |
 | `base64Decode(s)`, `sha1Hex(text)` | Base64 (also URL-safe) to text; hex SHA-1 |

@@ -527,6 +527,14 @@ export function match(text: string, ...patterns: RegExp[]): string | undefined {
   return undefined;
 }
 
+/**
+ * The link as its hoster writes it, for a multihoster: without the file key the MEGA plugin adds to the
+ * links of a folder.
+ */
+export function hosterLink(link: string): string {
+  return link.replace(/^(https:\/\/mega\.nz\/folder\/[^&]+)&k=[\w-]+$/, '$1');
+}
+
 export function decodeHtml(s: string): string {
   return s
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
