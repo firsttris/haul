@@ -5,7 +5,7 @@ Published image: [`tristanteu/haul`](https://hub.docker.com/r/tristanteu/haul) (
 
 | File | Purpose |
 |---|---|
-| `Dockerfile` | Multi-stage build: UI and plugins (Node), server binary (Rust), Debian slim runtime with `7z` and `unrar` |
+| `Dockerfile` | Multi-stage build: UI and plugins (Bun), server binary (Rust), Debian slim runtime with `7z`, `unrar`, ffmpeg, yt-dlp and Deno |
 | `docker-compose.yml` | Compose setup with the published image, or `--build` to build from source |
 | `haul.container` | Podman Quadlet unit |
 | `haul.network` | Podman Quadlet network |

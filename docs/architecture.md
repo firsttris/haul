@@ -338,6 +338,9 @@ Everything lives in `/config/haul.db`:
 | `downloads` | URL, plugin, status, size, progress, error, attempts, next try, checksum, password |
 | `segments` | byte ranges of a download and how far each got |
 | `accounts` | hoster accounts, secrets encrypted, premium state, traffic, saved session |
+| `account_sessions` | the session of an account through a proxy profile; the direct one is in `accounts` |
+| `proxies` | proxy profiles, passwords encrypted |
+| `finished_days` | files and bytes finished per day, for the statistics |
 | `settings` | key-value settings and the archive password list |
 | `scripts`, `script_runs` | which scripts are on and for which events; their last runs |
 | `sessions` | hashes of login sessions |
@@ -384,16 +387,19 @@ in the link grabber, never directly in the queue.
 ## Texts and languages
 
 The server does not render texts. It sends a message key with its inputs, and the UI renders it in
-the viewer's language from `ui/messages/{de,en}.json`. A stored error therefore shows in whatever
+the viewer's language from `ui/messages/{de,en,zh}.json`. A stored error therefore shows in whatever
 language you pick later. Details for contributors are in [Development](development.md#texts).
 
 ## Build and image
 
-`docker/Dockerfile` has three stages:
+`docker/Dockerfile` builds in four steps:
 
 1. **web** (Bun, `oven/bun`): builds the plugins and the UI.
-2. **server** (Rust): builds the `haul` binary with the UI embedded.
-3. **runtime** (Debian slim): the binary, the plugins in `/app/plugins`, `7z` and `unrar`.
+2. **server** (Rust, after `chef` and `planner`, which keep the compiled dependencies in a layer of their
+   own): builds the `haul` binary with the UI embedded.
+3. **video**: downloads yt-dlp and Deno and checks their SHA-256.
+4. **runtime** (Debian slim): `7z`, `unrar`, ffmpeg and curl, then yt-dlp and Deno, and last what every
+   release changes, the binary and the plugins in `/app/plugins`.
 
 The release builds the image for `linux/amd64` and `linux/arm64`, each on its own native runner,
 and static binaries (musl) with the UI and the plugins embedded for

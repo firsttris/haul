@@ -46,6 +46,12 @@ jobs:
           python-version: '3.15'
           cache: pip
           cache-dependency-path: requirements-docs.txt
+      # The NAS templates may only use variables that docs/installation.md lists; ci.yml does not run
+      # for changes to the docs alone
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun test ./scripts/nas-templates.test.ts
       - run: pip install -r requirements-docs.txt
       - uses: actions/configure-pages@v6
         if: github.event_name != 'pull_request'
