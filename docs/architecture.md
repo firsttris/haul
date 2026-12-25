@@ -59,7 +59,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Notifications | `crates/haul/src/notify/` | messages through ntfy or a Telegram bot, from the same events as the scripts', what happens within 15 seconds as one |
 | Scripts | `crates/haul/src/scripts/` | executable files in `/config/scripts`, started in the background on download and package events, runs kept in SQLite |
 | Done view | `crates/haul/src/files.rs` | browse, move, delete inside the done folder only |
-| Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |
+| Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start (`db/upgrade.rs`), after a copy of the database if an older version made it |
 | Live updates | `crates/haul/src/events.rs` | Server-Sent Events on `/api/events` |
 | New version | `crates/haul/src/release.rs` | asks GitHub once a day for the latest release, shown in the sidebar |
 | Click'n'Load | `crates/haul/src/cnl.rs`, `crates/haul-cnl` | listener on `:9666`, forwarder for the desktop |
@@ -71,9 +71,9 @@ package folder. A finished package is extracted, and the UI follows every step l
 At start the server reads its [environment variables](installation.md#environment-variables),
 creates the folders, opens the database, loads the plugins, creates the first user if there is none,
 and starts the API, the Click'n'Load listener and the scheduler. On `SIGTERM` or Ctrl+C (in the
-desktop mode also **Quit Haul**) it gives open requests 3 seconds (the live events of an open page
-never end by themselves), then stops all workers and waits up to 10 seconds for each to save its
-progress.
+desktop mode also **Quit Haul**) it tells the workers to stop and ends the live events of the open pages,
+gives other open requests 3 seconds, and waits up to 10 seconds for each worker to save its
+progress. Last it closes the database, so `haul.db` alone is complete then.
 
 ## The life of a download
 
@@ -352,8 +352,12 @@ Everything lives in `/config/haul.db`:
 - **The backup** (`backup.rs`) holds the stored logins, encrypted with a key made by Argon2 from the
   password the user types. Only a person logged in to the UI gets it, never an API token
   (`auth/confirm.rs`). Wrong passwords count towards the login's lock.
-- **Logins** are checked against an Argon2 hash. A session cookie lasts 30 days, and only its hash is
-  stored.
+- **Logins** are checked against an Argon2 hash. A session ends 30 days after its last use (it is
+  renewed once less than half of that is left), and only its hash is stored.
+- **API tokens** can be taken back, so what outlasts them is up to a person (`auth/confirm.rs`): the
+  password, other tokens, the backup, proxy profiles and the default one, the Cloudflare solver, the
+  captcha solving service, the notifications and the download folder of the desktop mode. The live events
+  end with the token or session they were opened with (`auth/live.rs`).
 - **The first login** is created with `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code
   that only the log shows (`auth/setup.rs`). The code is kept in memory, new at every start until
   there is a user; wrong ones count towards the login lock.

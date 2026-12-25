@@ -42,6 +42,14 @@ pub fn first_message(text: &str) -> Option<String> {
     Some(rest[..end].to_string())
 }
 
+/// The key of the first message in a text; none for plain text and entries of older versions.
+pub fn key(text: &str) -> Option<String> {
+    let message = first_message(text)?;
+    let body = message.trim_matches([START, END]);
+    let (key, _): (String, serde_json::Value) = serde_json::from_str(body).ok()?;
+    Some(key)
+}
+
 /// Readable text for logs and tests: a message as `key {inputs}`, with messages inside its
 /// inputs written the same way; older entries in English.
 pub fn plain(text: &str) -> String {
