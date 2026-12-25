@@ -171,11 +171,11 @@ export interface Settings {
   /** Extract each archive once its parts are there, not all at the end of the package. */
   extractEarly: boolean;
   deleteArchives: boolean;
-  /** Remove the extracted archives' downloads from the list after a successful extraction. */
+  /** Take off the list: extracted archives' downloads; finished packages after so many days (0: never). */
   removeArchiveDownloads: boolean;
+  removeFinishedDays: number;
   /** Ask for the password when none of the known ones opens an archive. */
   askArchivePassword: boolean;
-  /** Verify a checksum the hoster published after the download. */
   verifyChecksums: boolean;
   /** Address of a Cloudflare solver (Byparr or FlareSolverr); empty: `HAUL_CF_SOLVER`. */
   cloudflareSolver: string;
