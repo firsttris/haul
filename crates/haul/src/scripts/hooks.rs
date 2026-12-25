@@ -23,6 +23,8 @@ pub struct State {
     queue: Mutex<Queue>,
     /// Finished downloads whose package (and its extraction) is still being completed.
     completing: AtomicUsize,
+    /// Folder links of started packages that are being read.
+    crawling: AtomicUsize,
     /// Packages that told `package.started`, until they are finished.
     started_packages: Mutex<HashSet<i64>>,
     /// How often each package told `package.finished`, for one that is off the list by the time
@@ -66,6 +68,19 @@ impl State {
         }
         self.begin_completing();
         Completing(self)
+    }
+
+    /// Like [`Self::completing`], but a stop does not wait for it: it starts over after the restart.
+    pub fn crawling(&self) -> impl Drop + '_ {
+        struct Crawling<'a>(&'a State);
+        impl Drop for Crawling<'_> {
+            fn drop(&mut self) {
+                self.0.ended();
+                self.0.crawling.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        self.crawling.fetch_add(1, Ordering::SeqCst);
+        Crawling(self)
     }
 
     #[cfg(test)]
@@ -316,6 +331,7 @@ impl Engine {
         // Those running without an open row end soon and look again.
         let running = self.active_count() > 0
             || state.completing.load(Ordering::SeqCst) > 0
+            || state.crawling.load(Ordering::SeqCst) > 0
             || self.extraction_running();
         let told = {
             let mut queue = state.queue.lock().unwrap();
