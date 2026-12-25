@@ -95,6 +95,21 @@ fn init_logging() {
         .init();
 }
 
+async fn serve_cnl(addr: std::net::SocketAddr, engine: Arc<Engine>) {
+    match TcpListener::bind(addr).await {
+        Ok(l) => {
+            tracing::info!("Click'n'Load on {addr}");
+            let cnl: Router = cnl::router(engine);
+            tokio::spawn(async move {
+                if let Err(e) = axum::serve(l, cnl).await {
+                    tracing::error!("Click'n'Load listener: {e}");
+                }
+            });
+        }
+        Err(e) => tracing::warn!("Click'n'Load disabled, cannot bind {addr}: {e}"),
+    }
+}
+
 /// Everything Haul runs, until SIGINT/SIGTERM: the web UI and API on `listener`, Click'n'Load
 /// and the download engine.
 async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
@@ -151,20 +166,12 @@ async fn serve_until(
     tracing::info!("web UI on http://{}", listener.local_addr()?);
 
     if let Some(addr) = cfg.cnl_listen {
-        match TcpListener::bind(addr).await {
-            Ok(l) => {
-                tracing::info!("Click'n'Load on {addr}");
-                let cnl: Router = cnl::router(engine.clone());
-                tokio::spawn(async move {
-                    if let Err(e) = axum::serve(l, cnl).await {
-                        tracing::error!("Click'n'Load listener: {e}");
-                    }
-                });
-            }
-            Err(e) => tracing::warn!("Click'n'Load disabled, cannot bind {addr}: {e}"),
-        }
+        serve_cnl(addr, engine.clone()).await;
     }
 
+    if let Err(e) = engine.remove_left_parts().await {
+        tracing::warn!("parts of deleted downloads: {e:#}");
+    }
     let scheduler = tokio::spawn(engine.clone().run());
     tokio::spawn(release::watch(engine.clone()));
     tokio::spawn(engine.clone().keep_list_short());

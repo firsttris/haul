@@ -18,7 +18,7 @@ use tokio::time::MissedTickBehavior;
 use self::found::{store, Found};
 use super::{video, worker, Engine};
 use crate::db::{self, status, Download};
-use crate::events::View;
+use crate::events::Topic;
 use crate::plugins::{ErrorKind, Plugin, PluginManager, CHECK_MANY};
 use crate::proxy::ProxyProfile;
 
@@ -120,24 +120,19 @@ impl Engine {
         let mut news_due = tokio::time::interval(NEWS_EVERY);
         news_due.set_missed_tick_behavior(MissedTickBehavior::Delay);
         news_due.tick().await; // the first one comes at once
+
+        // Tells both lists: links of the package may have been started meanwhile. It never waits
+        // here, where the checks stand still with the database connections it would wait for.
         let result = loop {
             tokio::select! {
                 result = &mut checks => break result,
                 _ = news_due.tick() => if news.swap(false, Ordering::Relaxed) {
-                    self.tell_checked(package_id).await?;
+                    self.events.changed(Topic::Downloads);
                 }
             }
         };
-        self.tell_checked(package_id).await?;
+        self.events.changed(Topic::Downloads);
         result
-    }
-
-    /// The package may have been started or removed while its links are checked.
-    async fn tell_checked(&self, package_id: i64) -> Result<()> {
-        if let Some(pkg) = db::get_package(&self.db, package_id).await? {
-            self.events.list_changed(View::of(pkg.collector));
-        }
-        Ok(())
     }
 
     /// Asks about `links`. A hoster that says it is limited is left alone for the rest of the

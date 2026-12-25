@@ -30,9 +30,17 @@ async fn a_download_finishes_into_a_folder_that_is_being_emptied() {
         let e2 = e.clone();
         let change = tokio::spawn(async move { e2.change_folder(a, "Side").await });
         tokio::time::sleep(Duration::from_micros(i * 20 % 4000)).await;
-        if crate::engine::worker::finish_file(&e, &d, p.clone(), &tmp, "b.bin".into(), 1)
-            .await
-            .is_err()
+        if crate::engine::worker::finish_file(
+            &e,
+            &d,
+            p.clone(),
+            &tmp,
+            "b.bin".into(),
+            1,
+            &Default::default(),
+        )
+        .await
+        .is_err()
         {
             failed += 1;
         }

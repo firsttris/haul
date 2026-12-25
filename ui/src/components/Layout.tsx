@@ -189,6 +189,9 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 }
 
+/** In place of figures while their list is on its way: "0 links" would be wrong. Keeps the line's height. */
+export const NOT_YET = '\u00a0';
+
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
   // The tab's title names the page; CaptchaBanner keeps its "(n) " in front
   useEffect(() => {
