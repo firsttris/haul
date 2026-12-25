@@ -261,3 +261,107 @@ async fn a_shutdown_ends_the_wait() {
         .unwrap()
         .unwrap();
 }
+
+/// The waiting link moves into a package with a proxy: nothing goes around it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_moved_during_the_wait_takes_the_proxy_of_its_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    let direct = Arc::new(AtomicUsize::new(0));
+    let hoster = busy_hoster(Duration::from_millis(700), direct.clone()).await;
+    write_plugin(&plugin_dir, "busy", &hoster, 3);
+    let file = plugin_dir.join("busy.js");
+    let code = std::fs::read_to_string(&file).unwrap().replace(
+        r#"throw new Error("not used");"#,
+        r#"throw Object.assign(new Error("limit"), { haulKind: "temporary", haulWait: 600, haulScope: "hoster" });"#,
+    );
+    std::fs::write(&file, code).unwrap();
+    let (e, pkg) = package_of(
+        "https://busy.test/1\nhttps://busy.test/2",
+        dir.path(),
+        plugin_dir,
+    )
+    .await;
+    let run = e.clone();
+    let check = tokio::spawn(async move { run.check_package(pkg).await });
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO proxies(name, url, created_at) VALUES('vpn', ?, 0) RETURNING id",
+    )
+    .bind(dead)
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+    let moved = e.package_ids(pkg).await.unwrap()[0];
+    // "Start selected" puts it into a package of its own, which then gets the proxy.
+    let other = e.start_selected(pkg, &[moved]).await.unwrap();
+    assert_ne!(other, pkg);
+    sqlx::query("UPDATE packages SET proxy_id = ? WHERE id = ?")
+        .bind(id)
+        .bind(other)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    // The one that stays behind may be asked about directly; it is not the point here.
+    sqlx::query("DELETE FROM downloads WHERE package_id = ?")
+        .bind(pkg)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    let _ = tokio::time::timeout(Duration::from_secs(15), check).await;
+    assert_eq!(
+        direct.load(Ordering::SeqCst),
+        0,
+        "requests around the proxy"
+    );
+    e.shutdown().await;
+}
+
+/// A hoster that answers one link a round and is limited again: every link gets its turn.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_limit_that_comes_again_and_again_ends_with_every_link_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    let last = Arc::new(Mutex::new(None::<Instant>));
+    let app = axum::Router::new().fallback(move || {
+        let mut last = last.lock().unwrap();
+        let ok = last.is_none_or(|t| t.elapsed() > Duration::from_millis(900));
+        if ok {
+            *last = Some(Instant::now());
+        }
+        async move {
+            if ok {
+                StatusCode::OK
+            } else {
+                StatusCode::TOO_MANY_REQUESTS
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let hoster = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    write_plugin(&plugin_dir, "drip", &hoster, 1);
+    let never = busy_hoster(Duration::MAX, Arc::default()).await;
+    write_plugin(&plugin_dir, "never", &never, 1);
+    let mut links: Vec<_> = (0..7).map(|n| format!("https://drip.test/{n}")).collect();
+    links.extend((0..7).map(|n| format!("https://never.test/{n}")));
+    let (e, pkg) = package_of(&links.join("\n"), dir.path(), plugin_dir).await;
+    tokio::time::timeout(Duration::from_secs(40), e.check_package(pkg))
+        .await
+        .expect("does not end")
+        .unwrap();
+    for d in db::package_downloads(&e.db, pkg).await.unwrap() {
+        let expected = if d.url.contains("drip") {
+            "online"
+        } else {
+            "unknown"
+        };
+        assert_eq!(d.online, expected, "{}", d.url);
+    }
+    e.shutdown().await;
+}

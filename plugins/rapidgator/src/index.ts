@@ -37,7 +37,6 @@ import {
   definePlugin,
   findCaptcha,
   HosterLimitError,
-  isCloudflareChallenge,
   memo,
   OfflineError,
   PluginError,
@@ -244,13 +243,12 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
     if (!link) {
       checkTexts(res);
       // Without a wait, so that it counts as an attempt: each one costs somebody a captcha.
-      if (res.status >= 400 && res.status !== 429 && !isCloudflareChallenge(res)) {
+      if (res.status >= 400) {
         throw new TemporaryError({
           de: `RapidGator: Serverfehler ${res.status} nach dem Captcha`,
           en: `RapidGator: server error ${res.status} after the captcha`,
         });
       }
-      checkAnswered(res, 'RapidGator');
       throw new PluginError('fatal', { de: 'RapidGator: kein Download-Link nach dem Captcha', en: 'RapidGator: no download link after the captcha' });
     }
   }
