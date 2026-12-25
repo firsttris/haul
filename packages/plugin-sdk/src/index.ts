@@ -333,7 +333,15 @@ export interface PluginDefinition {
    * `secretMultiline`: the secret is several lines (exported browser cookies), a text area.
    */
   account?: { userLabel?: LocalizedText; secretLabel?: LocalizedText; help?: LocalizedText; secretMultiline?: boolean };
+  /** The links `crawl` expands; without it every link goes through `crawl` before it can start. */
+  folders?: RegExp[];
   check?(link: string, ctx: Ctx): Promise<CheckResult>;
+  /**
+   * For a hoster that answers for many links in one request, beside `check`: up to 100 links (never
+   * just one, that goes to `check`). One result per link, in their order; `null` where the hoster
+   * said nothing. An error counts for all of them, as "unknown".
+   */
+  checkMany?(links: string[], ctx: Ctx): Promise<Array<CheckResult | null>>;
   /**
    * Folder links: expands a link into its files when links are added (like JD's crawler).
    * Runs without an account unless `crawlWithAccount`. Links the plugin does not expand

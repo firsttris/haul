@@ -31,6 +31,9 @@ use crate::db::Account;
 #[folder = "../../plugins/dist"]
 struct Embedded;
 
+/// How many links one `checkMany` call gets at most.
+pub const CHECK_MANY: usize = 100;
+
 /// Sent to hosters: their plugins act like a browser, page by page.
 pub const USER_AGENT: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
@@ -51,9 +54,13 @@ struct Meta {
     #[serde(default)]
     account: Option<AccountForm>,
     has_check: bool,
+    #[serde(default)]
+    has_check_many: bool,
     has_check_account: bool,
     #[serde(default)]
     has_crawl: bool,
+    #[serde(default)]
+    folders: Vec<MatchSpec>,
     #[serde(default)]
     serial: bool,
     #[serde(default)]
@@ -93,8 +100,12 @@ pub struct Plugin {
     pub account_required: bool,
     pub account: Option<AccountForm>,
     pub has_check: bool,
+    /// `checkMany` answers for up to [`CHECK_MANY`] links in one call.
+    pub has_check_many: bool,
     pub has_check_account: bool,
     pub has_crawl: bool,
+    /// The links `crawl` expands; empty: it gets every link.
+    pub folders: Vec<MatchSpec>,
     /// Calls without an account run one at a time as well.
     pub serial: bool,
     /// `crawl` gets the account too, e.g. to list private folders (JD's crawlers log in).
@@ -108,6 +119,8 @@ pub struct Plugin {
     pub replaces: Option<Replaced>,
     #[serde(skip)]
     regexes: Vec<Regex>,
+    #[serde(skip)]
+    folder_regexes: Vec<Regex>,
     #[serde(skip)]
     code: Arc<String>,
 }
@@ -132,6 +145,13 @@ fn version_newer(a: &str, b: &str) -> Option<bool> {
 impl Plugin {
     pub fn code(&self) -> Arc<String> {
         self.code.clone()
+    }
+
+    /// Whether `crawl` has to look at the link before it can be checked or loaded.
+    pub fn crawls(&self, url: &str) -> bool {
+        self.has_crawl
+            && (self.folder_regexes.is_empty()
+                || self.folder_regexes.iter().any(|r| r.is_match(url)))
     }
 
     pub fn matches(&self, url: &str) -> bool {
@@ -699,6 +719,19 @@ impl PluginManager {
         .await
     }
 
+    /// Asks about up to [`CHECK_MANY`] links at once. One answer per link, in their order; `None`
+    /// where the hoster said nothing.
+    pub async fn check_many(
+        &self,
+        plugin: &Plugin,
+        links: &[&str],
+        proxy: Option<&ProxyProfile>,
+    ) -> std::result::Result<Vec<Option<CheckResult>>, PluginError> {
+        let args = serde_json::json!([links]);
+        self.call(plugin, "checkMany", args, None, proxy, None)
+            .await
+    }
+
     /// Expands a folder link into its files; runs without an account.
     /// `account`: only for plugins with `crawl_with_account`.
     pub async fn crawl(
@@ -776,11 +809,8 @@ async fn load_plugin(code: String, file: &Path, builtin: bool) -> Result<Plugin>
     {
         return Err(anyhow!("invalid plugin id {:?}", meta.id));
     }
-    let regexes = meta
-        .matches
-        .iter()
-        .map(to_regex)
-        .collect::<Result<Vec<_>>>()?;
+    let compile = |specs: &[MatchSpec]| specs.iter().map(to_regex).collect::<Result<Vec<_>>>();
+    let (regexes, folder_regexes) = (compile(&meta.matches)?, compile(&meta.folders)?);
     Ok(Plugin {
         id: meta.id,
         name: meta.name,
@@ -793,8 +823,10 @@ async fn load_plugin(code: String, file: &Path, builtin: bool) -> Result<Plugin>
         account_required: meta.account_required,
         account: meta.account,
         has_check: meta.has_check,
+        has_check_many: meta.has_check_many,
         has_check_account: meta.has_check_account,
         has_crawl: meta.has_crawl,
+        folders: meta.folders,
         serial: meta.serial,
         crawl_with_account: meta.crawl_with_account,
         multihoster: meta.multihoster,
@@ -802,6 +834,7 @@ async fn load_plugin(code: String, file: &Path, builtin: bool) -> Result<Plugin>
         file: file.to_path_buf(),
         replaces: None,
         regexes,
+        folder_regexes,
         code: Arc::new(code),
     })
 }

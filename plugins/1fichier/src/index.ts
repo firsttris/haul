@@ -26,7 +26,7 @@
  *   gives the download link. JD's default: 3 connections per file (MaxPremiumChunks).
  */
 
-import type { AccountInfo, CrawledFile, Ctx, HttpOptions, HttpResponse, Resolved } from '@haul/plugin-sdk';
+import type { AccountInfo, CheckResult, CrawledFile, Ctx, HttpOptions, HttpResponse, Resolved } from '@haul/plugin-sdk';
 import {
   AccountError,
   bilingual,
@@ -144,6 +144,8 @@ async function checkLinks(ctx: Ctx, urls: string[]): Promise<Map<string, LinkInf
   }
   return out;
 }
+
+const found = ({ online, name, size }: LinkInfo): CheckResult => ({ online, name, size });
 
 /** JD errorHandlingWebsite, the parts for downloads without an account, plus pyLoad's countdown. */
 export function checkErrors(res: HttpResponse): void {
@@ -365,9 +367,10 @@ export function downloadLink(html: string): string | undefined {
 export default definePlugin({
   id: '1fichier',
   name: '1fichier',
-  version: 5,
+  version: 6,
   domains: DOMAINS,
   matches: [FILE, OLD_FILE, FOLDER],
+  folders: [FOLDER],
   accountRequired: false,
   // Free: one download at a time and requests spaced (JD); calls run one after another.
   serial: true,
@@ -426,8 +429,13 @@ export default definePlugin({
 
   async check(link, ctx) {
     const url = mustFileUrl(link);
-    const info = (await checkLinks(ctx, [url])).get(url)!;
-    return { online: info.online, name: info.name, size: info.size };
+    return found((await checkLinks(ctx, [url])).get(url)!);
+  },
+
+  async checkMany(links, ctx) {
+    const urls = links.map(fileUrl);
+    const infos = await checkLinks(ctx, [...new Set(urls.filter((url) => url !== null))]);
+    return urls.map((url) => (url === null ? null : found(infos.get(url)!)));
   },
 
   async resolve(link, ctx) {

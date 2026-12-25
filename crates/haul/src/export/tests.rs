@@ -119,7 +119,7 @@ async fn without_a_login_there_is_no_export() {
 fn a_change_of_the_contract_does_not_go_unnoticed() {
     assert_eq!(
         crate::crypto::sha256_hex(crate::plugins::host::PRELUDE),
-        "d6537cadfb2ea86629bcf1d902217832be1a9a85880b7eaf99a1d0b667732abb",
+        "c39abaa81c371fece6d3eb056de390fbdd6e085a111b15e6d699378a01cc8f7b",
         "prelude.js changed. Could a client that knows only the old `__host_*` functions still run \
          the plugins? If not, raise FORMAT in export.rs. Then update docs/plugins.md (\"Running \
          plugins outside Haul\") and this hash."
@@ -139,7 +139,7 @@ async fn the_export_describes_the_plugin_as_it_is() {
     const FULL: &str = r#"var __plugin = { default: { id: "a", name: "A", version: "1.2",
         matches: [], domains: ["a.example"], accountRequired: true, serial: true,
         crawlWithAccount: true, multihoster: true,
-        async check() {}, async crawl() {}, async resolve() {} } };"#;
+        folders: [/a\/dir/], async check() {}, async checkMany() {}, async crawl() {}, async resolve() {} } };"#;
     let dir = tempfile::tempdir().unwrap();
     let (r, app) = app(dir.path()).await;
     std::fs::write(dir.path().join("plugins/a.js"), FULL).unwrap();
@@ -157,10 +157,13 @@ async fn the_export_describes_the_plugin_as_it_is() {
         "crawlWithAccount",
         "multihoster",
         "hasCheck",
+        "hasCheckMany",
         "hasCrawl",
     ] {
         assert_eq!(full[flag], true, "{flag}");
         assert_eq!(plain[flag], false, "{flag}");
     }
+    assert_eq!(full["folders"][0]["source"], "a\\/dir");
+    assert_eq!(plain["folders"], serde_json::json!([]));
     app.engine.shutdown().await;
 }

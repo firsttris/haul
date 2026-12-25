@@ -49,6 +49,7 @@ export default definePlugin({
 |---|---|
 | `id`, `name`, `version` | `id` must be unique; a file in `/config/plugins` with the same `id` replaces the built-in plugin |
 | `matches` | URL patterns; the first plugin with a matching pattern handles a link |
+| `folders` | the links of `matches` that `crawl` expands. Without it every link goes through `crawl`, one after the other, before it can start |
 | `domains` | the hoster's domains, shown in the plugin list |
 | `accountRequired` | without an account, links of this hoster are not even tried |
 | `serial` | run calls without an account one at a time too, for hosters that rate-limit guests |
@@ -60,6 +61,7 @@ export default definePlugin({
 |---|---|
 | `resolve(link, ctx)` (required) | `url`, and optionally `headers`, `cookies`, `name`, `size`, `maxConnections`, `ranges: false` (the server refuses Range requests: one connection, no resume), `hash`, and `decrypt: { cipher: 'aes-128-ctr', key, iv }` for files the hoster stores encrypted |
 | `check(link, ctx)` | `online`, and optionally `name`, `size`, `hash`; runs when links are added and on **Check** |
+| `checkMany(links, ctx)` | for a hoster that answers for many links in one request, beside `check`: one result per link in their order, `null` where the hoster said nothing. Gets 2 to 100 links, a single one goes to `check`. An error counts for all of them, as "unknown"; a `HosterLimitError` makes the rest wait. See `plugins/1fichier` |
 | `crawl(link, ctx)` | `{ packageName?, files: [{ url, name?, size?, hash?, path? }] }` for a folder link (see `plugins/gofile`); runs in the background after a link is added. `path` is the file's subfolder below the crawled folder (`CD1/Extras`): it lands there inside the package folder, and its archives are extracted there |
 | `checkAccount(ctx)` | `valid`, and optionally `premium`, `trafficLeft` (bytes), `validUntil` (ms), `message`; shown under **Accounts & plugins**. Multihosters also return `hosts`, the domains the account downloads from |
 
@@ -182,7 +184,7 @@ reach. The session or API token is enough, like for the other routes:
 | `format` | Version of the contract on this page. A client refuses a number it does not know. |
 | `userAgent` | The User-Agent the plugins' requests go out with |
 | `prelude` | `prelude.js`, evaluated before the plugin |
-| `plugins` | `id`, `name`, `version`, `matches`, `domains`, `account` (the sign-in form), flags such as `hasCheck` or `multihoster`, and the `code` |
+| `plugins` | `id`, `name`, `version`, `matches`, `folders`, `domains`, `account` (the sign-in form), flags such as `hasCheck`, `hasCheckMany` or `multihoster`, and the `code` |
 
 It contains no logins. `GET /api/accounts` says which accounts exist. A client
 that wants to use one asks for the login itself and checks it with `checkAccount`. Proxy profiles are not
@@ -193,7 +195,7 @@ everybody with an API token can read it there.
 
 For each call the client starts a fresh JavaScript context, sets the functions below, evaluates `prelude`
 and the plugin's `code`, and calls `__haul_invoke(method, args, env)`. All three are strings: the name
-(`resolve`, `check`, `crawl`, `checkAccount`), the arguments as a JSON array, and
+(`resolve`, `check`, `checkMany`, `crawl`, `checkAccount`), the arguments as a JSON array (for `checkMany` one argument, the list; it is optional, `check` answers for the same links), and
 `{"pluginId": "…", "account": {"id": 1, "user": "…", "secret": "…"}}` with `account` being `null` without one; `id`
 is a number of the client's own that stays the same for the account. It returns a promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?}`
 (see [Errors](#errors)).

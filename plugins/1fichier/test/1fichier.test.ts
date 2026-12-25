@@ -41,6 +41,27 @@ describe('1fichier check and crawl', () => {
     expect(await plugin.crawl!(LINK, ctx)).toEqual({ files: [{ url: LINK, name: 'Film.part1.rar', size: 1073741824 }] });
   });
 
+  it('checks many links with one request', async () => {
+    const second = 'https://1fichier.com/?zzz999yyy888';
+    const ctx = fakeCtx({
+      'POST https://1fichier.com/check_links.pl': (req: HttpRequest) => {
+        expect(req.body).toBe(`links[]=${encodeURIComponent(LINK)}&links[]=${encodeURIComponent(second)}`);
+        return { body: `${LINK};Film.part1.rar;1073741824\n${second};;;NOT FOUND\n` };
+      },
+    });
+    expect(await plugin.checkMany!([LINK, 'https://1fichier.com/dir/AbC1', second], ctx)).toEqual([
+      { online: true, name: 'Film.part1.rar', size: 1073741824 },
+      null,
+      { online: false },
+    ]);
+    expect(ctx.requests).toHaveLength(1);
+  });
+
+  it('names its folder links', () => {
+    expect(plugin.folders!.some((re) => re.test('https://1fichier.com/dir/AbC1'))).toBe(true);
+    expect(plugin.folders!.some((re) => re.test(LINK))).toBe(false);
+  });
+
   it('does not call a link offline when the answer is not the list', async () => {
     const page = (body: string, status = 200) => fakeCtx({ 'POST https://1fichier.com/check_links.pl': { status, body } });
     const answers: Array<[string, number]> = [

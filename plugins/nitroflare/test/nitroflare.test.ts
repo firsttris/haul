@@ -29,6 +29,15 @@ describe('NitroFlare links', () => {
     expect(await plugin.check!(LINK, fakeCtx({ [`GET ${API}/getFileInfo`]: success({ files: [] }) }))).toEqual({ online: false });
   });
 
+  it('checks many links with one request', async () => {
+    const ctx = fakeCtx({ [`GET ${API}/getFileInfo?files=ABC123DEF456%2CGONE1`]: success({ files: { ABC123DEF456: FILE } }) });
+    expect(await plugin.checkMany!([LINK, `${SITE}/view/gone1`, `${SITE}/folder/12/L2ZvbGRlcg==`], ctx)).toEqual([
+      { online: true, ...METADATA },
+      { online: false },
+      null,
+    ]);
+  });
+
   it('expands a folder over its pages', async () => {
     const ctx = fakeCtx({
       [`POST ${SITE}/ajax/folder.php`]: (req: HttpRequest) =>
