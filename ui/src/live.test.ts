@@ -5,15 +5,22 @@ vi.mock('react', async (original) => ({
   useEffect: (run: () => void) => run(),
   useSyncExternalStore: (_: unknown, get: () => unknown) => get(),
 }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: () => {} }) }));
+const queries = vi.hoisted(() => ({ asked: 0 }));
+vi.mock('@tanstack/react-query', async (original) => {
+  const real = await original<typeof import('@tanstack/react-query')>();
+  const client = new real.QueryClient();
+  new real.QueryObserver(client, { queryKey: ['files', ''], queryFn: () => ++queries.asked }).subscribe(() => {});
+  return { ...real, useQueryClient: () => client };
+});
 
 const { useLive, useLiveEvents } = await import('./live');
 
-it('forgets a running extraction when the stream breaks, its end may never be told', () => {
+it('forgets a running extraction when the stream breaks and asks again after it, its end may never be told', async () => {
   vi.useFakeTimers();
   class Stream {
     onmessage?: (e: { data: string }) => void;
     onerror?: () => void;
+    onopen?: () => void;
     constructor() {
       streams.push(this);
     }
@@ -27,6 +34,12 @@ it('forgets a running extraction when the stream breaks, its end may never be to
   expect(useLive().extract.get(1)).toBe(45);
   streams[0].onerror?.();
   expect(useLive().extract.size).toBe(0);
+  expect(useLive().extractPaths.size).toBe(0);
+  await vi.advanceTimersByTimeAsync(3000);
+  const before = queries.asked;
+  streams[1].onopen?.();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(queries.asked).toBe(before + 1);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });

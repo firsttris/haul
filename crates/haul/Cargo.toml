@@ -10,7 +10,6 @@ aes = "0.9"
 aes-gcm = "0.11"
 anyhow.workspace = true
 argon2 = "0.6"
-async-stream = "0.3"
 axum = { workspace = true, features = ["macros"] }
 axum-extra = { version = "0.12", features = ["cookie"] }
 base64 = "0.23"

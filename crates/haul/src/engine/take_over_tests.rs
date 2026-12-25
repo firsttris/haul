@@ -27,7 +27,7 @@ struct Server {
 }
 
 /// What the server does with the request for the rest, its third. All others are answered.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Odd {
     Nothing,
     /// Refuses it.
@@ -179,26 +179,40 @@ async fn a_free_connection_takes_half_of_the_slow_rest() {
 /// Whatever the server makes of the additional request, the download goes on as without it.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_odd_answer_does_not_harm_the_running_download() {
-    for (odd, requests) in [
-        (Odd::Refuses, 3),
-        (Odd::Hangs, 3),
-        (Odd::BreaksOff, 3),
-        (Odd::OtherRange, 3),
-        (Odd::BreaksOffLater, 5),
-        (Odd::OnlyOne, 3),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let (server, url) = Server::start(odd).await;
-        let e = engine(dir.path()).await;
-        let d = download(&e, url).await;
-        let started = std::time::Instant::now();
-        let d = wait_for(&e, d.id, status::FINISHED).await;
-        server.assert_complete(dir.path());
-        assert_eq!(d.attempts, 0);
-        assert!(started.elapsed() < Duration::from_secs(15), "it waited");
-        assert_eq!(server.asked().len(), requests, "asked once and not again");
-        e.shutdown().await;
-    }
+    // At the same time: each mostly waits for its slow server
+    futures::future::join_all(
+        [
+            (Odd::Refuses, 3),
+            (Odd::Hangs, 3),
+            (Odd::BreaksOff, 3),
+            (Odd::OtherRange, 3),
+            (Odd::BreaksOffLater, 5),
+            (Odd::OnlyOne, 3),
+        ]
+        .map(|(odd, requests)| finishes_with(odd, requests)),
+    )
+    .await;
+}
+
+async fn finishes_with(odd: Odd, requests: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let (server, url) = Server::start(odd).await;
+    let e = engine(dir.path()).await;
+    let d = download(&e, url).await;
+    let started = std::time::Instant::now();
+    let d = wait_for(&e, d.id, status::FINISHED).await;
+    server.assert_complete(dir.path());
+    assert_eq!(d.attempts, 0, "{odd:?}");
+    assert!(
+        started.elapsed() < Duration::from_secs(15),
+        "{odd:?}: it waited"
+    );
+    assert_eq!(
+        server.asked().len(),
+        requests,
+        "{odd:?}: asked once and not again"
+    );
+    e.shutdown().await;
 }
 
 /// The half that broke off goes to the next free connection. If the server refuses that one too, the
