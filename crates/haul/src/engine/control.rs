@@ -168,6 +168,9 @@ impl Engine {
                 self.remove_empty_folders(pkg, &[&copy]).await;
             }
         }
+        if gone.iter().any(|d| d.status != status::FINISHED) {
+            self.end_queue_quietly().await;
+        }
         self.events.changed(Topic::Downloads);
         Ok(())
     }

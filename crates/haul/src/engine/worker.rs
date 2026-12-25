@@ -205,20 +205,22 @@ async fn page_start(resp: Response) -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
+/// Returns whether it ended by itself: not paused, deleted or stopped with the server.
 pub async fn run(
     engine: &Arc<Engine>,
     id: i64,
     cancel: &CancellationToken,
     progress: &Arc<Progress>,
-) {
-    let outcome = execute(engine, id, cancel, progress).await;
-    let result = match outcome {
-        Ok(()) | Err(Failure::Cancelled) => Ok(()),
-        Err(f) => record_failure(engine, id, f).await,
+) -> bool {
+    let failure = match execute(engine, id, cancel, progress).await {
+        Ok(()) => return true,
+        Err(Failure::Cancelled) => return false,
+        Err(f) => f,
     };
-    if let Err(e) = result {
+    if let Err(e) = record_failure(engine, id, failure).await {
         tracing::error!(id, "failed to record download state: {e:#}");
     }
+    !cancel.is_cancelled()
 }
 
 /// Turns `Busy` into what it means for `d`: its turn comes once the server is done with another
