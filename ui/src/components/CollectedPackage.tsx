@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { api, fetcherOf, type Package, post } from '../api';
 import { bytes } from '../format';
 import { localize } from '../i18n';
@@ -21,20 +21,25 @@ export function startPackage(pkg: Package, unchecked: Set<number>) {
   return post(`/packages/${pkg.id}/start`, { downloadIds: checked.map((d) => d.id) });
 }
 
+/** Drawn again only when its own package or view changes: ticking a file must not draw hundreds. */
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
-export function CollectedPackage({
+export const CollectedPackage = memo(function CollectedPackage({
   pkg,
   unchecked,
-  setUnchecked,
+  onUnchecked,
   open,
   onToggle,
+  crowded,
 }: {
   pkg: Package;
   unchecked: Set<number>;
-  setUnchecked: (s: Set<number>) => void;
+  onUnchecked: (id: number, s: Set<number>) => void;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (id: number) => void;
+  /** The packages on the page have too many links to draw them all. */
+  crowded: boolean;
 }) {
+  const setUnchecked = (s: Set<number>) => onUnchecked(pkg.id, s);
   const [name, setName] = useState(pkg.name);
   const [targetDir, setTargetDir] = useState(pkg.targetDir);
   const last = useRef<number | null>(null);
@@ -87,7 +92,7 @@ export function CollectedPackage({
   return (
     <section className="card" aria-label={m.collector_packageAria({ name: pkg.name })}>
       <div className="collected-head">
-        <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
+        <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={() => onToggle(pkg.id)}>
           <IconChevron size={14} strokeWidth={2.5} open={open} />
         </button>
         {open ? (
@@ -171,6 +176,7 @@ export function CollectedPackage({
               items={pkg.downloads}
               rowKey={(d) => d.id}
               height={{ wide: 69, narrow: 93 }}
+              crowded={crowded}
               render={(d, i) => {
                 const s = describe(d);
                 const on = !unchecked.has(d.id);
@@ -268,4 +274,4 @@ export function CollectedPackage({
       )}
     </section>
   );
-}
+});

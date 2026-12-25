@@ -22,6 +22,11 @@ export function waitingByLink(captchas: Captcha[]): Map<string, Waiting> {
   return new Map(captchas.map((c) => [c.link ?? '', c.solver ? 'solver' : c.kind]));
 }
 
+/** Whether `describe` tells the time to the next try: its text then changes every second. */
+export function countsDown(d: Download, now = Date.now()): boolean {
+  return d.status === 'queued' && !waitsForRoom(d) && (d.retryAt ?? 0) > now;
+}
+
 /** `waiting`: links whose plugin call waits for the user, and for what (see useCaptchas).
  *  `live`: the download's counters from the SSE stream, with the phase after the last byte. */
 export function describe(d: Download, waiting?: Map<string, Waiting>, live?: LiveProgress, now = Date.now()): { label: string; tone: Tone } {
@@ -56,8 +61,8 @@ export function describe(d: Download, waiting?: Map<string, Waiting>, live?: Liv
     case 'queued':
       // The numbers are in the notice above the list.
       if (waitsForRoom(d)) return { label: m.status_noRoom(), tone: 'err' };
-      if (d.retryAt && d.retryAt > now) {
-        const next = m.status_retryIn({ time: duration((d.retryAt - now) / 1000) });
+      if (countsDown(d, now)) {
+        const next = m.status_retryIn({ time: duration(((d.retryAt ?? now) - now) / 1000) });
         return { label: error ? `${next} · ${error}` : next, tone: 'err' };
       }
       return { label: m.status_waiting(), tone: 'wait' };
