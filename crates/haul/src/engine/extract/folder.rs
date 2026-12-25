@@ -6,7 +6,7 @@ use anyhow::{anyhow, Result};
 
 use super::file_names;
 use super::passwords::Attempts;
-use super::volumes::{archive_set, find_archives, missing_volumes, set_key, ArchiveSet};
+use super::volumes::{archive_sets, missing_volumes, ArchiveSet, Loading};
 use crate::db::{self, status};
 use crate::engine::Engine;
 
@@ -26,14 +26,7 @@ impl Engine {
         let package_id = package.map(|p| p.id);
         let sets: Vec<ArchiveSet> = match only {
             Some(sets) => sets,
-            None => {
-                let names = file_names(dir).await;
-                find_archives(&names)
-                    .0
-                    .iter()
-                    .filter_map(|first| archive_set(&names, first))
-                    .collect()
-            }
+            None => archive_sets(&file_names(dir).await),
         };
         let (ready, mut errors) = self.complete_only(dir, sets).await;
         let n = ready.len().max(1) as u32;
@@ -72,11 +65,11 @@ impl Engine {
         dir: &Path,
         sets: Vec<ArchiveSet>,
     ) -> (Vec<ArchiveSet>, Vec<String>) {
-        let loading = self.loading_names(dir).await;
+        let loading = self.loading_in(dir).await;
         let mut incomplete = Vec::new();
         let mut ready = Vec::new();
         for (first, volumes) in sets {
-            if let Some(names) = self.loading_volumes(&volumes, &loading) {
+            if let Some(names) = loading.volumes(&volumes) {
                 incomplete.push(crate::msg!(
                     "server_extract_notDownloaded",
                     archive = first,
@@ -173,29 +166,10 @@ impl Engine {
         downloads
     }
 
-    /// Names of the downloads not finished yet that go into `dir` (any package there).
-    pub(super) async fn loading_names(&self, dir: &Path) -> Vec<String> {
-        self.downloads_in_dir(dir)
-            .await
-            .into_iter()
-            .filter(|d| d.status != status::FINISHED)
-            .map(|d| d.name)
-            .collect()
-    }
-
-    /// The downloads among `loading` that belong to the set of `members` (JD: an archive with
-    /// a part not downloaded yet is incomplete), if any.
-    pub(in crate::engine) fn loading_volumes(
-        &self,
-        members: &[String],
-        loading: &[String],
-    ) -> Option<Vec<String>> {
-        let key = members.iter().find_map(|m| set_key(m))?.0;
-        let names: Vec<String> = loading
-            .iter()
-            .filter(|n| set_key(n).is_some_and(|(k, _)| k == key))
-            .cloned()
-            .collect();
-        (!names.is_empty()).then_some(names)
+    /// The downloads not finished yet that go into `dir` (any package there).
+    pub(super) async fn loading_in(&self, dir: &Path) -> Loading {
+        let downloads = self.downloads_in_dir(dir).await.into_iter();
+        let loading = downloads.filter(|d| d.status != status::FINISHED);
+        Loading::new(loading.map(|d| d.name))
     }
 }

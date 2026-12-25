@@ -71,8 +71,7 @@ pub struct Entry {
 
 fn kind_of(name: &str) -> &'static str {
     let lower = name.to_lowercase();
-    let (first, all) = crate::engine::extract::find_archives(&[name.to_string()]);
-    if !first.is_empty() || !all.is_empty() {
+    if crate::engine::extract::is_archive(name) {
         return "archive";
     }
     const VIDEO: [&str; 8] = [

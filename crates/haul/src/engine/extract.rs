@@ -10,6 +10,7 @@ mod staging;
 mod tools;
 mod volumes;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -18,8 +19,9 @@ use anyhow::{anyhow, Result};
 pub(super) use passwords::{package_passwords, Attempts};
 pub use tools::available_tools;
 pub(crate) use tools::find_program;
-pub use volumes::{archive_set, find_archives, ArchiveSet};
-pub(super) use volumes::{missing_volumes, rar_ends};
+use volumes::archive_sets;
+pub use volumes::{is_archive, ArchiveSet};
+pub(super) use volumes::{missing_volumes, rar_ends, Loading};
 
 use super::Engine;
 use crate::db::{self, status};
@@ -131,10 +133,10 @@ impl Engine {
     async fn waits_for_volumes(&self, package_id: i64) -> bool {
         let groups = self.package_sets(package_id, Sets::Left).await;
         for (dir, sets) in &groups {
-            let loading = self.loading_names(dir).await;
+            let loading = self.loading_in(dir).await;
             if !sets
                 .iter()
-                .all(|(_, members)| self.loading_volumes(members, &loading).is_some())
+                .all(|(_, members)| loading.volumes(members).is_some())
             {
                 return false;
             }
@@ -236,19 +238,15 @@ impl Engine {
             // package in the folder extracted them.
             let present = (which == Sets::Left && extracted_early(&pkg, &downloads))
                 || finished.iter().any(|d| names.contains(&d.name));
-            let own: Vec<&str> = finished
+            let own: HashSet<&str> = finished
                 .iter()
                 .filter(|d| which == Sets::All || !d.extracted)
                 .map(|d| d.name.as_str())
                 .collect();
-            let sets: Vec<ArchiveSet> = find_archives(&names)
-                .0
-                .iter()
-                .filter_map(|first| archive_set(&names, first))
-                .filter(|(_, members)| {
-                    !present || members.iter().any(|m| own.contains(&m.as_str()))
-                })
-                .collect();
+            let mut sets = archive_sets(&names);
+            sets.retain(|(_, members)| {
+                !present || members.iter().any(|m| own.contains(m.as_str()))
+            });
             if !sets.is_empty() {
                 groups.push((dir, sets));
             }

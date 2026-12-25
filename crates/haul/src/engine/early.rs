@@ -5,7 +5,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use super::extract::{missing_volumes, package_passwords, rar_ends, ArchiveSet, Attempts, Sets};
+use super::extract::{
+    missing_volumes, package_passwords, rar_ends, ArchiveSet, Attempts, Loading, Sets,
+};
 use super::worker::has_extension;
 use super::Engine;
 use crate::db::{self, status};
@@ -83,10 +85,10 @@ impl Engine {
         let named = loading
             .iter()
             .all(|d| d.online != "unknown" && has_extension(&d.name));
-        let names: Vec<String> = loading.into_iter().map(|d| d.name).collect();
+        let loading = Loading::new(loading.into_iter().map(|d| d.name));
         sets.into_iter()
             .filter(|(_, volumes)| {
-                self.loading_volumes(volumes, &names).is_none()
+                loading.volumes(volumes).is_none()
                     && missing_volumes(dir, volumes).is_empty()
                     && (named || rar_ends(dir, volumes))
             })

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth;
 use crate::db::{self, status, Account, Download, Package, Settings};
+use crate::engine::extract::is_archive;
 use crate::engine::package_state::PackageState;
 use crate::engine::{AddLinks, Engine, MoveTo};
 use crate::events::Topic;
@@ -643,7 +644,7 @@ async fn list_files(
                         .as_ref()
                         .and_then(|r| real_dirs.iter().position(|d| d.as_ref() == Some(r)));
                     let names = crate::files::file_names(&full);
-                    let archives = crate::engine::extract::find_archives(&names).1.len();
+                    let archives = names.iter().filter(|n| is_archive(n)).count();
                     (entry, package, archives)
                 })
                 .collect();
@@ -750,11 +751,10 @@ async fn delete_archives(
             let dir = dir.clone();
             tokio::task::spawn_blocking(move || crate::files::file_names(&dir)).await?
         };
-        let (_, all) = crate::engine::extract::find_archives(&names);
-        for name in &all {
+        for name in names.iter().filter(|n| is_archive(n)) {
             tokio::fs::remove_file(dir.join(name)).await?;
+            deleted += 1;
         }
-        deleted += all.len();
     }
     app.engine.events.changed(Topic::Files);
     Ok(Json(serde_json::json!({ "deleted": deleted })))
