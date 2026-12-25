@@ -7,7 +7,9 @@ use tokio_util::sync::CancellationToken;
 use super::causes::{describe_run, failure_message, log_failure, only_permissions_failed, Causes};
 use super::full_disk::causes_there;
 use super::staging::{refuses_permissions, staging_dir, validate_and_merge};
-use super::tools::{available_tools, command, is_rar, run_tool, Kind, Stopped, Tool, STALLED};
+use super::tools::{
+    available_tools, command, is_rar, password_command, run_tool, Kind, Run, Stopped, Tool, STALLED,
+};
 
 /// Why an archive could not be extracted: the message for the UI, and whether a password
 /// is what is missing (then another one may still open it).
@@ -68,6 +70,26 @@ async fn move_out(staging: &Path, dest: &Path) -> Result<Vec<String>, Failed> {
     })
 }
 
+/// One extractor with one password. With a `sample` (`Contents`) 7-Zip tries the password on that
+/// first.
+async fn extract_to(
+    staging: &Path,
+    (tool, archive): (&Tool, &Path),
+    (pw, sample): (&str, Option<&str>),
+    cancel: &CancellationToken,
+    on_progress: &mut (dyn FnMut(u8) + Send),
+) -> Result<Run, Stopped> {
+    if let (Kind::SevenZip, Some(file)) = (tool.kind, sample) {
+        let cmd = password_command(tool, archive, pw, file);
+        let opened = run_tool(cmd, cancel, STALLED, &mut |_| {}).await?;
+        if !opened.ok {
+            return Ok(opened);
+        }
+    }
+    let cmd = command(tool, archive, staging, pw, !refuses_permissions(staging));
+    run_tool(cmd, cancel, STALLED, on_progress).await
+}
+
 /// Tries `candidates` in order (`""`: no password) with each extractor.
 ///
 /// Every attempt extracts into `staging_dir` first, and only a successful one is moved into
@@ -78,6 +100,7 @@ pub(super) async fn extract_one(
     archive: &Path,
     dest: &Path,
     candidates: &[String],
+    sample: Option<&str>,
     cancel: &CancellationToken,
     on_progress: &mut (dyn FnMut(u8) + Send),
 ) -> Result<Opened, Failed> {
@@ -105,8 +128,8 @@ pub(super) async fn extract_one(
                     ends_run: false,
                 });
             }
-            let cmd = command(tool, archive, &staging, pw, !refuses_permissions(&staging));
-            let run = run_tool(cmd, cancel, STALLED, on_progress).await;
+            let (what, how) = ((tool, archive), (pw.as_str(), sample));
+            let run = extract_to(&staging, what, how, cancel, on_progress).await;
             if let Err(Stopped::Stalled) = run {
                 // Without waiting: the disk may hang.
                 tokio::spawn(async move { remove(&staging).await });
@@ -183,10 +206,17 @@ mod tests {
         std::env::set_var("PATH", &bin);
         assert!(available_tools().is_empty());
         let none = [String::new()];
-        let err = extract_one(&archive, &out, &none, &Default::default(), &mut |_| {})
-            .await
-            .unwrap_err()
-            .message;
+        let err = extract_one(
+            &archive,
+            &out,
+            &none,
+            None,
+            &Default::default(),
+            &mut |_| {},
+        )
+        .await
+        .unwrap_err()
+        .message;
         let err = crate::i18n::german(&err);
         assert!(err.contains("kein Entpacker gefunden"), "{err}");
         assert!(err.contains("apt install 7zip unrar"), "{err}");
@@ -208,8 +238,9 @@ mod tests {
         assert!(tools[0].describe().ends_with("/7zz"));
         let mut seen = Vec::new();
         assert_eq!(
-            extract_one(&archive, &out, &none, &Default::default(), &mut |p| seen
-                .push(p))
+            extract_one(&archive, &out, &none, None, &Default::default(), &mut |p| {
+                seen.push(p)
+            })
             .await
             .unwrap()
             .password,
@@ -232,7 +263,7 @@ mod tests {
         .unwrap();
         let rar = dir.path().join("a.rar");
         std::fs::write(&rar, b"Rar!").unwrap();
-        let err = extract_one(&rar, &out, &none, &Default::default(), &mut |_| {})
+        let err = extract_one(&rar, &out, &none, None, &Default::default(), &mut |_| {})
             .await
             .unwrap_err();
         assert!(!err.wrong_password);
@@ -301,6 +332,7 @@ mod tests {
             &archive,
             &dest,
             &["".into(), "wrong".into()],
+            None,
             &Default::default(),
             &mut |_| {},
         )
@@ -324,6 +356,7 @@ mod tests {
             &archive,
             &dest,
             &["wrong".into(), "secret".into()],
+            None,
             &Default::default(),
             &mut |_| {},
         )

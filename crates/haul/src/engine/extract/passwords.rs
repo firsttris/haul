@@ -7,6 +7,7 @@ use anyhow::Result;
 use regex::Regex;
 
 use super::attempt::{extract_one, Failed, Opened};
+use super::contents::{contents, Contents};
 use super::queue::Job;
 use crate::db;
 use crate::engine::Engine;
@@ -33,18 +34,36 @@ impl Attempts {
         }
     }
 
+    async fn look_into(&self, archive: &Path) -> Result<Contents, Failed> {
+        let Ok(_turn) = self.job.turn().await else {
+            return Err(Failed::cancelled());
+        };
+        let list = self.job.or_cancelled(contents(archive)).await;
+        list.map_err(|_| Failed::cancelled())
+    }
+
     /// Tries the passwords when it is this archive's turn.
     async fn try_all(
         &self,
         archive: &Path,
         dir: &Path,
         passwords: &[String],
+        contents: &Contents,
         on_progress: &mut (dyn FnMut(u8) + Send),
     ) -> Result<Opened, Failed> {
         let Ok(_turn) = self.job.turn().await else {
             return Err(Failed::cancelled());
         };
-        extract_one(archive, dir, passwords, &self.job.cancel, on_progress).await
+        let sample = contents.sample.as_deref();
+        extract_one(
+            archive,
+            dir,
+            passwords,
+            sample,
+            &self.job.cancel,
+            on_progress,
+        )
+        .await
     }
 }
 
@@ -120,9 +139,14 @@ impl Engine {
         on_progress: &mut (dyn FnMut(u8) + Send),
     ) -> Result<Vec<String>, Failed> {
         let archive = dir.join(file);
+        let contents = attempts.look_into(&archive).await?;
+        self.fits_into(dir, &contents).await?;
         let mut known = candidates(package_passwords, file, &self.archive_passwords().await);
         prefer_success(&mut known, attempts.last_success.as_deref());
-        let mut failed = match attempts.try_all(&archive, dir, &known, on_progress).await {
+        let mut failed = match attempts
+            .try_all(&archive, dir, &known, &contents, on_progress)
+            .await
+        {
             Ok(opened) => return Ok(self.opened(opened, attempts).await),
             Err(f) => f,
         };
@@ -146,7 +170,13 @@ impl Engine {
                 }
             };
             match attempts
-                .try_all(&archive, dir, std::slice::from_ref(&pw), on_progress)
+                .try_all(
+                    &archive,
+                    dir,
+                    std::slice::from_ref(&pw),
+                    &contents,
+                    on_progress,
+                )
                 .await
             {
                 Ok(opened) => return Ok(self.opened(opened, attempts).await),

@@ -9,6 +9,7 @@ the first episode of a season is extracted while the others still load.
 
 - [What is extracted](#what-is-extracted)
 - [The queue](#the-queue)
+- [Disk space](#disk-space)
 - [Incomplete archives](#incomplete-archives)
 - [Archive passwords](#archive-passwords)
 - [Settings](#settings)
@@ -40,6 +41,13 @@ that waits for you to enter its password lets the others pass.
 - An extractor that reads, writes and prints nothing for 30 minutes is stopped and the package shows an
   error (on Linux and in Docker). A slow disk or NAS is not affected.
 
+## Disk space
+
+Before an archive is extracted, Haul adds up the sizes of the files in it. If they do not fit on the disk,
+nothing is extracted and the package says how much is needed and how much is free; a smaller archive of
+the package is still extracted. This needs a readable list: an archive whose file names are encrypted is
+simply tried.
+
 ## Incomplete archives
 
 Haul does not extract an archive that is not complete:
@@ -67,7 +75,9 @@ passwords it has already tried for that archive:
 3. the archive's name,
 4. the list under **Settings → Extraction → Archive passwords**.
 
-An archive that is damaged and not encrypted is not tried with further passwords.
+An archive that is damaged and not encrypted is not tried with further passwords. For a 7z that stores its
+files without compressing them, passwords are tried on its smallest file (up to 16 MB), so a wrong one
+does not write the whole archive to the disk first.
 
 If none fits, Haul asks in the banner at the top, up to three times. A question that nobody answers is
 not repeated for the package's other archives. Asking can be turned off. The

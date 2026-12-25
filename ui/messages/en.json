@@ -680,6 +680,7 @@
   "server_extract_notMoved": "Extracted, but not moved: {error}",
   "server_extract_unsafeEntry": "The archive contains an unsafe entry ({name}); nothing was extracted",
   "server_extract_noSpace": "no space left on the disk",
+  "server_extract_noRoom": "Not enough space in {path}: {needed} needed, {free} free. Nothing was extracted.",
   "server_extract_wrongPassword": "password missing or wrong: add it under Settings → Archive passwords or enter it when extracting again",
   "server_extract_rarNeedsUnrar": "7-Zip cannot extract this RAR archive; install unrar (“sudo apt install unrar”), Haul uses it first for RAR",
   "server_extract_crashed": "the extractor crashed",

@@ -16,7 +16,7 @@ use crate::plugins::PluginManager;
 fn waiting_7z(dir: &Path) {
     let log = dir.display();
     let script = format!(
-        "#!/bin/sh\nfor last; do :; done\necho \"$(basename \"$last\") $$\" >> '{log}/running'\n\
+        "#!/bin/sh\n[ $1 = l ] && exit\nfor last; do :; done\necho \"$(basename \"$last\") $$\" >> '{log}/running'\n\
          while [ ! -f '{log}/go' ]; do sleep 0.05 & wait; done\necho \"$(basename \"$last\")\" >> '{log}/ended'\n"
     );
     std::fs::write(dir.join("7z"), script).unwrap();

@@ -131,6 +131,17 @@ pub(super) fn command(
     cmd
 }
 
+/// Whether `pw` opens `file` in the archive, without writing anything.
+pub(super) fn password_command(tool: &Tool, archive: &Path, pw: &str, file: &str) -> Command {
+    let mut cmd = Command::new(&tool.path);
+    // -spd: no wildcards in the name.
+    cmd.args(["t", "-spd"])
+        .arg(format!("-p{pw}"))
+        .arg(format!("-i!{file}"))
+        .arg(archive);
+    cmd
+}
+
 /// Last `NN%` in a chunk of tool output (7-Zip `-bsp1` and unrar redraw it with `\b`/`\r`).
 fn last_percent(text: &str) -> Option<u8> {
     static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\d{1,3})%").unwrap());
