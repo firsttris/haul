@@ -70,6 +70,7 @@ Details:
   later does not send it either. It comes once for the files that finished: a file added to the package and
   finished later brings it again. A package whose archive waits for a part that is still downloading in
   another package of the same folder does not send it before that is extracted.
+  It also comes when the extraction takes the downloads, and with them the package, off the list.
 - `package.started` comes once per package while Haul runs (and again after a restart, or when the package
   was finished and gets more files). It is the first `download.started` of the package.
 - `captcha.waiting` comes for every captcha, so again when the hoster rejects an answer and asks anew. Haul

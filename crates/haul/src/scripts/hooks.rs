@@ -2,7 +2,7 @@
 //! the state (`finish_file`, `record_failure`, the extraction), not from `events.rs`: those
 //! are for the UI and carry nothing a script needs.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -22,6 +22,9 @@ pub struct State {
     completing: AtomicUsize,
     /// Packages that told `package.started`, until they are finished.
     started_packages: Mutex<HashSet<i64>>,
+    /// How often each package told `package.finished`, for one that is off the list by the time
+    /// another end of it is told. Changes only while `telling` is written.
+    finishes_told: Mutex<HashMap<i64, u32>>,
     /// Read while a file is saved as finished until `download.finished` is told, written while a
     /// package is looked at: whoever sees all its files finished finds them all told.
     pub(crate) telling: tokio::sync::RwLock<()>,
@@ -121,37 +124,97 @@ impl Engine {
         ));
     }
 
+    /// The package as it is before its extraction, for `package_finished_script_event`.
+    pub(crate) async fn finished_package(&self, package_id: i64) -> Option<Finished> {
+        let _telling = self.script_state.telling.read().await;
+        let package = db::get_package(&self.db, package_id).await.ok()??;
+        let newest = self.newest_finish(package_id).await;
+        let told: Option<i64> =
+            sqlx::query_scalar("SELECT finished_notified FROM packages WHERE id = ?")
+                .bind(package_id)
+                .fetch_optional(&self.db)
+                .await
+                .ok()??;
+        Some(Finished {
+            untold: newest.is_some_and(|n| told.is_none_or(|t| t < n)),
+            told: self.finishes_told(package_id),
+            package,
+            newest,
+        })
+    }
+
+    /// When the newest file of the package finished; none if it has no files or one is missing.
+    async fn newest_finish(&self, package_id: i64) -> Option<i64> {
+        let downloads = db::package_downloads(&self.db, package_id).await.ok()?;
+        let all_done = downloads.iter().all(|d| d.status == status::FINISHED);
+        downloads
+            .iter()
+            .map(|d| d.finished_at.unwrap_or(0))
+            .max()
+            .filter(|_| all_done)
+    }
+
     /// `package.finished`, once for the files that finished: it is told apart from an earlier
     /// run by the finish time of the package's newest file, so two downloads that end together
-    /// do not tell it twice, and a file added and finished later does.
-    pub(crate) async fn package_finished_script_event(&self, package_id: i64) {
+    /// do not tell it twice, and a file added and finished later does. The extraction may have
+    /// taken files, or with them the whole package, off the list since `before`.
+    pub(crate) async fn package_finished_script_event(&self, before: Finished) {
         let _telling = self.script_state.telling.write().await;
-        let Ok(Some(package)) = db::get_package(&self.db, package_id).await else {
+        let id = before.package.id;
+        let Ok(now) = db::get_package(&self.db, id).await else {
             return;
         };
-        let all_done = db::package_downloads(&self.db, package_id)
-            .await
-            .is_ok_and(|d| !d.is_empty() && d.iter().all(|d| d.status == status::FINISHED));
-        if !all_done {
-            return;
-        }
-        let newest = "(SELECT COALESCE(MAX(finished_at), 0) FROM downloads WHERE package_id = ?1)";
-        let claimed = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "UPDATE packages SET finished_notified = {newest}
-             WHERE id = ?1 AND (finished_notified IS NULL OR finished_notified < {newest})"
-        )))
-        .bind(package_id)
-        .execute(&self.db)
-        .await;
-        if claimed.is_ok_and(|r| r.rows_affected() == 1) {
+        let first = match &now {
+            Some(_) => match self.newest_finish(id).await {
+                Some(newest) => {
+                    let newest = before.newest.map_or(newest, |b| b.max(newest));
+                    self.claim_finish(id, newest).await
+                }
+                None => false,
+            },
+            None => before.untold && before.told == self.finishes_told(id),
+        };
+        if first {
+            let told = &self.script_state.finishes_told;
+            *told.lock().unwrap().entry(id).or_default() += 1;
             self.script_state
                 .started_packages
                 .lock()
                 .unwrap()
-                .remove(&package_id);
+                .remove(&id);
+            let package = now.unwrap_or(before.package);
             self.package_script_event(Event::PackageFinished, &package, None);
         }
     }
+
+    /// Whether the finish at `newest` was not told yet; it counts as told from now on.
+    async fn claim_finish(&self, package_id: i64, newest: i64) -> bool {
+        sqlx::query(
+            "UPDATE packages SET finished_notified = ?2
+             WHERE id = ?1 AND (finished_notified IS NULL OR finished_notified < ?2)",
+        )
+        .bind(package_id)
+        .bind(newest)
+        .execute(&self.db)
+        .await
+        .is_ok_and(|r| r.rows_affected() == 1)
+    }
+
+    fn finishes_told(&self, package_id: i64) -> u32 {
+        let told = self.script_state.finishes_told.lock().unwrap();
+        told.get(&package_id).copied().unwrap_or_default()
+    }
+}
+
+/// A package before its extraction, see `finished_package`.
+pub(crate) struct Finished {
+    package: db::Package,
+    /// When its newest file finished; none while a file is still missing.
+    newest: Option<i64>,
+    /// `package.finished` did not come for that file yet.
+    untold: bool,
+    /// How often it came by then (`State::finishes_told`).
+    told: u32,
 }
 
 impl Engine {
