@@ -1,6 +1,7 @@
 //! API tokens for programs, one each (Settings → Integration → API tokens): a new or removed one
 //! leaves the others alone. The browser extension and `haul-cnl` keep their own token
 //! (`auth::rotate_token`). Only hashes are stored; a token is shown once.
+//! Only a person makes and removes them: a stolen one must end with its removal.
 
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ApiError, ApiResult, App};
+use crate::auth::Person;
 use crate::crypto::{random_token, sha256_hex};
 use crate::db::Db;
 use crate::events::Topic;
@@ -79,7 +81,11 @@ struct Created {
     token: String,
 }
 
-async fn create(State(app): State<Arc<App>>, Json(i): Json<Input>) -> ApiResult<Json<Created>> {
+async fn create(
+    State(app): State<Arc<App>>,
+    _: Person,
+    Json(i): Json<Input>,
+) -> ApiResult<Json<Created>> {
     let name = i.name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME {
         return Err(ApiError::bad_request(crate::msg!(
@@ -101,7 +107,11 @@ async fn create(State(app): State<Arc<App>>, Json(i): Json<Input>) -> ApiResult<
     Ok(Json(Created { id, token }))
 }
 
-async fn remove(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+async fn remove(
+    State(app): State<Arc<App>>,
+    _: Person,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
     let gone = sqlx::query("DELETE FROM api_tokens WHERE id = ?")
         .bind(id)
         .execute(&app.engine.db)
