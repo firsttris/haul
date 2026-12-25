@@ -17,7 +17,7 @@
  */
 
 import type { Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk';
-import { checkCloudflare, decodeHtml, definePlugin, OfflineError, PluginError, parseSize, TemporaryError } from '@haul/plugin-sdk';
+import { checkAnswered, checkCloudflare, decodeHtml, definePlugin, OfflineError, PluginError, parseSize } from '@haul/plugin-sdk';
 
 const FILE = /^https?:\/\/(?:www\.)?megaup\.net\/([a-z0-9]{20,40})(?:[/?#]|$)/i;
 const MIDDLE = /https:\/\/download\.megaup\.net\/\?url=[^'"\s<>]+/;
@@ -55,14 +55,14 @@ export function directLink(html: string): string | undefined {
 async function filePage(ctx: Ctx, url: string): Promise<HttpResponse> {
   const res = await ctx.http.get(url);
   if (isOffline(res)) throw new OfflineError({ de: 'megaup: Datei nicht gefunden', en: 'megaup: file not found' });
-  if (res.status >= 500) throw new TemporaryError({ de: `megaup: Serverfehler ${res.status}`, en: `megaup: server error ${res.status}` }, 5 * 60);
+  checkAnswered(res, 'megaup');
   return res;
 }
 
 export default definePlugin({
   id: 'megaup',
   name: 'MegaUp',
-  version: 1,
+  version: 2,
   domains: ['megaup.net'],
   matches: [FILE],
   accountRequired: false,
@@ -70,6 +70,7 @@ export default definePlugin({
   async check(link, ctx) {
     const res = await ctx.http.get(mustFileUrl(link));
     if (isOffline(res)) return { online: false };
+    checkAnswered(res, 'megaup');
     return { online: true, ...fileInfo(res.body) };
   },
 

@@ -41,6 +41,19 @@ describe('1fichier check and crawl', () => {
     expect(await plugin.crawl!(LINK, ctx)).toEqual({ files: [{ url: LINK, name: 'Film.part1.rar', size: 1073741824 }] });
   });
 
+  it('does not call a link offline when the answer is not the list', async () => {
+    const page = (body: string, status = 200) => fakeCtx({ 'POST https://1fichier.com/check_links.pl': { status, body } });
+    const answers: Array<[string, number]> = [
+      ['<p> Your requests are too fast, please wait</p>', 200],
+      ['<p>Too Many Requests</p>', 429],
+    ];
+    for (const [body, status] of answers) {
+      await expect(plugin.check!(LINK, page(body, status))).rejects.toMatchObject({ haulKind: 'temporary', haulScope: 'hoster', haulWait: 30 });
+      await expect(plugin.crawl!(LINK, page(body, status))).rejects.toMatchObject({ haulKind: 'temporary' });
+    }
+    await expect(plugin.check!(LINK, page('<style>a { color: red; margin: 0; }</style>'))).rejects.toMatchObject({ haulKind: 'temporary' });
+  });
+
   it('knows NOT FOUND, BAD LINK and PRIVATE', async () => {
     expect((await plugin.check!(LINK, fakeCtx(check(`${LINK};;;NOT FOUND`)))).online).toBe(false);
     expect((await plugin.check!(LINK, fakeCtx(check(`${LINK};;;BAD LINK`)))).online).toBe(false);

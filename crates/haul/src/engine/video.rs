@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 use super::room::DISK_FULL_SECS;
 use super::worker::{cancellable, finish_file, Failure};
 use super::{Engine, Progress};
+use crate::cloudflare::{only_sites, site_of};
 use crate::db::{self, Download, KIND_FILE, KIND_VIDEO};
 use crate::events::Topic;
 use crate::proxy::ProxyProfile;
@@ -190,7 +191,7 @@ pub(super) async fn run(
     let mut child = cmd
         .spawn()
         .map_err(|e| Failure::Fail(crate::msg!("server_ytdlp_startFailed", detail = e)))?;
-    tracing::info!(id = d.id, url = %d.url, "yt-dlp started");
+    tracing::info!(id = d.id, url = %site_of(&d.url), "yt-dlp started");
     let errors = tokio::spawn(last_lines(child.stderr.take().expect("piped")));
     let stdout = child.stdout.take().expect("piped");
     let file = tokio::select! {
@@ -265,7 +266,7 @@ pub(super) fn failure(stderr: &[String]) -> Failure {
     if line.contains("No space left on device") {
         return Failure::Wait(crate::msg!("server_download_diskFull"), DISK_FULL_SECS);
     }
-    let message = crate::msg!("server_video_failed", detail = line);
+    let message = crate::msg!("server_video_failed", detail = only_sites(&line, ""));
     if is_offline(&line) {
         Failure::Offline(message)
     } else if line.contains("HTTP Error 429") || line.contains("Too Many Requests") {
@@ -320,6 +321,13 @@ mod tests {
             "ERROR: [youtube] x: Video unavailable",
         ]));
         assert!(matches!(f, Failure::Offline(m) if m.contains("Video unavailable")));
+        let f = failure(&lines(&[
+            "ERROR: Unable to download https://v.test/x?token=S3cret: HTTP Error 403",
+        ]));
+        assert!(
+            matches!(&f, Failure::Retry(m) if m.contains("https://v.test HTTP Error 403") && !m.contains("S3cret")),
+            "{f:?}"
+        );
         let f = failure(&lines(&[
             "ERROR: unable to download video data: HTTP Error 429: Too Many Requests",
         ]));

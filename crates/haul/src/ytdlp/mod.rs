@@ -234,8 +234,9 @@ fn failure(out: &std::process::Output) -> String {
         .lines()
         .rfind(|l| l.starts_with("ERROR:"))
         .map(|l| l.trim_start_matches("ERROR:").trim().to_string());
-    error
+    let said = error
         .or_else(|| last_line(&out.stderr))
         .or_else(|| last_line(&out.stdout))
-        .unwrap_or_else(|| out.status.to_string())
+        .unwrap_or_else(|| out.status.to_string());
+    crate::cloudflare::only_sites(&said, "")
 }
