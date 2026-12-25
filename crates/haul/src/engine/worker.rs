@@ -21,7 +21,6 @@ use super::segments::{self, Seg};
 use super::transfer::{is_range_from, Transfer, GOT_ON};
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
-use crate::events::Topic;
 use crate::plugins::{ErrorKind, PluginError};
 use crate::scripts::Event;
 use crate::util::{self, now_ms};
@@ -392,7 +391,7 @@ async fn execute(
         return Err(Failure::Cancelled);
     }
     engine.started_script_events(&pkg, &d);
-    engine.events.changed(Topic::Downloads);
+    engine.download_changed(id).await;
 
     // With a wrong checksum it is asked: file or checksum may be corrected by now.
     let loaded = loaded_before(engine, id).await?;
@@ -717,7 +716,7 @@ async fn start_loading(
     if marked.rows_affected() == 0 {
         return Err(Failure::Cancelled);
     }
-    engine.events.changed(Topic::Downloads);
+    engine.download_changed(d.id).await;
     Ok(())
 }
 

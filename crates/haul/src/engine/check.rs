@@ -1,11 +1,13 @@
 //! Asking the hosters whether links are online, their names and sizes.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use futures::StreamExt;
+use tokio::time::MissedTickBehavior;
 
 use super::{video, worker, Engine};
 use crate::db::{self, status, Download};
@@ -13,6 +15,9 @@ use crate::events::Topic;
 use crate::plugins::{ErrorKind, PluginManager};
 use crate::proxy::ProxyProfile;
 use crate::util::{self};
+
+/// How often a running check tells its results: with each the UI fetches the whole list.
+const NEWS_EVERY: Duration = Duration::from_secs(2);
 
 /// How many links of a package are checked at once.
 const PARALLEL: usize = 4;
@@ -83,14 +88,36 @@ impl Engine {
             .filter(|d| d.status != status::CRAWLING)
             .filter(|d| probe_direct || self.plugins.find_for(&d.url).is_some())
             .filter(|d| !only_unknown || (d.online == "unknown" && d.error.is_none()));
-        let result = self.check_in_rounds(package_id, downloads.collect()).await;
+        let news = AtomicBool::new(false);
+        let checks = self.check_in_rounds(package_id, downloads.collect(), &news);
+        tokio::pin!(checks);
+        let mut news_due = tokio::time::interval(NEWS_EVERY);
+        news_due.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        news_due.tick().await; // the first one comes at once
+
+        // Tells both lists: links of the package may have been started meanwhile. It never waits
+        // here, where the checks stand still with the database connections it would wait for.
+        let result = loop {
+            tokio::select! {
+                result = &mut checks => break result,
+                _ = news_due.tick() => if news.swap(false, Ordering::Relaxed) {
+                    self.events.changed(Topic::Downloads);
+                }
+            }
+        };
         self.events.changed(Topic::Downloads);
         result
     }
 
     /// Asks about `links`. A hoster that says it is limited is left alone for the rest of the
-    /// round; its links that remain get another round once the wait it named is over.
-    async fn check_in_rounds(&self, package_id: i64, mut links: Vec<Download>) -> Result<()> {
+    /// round; its links that remain get another round once the wait it named is over. Sets `news`
+    /// with every result.
+    async fn check_in_rounds(
+        &self,
+        package_id: i64,
+        mut links: Vec<Download>,
+        news: &AtomicBool,
+    ) -> Result<()> {
         // Per hoster: when it may be asked again, and how many waits in a row were in vain.
         let mut waits: HashMap<String, (Instant, usize)> = HashMap::new();
         while !links.is_empty() {
@@ -106,7 +133,7 @@ impl Engine {
             // Before each round: a proxy the package got meanwhile is not to be gone around.
             let proxy = self.package_proxy(package_id).await?;
             let asked = limits.per_hoster(&due);
-            let left = self.check_round(due, proxy.as_ref(), &limits).await;
+            let left = self.check_round(due, proxy.as_ref(), &limits, news).await;
             let open = limits.per_hoster(&left);
             let limited = limits.waits.lock().unwrap().clone();
             for (hoster, limit) in &limited {
@@ -126,7 +153,6 @@ impl Engine {
             let Some(next) = later.iter().filter_map(until).min() else {
                 return Ok(());
             };
-            self.events.changed(Topic::Downloads);
             tokio::select! {
                 () = self.shutdown.cancelled() => return Ok(()),
                 () = tokio::time::sleep_until(next.into()) => {}
@@ -142,13 +168,16 @@ impl Engine {
         links: Vec<Download>,
         proxy: Option<&ProxyProfile>,
         limits: &Limits<'_>,
+        news: &AtomicBool,
     ) -> Vec<Download> {
         futures::stream::iter(links)
             .map(|d| async move {
                 if limits.holds(&d) {
                     return Some(d);
                 }
-                match self.check_download(&d, proxy).await {
+                let checked = self.check_download(&d, proxy).await;
+                news.store(true, Ordering::Relaxed);
+                match checked {
                     Ok(None) => None,
                     Ok(Some(wait)) => {
                         limits.set(&d, wait);
@@ -263,5 +292,7 @@ impl Engine {
     }
 }
 
+#[cfg(test)]
+mod news_tests;
 #[cfg(test)]
 mod tests;

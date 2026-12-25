@@ -10,7 +10,7 @@ import { EditPackage } from '../components/EditPackage';
 import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
 import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
-import { PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
+import { NOT_YET, PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
 import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
 import { Select } from '../components/Select';
@@ -61,9 +61,9 @@ export function DownloadsPage() {
   const remove = useMutation({ mutationFn: (path: string) => api(path, { method: 'DELETE' }) });
   // Only what the filter shows: the finished packages of a program are not cleared with one's own.
   const clear = useMutation({
-    mutationFn: async () => {
-      if (origin === ANY_ORIGIN) return post('/downloads/clear-finished');
-      for (const d of shown) if (d.status === 'finished') await api(`/downloads/${d.id}`, { method: 'DELETE' });
+    mutationFn: () => {
+      const downloadIds = shown.filter((d) => d.status === 'finished').map((d) => d.id);
+      return post('/downloads/clear-finished', origin === ANY_ORIGIN ? undefined : { downloadIds });
     },
   });
 
@@ -233,7 +233,7 @@ export function DownloadsPage() {
 
   return (
     <>
-      <PageHeader title={m.downloads_title()} subtitle={m.downloads_subtitle({ active, queued: waiting, failed })}>
+      <PageHeader title={m.downloads_title()} subtitle={isPending ? NOT_YET : m.downloads_subtitle({ active, queued: waiting, failed })}>
         <SpeedTotal change={speedSwitch} eta={queueEta(packages, live.items, live.totalSpeed)} />
         <button
           type="button"
@@ -276,7 +276,10 @@ export function DownloadsPage() {
             {m.downloads_noExtractorThen()}
           </div>
         )}
-        <StatCards stats={stats} counts={{ active, queued: waiting, paused: all.filter((d) => d.status === 'paused').length, failed }} />
+        <StatCards
+          stats={stats}
+          counts={isPending ? undefined : { active, queued: waiting, paused: all.filter((d) => d.status === 'paused').length, failed }}
+        />
 
         <div className="toolbar" role="group" aria-label={m.downloads_filterAria()}>
           {filters.map((f) => (
@@ -287,7 +290,7 @@ export function DownloadsPage() {
               aria-pressed={filter === f.id}
               onClick={() => setFilter(f.id)}
             >
-              {pickMsg(msgGroup.downloads_filters, f.id)} {counts[f.id]}
+              {pickMsg(msgGroup.downloads_filters, f.id)} {!isPending && counts[f.id]}
             </button>
           ))}
           {origins.length > 0 && (

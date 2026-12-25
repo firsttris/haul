@@ -44,7 +44,7 @@ async fn settings_changed(events: &mut Receiver<Event>) {
     // An error: some were missed, so it may have been among them
     while let Ok(event) = events.recv().await {
         let topic = Topic::Settings;
-        if matches!(event, Event::Changed { topic: t } if t == topic) {
+        if matches!(event, Event::Changed { topic: t, .. } if t == topic) {
             return;
         }
     }

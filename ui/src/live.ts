@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useSyncExternalStore } from 'react';
-import { refreshAll, refresher } from './refresh';
+import { listsOf, refreshAll, refresher } from './refresh';
 
 export interface LiveProgress {
   bytesDone: number;
@@ -61,13 +61,13 @@ export function useLiveEvents(enabled: boolean) {
     const pending = new Set<string>();
     let flush: ReturnType<typeof setTimeout> | undefined;
 
-    const invalidate = (topic: string) => {
-      pending.add(topic);
+    const invalidate = (topic: string, view?: 'queue' | 'collector') => {
+      for (const list of listsOf(topic, view)) pending.add(list);
       if (flush) return;
       // Coalesce bursts (e.g. many downloads changing at once) into one refetch.
       flush = setTimeout(() => {
         flush = undefined;
-        for (const t of pending) refresh(t);
+        refresh(pending);
         pending.clear();
       }, 250);
     };
@@ -104,9 +104,9 @@ export function useLiveEvents(enabled: boolean) {
           const ended = [...snapshot.extractPaths.keys()].some((p) => !extractPaths.has(p));
           publish({ items, totalSpeed: e.totalSpeed, extract, extractPaths });
           if (ended) invalidate('files');
-          if (finished) invalidate('downloads');
+          if (finished) invalidate('downloads', 'queue');
         } else if (e.type === 'changed') {
-          invalidate(e.topic);
+          invalidate(e.topic, e.view);
         } else if (e.type === 'clipboard') {
           const now = Date.now();
           const prev = snapshot.clipboard && now - snapshot.clipboard.at < CLIPBOARD_NOTE_MS ? snapshot.clipboard.n : 0;

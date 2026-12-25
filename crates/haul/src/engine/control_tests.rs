@@ -169,6 +169,7 @@ async fn deleting_goes_on_without_the_browser() {
     let told = tokio::time::timeout(Duration::from_secs(5), events.recv()).await;
     let changed = crate::events::Event::Changed {
         topic: Topic::Downloads,
+        view: None,
     };
     let told = told.expect("the UI is told").unwrap();
     assert_eq!(format!("{told:?}"), format!("{changed:?}"));

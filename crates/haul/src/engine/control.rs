@@ -7,7 +7,7 @@ use anyhow::Result;
 
 use super::{place, video, Engine};
 use crate::db::{self, status, Download};
-use crate::events::Topic;
+use crate::events::{Topic, View};
 use crate::util::now_ms;
 
 impl Engine {
@@ -112,6 +112,21 @@ impl Engine {
         self.events.changed(Topic::Downloads);
         self.wake();
         Ok(())
+    }
+
+    /// Tells the list a download is in. Not always the queue: a failed link of the Linksammler can
+    /// be started on its own (`resume`).
+    pub(super) async fn download_changed(&self, id: i64) {
+        let collector = sqlx::query_scalar(
+            "SELECT p.collector FROM packages p JOIN downloads d ON d.package_id = p.id WHERE d.id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&self.db)
+        .await;
+        match collector {
+            Ok(Some(collector)) => self.events.list_changed(View::of(collector)),
+            _ => self.events.changed(Topic::Downloads), // removed meanwhile
+        }
     }
 
     pub async fn ids_with_status(&self, statuses: &[&str]) -> Result<Vec<i64>> {
@@ -230,12 +245,19 @@ impl Engine {
         self.forget_parts(&done).await
     }
 
-    pub async fn clear_finished(&self) -> Result<()> {
-        let ids = self.ids_with_status(&[status::FINISHED]).await?;
+    /// Takes finished downloads out of the list; `only`: those of these, else all.
+    pub async fn clear_finished(&self, only: Option<&[i64]>) -> Result<()> {
+        let mut ids = self.ids_with_status(&[status::FINISHED]).await?;
+        if let Some(only) = only {
+            let only: HashSet<_> = only.iter().collect();
+            ids.retain(|id| only.contains(id));
+        }
         self.delete(&ids).await
     }
 }
 
+#[cfg(test)]
+mod list_tests;
 #[cfg(test)]
 #[path = "control_tests.rs"]
 mod tests;
