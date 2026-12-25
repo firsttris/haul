@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRAW_ALL, drawnRows } from './rows';
+import { DRAW_ALL, drawnRows, OVERSCAN } from './rows';
 
 describe('drawnRows', () => {
   const range = (count: number) => drawnRows({ startIndex: 20, endIndex: 30, overscan: 10, count });
@@ -15,7 +15,9 @@ describe('drawnRows', () => {
   });
 
   it('counts the other lists on the page too: fifty short ones are as slow as a long one', () => {
-    const rows = drawnRows({ startIndex: 0, endIndex: 0, overscan: 10, count: 50 }, 2500);
-    expect(rows).toHaveLength(11);
+    const start = { startIndex: 0, endIndex: 0, overscan: OVERSCAN };
+    expect(drawnRows({ ...start, count: 50 }, true)).toHaveLength(11);
+    // Not worth following the window for
+    expect(drawnRows({ ...start, count: OVERSCAN }, true)).toHaveLength(OVERSCAN);
   });
 });

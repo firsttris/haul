@@ -1076,13 +1076,6 @@ a {
 .list-row:first-child {
   border-top: 0;
 }
-/* The gap between the link grabber's packages belongs to the row, which is measured with it */
-.packages > .vrow {
-  padding-bottom: 20px;
-}
-.packages {
-  margin-bottom: -20px;
-}
 /* Alone in its .vrow (VirtualRows), but not the list's first */
 .list > .vrow:not(:first-child) > .list-row {
   border-top: 1px solid var(--line-soft);

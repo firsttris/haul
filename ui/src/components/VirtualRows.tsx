@@ -1,9 +1,6 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
-import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { drawnRows } from './rows';
-
-/** Rows drawn above and below the window, so that the keyboard finds the next one. */
-const OVERSCAN = 10;
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { drawnRows, drawnWhole, OVERSCAN } from './rows';
 
 /** Where the rows become taller (styles.css). */
 const NARROW = '(max-width: 760px)';
@@ -14,20 +11,31 @@ type Props<T> = {
   /** The height of a usual row on a wide and on a narrow window, until it has been measured. */
   height: { wide: number; narrow: number };
   render: (item: T, index: number) => ReactNode;
-  /** The rows of all lists on the page, if there is more than this one. */
-  onPage?: number;
+  /** The page has more lists, and too many rows in all of them together. */
+  crowded?: boolean;
 };
 
 /** The rows of a list that the page scrolls. Of a long one only those in sight are drawn, the
  *  rest is empty space of their height. Short and long ones alike go through here: a list that
  *  grows must keep its rows, and with them the focus. */
-export function VirtualRows<T>({ items, rowKey, height, render, onPage }: Props<T>) {
+export function VirtualRows<T>({ items, rowKey, height, render, crowded }: Props<T>) {
   const top = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
-  // Whatever is above the list can grow or go: looked at after every drawing.
-  useLayoutEffect(() => {
-    if (top.current) setOffset(Math.round(top.current.getBoundingClientRect().top + window.scrollY));
-  });
+  // Drawn whole, a list does not need to know where it is: hundreds of short ones would be drawn again.
+  const whole = drawnWhole(items.length, crowded);
+  const measure = useCallback(() => {
+    if (top.current && !whole) setOffset(Math.round(top.current.getBoundingClientRect().top + window.scrollY));
+  }, [whole]);
+  // Whatever is above the list can grow or go: looked at after every drawing, and when the page
+  // changes its height without this list being drawn again.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    if (whole) return;
+    const page = new ResizeObserver(measure);
+    const main = top.current?.closest('main'); // the body stays as high as the window
+    if (main) page.observe(main);
+    return () => page.disconnect();
+  }, [measure, whole]);
   const estimate = window.matchMedia(NARROW).matches ? height.narrow : height.wide;
   const keyOf = useRef(rowKey);
   keyOf.current = rowKey;
@@ -39,7 +47,7 @@ export function VirtualRows<T>({ items, rowKey, height, render, onPage }: Props<
     estimateSize: () => estimate,
     getItemKey,
     overscan: OVERSCAN,
-    rangeExtractor: (range) => drawnRows(range, onPage),
+    rangeExtractor: (range) => drawnRows(range, crowded),
     scrollMargin: offset,
   });
   const drawn = rows.getVirtualItems();

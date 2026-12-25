@@ -1,14 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { type Package, post } from '../api';
 import { CollectedPackage, startPackage } from '../components/CollectedPackage';
 import { loadCollapsed, pruneCollapsed, saveCollapsed, toggled } from '../components/collapsed';
 import { IconPlay } from '../components/icons';
 import { PageHeader, usePackages } from '../components/Layout';
 import { ProxyPicker } from '../components/ProxyPicker';
+import { DRAW_ALL } from '../components/rows';
 import { loadUnchecked, pruneUnchecked, saveUnchecked, startChecked, type Unchecked } from '../components/unchecked';
-import { VirtualRows } from '../components/VirtualRows';
 import * as m from '../paraglide/messages';
 
 function AddLinksForm() {
@@ -103,6 +103,9 @@ function AddLinksForm() {
   );
 }
 
+/** Nothing unchecked, the same for every package. */
+const none = new Set<number>();
+
 export function CollectorPage() {
   const { data: packages = [], isSuccess } = usePackages('collector');
   // Kept in this browser, so a reload does not check everything again.
@@ -116,7 +119,7 @@ export function CollectorPage() {
     setUnchecked((prev) => pruneUnchecked(prev, packages));
     setCollapsed((prev) => pruneCollapsed(prev, packages));
   }, [isSuccess, packages]);
-  const uncheckedOf = (p: Package) => unchecked.get(p.id) ?? new Set<number>();
+  const uncheckedOf = (p: Package) => unchecked.get(p.id) ?? none;
   const someUnchecked = packages.some((p) => p.downloads.some((d) => uncheckedOf(p).has(d.id)));
   const startAll = useMutation({
     // Only what was started is forgotten: a package left out stays unchecked.
@@ -124,13 +127,9 @@ export function CollectorPage() {
   });
   const allCollapsed = packages.every((p) => collapsed.has(p.id));
   const links = packages.reduce((n, p) => n + p.downloads.length, 0);
-  // Of the usual package, until it has been measured: its head and fields, and the rows of its files.
-  const openLinks = packages.reduce((n, p) => n + (collapsed.has(p.id) ? 0 : p.downloads.length), 0);
-  const openShare = packages.filter((p) => !collapsed.has(p.id)).length / packages.length;
-  const height = {
-    wide: Math.round(96 + openShare * 240 + (openLinks / packages.length) * 69),
-    narrow: Math.round(120 + openShare * 300 + (openLinks / packages.length) * 93),
-  };
+  // The same functions every time: a card is drawn again only for its own change.
+  const onUnchecked = useCallback((id: number, s: Set<number>) => setUnchecked((prev) => new Map(prev).set(id, s)), []);
+  const onToggle = useCallback((id: number) => setCollapsed((prev) => toggled(prev, id)), []);
   return (
     <>
       <PageHeader title={m.collector_title()} subtitle={m.collector_subtitle({ packages: packages.length, links })}>
@@ -156,23 +155,17 @@ export function CollectorPage() {
             </button>
           </div>
         )}
-        <div className="packages">
-          <VirtualRows
-            items={packages}
-            rowKey={(p) => p.id}
-            height={height}
-            render={(p) => (
-              <CollectedPackage
-                pkg={p}
-                links={links}
-                unchecked={uncheckedOf(p)}
-                setUnchecked={(s) => setUnchecked((prev) => new Map(prev).set(p.id, s))}
-                open={!collapsed.has(p.id)}
-                onToggle={() => setCollapsed((prev) => toggled(prev, p.id))}
-              />
-            )}
+        {packages.map((p) => (
+          <CollectedPackage
+            key={p.id}
+            pkg={p}
+            crowded={links > DRAW_ALL}
+            unchecked={uncheckedOf(p)}
+            onUnchecked={onUnchecked}
+            open={!collapsed.has(p.id)}
+            onToggle={onToggle}
           />
-        </div>
+        ))}
       </div>
     </>
   );
