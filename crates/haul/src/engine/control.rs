@@ -1,6 +1,7 @@
 //! Starting, pausing, resuming and deleting downloads.
 
 use std::collections::HashSet;
+use std::path::Path;
 
 use anyhow::Result;
 
@@ -154,23 +155,79 @@ impl Engine {
         sqlx::query("DELETE FROM packages WHERE NOT EXISTS (SELECT 1 FROM downloads d WHERE d.package_id = packages.id)")
             .execute(&mut *tx)
             .await?;
+        // Written down until their files are gone: the server may be killed before.
+        let unfinished = gone.iter().filter(|d| d.status != status::FINISHED);
+        let mut left = Vec::new();
+        for d in unfinished {
+            // It may be on its way into the package folder: now, or when the server stopped.
+            let pkg = packages.iter().find(|p| p.id == d.package_id);
+            let copy = pkg
+                .filter(|_| d.bytes_done > 0)
+                .map(|p| (p, place::partial(&self.download_dir(p, d), d.id)));
+            sqlx::query("INSERT INTO deleted_parts(download_id, copy) VALUES (?, ?)")
+                .bind(d.id)
+                .bind(copy.as_ref().and_then(|(_, copy)| copy.to_str()))
+                .execute(&mut *tx)
+                .await?;
+            left.push((d.id, copy));
+        }
         tx.commit().await?;
         self.events.changed(Topic::Downloads);
         self.stop_workers(ids).await;
-        for d in gone.iter().filter(|d| d.status != status::FINISHED) {
-            let _ = tokio::fs::remove_file(self.tmp_path(d.id)).await;
-            video::remove_work(self, d.id).await;
-            // It may have been on its way into the package folder: now, or when the server stopped.
-            let pkg = packages.iter().find(|p| p.id == d.package_id);
-            if let Some(pkg) = pkg.filter(|_| d.bytes_done > 0) {
-                let copy = place::partial(&self.download_dir(pkg, d), d.id);
-                let _ = tokio::fs::remove_file(&copy).await;
-                self.remove_empty_folders(pkg, &[&copy]).await;
+        let mut done = Vec::new();
+        for (id, copy) in &left {
+            let file = copy.as_ref().map(|(_, copy)| copy.as_path());
+            if self.remove_files(*id, file).await {
+                done.push(*id);
+            }
+            if let Some((pkg, copy)) = copy {
+                self.remove_empty_folders(pkg, &[copy]).await;
             }
         }
+        self.forget_parts(&done).await?;
         self.check_queue_end().await;
         self.events.changed(Topic::Downloads);
         Ok(())
+    }
+
+    /// Removes what a deleted download has loaded so far, `copy` too. Returns whether all is gone.
+    async fn remove_files(&self, id: i64, copy: Option<&Path>) -> bool {
+        video::remove_work(self, id).await;
+        let part = self.tmp_path(id);
+        let mut gone = !place::is_taken(&video::work_dir(self, id)).await;
+        for file in [Some(part.as_path()), copy].into_iter().flatten() {
+            let _ = tokio::fs::remove_file(file).await;
+            gone &= !place::is_taken(file).await;
+        }
+        gone
+    }
+
+    async fn forget_parts(&self, ids: &[i64]) -> Result<()> {
+        sqlx::query(
+            "DELETE FROM deleted_parts WHERE download_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(serde_json::to_string(ids)?)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    /// Removes the files of deleted downloads that are still there: the server was killed while
+    /// they were deleted. Only what is written down, as another Haul may use the same folder.
+    pub async fn remove_left_parts(&self) -> Result<()> {
+        let left: Vec<(i64, Option<String>)> =
+            sqlx::query_as("SELECT download_id, copy FROM deleted_parts")
+                .fetch_all(&self.db)
+                .await?;
+        let mut done = Vec::new();
+        for (id, copy) in left {
+            let gone = self.remove_files(id, copy.as_deref().map(Path::new)).await;
+            tracing::info!(id, gone, "files of a deleted download");
+            if gone {
+                done.push(id);
+            }
+        }
+        self.forget_parts(&done).await
     }
 
     pub async fn clear_finished(&self) -> Result<()> {

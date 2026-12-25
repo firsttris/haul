@@ -22,7 +22,7 @@ fn content(from: usize, to: usize) -> Vec<u8> {
 }
 
 /// Each answer breaks off after `bytes`; with `expires`, an attempt gets a piece of the file and is
-/// then refused (an attempt asks twice, for the look at the file too; the first one once).
+/// then refused.
 #[derive(Clone, Copy)]
 struct Server {
     bytes: usize,
@@ -33,7 +33,7 @@ struct Server {
 async fn load(server: Server, retries: u32) -> (Arc<Engine>, tempfile::TempDir, i64) {
     let asked = Arc::new(AtomicUsize::new(0));
     let file = get(move |headers: HeaderMap| async move {
-        if asked.fetch_add(1, Ordering::SeqCst) % 3 == 1 && server.expires {
+        if asked.fetch_add(1, Ordering::SeqCst) % 2 == 1 && server.expires {
             let refused = Response::builder().status(StatusCode::FORBIDDEN);
             return refused.body(Body::empty()).unwrap();
         }
@@ -197,7 +197,7 @@ fn refused() -> Response {
 /// What one attempt loads, the next throws away.
 #[tokio::test(flavor = "multi_thread")]
 async fn two_servers_in_turn_one_without_ranges_end_it() {
-    let answer = |n, headers: &HeaderMap| match n % 4 {
+    let answer = |n, headers: &HeaderMap| match n % 3 {
         1 => refused(),
         2 => piece(headers, SIZE, false),
         _ => piece(headers, SIZE, true),
@@ -210,7 +210,8 @@ async fn two_servers_in_turn_one_without_ranges_end_it() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn another_size_each_time_ends_it() {
-    let answer = |n, headers: &HeaderMap| match n % 2 {
+    // It asks from where it stopped, then from the start, and is refused the next piece.
+    let answer = |n, headers: &HeaderMap| match n % 3 {
         1 => refused(),
         _ => piece(headers, SIZE + n, true),
     };

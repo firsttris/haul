@@ -101,7 +101,16 @@ impl Seg {
     }
 }
 
-/// Plans a fresh download and saves the plan.
+/// What was loaded no longer counts.
+pub async fn forget(db: &sqlx::SqlitePool, id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM segments WHERE download_id = ?")
+        .bind(id)
+        .execute(db)
+        .await
+        .map(|_| ())
+}
+
+/// Plans a fresh download, whose old plan is forgotten, and saves the plan.
 pub async fn plan(
     engine: &Engine,
     id: i64,
@@ -110,10 +119,6 @@ pub async fn plan(
     conns: u64,
 ) -> Result<Vec<Arc<Seg>>, Failure> {
     let mut tx = engine.db.begin().await?;
-    sqlx::query("DELETE FROM segments WHERE download_id = ?")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
     let mut segs = Vec::new();
     for (idx, (start, end)) in plan_segments(total, ranges, conns).into_iter().enumerate() {
         let seg = Seg::new(idx as i64, start, end, 0);

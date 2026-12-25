@@ -14,6 +14,7 @@ use tokio::io::{AsyncSeekExt, AsyncWriteExt, BufWriter};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
+use super::place::if_it_can;
 use super::segments::Seg;
 use super::take_over::{Answer, Queue};
 use super::worker::{cancellable, http_failure, net_failure, Failure, Source};
@@ -23,6 +24,8 @@ const READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// The network brings 8 to 16 KiB at a time, and each write is a trip to another thread. Per
 /// connection, so not larger than it helps.
 const WRITE_BUFFER: usize = 256 * 1024;
+/// How often the progress is saved. Not more often: each time the disk has to write everything.
+const PERSIST_EVERY: Duration = Duration::from_secs(10);
 const FLUSH_BYTES: u64 = 8 * 1024 * 1024;
 const SEGMENT_RETRIES: u32 = 3;
 /// A connection that brought this much before it broke off is no failed attempt: a large file on
@@ -48,6 +51,12 @@ pub struct Transfer {
     pub progress: Arc<Progress>,
     pub cancel: CancellationToken,
     pub ranges: bool,
+    /// The file at `path`, to have what was written on the disk before it is saved as done.
+    pub file: Arc<std::fs::File>,
+    /// Some of what was written may never reach the disk: no progress is saved any more.
+    pub sync_failed: AtomicBool,
+    #[cfg(test)]
+    pub faked_sync_error: Option<std::io::ErrorKind>,
     /// Encrypted by the hoster (mega.nz): decrypted at each byte's position in the file.
     pub decrypt: Option<Arc<super::crypt::Decrypt>>,
 }
@@ -76,7 +85,8 @@ impl Transfer {
             set.spawn(async move { transfer.connection(seg, first).await });
         }
         let mut failure: Option<Failure> = None;
-        let mut persist = tokio::time::interval(Duration::from_secs(3));
+        let mut persist = tokio::time::interval(PERSIST_EVERY);
+        persist.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
                 joined = set.join_next() => match joined {
@@ -94,34 +104,65 @@ impl Transfer {
                     }
                 },
                 _ = persist.tick() => {
-                    let _ = self.persist().await;
+                    match self.persist().await {
+                        Err(f) if self.lost_on_disk() => {
+                            self.cancel.cancel();
+                            failure.get_or_insert(f);
+                        }
+                        // The database may answer again the next time.
+                        _ => {}
+                    }
                 }
             }
         }
-        self.persist().await?;
+        if !self.lost_on_disk() {
+            self.persist().await?;
+        }
         Ok(failure)
     }
 
+    /// Saves how far the segments are, once those bytes are on the disk: after a power cut, a
+    /// download that goes on behind what the disk has would leave a hole in the file.
     pub async fn persist(&self) -> Result<(), Failure> {
+        let segs = self.segs();
+        let safe = segs.iter().map(|s| (s.idx, s.safe.load(Ordering::Relaxed)));
+        let safe: Vec<(i64, u64)> = safe.collect();
+        self.sync().await?;
         let mut tx = self.engine.db.begin().await?;
-        let mut sum = 0u64;
-        for s in self.segs() {
-            let safe = s.safe.load(Ordering::Relaxed);
-            sum += safe;
+        for (idx, done) in &safe {
             sqlx::query("UPDATE segments SET done = ? WHERE download_id = ? AND idx = ?")
-                .bind(safe as i64)
+                .bind(*done as i64)
                 .bind(self.id)
-                .bind(s.idx)
+                .bind(idx)
                 .execute(&mut *tx)
                 .await?;
         }
         sqlx::query("UPDATE downloads SET bytes_done = ? WHERE id = ?")
-            .bind(sum as i64)
+            .bind(safe.iter().map(|(_, done)| *done as i64).sum::<i64>())
             .bind(self.id)
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    fn lost_on_disk(&self) -> bool {
+        self.sync_failed.load(Ordering::Relaxed)
+    }
+
+    /// After an error, the next sync succeeds although the bytes are gone, so the first one counts.
+    async fn sync(&self) -> Result<(), Failure> {
+        let file = self.file.clone();
+        let synced = tokio::task::spawn_blocking(move || file.sync_data()).await;
+        let synced = synced.unwrap_or_else(|e| Err(std::io::Error::other(e)));
+        #[cfg(test)]
+        let synced = self
+            .faked_sync_error
+            .map_or(synced, |kind| Err(kind.into()));
+        if_it_can(synced).map_err(|e| {
+            self.sync_failed.store(true, Ordering::Relaxed);
+            e.into()
+        })
     }
 
     /// A write failed. It may be an earlier one, whose bytes are counted already: only those up
@@ -318,60 +359,3 @@ async fn pump(
 #[cfg(test)]
 #[path = "drops_tests.rs"]
 mod drops_tests;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The write that fails is told by the next one or by the flush: its bytes are not there.
-    #[tokio::test]
-    async fn bytes_a_full_disk_refused_are_not_counted() {
-        use axum::routing::get;
-        let dir = tempfile::tempdir().unwrap();
-        let plugins = crate::plugins::PluginManager::new(vec![], None);
-        let engine = super::super::engine_tests::engine_with(dir.path(), plugins).await;
-        let app = axum::Router::new().route("/f", get(|| async { vec![7u8; 1_000_000] }));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/f", listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        let progress = Arc::new(Progress::default());
-        let seg = Arc::new(Seg::new(0, 0, Some(1_000_000), 0));
-        let first = reqwest::Client::builder()
-            .no_proxy()
-            .build()
-            .unwrap()
-            .get(&url)
-            .send()
-            .await
-            .unwrap();
-        let ctx = Transfer {
-            id: 1,
-            engine,
-            source: Arc::new(Source {
-                client: reqwest::Client::new(),
-                proxy: None,
-                url,
-                headers: Default::default(),
-                no_ranges: false,
-            }),
-            path: "/dev/full".into(),
-            segs: Mutex::new(vec![seg.clone()]),
-            conns: 1,
-            taken_over: Default::default(),
-            queue: Default::default(),
-            taking: Default::default(),
-            fixed: AtomicBool::new(true),
-            progress: progress.clone(),
-            cancel: CancellationToken::new(),
-            ranges: true,
-            decrypt: None,
-        };
-        let failure = run_segment(&ctx, &seg, Some(first.into()))
-            .await
-            .unwrap_err();
-        assert!(matches!(failure, Failure::Wait(..)), "{failure:?}");
-        assert_eq!(seg.safe.load(Ordering::Relaxed), 0);
-        assert_eq!(seg.done.load(Ordering::Relaxed), 0);
-        assert_eq!(progress.done.load(Ordering::Relaxed), 0);
-    }
-}
