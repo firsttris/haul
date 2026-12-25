@@ -35,6 +35,8 @@ impl Engine {
             let _ = tokio::time::timeout(Duration::from_secs(10), w.wait_for(|x| *x)).await;
         }
         self.extractions.ended().await;
+        // Until their packages told that they are finished.
+        self.script_state.completed().await;
         self.scripts.saved().await;
         self.notifier.flush().await;
     }

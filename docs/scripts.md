@@ -147,6 +147,8 @@ and `TMPDIR` are passed on, so `APP_SECRET` and the other settings of Haul stay 
   still wait when Haul stops run after the next start. A script that was already running is not started
   again. The other events are not kept: they describe a moment that has passed, and a script that turns
   the machine off on `queue.finished` would do so right after the start.
+  If Haul is killed (`kill -9`, a power cut, a container that gets no time to stop) in the moment between
+  the end of a download or extraction and the note of its event, that event does not come.
 - With a **time limit**, 5 minutes by default (**Settings → Integration → Scripts**, 1 second to 24 hours). When it is
   over, the script **and everything it started** (its whole process group) is killed.
 - stdin is closed after the JSON; a script that never reads it is fine. Output after the end of the

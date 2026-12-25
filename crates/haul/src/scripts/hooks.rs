@@ -6,11 +6,15 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use super::{Event, Payload};
 use crate::captcha::Waiting;
 use crate::db::{self, status};
 use crate::engine::Engine;
+
+/// How long a stop waits for the packages that are being completed.
+const COMPLETE_TIME: Duration = Duration::from_secs(10);
 
 /// What the engine remembers to tell the events of a package and of the queue once, in memory:
 /// nothing of it is saved, and after a restart a package that goes on starts again.
@@ -76,6 +80,16 @@ impl State {
     /// `end_completing`. Counted before the task starts, or the worker could end first.
     pub fn begin_completing(&self) {
         self.completing.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Waits, not for ever, until no package is being completed.
+    pub async fn completed(&self) {
+        let completed = async {
+            while self.completing.load(Ordering::SeqCst) > 0 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let _ = tokio::time::timeout(COMPLETE_TIME, completed).await;
     }
 
     pub fn end_completing(&self) {

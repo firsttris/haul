@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use super::early_tests::{download, package};
 use super::engine_tests::engine_with;
 use super::script_tests::{appears, choose, script, settle, RECORD};
 use super::{extract, Engine};
@@ -264,4 +265,97 @@ async fn without_extraction_a_package_does_not_wait_for_volumes_of_another() {
     .await
     .expect("package.finished for the package whose files are all done");
     e.shutdown().await;
+}
+
+/// The queue waits for an extraction started by hand in the list; its package is deleted. That is
+/// an end as well.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_queue_ends_after_a_cancelled_extraction() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    script(dir.path(), &out, "end.sh", "touch \"$OUT/$HAUL_EVENT\"");
+    // An extractor that never ends.
+    let started = "[ $1 = l ] && exit\ntouch \"$OUT/started\"\nsleep 60";
+    script(dir.path(), dir.path(), "7z", started);
+    std::env::set_var("HAUL_7Z", dir.path().join("config/scripts/7z"));
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    choose(&e, "end.sh", true, "queue.finished").await;
+    let old = package(&e).await;
+    let folder = e.cfg.done_dir.join("Season");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("old.zip"), "zip").unwrap();
+    download(&e, old, "old.zip", status::FINISHED).await;
+    // The queue's last download has just ended.
+    let new = package(&e).await;
+    download(&e, new, "a.txt", status::FINISHED).await;
+    let pkg = db::get_package(&e.db, new).await.unwrap().unwrap();
+    let last = db::package_downloads(&e.db, new).await.unwrap().remove(0);
+    e.started_script_events(&pkg, &last);
+    let by_hand = tokio::spawn({
+        let e = e.clone();
+        async move { e.extract_package(old).await }
+    });
+    appears(dir.path().join("started")).await;
+    e.script_state.ended();
+    e.check_queue_end().await;
+    settle().await;
+    assert!(!out.join("queue.finished").exists());
+    e.delete(&e.package_ids(old).await.unwrap()).await.unwrap();
+    assert_eq!(by_hand.await.unwrap().unwrap(), extract::Extraction::Busy);
+    std::env::remove_var("HAUL_7Z");
+    appears(out.join("queue.finished")).await;
+    e.shutdown().await;
+}
+
+/// Haul stops when the last archive is just out and, with its downloads, the package is off the
+/// list: nothing would come back for `package.finished` after the start.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stop_right_after_the_extraction_does_not_lose_the_finish() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    script(dir.path(), dir.path(), "any.sh", "true");
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    choose(&e, "any.sh", true, "package.finished").await;
+    let settings = Settings {
+        delete_archives: true,
+        remove_archive_downloads: true,
+        ..e.settings()
+    };
+    e.update_settings(settings).await.unwrap();
+    let pkg = package_with_archive(&e, &seven, dir.path(), true).await;
+    // Taking the package off the list takes a while; Haul stops meanwhile.
+    sqlx::raw_sql(
+        "CREATE TABLE numbers AS WITH RECURSIVE c(n) AS
+             (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 2500) SELECT n FROM c;
+         CREATE TRIGGER slow AFTER DELETE ON packages
+             BEGIN SELECT SUM(a.n * b.n) FROM numbers a, numbers b; END",
+    )
+    .execute(&e.db)
+    .await
+    .unwrap();
+    let stop = tokio::spawn({
+        let e = e.clone();
+        async move {
+            appears(e.cfg.done_dir.join("Film/film.txt")).await;
+            e.shutdown().await;
+        }
+    });
+    e.script_state.begin_completing();
+    e.clone().on_download_finished(pkg).await;
+    e.script_state.end_completing();
+    stop.await.unwrap();
+    let saved: Vec<String> = sqlx::query_scalar("SELECT payload FROM script_events")
+        .fetch_all(&e.db)
+        .await
+        .unwrap();
+    assert!(
+        saved.len() == 1 && saved[0].contains("package.finished"),
+        "{saved:?}"
+    );
 }

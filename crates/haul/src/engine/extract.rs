@@ -258,7 +258,10 @@ impl Engine {
     /// Extracts the package's archives in its folder (see `package_sets`) and records the
     /// result on the package.
     pub async fn extract_package(&self, package_id: i64) -> Result<Extraction> {
-        self.extract_sets(package_id, Sets::All).await
+        let outcome = self.extract_sets(package_id, Sets::All).await;
+        // Also after one that was stopped: the queue may have waited for it.
+        self.check_queue_end().await;
+        outcome
     }
 
     /// Whether nothing is left for the extraction at the end of the package because its archives
@@ -294,6 +297,7 @@ impl Engine {
         Ok(())
     }
 
+    /// For the caller to do afterwards: [`Self::check_queue_end`].
     async fn extract_sets(&self, package_id: i64, which: Sets) -> Result<Extraction> {
         // An archive being extracted early ends first; none starts once this counts as running.
         let mut early_failed = self.early.lock().await;
@@ -328,7 +332,7 @@ impl Engine {
         if claimed.rows_affected() == 0 || attempts.job.cancelled() {
             return Ok(Extraction::Busy);
         }
-        let completing = self.script_state.completing();
+        let _completing = self.script_state.completing();
         drop(folder);
         drop(early_failed);
         self.events.changed(Topic::Downloads);
@@ -337,7 +341,9 @@ impl Engine {
         }
         let passwords = package_passwords(Some(&pkg));
         let mut errors = Vec::new();
+        let mut left = groups.len();
         for (dir, sets) in groups {
+            left -= 1;
             let rel = files::relative(&self.done_dir(), &dir);
             if let Err(e) = self
                 .extract_dir(
@@ -352,7 +358,8 @@ impl Engine {
             {
                 errors.push(format!("{e:#}"));
             }
-            if attempts.job.cancelled() {
+            let all_out = left == 0 && errors.is_empty();
+            if attempts.job.cancelled() && !(all_out && self.shutdown.is_cancelled()) {
                 // Deleted; or Haul ends, and `running` goes on after the restart.
                 return Ok(Extraction::Busy);
             }
@@ -363,16 +370,13 @@ impl Engine {
         drop(attempts);
         let error = (!errors.is_empty()).then(|| errors.join("\n"));
         self.store_outcome(package_id, error.as_deref()).await?;
-        let outcome = match error {
+        match error {
             Some(e) => {
                 self.package_script_event(Event::ExtractFailed, &pkg, Some(&e));
                 Err(anyhow!(e))
             }
             None => Ok(Extraction::Done),
-        };
-        drop(completing);
-        self.check_queue_end().await;
-        outcome
+        }
     }
 }
 
