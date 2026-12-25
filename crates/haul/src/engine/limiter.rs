@@ -67,15 +67,20 @@ mod tests {
     /// Servers send pieces of any size: the length of a TCP segment, or a bit over 4 KiB.
     #[tokio::test]
     async fn odd_pieces_get_the_whole_limit() {
-        for piece in [100, 1448, 4100] {
+        // Next to pieces of whole KiB, so a busy machine slows down both.
+        let load = async |piece: usize| {
             let l = Limiter::new(1000);
             l.consume(1000 * 1024).await;
             let t = Instant::now();
             for _ in 0..500 * 1024 / piece {
                 l.consume(piece).await;
             }
-            let ms = t.elapsed().as_millis();
-            assert!((450..600).contains(&ms), "{piece}: {ms} ms");
+            t.elapsed().as_secs_f64()
+        };
+        for piece in [100, 1448, 4100] {
+            let (odd, whole) = tokio::join!(load(piece), load(1024));
+            let ratio = odd / whole;
+            assert!((0.9..1.2).contains(&ratio), "{piece}: {odd} s, {whole} s");
         }
     }
 }
