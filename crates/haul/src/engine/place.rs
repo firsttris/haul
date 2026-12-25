@@ -1,6 +1,6 @@
 //! Puts a finished file into its folder: complete or not at all, and never over another file.
 
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -40,16 +40,21 @@ impl Placing {
         // under the real name. Always the same one for a download: its next try replaces it.
         let partial = partial(dir, id);
         let mut copy = Copy::default();
-        {
+        let renamed = {
             let _alone = self.0.lock().await;
             tokio::fs::create_dir_all(dir).await?;
             let free = free_name(to, taken).await?;
-            if tokio::fs::rename(from, &free).await.is_ok() {
-                return Ok(free);
+            let renamed = tokio::fs::rename(from, &free).await.is_ok();
+            if !renamed {
+                copy.to = Some(partial.clone());
+                // From now on the folder is not empty.
+                tokio::fs::File::create(&partial).await?;
             }
-            copy.to = Some(partial.clone());
-            // From now on the folder is not empty.
-            tokio::fs::File::create(&partial).await?;
+            renamed.then_some(free)
+        };
+        if let Some(free) = renamed {
+            sync_folder(dir).await;
+            return Ok(free);
         }
         let placed = async {
             copy_contents(from, &partial, copy.given_up.clone()).await?;
@@ -64,9 +69,10 @@ impl Placing {
             let _ = tokio::fs::remove_file(&partial).await;
             return placed;
         };
+        sync_folder(dir).await;
         match tokio::fs::remove_file(from).await {
             // It stays where it was, so the copy must not: the next try would find the name taken.
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(e) if e.kind() != ErrorKind::NotFound => {
                 let _ = tokio::fs::remove_file(to).await;
                 Err(e)
             }
@@ -103,6 +109,14 @@ impl Drop for Copy {
     }
 }
 
+/// Has the new name on the disk before the database says so or the original goes. As far as the
+/// file system can: the file is there either way.
+async fn sync_folder(dir: &Path) {
+    if let Ok(dir) = tokio::fs::File::open(dir).await {
+        let _ = dir.sync_all().await;
+    }
+}
+
 /// Whether something is there, a link to nowhere too.
 pub async fn is_taken(path: &Path) -> bool {
     tokio::fs::symlink_metadata(path).await.is_ok()
@@ -113,7 +127,7 @@ async fn free_name(to: &Path, taken: Taken) -> std::io::Result<PathBuf> {
         return Ok(to.to_path_buf());
     }
     if taken == Taken::Fail {
-        return Err(std::io::ErrorKind::AlreadyExists.into());
+        return Err(ErrorKind::AlreadyExists.into());
     }
     let name = to.file_name().unwrap_or_default().to_string_lossy();
     let (stem, ext) = match name.rsplit_once('.') {
@@ -129,6 +143,14 @@ async fn free_name(to: &Path, taken: Taken) -> std::io::Result<PathBuf> {
     unreachable!()
 }
 
+/// The result of a sync; a file system that has none is no error.
+pub fn if_it_can(synced: std::io::Result<()>) -> std::io::Result<()> {
+    match synced {
+        Err(e) if matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported) => Ok(()),
+        synced => synced,
+    }
+}
+
 /// Copies the bytes only. `fs::copy` also sets the source's mode on the copy, and a ZFS dataset
 /// with NFSv4 ACLs (TrueNAS, `aclmode=restricted`) refuses every chmod with EPERM, even to root.
 /// The copy gets the mode of any new file in its folder instead.
@@ -141,10 +163,11 @@ async fn copy_contents(from: &Path, to: &Path, given_up: Arc<AtomicBool>) -> std
         // which shares the blocks where the file system can.
         while std::io::copy(&mut (&source).take(PIECE), &mut target)? > 0 {
             if given_up.load(Ordering::Relaxed) {
-                return Err(std::io::ErrorKind::Interrupted.into());
+                return Err(ErrorKind::Interrupted.into());
             }
         }
-        Ok(())
+        // The original goes next.
+        if_it_can(target.sync_all())
     })
     .await
     .map_err(std::io::Error::other)?
@@ -187,10 +210,7 @@ mod tests {
             std::fs::write(path("new"), "new").unwrap();
             let (from, to) = (path("new"), path(name));
             let failed = placing.place(1, &from, &to, Taken::Fail).await;
-            assert_eq!(
-                failed.unwrap_err().kind(),
-                std::io::ErrorKind::AlreadyExists
-            );
+            assert_eq!(failed.unwrap_err().kind(), ErrorKind::AlreadyExists);
             let placed = placing.place(1, &from, &to, Taken::Rename).await;
             assert_eq!(placed.unwrap(), path(next));
             assert_eq!(std::fs::read_to_string(path(name)).unwrap(), "old");

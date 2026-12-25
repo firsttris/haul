@@ -198,9 +198,10 @@ fit are asked the same way. A question waits a limited time and then counts as u
 
 If the server supports range requests and the size is known, the file is split into segments of at
 least 4 MiB. Their number is the setting *Connections per file*, capped by the plugin's limit for
-that hoster. Each segment writes at its own offset into the same `.part` file. Progress is flushed
-every 8 MiB and saved in the `segments` table, so a pause, a restart or a crash loses at most that
-much.
+that hoster. Each segment writes at its own offset into the same `.part` file. Every 10
+seconds and at a pause or stop, the file is synced to the disk and then the progress is saved in the
+`segments` table, in that order: a crash or a power cut loses at most those seconds, and never leaves
+a hole in the file. A finished file, too, is on the disk before the database says so.
 
 A connection that is done with its segment takes over the second half of the one with the most left, if
 that is at least 8 MiB (`engine/take_over.rs`). It asks the server first and splits the segment only

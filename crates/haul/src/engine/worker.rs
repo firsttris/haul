@@ -531,15 +531,15 @@ async fn execute(
         .connections_per_file
         .min(max_conns.unwrap_or(u32::MAX))
         .max(1);
+    let file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(!reuse)
+        .open(&path)
+        .await?;
     let segs: Vec<Arc<Seg>> = if reuse {
         existing.iter().map(|s| Arc::new(Seg::stored(s))).collect()
     } else {
-        let file = tokio::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&path)
-            .await?;
         if let Some(t) = total {
             file.set_len(t).await?;
         }
@@ -594,6 +594,10 @@ async fn execute(
         progress: progress.clone(),
         cancel: cancel.child_token(),
         ranges,
+        file: Arc::new(file.into_std().await),
+        sync_failed: AtomicBool::new(false),
+        #[cfg(test)]
+        faked_sync_error: None,
         decrypt: decrypt.clone(),
     });
     let failure = transfer.run(first).await?;

@@ -210,7 +210,10 @@ pub(super) async fn run(
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| d.name.clone());
-            let size = tokio::fs::metadata(&file).await?.len();
+            // On the disk before the download counts as finished, as far as the file system can.
+            let written = tokio::fs::File::open(&file).await?;
+            let _ = written.sync_all().await;
+            let size = written.metadata().await?.len();
             finish_file(engine, d, pkg, &file, name, size).await
         }
         _ => Err(failure(&errors)),
