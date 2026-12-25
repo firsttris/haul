@@ -449,10 +449,24 @@ async fn execute(
         None => None,
     };
 
-    // 2. Probe: size, range support, file name.
-    let resp = cancellable(cancel, source.get(0, None).send())
-        .await?
-        .map_err(|e| net_failure(e, source.proxy.as_deref()))?;
+    // 2. Probe: size, range support, file name. The answer is the first connection too, so a
+    //    download that goes on asks from where that one is needed.
+    let path = engine.tmp_path(id);
+    let existing: Vec<Segment> = sqlx::query_as(
+        "SELECT idx, start, \"end\", done FROM segments WHERE download_id = ? ORDER BY idx",
+    )
+    .bind(id)
+    .fetch_all(&engine.db)
+    .await?;
+    let file_len = tokio::fs::metadata(&path).await.map(|m| m.len()).ok();
+    let known = d.size.map(|s| s as u64);
+    let from = if known.is_some() && known == file_len {
+        let missing = existing.iter().map(Seg::stored).find(|s| !s.is_done());
+        missing.map_or(0, |s| s.pos())
+    } else {
+        0
+    };
+    let (resp, from) = first_answer(&source, from, known, cancel).await?;
     if !resp.status().is_success() {
         return Err(http_failure(resp.status()));
     }
@@ -516,15 +530,7 @@ async fn execute(
     let ranges = probe.ranges && total.is_some();
 
     // 3. Segments: reuse persisted ones to resume, otherwise plan fresh.
-    let path = engine.tmp_path(id);
     tokio::fs::create_dir_all(&engine.cfg.tmp_dir).await?;
-    let existing: Vec<Segment> = sqlx::query_as(
-        "SELECT idx, start, \"end\", done FROM segments WHERE download_id = ? ORDER BY idx",
-    )
-    .bind(id)
-    .fetch_all(&engine.db)
-    .await?;
-    let file_len = tokio::fs::metadata(&path).await.map(|m| m.len()).ok();
     let reuse =
         ranges && !existing.is_empty() && d.size.map(|s| s as u64) == total && file_len == total;
     if let Some(size) = total {
@@ -572,21 +578,14 @@ async fn execute(
     }
     start_loading(engine, &d, &name, total, already).await?;
 
-    // 4. Transfer. Without range support the probe response is the download itself.
-    // The probe asked for `bytes=0-`: without range support, or when a fresh download uses a
-    // single connection, it already is the whole transfer. Some hosters (ddownload) allow only
-    // one connection per file, so a second request would be refused.
-    let fresh_single = segs.len() == 1 && segs[0].pos() == 0;
-    // Bytes of another place are not the start of the file.
-    let odd = resp.status() == StatusCode::PARTIAL_CONTENT && !is_range_from(&resp, 0);
-    let first = if !ranges || (fresh_single && !odd) {
-        Some(resp)
-    } else {
-        // Closed before the segments connect: kept open, it would be one connection more than
-        // the hoster allows (free servers often allow one).
-        drop(resp);
-        None
-    };
+    // 4. Transfer. The probe asked for all from `from` on: it is the answer for the first segment
+    // that is not done, which stops at its own end. Some hosters (ddownload) allow only one
+    // connection per file, or count the requests of a link.
+    let next = segs.iter().find(|s| !s.is_done()).map(|s| s.pos());
+    let fits = resp.status() != StatusCode::PARTIAL_CONTENT || is_range_from(&resp, from);
+    // Bytes of another place are dropped before the segments connect: kept open, that would be
+    // one connection more than the hoster allows (free servers often allow one).
+    let first = (!ranges || (fits && next == Some(from))).then_some(resp);
     let transfer = Arc::new(Transfer {
         id,
         engine: engine.clone(),
@@ -634,6 +633,36 @@ async fn execute(
     }
 
     complete(engine, &d, pkg, name, written, cancel, progress).await
+}
+
+/// The server's answer from `from` on, or from the start if that one is of no use for a file of
+/// `size` bytes, and where it starts.
+async fn first_answer(
+    source: &Source,
+    from: u64,
+    size: Option<u64>,
+    cancel: &CancellationToken,
+) -> Result<(Response, u64), Failure> {
+    let ask = async |from| {
+        cancellable(cancel, source.get(from, None).send())
+            .await?
+            .map_err(|e| net_failure(e, source.proxy.as_deref()))
+    };
+    let resp = ask(from).await?;
+    let same_file = || {
+        let total = probe_from(&resp).size.map(|s| s as u64);
+        is_range_from(&resp, from) && total == size
+    };
+    match resp.status() {
+        // The file has changed, or the server counts in its own way.
+        StatusCode::RANGE_NOT_SATISFIABLE if from > 0 => {}
+        StatusCode::PARTIAL_CONTENT if from > 0 && !same_file() => {}
+        StatusCode::PARTIAL_CONTENT => return Ok((resp, from)),
+        // Without ranges it is the whole file.
+        _ => return Ok((resp, 0)),
+    }
+    drop(resp);
+    Ok((ask(0).await?, 0))
 }
 
 /// The size of the file, if all of it was loaded by an attempt before this one.
@@ -818,6 +847,10 @@ pub(super) fn has_extension(name: &str) -> bool {
             && ext.chars().all(|c| c.is_ascii_alphanumeric())
     })
 }
+
+#[cfg(test)]
+#[path = "first_answer_tests.rs"]
+mod first_answer_tests;
 
 #[cfg(test)]
 #[path = "complete_tests.rs"]

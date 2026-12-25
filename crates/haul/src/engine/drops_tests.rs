@@ -22,7 +22,7 @@ fn content(from: usize, to: usize) -> Vec<u8> {
 }
 
 /// Each answer breaks off after `bytes`; with `expires`, an attempt gets a piece of the file and is
-/// then refused (an attempt asks twice, for the look at the file too; the first one once).
+/// then refused.
 #[derive(Clone, Copy)]
 struct Server {
     bytes: usize,
@@ -33,7 +33,7 @@ struct Server {
 async fn load(server: Server, retries: u32) -> (Arc<Engine>, tempfile::TempDir, i64) {
     let asked = Arc::new(AtomicUsize::new(0));
     let file = get(move |headers: HeaderMap| async move {
-        if asked.fetch_add(1, Ordering::SeqCst) % 3 == 1 && server.expires {
+        if asked.fetch_add(1, Ordering::SeqCst) % 2 == 1 && server.expires {
             let refused = Response::builder().status(StatusCode::FORBIDDEN);
             return refused.body(Body::empty()).unwrap();
         }
