@@ -85,3 +85,26 @@ async fn the_proxy_gets_the_login_as_entered() {
     assert!(head.contains(&basic(":pw")), "{head}");
     assert!(!ask(plain, None, None).await.contains("proxy-authorization"));
 }
+
+/// Left over from another address, it would go to the present one.
+#[tokio::test]
+async fn a_password_that_was_never_sent_goes_with_the_update() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = crate::auth::tests::app_from(dir.path(), |_| {}).await;
+    let e = &app.engine;
+    sqlx::query(
+        "INSERT INTO proxies(name, url, username, password, created_at) VALUES
+         ('a', 'http://vpn:1', NULL, 'old', 0), ('b', 'http://me@vpn:2', '', 'old', 0),
+         ('c', 'http://vpn:3', 'me', 'used', 0)",
+    )
+    .execute(&e.db)
+    .await
+    .unwrap();
+    let migration = include_str!("../../migrations/0017_unused_proxy_passwords.sql");
+    sqlx::raw_sql(migration).execute(&e.db).await.unwrap();
+    let left: Vec<Option<String>> = sqlx::query_scalar("SELECT password FROM proxies ORDER BY id")
+        .fetch_all(&e.db)
+        .await
+        .unwrap();
+    assert_eq!(left, [None, None, Some("used".to_string())]);
+}
