@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 
 use crate::api::{ApiError, ApiResult, App};
+use crate::auth::Person;
 use crate::crypto::SecretBox;
 use crate::db::Db;
 use crate::engine::Engine;
@@ -269,6 +270,7 @@ struct Input {
 
 async fn create(
     State(app): State<Arc<App>>,
+    _: Person,
     Json(i): Json<Input>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let e = &app.engine;
@@ -304,6 +306,7 @@ async fn create(
 
 async fn update(
     State(app): State<Arc<App>>,
+    _: Person,
     Path(id): Path<i64>,
     Json(i): Json<Input>,
 ) -> ApiResult<StatusCode> {
@@ -352,7 +355,11 @@ async fn update(
 
 /// Deleting a profile leaves its packages pointing at it: their downloads then stop with a
 /// clear error instead of going out directly. A default pointing at it is cleared.
-async fn delete(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+async fn delete(
+    State(app): State<Arc<App>>,
+    _: Person,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
     let e = &app.engine;
     let gone = sqlx::query("DELETE FROM proxies WHERE id = ?")
         .bind(id)
@@ -361,20 +368,15 @@ async fn delete(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<S
     if gone.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    let mut settings = e.settings();
-    if settings.default_proxy == Some(id) {
-        settings.default_proxy = None;
-        e.update_settings(settings).await?;
-    }
+    e.forget_default_proxy(id).await?;
     e.events.changed(Topic::Settings);
     Ok(StatusCode::NO_CONTENT)
 }
 
 fn ensure_named(name: &str) -> ApiResult<()> {
     if name.is_empty() {
-        return Err(ApiError::bad_request(crate::msg!(
-            "server_proxy_nameMissing"
-        )));
+        let message = crate::msg!("server_proxy_nameMissing");
+        return Err(ApiError::bad_request(message));
     }
     Ok(())
 }

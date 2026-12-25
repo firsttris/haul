@@ -11,6 +11,8 @@ Wants=network-online.target
 Image=docker.io/tristanteu/haul:latest
 ContainerName=haul
 AutoUpdate=registry
+# Time to save the progress of running downloads before Podman kills it
+PodmanArgs=--stop-timeout=30
 Network=haul.network
 
 PublishPort=8080:8080

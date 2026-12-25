@@ -18,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 use super::place::Taken;
 use super::room::DISK_FULL_SECS;
 use super::segments::{self, Seg};
-use super::transfer::{is_range_from, Transfer};
+use super::transfer::{is_range_from, Transfer, GOT_ON};
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
 use crate::events::Topic;
@@ -206,20 +206,22 @@ async fn page_start(resp: Response) -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
+/// Returns whether it ended by itself: not paused, deleted or stopped with the server.
 pub async fn run(
     engine: &Arc<Engine>,
     id: i64,
     cancel: &CancellationToken,
     progress: &Arc<Progress>,
-) {
-    let outcome = execute(engine, id, cancel, progress).await;
-    let result = match outcome {
-        Ok(()) | Err(Failure::Cancelled) => Ok(()),
-        Err(f) => record_failure(engine, id, f).await,
+) -> bool {
+    let failure = match execute(engine, id, cancel, progress).await {
+        Ok(()) => return true,
+        Err(Failure::Cancelled) => return false,
+        Err(f) => f,
     };
-    if let Err(e) = result {
+    if let Err(e) = record_failure(engine, id, failure).await {
         tracing::error!(id, "failed to record download state: {e:#}");
     }
+    !cancel.is_cancelled()
 }
 
 /// Turns `Busy` into what it means for `d`: its turn comes once the server is done with another
@@ -608,10 +610,21 @@ async fn execute(
     if cancel.is_cancelled() {
         return Err(Failure::Cancelled);
     }
+    let written = transfer.written();
     if let Some(f) = failure {
+        if ranges && written.saturating_sub(already) >= GOT_ON {
+            // Only further than before: what one attempt loads and the next throws away could go
+            // on for ever.
+            sqlx::query("UPDATE downloads SET attempts = 0, furthest = ? WHERE id = ? AND ? - furthest >= ?")
+                .bind(written as i64)
+                .bind(id)
+                .bind(written as i64)
+                .bind(GOT_ON as i64)
+                .execute(&engine.db)
+                .await?;
+        }
         return Err(f);
     }
-    let written = transfer.written();
     if let Some(t) = total {
         if written != t {
             return Err(Failure::Retry(crate::msg!(
@@ -663,7 +676,7 @@ async fn execute(
                 .bind(id)
                 .execute(&engine.db)
                 .await?;
-            sqlx::query("UPDATE downloads SET bytes_done = 0 WHERE id = ?")
+            sqlx::query("UPDATE downloads SET bytes_done = 0, furthest = 0 WHERE id = ?")
                 .bind(id)
                 .execute(&engine.db)
                 .await?;
@@ -693,6 +706,9 @@ pub(super) async fn finish_file(
     // Read again: name and folder may have changed since the download started.
     let folder = engine.folder_lock(pkg.id);
     let folder = folder.read().await;
+    if db::get_download(&engine.db, id).await?.is_none() {
+        return Err(Failure::Cancelled);
+    }
     let pkg = db::get_package(&engine.db, pkg.id).await?.unwrap_or(pkg);
     let dest = engine.download_dir(&pkg, d).join(&name);
     let dest = engine
@@ -706,7 +722,7 @@ pub(super) async fn finish_file(
     // side may need to wait for.
     let telling = engine.script_state.telling.read().await;
     let mut tx = engine.db.begin().await?;
-    sqlx::query(
+    let finished = sqlx::query(
         "UPDATE downloads SET status = ?, size = ?, bytes_done = ?, finished_at = ?, error = NULL, name = ?,
          extracted = 0
          WHERE id = ?",
@@ -719,6 +735,11 @@ pub(super) async fn finish_file(
     .bind(id)
     .execute(&mut *tx)
     .await?;
+    if finished.rows_affected() == 0 {
+        // Deleted while the file moved.
+        tokio::fs::remove_file(&dest).await?;
+        return Err(Failure::Cancelled);
+    }
     // With the last file, in one step: a stop right here must not lose the extraction, and
     // nobody may see a finished package that is about to be extracted.
     let auto_extract = engine.settings().auto_extract;
@@ -745,7 +766,7 @@ pub(super) async fn finish_file(
     tokio::spawn(async move {
         e.clone().on_download_finished(pkg.id).await;
         e.script_state.end_completing();
-        e.queue_finished_script_event().await;
+        e.check_queue_end().await;
     });
     Ok(())
 }

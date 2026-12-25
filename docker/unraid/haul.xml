@@ -14,7 +14,7 @@
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/firsttris/haul/main/docker/unraid/haul.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/firsttris/haul/main/packaging/appimage/haul.png</Icon>
-  <ExtraParams>--user 99:100 --restart unless-stopped</ExtraParams>
+  <ExtraParams>--user 99:100 --restart unless-stopped --stop-timeout 30</ExtraParams>
   <PostArgs>sh -c "umask 002 &amp;&amp; exec haul"</PostArgs>
   <Config Name="Web UI" Target="8080" Default="8080" Mode="tcp" Description="Port of the web UI" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
   <Config Name="Finished downloads" Target="/downloads/done" Default="/mnt/user/downloads/haul/done" Mode="rw" Description="One folder per package; archives are extracted here" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/downloads/haul/done</Config>

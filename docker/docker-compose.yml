@@ -7,6 +7,8 @@ services:
       dockerfile: docker/Dockerfile
     container_name: haul
     restart: unless-stopped
+    # Time to save the progress of running downloads before Docker kills it
+    stop_grace_period: 30s
     # Optional: run as your own user (id -u, id -g) instead of root. The folders under "volumes"
     # must belong to it: https://firsttris.github.io/haul/installation.html
     # user: "1000:1000"

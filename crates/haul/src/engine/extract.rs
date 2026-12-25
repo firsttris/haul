@@ -1089,6 +1089,7 @@ impl Engine {
         if claimed.rows_affected() == 0 {
             return Ok(Extraction::Busy);
         }
+        let completing = self.script_state.completing();
         drop(folder);
         drop(early_failed);
         self.events.changed(Topic::Downloads);
@@ -1130,7 +1131,8 @@ impl Engine {
             }
             None => Ok(Extraction::Done),
         };
-        self.queue_finished_script_event().await;
+        drop(completing);
+        self.check_queue_end().await;
         outcome
     }
 
@@ -1493,6 +1495,8 @@ impl Engine {
                 drop(errors);
                 this.events.changed(Topic::Files);
             }
+            // The queue may have waited for it.
+            this.check_queue_end().await;
         });
         Ok(())
     }

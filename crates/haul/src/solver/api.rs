@@ -7,6 +7,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 
 use crate::api::{ApiError, ApiResult, App};
+use crate::auth::Person;
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
@@ -34,8 +35,10 @@ async fn get_captcha_solver(
     ))
 }
 
+/// Only for a person: the service gets the pages the captchas are on.
 async fn put_captcha_solver(
     State(app): State<Arc<App>>,
+    _: Person,
     Json(input): Json<crate::solver::settings::Input>,
 ) -> ApiResult<Json<crate::solver::settings::View>> {
     let e = &app.engine;

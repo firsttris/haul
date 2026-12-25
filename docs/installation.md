@@ -112,7 +112,7 @@ Logs: `journalctl --user -u haul` or `podman logs haul`.
 ## docker run
 
 ```bash
-docker run -d --name haul --restart unless-stopped \
+docker run -d --name haul --restart unless-stopped --stop-timeout 30 \
   -p 8080:8080 -p 127.0.0.1:9666:9666 \
   -v ./config:/config \
   -v ./downloads/tmp:/downloads/tmp \
@@ -381,6 +381,18 @@ Downloads in progress resume after the restart.
 Haul looks at the project's releases on GitHub once a day and shows a newer version in the sidebar,
 with a link to what is new. It installs nothing by itself and sends nothing but the request with its
 own version in the `User-Agent`. **Settings → General** switches it off.
+
+### Going back to an older version
+
+An older version cannot open a database that a newer one has changed. So before an update changes it, Haul
+copies it next to the original as `haul.db.before-<new version>` and keeps the last of these copies; the
+log names it. With too little space for that it updates without a copy and says so in the log. Not every version changes the database: without a new copy the older version just starts.
+
+1. Stop Haul.
+2. In the config folder, delete `haul.db`, `haul.db-wal` and `haul.db-shm`, and rename the copy to `haul.db`.
+3. Start the older version, for example with the tag `1.2.3` instead of `latest`.
+
+What you added or changed since the update is missing then; the downloaded files are untouched.
 
 Tags: `latest` is the latest release, `1.2.3` and `1.2` pin a version.
 
