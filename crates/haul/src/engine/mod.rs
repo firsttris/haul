@@ -193,8 +193,7 @@ pub struct Engine {
     speed: Mutex<speed::Speed>,
     shutdown: CancellationToken,
     folders: folder::Folders,
-    /// Extraction progress per folder (relative to the done folder) and its package.
-    extracting: Mutex<HashMap<String, (Option<i64>, u8)>>,
+    extractions: Arc<extract::Queue>,
     /// Last extraction error of folders without a package (Fertig view).
     pub(crate) folder_errors: Mutex<HashMap<String, String>>,
     /// Hosters whose limit holds for all their downloads (`HosterLimitError`, JD:
@@ -282,7 +281,7 @@ impl Engine {
             speed: Mutex::new(speed),
             shutdown: CancellationToken::new(),
             folders: folder::Folders::default(),
-            extracting: Mutex::new(HashMap::new()),
+            extractions: Default::default(),
             folder_errors: Mutex::new(HashMap::new()),
             hoster_waits: Mutex::new(HashMap::new()),
             multihoster_skips: Mutex::new(HashMap::new()),

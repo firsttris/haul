@@ -8,6 +8,7 @@ With **Extract each archive as soon as its parts are there** on, it does not wai
 the first episode of a season is extracted while the others still load.
 
 - [What is extracted](#what-is-extracted)
+- [The queue](#the-queue)
 - [Incomplete archives](#incomplete-archives)
 - [Archive passwords](#archive-passwords)
 - [Settings](#settings)
@@ -27,6 +28,17 @@ For RAR, Haul prefers `unrar`: the RAR module of some 7-Zip versions crashes on 
 finds `7zz`, `7z`, `7za`, `unrar` and `unar` by itself, first next to its own program (where the
 AppImage keeps them), then on `PATH`; which ones it found is shown under
 **Settings → Extraction**.
+
+## The queue
+
+Two archives are extracted at a time, never two in one folder; the others wait for their turn. An archive
+that waits for you to enter its password lets the others pass.
+
+- Deleting a package ends its extraction. *Remove finished* does not: the extraction goes on.
+- When Haul stops, running extractions end too. After the start they begin again, together with those
+  that were still waiting.
+- An extractor that reads, writes and prints nothing for 30 minutes is stopped and the package shows an
+  error (on Linux and in Docker). A slow disk or NAS is not affected.
 
 ## Incomplete archives
 

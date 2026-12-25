@@ -14,7 +14,7 @@ use crate::engine::Engine;
 impl Engine {
     /// Extracts every archive set directly inside `dir` (or only the sets `only`: first volume
     /// and all volumes), reporting the overall percentage under `rel` (the folder relative to
-    /// the done folder).
+    /// the done folder). Waits while another extraction has the folder.
     pub(in crate::engine) async fn extract_dir(
         &self,
         dir: &Path,
@@ -28,6 +28,9 @@ impl Engine {
         let sets: Vec<ArchiveSet> = match only {
             Some(sets) => sets,
             None => archive_sets(&file_names(dir).await),
+        };
+        let Ok(_alone) = attempts.job.folder(dir).await else {
+            return Err(anyhow!("cancelled"));
         };
         let (ready, mut errors) = self.complete_only(dir, sets).await;
         let n = ready.len().max(1) as u32;
@@ -124,11 +127,11 @@ impl Engine {
         }
     }
 
-    /// Takes the finished downloads called `names` in `dir` off the list.
+    /// Takes the finished downloads called `names` in `dir` off the list. The extraction goes on.
     async fn remove_finished(&self, dir: &Path, names: &[String]) {
         let finished = self.finished_in_dir(dir, names).await;
         let ids: Vec<i64> = finished.into_iter().map(|d| d.id).collect();
-        if let Err(e) = self.delete(&ids).await {
+        if let Err(e) = self.take_off_list(&ids).await {
             tracing::warn!("extract: removing the archive downloads: {e:#}");
         }
     }

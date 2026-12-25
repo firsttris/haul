@@ -683,6 +683,7 @@
   "server_extract_wrongPassword": "Passwort fehlt oder ist falsch: unter Einstellungen → Archiv-Passwörter eintragen oder beim erneuten Entpacken eingeben",
   "server_extract_rarNeedsUnrar": "7-Zip kann dieses RAR-Archiv nicht entpacken; unrar installieren („sudo apt install unrar“), Haul nimmt es für RAR zuerst",
   "server_extract_crashed": "der Entpacker ist abgestürzt",
+  "server_extract_stalled": "der Entpacker kam {minutes} Minuten lang nicht voran und wurde beendet",
   "server_extract_damaged": "Archiv beschädigt oder unvollständig",
   "server_extract_failedHint": "Entpacken fehlgeschlagen: {hint}. {detail}",
   "server_extract_failed": "Entpacken fehlgeschlagen: {detail}",

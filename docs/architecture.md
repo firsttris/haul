@@ -274,7 +274,8 @@ The error text stays with the download, so the UI shows why it waits or failed.
   file, so a restart in between does not lose the extraction. With *Extract each archive as soon as its
   parts are there* on, `engine/early.rs` looks after every file for complete sets and extracts them
   before that; it marks their downloads (`downloads.extracted`), so the extraction at the end leaves
-  them out.
+  them out. All extractions go through `engine/extract/queue.rs`: a folder for one of them at a time, a
+  turn per archive, and a token that ends the extractor's process group.
 - **Scripts**: executable files of `/config/scripts` that listen to the end of a file or a package,
   see [Scripts](#scripts).
 - **Done view**: shows the done folder as it is on disk. Every path from the browser is resolved
@@ -296,8 +297,8 @@ The events come from where the state is saved, not from `events.rs` (those are f
 | `download.failed` | `record_failure` in `engine/worker.rs`, when the outcome is `failed` (not a retry or a wait) |
 | `captcha.waiting` | `request_answer` in `captcha.rs`, when the solving service has no answer; the engine sets the callback (`on_waiting`) and finds the file by its link (`captcha_script_event`) |
 | `extract.started`, `extract.failed` | `extract_sets` in `engine/extract.rs`, after the claim (or `extract_early` in `engine/early.rs`, with the first archive), and after the error is stored on the package |
-| `package.finished` | `complete_package` in `engine/extract.rs`: after `extract_sets` returned (`Extraction::Nothing` or `Done`, not `Busy`), or at once with automatic extraction off |
-| `queue.finished` | `queue_finished_script_event`, called where a worker ends, a package's completion ends and an extraction ends: no worker, no package being completed, no extraction and no download queued, loading or paused |
+| `package.finished` | `complete_package` in `engine/extract.rs`: after `extract_sets` returned (`Extraction::Nothing` or `Done`, not `Busy`, which also stands for one that was stopped), or at once with automatic extraction off |
+| `queue.finished` | `check_queue_end`, called where a worker ends, a package's completion ends and an extraction ends: no worker, no package being completed, no extraction and no download queued, loading or paused |
 
 The memory for these is `scripts::hooks::State` (not the database): whether the queue is busy, how many
 finished downloads are still being completed (counted before their task starts, so the end of the last

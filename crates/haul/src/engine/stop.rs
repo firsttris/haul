@@ -17,7 +17,7 @@ impl Engine {
         self.shutdown.clone().cancelled_owned()
     }
 
-    /// Stops all workers and waits until they have written their progress.
+    /// Stops all workers and extractions and waits until the workers have written their progress.
     pub async fn shutdown(&self) {
         self.begin_shutdown();
         let waits: Vec<_> = {
@@ -33,6 +33,7 @@ impl Engine {
         for mut w in waits {
             let _ = tokio::time::timeout(Duration::from_secs(10), w.wait_for(|x| *x)).await;
         }
+        self.extractions.ended().await;
         self.notifier.flush().await;
     }
 }

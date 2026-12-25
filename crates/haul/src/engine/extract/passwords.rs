@@ -7,19 +7,45 @@ use anyhow::Result;
 use regex::Regex;
 
 use super::attempt::{extract_one, Failed, Opened};
+use super::queue::Job;
 use crate::db;
 use crate::engine::Engine;
 use crate::events::Topic;
 
 /// What the archives of one extraction learn from each other.
-#[derive(Default)]
 pub(in crate::engine) struct Attempts {
+    pub(in crate::engine) job: Job,
     /// The password that opened the last archive.
     pub(super) last_success: Option<String>,
     /// Nobody answered the question for a password: the next archive does not ask again.
     pub(super) unanswered: bool,
     /// The next archive would fail like the last one (`Failed::ends_run`).
     pub(in crate::engine) hopeless: bool,
+}
+
+impl Attempts {
+    pub(in crate::engine) fn new(job: Job) -> Self {
+        Self {
+            job,
+            last_success: None,
+            unanswered: false,
+            hopeless: false,
+        }
+    }
+
+    /// Tries the passwords when it is this archive's turn.
+    async fn try_all(
+        &self,
+        archive: &Path,
+        dir: &Path,
+        passwords: &[String],
+        on_progress: &mut (dyn FnMut(u8) + Send),
+    ) -> Result<Opened, Failed> {
+        let Ok(_turn) = self.job.turn().await else {
+            return Err(Failed::cancelled());
+        };
+        extract_one(archive, dir, passwords, &self.job.cancel, on_progress).await
+    }
 }
 
 /// The archive's name without volume and type (`x.part01.rar`, `x.7z.001` → `x`), which JD
@@ -96,7 +122,7 @@ impl Engine {
         let archive = dir.join(file);
         let mut known = candidates(package_passwords, file, &self.archive_passwords().await);
         prefer_success(&mut known, attempts.last_success.as_deref());
-        let mut failed = match extract_one(&archive, dir, &known, on_progress).await {
+        let mut failed = match attempts.try_all(&archive, dir, &known, on_progress).await {
             Ok(opened) => return Ok(self.opened(opened, attempts).await),
             Err(f) => f,
         };
@@ -109,15 +135,20 @@ impl Engine {
         }
         let name = package.map(|p| p.name.as_str());
         for attempt in 0..3 {
-            let pw = match asker.ask_archive_password(file, name, attempt > 0).await {
-                Ok(pw) => pw,
+            let asked = asker.ask_archive_password(file, name, attempt > 0);
+            let pw = match attempts.job.or_cancelled(asked).await {
+                Err(_) => return Err(Failed::cancelled()),
+                Ok(Ok(pw)) => pw,
                 // Cancelled or no answer in time: the failure as it was.
-                Err(_) => {
+                Ok(Err(_)) => {
                     attempts.unanswered = true;
                     break;
                 }
             };
-            match extract_one(&archive, dir, std::slice::from_ref(&pw), on_progress).await {
+            match attempts
+                .try_all(&archive, dir, std::slice::from_ref(&pw), on_progress)
+                .await
+            {
                 Ok(opened) => return Ok(self.opened(opened, attempts).await),
                 Err(f) => {
                     let again = f.wrong_password;

@@ -45,7 +45,8 @@ impl Engine {
             ..pkg
         };
         let passwords = package_passwords(Some(&quiet));
-        let mut attempts = Attempts::default();
+        let job = self.extractions.begin(Some(package_id), &self.shutdown);
+        let mut attempts = Attempts::new(job);
         for (dir, sets) in self.package_sets(package_id, Sets::Left).await {
             let rel = files::relative(&self.done_dir(), &dir);
             for set in self.complete_sets(&dir, sets).await {
@@ -63,6 +64,8 @@ impl Engine {
                     self.extract_dir(&dir, &rel, Some(&quiet), &passwords, only, &mut attempts);
                 match run.await {
                     Ok(()) => self.mark_extracted(&dir, &volumes).await,
+                    // The package is gone, or goes on after the restart.
+                    Err(_) if attempts.job.cancelled() => return,
                     Err(e) => {
                         tracing::warn!(package_id, "extract early: {e:#}");
                         failed.insert(archive);
