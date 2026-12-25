@@ -113,6 +113,9 @@ one from `crawl` or `check`.
 | `AccountError` | the account is wrong or expired; during a download Haul then runs `checkAccount` again and drops the account if that fails too |
 | `PluginError('fatal', message)` | give up |
 
+A request that gets no answer (no connection, broken off, the Cloudflare solver failed) throws a temporary
+error by itself; do not catch it for that. Any other JavaScript error counts as fatal.
+
 ## Multihosters
 
 A plugin with `multihoster: true` has no links of its own (`matches: []`). Its `checkAccount` lists
@@ -199,7 +202,7 @@ Objects go in and out as JSON text. Functions marked with * return a promise. Th
 
 | Function | Takes | Returns |
 | --- | --- | --- |
-| `__host_http`* | `method`, `url`, `headers`, `followRedirects`, `timeoutMs`, `page`, and one of `body`, `form`, `json` | `status`, `url`, `headers` (lower-case names; several `set-cookie` joined with a line break, others with `, `), `body`, `file` (a download, body not read) |
+| `__host_http`* | `method`, `url`, `headers`, `followRedirects`, `timeoutMs`, `page`, and one of `body`, `form`, `json` | `status`, `url`, `headers` (lower-case names; several `set-cookie` joined with a line break, others with `, `), `body`, `file` (a download, body not read); with an error `temporary: true` when no answer came and a later try can work |
 | `__host_captcha`* | `kind`, `siteKey`, `pageUrl`, `enterprise`, `imageUrl`, `imageUrls`, `columns`, `headers` | `token`, or an error: `cancelled`, `timeout` or a text for the user |
 | `__host_password`* | `get`, `wrong`, `forget` or `saved` as plain text | `password` for `get` and `wrong`, or an error: `cancelled`, `timeout` or `unavailable` (nobody to ask). `saved` never asks: no `password` or `null` if there is none. `forget`: `{}` |
 | `__host_sleep`* | Milliseconds | Nothing |

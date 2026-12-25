@@ -386,7 +386,9 @@ async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
                     proxy = proxy.name
                 )));
             }
-            return solve_challenge(clients, &solver, &req.url).await;
+            return solve_challenge(clients, &solver, &req.url)
+                .await
+                .map_err(|e| SolverFailed(format!("{e:#}")).into());
         }
     }
     Ok(HttpResp {
@@ -395,6 +397,22 @@ async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
         headers,
         body,
         file: false,
+    })
+}
+
+/// The Cloudflare solver is not reachable or did not pass the check.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct SolverFailed(String);
+
+/// Whether a request that failed may work later: no answer came (no connection, broken off, the
+/// solver gave up). Not for a request the plugin built wrong or an answer that is too big.
+fn may_work_later(e: &anyhow::Error) -> bool {
+    e.chain().any(|cause| {
+        cause.is::<SolverFailed>()
+            || cause
+                .downcast_ref::<reqwest::Error>()
+                .is_some_and(|e| !e.is_builder())
     })
 }
 
@@ -679,7 +697,7 @@ async fn invoke_inner(
                                 }
                                 serde_json::to_string(&r).unwrap_or_default()
                             }
-                            Err(e) => serde_json::json!({ "error": format!("{e:#}") }).to_string(),
+                            Err(e) => serde_json::json!({ "error": format!("{e:#}"), "temporary": may_work_later(&e) }).to_string(),
                         }
                     }
                 })),
