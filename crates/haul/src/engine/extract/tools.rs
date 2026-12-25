@@ -97,6 +97,30 @@ pub(super) fn command(
     pw: &str,
     keep_permissions: bool,
 ) -> Command {
+    unrar_command(tool, archive, dest, pw, keep_permissions, "x")
+}
+
+/// unrar without archive paths (`e`): every file directly into `dest`. Some archives have paths
+/// unrar cannot create (`Cannot create directory … File exists`), or it silently truncates them at
+/// a character its locale cannot show; the files themselves come out flat.
+pub(super) fn flat_command(
+    tool: &Tool,
+    archive: &Path,
+    dest: &Path,
+    pw: &str,
+    keep_permissions: bool,
+) -> Command {
+    unrar_command(tool, archive, dest, pw, keep_permissions, "e")
+}
+
+fn unrar_command(
+    tool: &Tool,
+    archive: &Path,
+    dest: &Path,
+    pw: &str,
+    keep_permissions: bool,
+    mode: &str,
+) -> Command {
     let mut cmd = Command::new(&tool.path);
     match tool.kind {
         Kind::SevenZip => {
@@ -114,7 +138,7 @@ pub(super) fn command(
             } else {
                 format!("-p{pw}")
             };
-            cmd.arg("x").arg("-o+");
+            cmd.arg(mode).arg("-o+");
             if !keep_permissions {
                 cmd.arg("-ai");
             }

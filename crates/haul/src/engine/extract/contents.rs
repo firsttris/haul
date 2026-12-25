@@ -19,6 +19,13 @@ const LIST_TIME: Duration = Duration::from_secs(60);
 /// A larger file would take as long as the archive itself.
 const SMALL: u64 = 16 << 20;
 
+/// A file in the archive's listing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct ArchiveFile {
+    pub(super) name: String,
+    pub(super) size: u64,
+}
+
 /// Empty where the archive does not tell, e.g. because its names are encrypted, or where its list
 /// cannot be trusted.
 #[derive(Debug, Default, PartialEq)]
@@ -28,6 +35,9 @@ pub(super) struct Contents {
     /// password shows at the end of each: all of the archive is written before. (Compressed data
     /// or a ZIP fails at once.)
     pub(super) sample: Option<String>,
+    /// The regular files the list names, with their sizes. `None` where the list is unknown or
+    /// not to be trusted: an extraction cannot be checked against it then.
+    pub(super) files: Option<Vec<ArchiveFile>>,
 }
 
 /// Reads the list of 7-Zip (`l -slt`) or unrar (`lt`) line by line.
@@ -44,6 +54,8 @@ struct List {
     sizes: HashMap<String, u64>,
     size: u64,
     encrypted: bool,
+    /// The entry being read is a folder, which every tool marks before its size line.
+    folder: bool,
     sample: Option<(u64, String)>,
 }
 
@@ -63,11 +75,16 @@ impl List {
                 "Path" | "Name" => {
                     self.name = value.to_string();
                     self.encrypted = false;
+                    self.folder = false;
                     self.size = 0;
                 }
+                "Folder" => self.folder = value == "+",
+                "Type" => self.folder = value == "Directory",
                 "Size" => {
                     self.size = value.parse().unwrap_or(0);
-                    self.sizes.insert(self.name.clone(), self.size);
+                    if !self.folder {
+                        self.sizes.insert(self.name.clone(), self.size);
+                    }
                 }
                 "Comment" if line.contains(" = ") => self.comment = true,
                 "Encrypted" => self.encrypted = value == "+",
@@ -89,19 +106,45 @@ impl List {
             return Contents::default();
         }
         let sum = |sum: u64, size: &u64| sum.saturating_add(*size);
+        let size = (!self.sizes.is_empty()).then(|| self.sizes.values().fold(0, sum));
+        let files = (!self.sizes.is_empty()).then(|| {
+            let mut files: Vec<ArchiveFile> = self
+                .sizes
+                .iter()
+                .map(|(name, size)| ArchiveFile {
+                    name: name.clone(),
+                    size: *size,
+                })
+                .collect();
+            files.sort_by(|a, b| a.name.cmp(&b.name));
+            files
+        });
         Contents {
-            size: (!self.sizes.is_empty()).then(|| self.sizes.values().fold(0, sum)),
+            size,
             sample: self.sample.map(|(_, name)| name),
+            files,
         }
     }
 }
 
-fn list_command(tool: &Tool, archive: &Path) -> Option<Command> {
+fn list_command(tool: &Tool, archive: &Path, pw: Option<&str>) -> Option<Command> {
     let mut cmd = Command::new(&tool.path);
     match tool.kind {
-        Kind::SevenZip => cmd.args(["l", "-slt", "-p"]),
+        Kind::SevenZip => {
+            cmd.args(["l", "-slt"]);
+            match pw {
+                Some(pw) if !pw.is_empty() => cmd.arg(format!("-p{pw}")),
+                _ => cmd.arg("-p"),
+            };
+        }
         // -v: with the files of the other volumes.
-        Kind::Unrar => cmd.args(["lt", "-v", "-p-"]),
+        Kind::Unrar => {
+            cmd.args(["lt", "-v"]);
+            match pw {
+                Some(pw) if !pw.is_empty() => cmd.arg(format!("-p{pw}")),
+                _ => cmd.arg("-p-"),
+            };
+        }
         Kind::Unar => return None,
     };
     cmd.arg(archive);
@@ -110,10 +153,20 @@ fn list_command(tool: &Tool, archive: &Path) -> Option<Command> {
 
 /// Only what the first extractor for the archive can list.
 pub(super) async fn contents(archive: &Path) -> Contents {
+    read_contents(archive, None).await
+}
+
+/// The list with the password that opened the archive: a header-encrypted archive has no list
+/// without it.
+pub(super) async fn contents_with_password(archive: &Path, pw: &str) -> Contents {
+    read_contents(archive, Some(pw)).await
+}
+
+async fn read_contents(archive: &Path, pw: Option<&str>) -> Contents {
     let list = async {
         let mut tools = available_tools().into_iter();
         let tool = tools.find(|t| t.kind != Kind::Unrar || is_rar(archive))?;
-        let mut child = list_command(&tool, archive)?
+        let mut child = list_command(&tool, archive, pw)?
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -170,15 +223,26 @@ mod tests {
         let text = "Listing archive: p.7z\n--\nPath = p.7z\nType = 7z\nPhysical Size = 200241\n\
                     Method = Copy 7zAES\nSolid = -\nBlocks = 2\n\n----------\nPath = film.bin\n\
                     Size = 200000000\nPacked Size = 200000000\nEncrypted = +\nMethod = Copy 7zAES:19\n\
-                    Block = 0\n\nPath = sub/small = 1.nfo\nSize = 3\nPacked Size = 16\nEncrypted = +\n\
+                    Block = 0\n\nPath = sub\nFolder = +\nSize = 0\n\nPath = sub/small = 1.nfo\nSize = 3\nPacked Size = 16\nEncrypted = +\n\
                     Method = Copy 7zAES:19\nBlock = 1\n";
         let small = Some("sub/small = 1.nfo".to_string());
         let size = Some(200_000_003);
+        let files = Some(vec![
+            ArchiveFile {
+                name: "film.bin".into(),
+                size: 200_000_000,
+            },
+            ArchiveFile {
+                name: "sub/small = 1.nfo".into(),
+                size: 3,
+            },
+        ]);
         assert_eq!(
             read(text),
             Contents {
                 size,
-                sample: small
+                sample: small,
+                files: files.clone()
             }
         );
         // In a solid block it comes only after the large one; compressed data fails at once.
@@ -187,7 +251,14 @@ mod tests {
             text.replace("Copy 7zAES", "LZMA2:24 7zAES"),
             text.replace("Encrypted = +", "Encrypted = -"),
         ] {
-            assert_eq!(read(&other), Contents { size, sample: None });
+            assert_eq!(
+                read(&other),
+                Contents {
+                    size,
+                    sample: None,
+                    files: files.clone()
+                }
+            );
         }
     }
 

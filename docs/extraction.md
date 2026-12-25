@@ -30,6 +30,13 @@ finds `7zz`, `7z`, `7za`, `unrar` and `unar` by itself, first next to its own pr
 AppImage keeps them), then on `PATH`; which ones it found is shown under
 **Settings → Extraction**.
 
+What an extractor reports as done is checked against the archive's list: file count, sizes and,
+where the list can show them, names. When `unrar x` cannot create an archive's folders (`Cannot
+create directory … File exists`) or silently leaves files out, Haul retries without archive paths
+(`unrar e`) and moves the files back under the listed paths; if the list shows those paths only with
+`?` placeholders, the recovered files stay flat in the package folder. An extraction that is still
+incomplete fails, and *Delete archives after successful extraction* keeps the archive then.
+
 ## The queue
 
 Two archives are extracted at a time, never two in one folder; the others wait for their turn. An archive

@@ -678,6 +678,7 @@
   "server_extract_crashedCode": "crashed (code {code})",
   "server_extract_code": "code {code}",
   "server_extract_exists": "{path} already exists as a file or folder",
+  "server_extract_incomplete": "the extractor did not unpack all files of the archive; the archive was kept",
   "server_extract_noTool": "no extractor found. Recommended: 7-Zip and unrar, on Ubuntu/Debian “sudo apt install 7zip unrar”; the Docker image has everything",
   "server_extract_notMoved": "Extracted, but not moved: {error}",
   "server_extract_unsafeEntry": "The archive contains an unsafe entry ({name}); nothing was extracted",

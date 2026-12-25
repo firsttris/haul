@@ -154,6 +154,16 @@ pub(super) fn describe_run(tool: &Tool, run: &Run) -> String {
     }
 }
 
+/// The line for an extractor that exited successfully but did not write everything the archive
+/// lists.
+pub(super) fn incomplete_line(tool: &Tool) -> String {
+    format!(
+        "{}: {}",
+        tool.name(),
+        crate::msg!("server_extract_incomplete")
+    )
+}
+
 pub(super) fn log_failure(archive: &Path, tool: &Tool, run: &Run) {
     let tail = format!("{}\n{}", run.stdout, run.stderr);
     let tail = &tail[tail.floor_char_boundary(tail.len().saturating_sub(4000))..];

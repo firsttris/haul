@@ -6,11 +6,14 @@ mod contents;
 mod folder;
 mod full_disk;
 mod manual;
+mod one;
 #[cfg(test)]
 mod package_extraction_tests;
 #[cfg(test)]
 mod password_tries_tests;
 mod passwords;
+#[cfg(test)]
+mod pathless_tests;
 mod queue;
 #[cfg(all(test, target_os = "linux"))]
 mod queue_tests;
@@ -20,6 +23,7 @@ mod sets;
 mod several_archives_tests;
 mod staging;
 mod tools;
+mod verify;
 mod volumes;
 
 use std::collections::HashSet;
