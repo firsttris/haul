@@ -346,36 +346,49 @@ async fn deleting_leaves_no_empty_folder() {
 
 /// The server was killed while a delete waited for its workers.
 #[tokio::test]
-async fn parts_of_deleted_downloads_go_at_the_start() {
+async fn files_of_deleted_downloads_go_at_the_start() {
     let dir = tempfile::tempdir().unwrap();
     let app = crate::auth::tests::app_from(dir.path(), |_| {}).await;
-    let e = &app.engine;
+    let e = app.engine.clone();
     let insert = "INSERT INTO packages(id, name, target_dir, created_at) VALUES (1, 'P', 'P', 0);
-         INSERT INTO downloads(id, package_id, url, status, name, created_at)
-         VALUES (1, 1, 'http://x.test/1', 'paused', 'a', 0),
-                (2, 1, 'http://x.test/2', 'paused', 'b', 0),
-                (3, 1, 'http://x.test/3', 'paused', 'c', 0);
-         DELETE FROM downloads WHERE id > 1";
+         INSERT INTO downloads(id, package_id, url, status, name, size, bytes_done, created_at)
+         VALUES (1, 1, 'http://x.test/1', 'paused', 'a', 9, 9, 0),
+                (2, 1, 'http://x.test/2', 'paused', 'b', 9, 9, 0),
+                (9, 1, 'http://x.test/9', 'finished', 'c', 9, 9, 0);
+         DELETE FROM downloads WHERE id = 9";
     sqlx::raw_sql(insert).execute(&e.db).await.unwrap();
-    let tmp = &e.cfg.tmp_dir;
-    std::fs::create_dir_all(tmp.join("3.part")).unwrap();
-    // 4: this database never had one, so it belongs to another.
-    let mine = [
-        "1.part",
-        "4.part",
-        "02.part",
-        "+2.part",
-        "2.part.bak",
-        "2",
-        "film.part",
-        "2.video",
+    let (tmp, folder) = (e.cfg.tmp_dir.clone(), dir.path().join("done/P"));
+    std::fs::create_dir_all(tmp.join("2.video")).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    // 9: this database had one, but the part belongs to another Haul that uses the folder too.
+    let others = [
+        tmp.join("1.part"),
+        tmp.join("9.part"),
+        folder.join(".haul-move-1"),
     ];
-    for name in mine.iter().chain(&["2.part"]) {
-        std::fs::write(tmp.join(name), "x").unwrap();
+    let own = [tmp.join("2.part"), folder.join(".haul-move-2")];
+    for file in others.iter().chain(&own) {
+        std::fs::write(file, "x").unwrap();
     }
+    let (_gone, cancel) = stuck(&e, 2);
+    let deleting = tokio::spawn({
+        let e = e.clone();
+        async move { e.delete(&[2]).await }
+    });
+    cancel.cancelled().await;
+    deleting.abort();
+    let _ = deleting.await;
+    assert!(own.iter().all(|file| file.exists()));
+
     e.remove_left_parts().await.unwrap();
-    assert!(!tmp.join("2.part").exists());
-    for name in mine.iter().chain(&["3.part"]) {
-        assert!(tmp.join(name).exists(), "{name}");
-    }
+    assert!(!own.iter().any(|file| file.exists()));
+    assert!(!tmp.join("2.video").exists());
+    assert!(others.iter().all(|file| file.exists()));
+    // Once is enough, after an ordinary delete too.
+    e.delete(&[1]).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM deleted_parts")
+        .fetch_one(&e.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }

@@ -123,8 +123,8 @@ stateDiagram-v2
 
 When the server starts, everything that was resolving or downloading goes back to the queue, and the
 saved segment progress lets it continue where it stopped. A download whose bytes are all there does not
-ask its hoster again: only step 6 is left, also when moving the file failed. A `.part` file whose
-download was deleted is removed.
+ask its hoster again: only step 6 is left, also when moving the file failed. If Haul was killed
+while it deleted downloads, their files are removed now; a list of them (`deleted_parts`) is kept until they are gone.
 
 ## Folder links
 
@@ -204,8 +204,9 @@ If the server supports range requests and the size is known, the file is split i
 least 4 MiB. Their number is the setting *Connections per file*, capped by the plugin's limit for
 that hoster. Each segment writes at its own offset into the same `.part` file. Every 10
 seconds and at a pause or stop, the file is synced to the disk and then the progress is saved in the
-`segments` table, in that order: a crash or a power cut loses at most those seconds, and never leaves
-a hole in the file. A finished file, too, is on the disk before the database says so.
+`segments` table, in that order. A crash or a power cut loses what was loaded since the last save: those
+seconds, and on a slow disk also the time it takes to sync. The same goes for a pause or stop if the
+disk takes more than 15 seconds, as Haul does not wait longer. It never leaves a hole in the file. A finished file, too, is on the disk before the database says so.
 
 A connection that is done with its segment takes over the second half of the one with the most left, if
 that is at least 8 MiB (`engine/take_over.rs`). It asks the server first and splits the segment only
@@ -342,6 +343,7 @@ Everything lives in `/config/haul.db`:
 | `packages` | name, target folder, passwords, link grabber or queue, extraction state |
 | `downloads` | URL, plugin, status, size, progress, error, attempts, next try, checksum, password |
 | `segments` | byte ranges of a download and how far each got |
+| `deleted_parts` | deleted downloads whose files in the temporary folder are not gone yet |
 | `accounts` | hoster accounts, secrets encrypted, premium state, traffic, saved session |
 | `account_sessions` | the session of an account through a proxy profile; the direct one is in `accounts` |
 | `proxies` | proxy profiles, passwords encrypted |
