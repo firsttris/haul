@@ -1,16 +1,21 @@
 //! Asking the hosters whether links are online, their names and sizes.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Result;
 use futures::StreamExt;
+use tokio::time::MissedTickBehavior;
 
 use super::{video, worker, Engine};
 use crate::db::{self, status, Download};
-use crate::events::Topic;
+use crate::events::View;
 use crate::plugins::ErrorKind;
 use crate::proxy::ProxyProfile;
 use crate::util::{self};
+
+/// How often a running check tells its results: with each the UI fetches the whole list.
+const NEWS_EVERY: Duration = Duration::from_secs(2);
 
 impl Engine {
     /// Online check for all downloads of a package: plugin `check` or an HTTP probe.
@@ -32,8 +37,8 @@ impl Engine {
             .filter(|d| d.status != status::CRAWLING)
             .filter(|d| probe_direct || self.plugins.find_for(&d.url).is_some())
             .filter(|d| !only_unknown || (d.online == "unknown" && d.error.is_none()));
-        futures::stream::iter(downloads)
-            .for_each_concurrent(4, |d| {
+        let mut checks = futures::stream::iter(downloads)
+            .map(|d| {
                 let this = self.clone();
                 let proxy = proxy.clone();
                 async move {
@@ -42,8 +47,31 @@ impl Engine {
                     }
                 }
             })
-            .await;
-        self.events.changed(Topic::Downloads);
+            .buffer_unordered(4);
+        let mut news = false;
+        let mut news_due = tokio::time::interval(NEWS_EVERY);
+        news_due.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        news_due.tick().await; // the first one comes at once
+        loop {
+            tokio::select! {
+                checked = checks.next() => match checked {
+                    Some(()) => news = true,
+                    None => break,
+                },
+                _ = news_due.tick(), if news => {
+                    news = false;
+                    self.tell_checked(package_id).await?;
+                }
+            }
+        }
+        self.tell_checked(package_id).await
+    }
+
+    /// The package may have been started or removed while its links are checked.
+    async fn tell_checked(&self, package_id: i64) -> Result<()> {
+        if let Some(pkg) = db::get_package(&self.db, package_id).await? {
+            self.events.list_changed(View::of(pkg.collector));
+        }
         Ok(())
     }
 
@@ -116,3 +144,6 @@ impl Engine {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;
