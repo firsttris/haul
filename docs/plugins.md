@@ -203,7 +203,7 @@ and the plugin's `code`, and calls `__haul_invoke(method, args, env)`. All three
 `{"pluginId": "…", "account": {"id": 1, "user": "…", "secret": "…"}, "freeFallback": true}` with `account` being `null` without one; `id`
 is a number of the client's own that stays the same for the account. `freeFallback` is optional: `false` turns off
 the guest fallback of an account that cannot download right now, like the setting *Disable free downloads* in Haul
-(see `ctx.freeFallback` in [Writing plugins](#writing-plugins)); left out it is `true`. It returns a promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?}`
+(see `ctx.freeFallback` under [The context](#the-context)); left out it is `true`. It returns a promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?}`
 (see [Errors](#errors)).
 
 Objects go in and out as JSON text. Functions marked with * return a promise. Those that can fail return
