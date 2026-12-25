@@ -364,6 +364,10 @@ Everything lives in `/config/haul.db`:
 - **API tokens** are shown once: one for the browser extension and `haul-cnl`, and one per program under
   **Settings → Integration → API tokens**. Only their hash is stored. They are sent
   as `Authorization: Bearer <token>`.
+- **Export** (`export.rs`): `GET /api/plugins/export` hands a client what it needs to resolve links by
+  itself: the plugins' code, `prelude.js` and the user agent
+  ([contract](plugins.md#running-plugins-outside-haul)). It contains no accounts and no
+  logins. `format` counts up when a client has to change.
 
 ## Click'n'Load
 

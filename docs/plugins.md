@@ -168,6 +168,52 @@ Put your own or updated plugins into `/config/plugins/` and click **Reload** und
 "Custom file". If the built-in one is newer, the UI warns you, so you get updates again after deleting your
 copy.
 
+## Running plugins outside Haul
+
+`GET /api/plugins/export` returns what a client needs to resolve links while the server is off or out of
+reach. The session or API token is enough, like for the other routes:
+
+| Field | Content |
+| --- | --- |
+| `format` | Version of the contract on this page. A client refuses a number it does not know. |
+| `userAgent` | The User-Agent the plugins' requests go out with |
+| `prelude` | `prelude.js`, evaluated before the plugin |
+| `plugins` | `id`, `name`, `version`, `matches`, `domains`, `account` (the sign-in form), flags such as `hasCheck` or `multihoster`, and the `code` |
+
+It contains no logins. `GET /api/accounts` says which accounts exist. A client
+that wants to use one asks for the login itself and checks it with `checkAccount`. Proxy profiles are not
+part of the export either: the client uses its own IP address.
+
+Plugins from `/config/plugins` go out as they are. Do not write a key or password into the code of one,
+everybody with an API token can read it there.
+
+For each call the client starts a fresh JavaScript context, sets the functions below, evaluates `prelude`
+and the plugin's `code`, and calls `__haul_invoke(method, args, env)`. All three are strings: the name
+(`resolve`, `check`, `crawl`, `checkAccount`), the arguments as a JSON array, and
+`{"pluginId": "…", "account": {"id": 1, "user": "…", "secret": "…"}}` with `account` being `null` without one; `id`
+is a number of the client's own that stays the same for the account. It returns a promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?}`
+(see [Errors](#errors)).
+
+Objects go in and out as JSON text. Functions marked with * return a promise. Those that can fail return
+`{"error": "…"}` instead of throwing.
+
+| Function | Takes | Returns |
+| --- | --- | --- |
+| `__host_http`* | `method`, `url`, `headers`, `followRedirects`, `timeoutMs`, `page`, and one of `body`, `form`, `json` | `status`, `url`, `headers` (lower-case names; several `set-cookie` joined with a line break, others with `, `), `body`, `file` (a download, body not read) |
+| `__host_captcha`* | `kind`, `siteKey`, `pageUrl`, `enterprise`, `imageUrl`, `imageUrls`, `columns`, `headers` | `token`, or an error: `cancelled`, `timeout` or a text for the user |
+| `__host_password`* | `get`, `wrong`, `forget` or `saved` as plain text | `password` for `get` and `wrong`, or an error: `cancelled`, `timeout` or `unavailable` (nobody to ask). `saved` never asks: no `password` or `null` if there is none. `forget`: `{}` |
+| `__host_sleep`* | Milliseconds | Nothing |
+| `__host_crypto`* | Name of the operation and its arguments, see `plugins/crypto.rs` | `data` |
+| `__host_aes` | `mode` (`ecb`, `cbc`), `key`, `iv` (`cbc`, zeros if left out), `data` as hex | `data` as hex, decrypted with AES-128, padding left in |
+| `__host_sha256` | Text | Hex |
+| `__host_cookies` | Address | The `Cookie` header for it as plain text |
+| `__host_set_cookie` | Address and a `Set-Cookie` value | Nothing |
+| `__host_log` | Level and text | Nothing |
+
+`__host_http` and the cookie functions share one cookie store per plugin and account, which is kept from call to
+call. When a change here keeps older clients
+from running the plugins, `format` counts up; a test reminds of it when `prelude.js` changes.
+
 ## Testing
 
 Plugins are tested without a server, with the fake context from `@haul/plugin-sdk/testing`.

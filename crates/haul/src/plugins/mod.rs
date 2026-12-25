@@ -124,6 +124,10 @@ fn version_newer(a: &str, b: &str) -> Option<bool> {
 }
 
 impl Plugin {
+    pub fn code(&self) -> Arc<String> {
+        self.code.clone()
+    }
+
     pub fn matches(&self, url: &str) -> bool {
         self.regexes.iter().any(|r| r.is_match(url))
     }
@@ -447,6 +451,10 @@ impl PluginManager {
         list.sort_by(|a, b| a.id.cmp(&b.id));
         *self.plugins.write().unwrap() = list;
         *self.errors.write().unwrap() = errors;
+    }
+
+    pub fn user_agent(&self) -> &str {
+        &self.user_agent
     }
 
     pub fn list(&self) -> Vec<Arc<Plugin>> {

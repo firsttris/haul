@@ -15,7 +15,7 @@ use rquickjs::prelude::{Async, Func};
 use rquickjs::{AsyncContext, AsyncRuntime, CatchResultExt, Context, Function, Promise, Runtime};
 use serde::{Deserialize, Serialize};
 
-const PRELUDE: &str = include_str!("prelude.js");
+pub const PRELUDE: &str = include_str!("prelude.js");
 const MAX_BODY: usize = 16 * 1024 * 1024;
 const CALL_TIMEOUT: Duration = Duration::from_secs(300);
 /// Loading a plugin only defines its functions; anything slower is a broken plugin.

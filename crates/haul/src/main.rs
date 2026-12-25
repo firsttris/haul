@@ -16,6 +16,7 @@ mod desktop;
 mod disk;
 mod engine;
 mod events;
+mod export;
 mod files;
 mod headers;
 mod i18n;
