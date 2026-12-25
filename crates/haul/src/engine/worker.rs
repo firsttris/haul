@@ -699,7 +699,8 @@ pub(super) async fn finish_file(
     let telling = engine.script_state.telling.read().await;
     let mut tx = engine.db.begin().await?;
     sqlx::query(
-        "UPDATE downloads SET status = ?, size = ?, bytes_done = ?, finished_at = ?, error = NULL, name = ?
+        "UPDATE downloads SET status = ?, size = ?, bytes_done = ?, finished_at = ?, error = NULL, name = ?,
+         extracted = 0
          WHERE id = ?",
     )
     .bind(status::FINISHED)
@@ -742,7 +743,7 @@ pub(super) async fn finish_file(
 }
 
 /// `movie.part1.rar` yes, `ry772kx58yfh` (a hoster's file id) no.
-fn has_extension(name: &str) -> bool {
+pub(super) fn has_extension(name: &str) -> bool {
     name.rsplit_once('.').is_some_and(|(stem, ext)| {
         !stem.is_empty()
             && (1..=5).contains(&ext.len())

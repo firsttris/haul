@@ -268,7 +268,10 @@ The error text stays with the download, so the UI shows why it waits or failed.
   passwords, the archive's name and the archive password list, and only then asks you. A password
   that works moves to the top of the list. Multi-part sets wait until all parts are there. See
   [Extraction](extraction.md). The package is marked `pending` in the same step that saves its last
-  file, so a restart in between does not lose the extraction.
+  file, so a restart in between does not lose the extraction. With *Extract each archive as soon as its
+  parts are there* on, `engine/early.rs` looks after every file for complete sets and extracts them
+  before that; it marks their downloads (`downloads.extracted`), so the extraction at the end leaves
+  them out.
 - **Scripts**: executable files of `/config/scripts` that listen to the end of a file or a package,
   see [Scripts](#scripts).
 - **Done view**: shows the done folder as it is on disk. Every path from the browser is resolved
@@ -289,8 +292,8 @@ The events come from where the state is saved, not from `events.rs` (those are f
 | `download.finished` | `finish_file` in `engine/worker.rs`, after the file is moved and the row saved |
 | `download.failed` | `record_failure` in `engine/worker.rs`, when the outcome is `failed` (not a retry or a wait) |
 | `captcha.waiting` | `request_answer` in `captcha.rs`, when the solving service has no answer; the engine sets the callback (`on_waiting`) and finds the file by its link (`captcha_script_event`) |
-| `extract.started`, `extract.failed` | `extract_package` in `engine/extract.rs`, after the claim, and after the error is stored on the package |
-| `package.finished` | `complete_package` in `engine/extract.rs`: after `extract_package` returned (`Extraction::Nothing` or `Done`, not `Busy`), or at once with automatic extraction off |
+| `extract.started`, `extract.failed` | `extract_sets` in `engine/extract.rs`, after the claim (or `extract_early` in `engine/early.rs`, with the first archive), and after the error is stored on the package |
+| `package.finished` | `complete_package` in `engine/extract.rs`: after `extract_sets` returned (`Extraction::Nothing` or `Done`, not `Busy`), or at once with automatic extraction off |
 | `queue.finished` | `queue_finished_script_event`, called where a worker ends, a package's completion ends and an extraction ends: no worker, no package being completed, no extraction and no download queued, loading or paused |
 
 The memory for these is `scripts::hooks::State` (not the database): whether the queue is busy, how many

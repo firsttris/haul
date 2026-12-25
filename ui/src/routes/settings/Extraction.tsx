@@ -16,6 +16,7 @@ function Extraction({ data }: { data: SettingsView }) {
       <h2 id="ex-title">{m.settings_sectionExtraction()}</h2>
       <div className="checks">
         <SettingCheck form={form} name="autoExtract" label={m.settings_autoExtract()} />
+        {form.s?.autoExtract && <SettingCheck form={form} name="extractEarly" label={m.settings_extractEarly()} />}
         <SettingCheck form={form} name="deleteArchives" label={m.settings_deleteArchives()} />
         <SettingCheck form={form} name="removeArchiveDownloads" label={m.settings_removeArchiveDownloads()} />
         <SettingCheck form={form} name="askArchivePassword" label={m.settings_askArchivePassword()} />

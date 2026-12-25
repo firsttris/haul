@@ -405,6 +405,7 @@
   "settings_limitHelp": "0 = 不限速",
   "settings_retries": "重试次数",
   "settings_autoExtract": "下载完成后自动解压任务包",
+  "settings_extractEarly": "压缩包的分卷到齐后立即解压",
   "settings_deleteArchives": "成功解压后删除压缩包",
   "settings_removeArchiveDownloads": "成功解压后，从列表中移除相关下载任务",
   "settings_askArchivePassword": "没有匹配的密码时，询问压缩包密码",

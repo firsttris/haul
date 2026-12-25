@@ -168,6 +168,8 @@ export interface Settings {
   timeZone: string;
   maxRetries: number;
   autoExtract: boolean;
+  /** Extract each archive once its parts are there, not all at the end of the package. */
+  extractEarly: boolean;
   deleteArchives: boolean;
   /** Remove the extracted archives' downloads from the list after a successful extraction. */
   removeArchiveDownloads: boolean;

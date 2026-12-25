@@ -437,6 +437,7 @@
   "settings_limitHelp": "0 = no limit",
   "settings_retries": "Retries",
   "settings_autoExtract": "Extract finished packages automatically",
+  "settings_extractEarly": "Extract each archive as soon as its parts are there",
   "settings_deleteArchives": "Delete archives after successful extraction",
   "settings_removeArchiveDownloads": "Remove the downloads from the list after successful extraction",
   "settings_askArchivePassword": "Ask for the archive password when none fits",
