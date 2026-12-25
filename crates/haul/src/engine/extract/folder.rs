@@ -11,6 +11,13 @@ use super::volumes::missing_volumes;
 use crate::db::{self, status};
 use crate::engine::Engine;
 
+/// Whether an archive held a file called like its volume. On a file system that ignores case that file
+/// has taken the volume's place also when only the case differs.
+fn came_out(volume: &str, names: &[String]) -> bool {
+    let volume = volume.to_lowercase();
+    names.iter().any(|n| n.to_lowercase() == volume)
+}
+
 impl Engine {
     /// Extracts every archive set directly inside `dir` (or only the sets `only`: first volume
     /// and all volumes), reporting the overall percentage under `rel` (the folder relative to
@@ -110,7 +117,7 @@ impl Engine {
         self.note_extracted(package.map(|p| p.id)).await;
         let settings = self.extraction_settings(package);
         if settings.delete_archives {
-            for name in volumes.iter().filter(|v| !names.contains(v)) {
+            for name in volumes.iter().filter(|v| !came_out(v, names)) {
                 let _ = tokio::fs::remove_file(dir.join(name)).await;
             }
         }

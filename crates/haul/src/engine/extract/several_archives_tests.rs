@@ -180,3 +180,28 @@ async fn a_file_named_like_its_archive_is_kept() {
     assert_eq!(kept, "Film.7z");
     e.shutdown().await;
 }
+
+/// On a file system that ignores case `film.7z` out of `Film.7z` takes the archive's place: it
+/// is not deleted then, nor anywhere else.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_named_like_its_archive_but_for_the_case_is_kept() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = engine(dir.path()).await;
+    let settings = Settings {
+        delete_archives: true,
+        ..e.settings()
+    };
+    e.update_settings(settings).await.unwrap();
+    let folder = e.cfg.done_dir.join("Season");
+    let pkg = package(&e).await;
+    pack(&seven, dir.path(), &folder.join("Film.7z"), "film.7z");
+    download(&e, pkg, "Film.7z", status::FINISHED).await;
+    e.extract_package(pkg).await.unwrap();
+    assert!(folder.join("Film.7z").exists());
+    e.shutdown().await;
+}
