@@ -62,3 +62,25 @@ export function pruneUnchecked(m: Unchecked, packages: { id: number; downloads: 
   }
   return changed ? next : m;
 }
+
+/** Starts what is checked in every package, one after the other. A package with nothing checked is
+ *  left out; one that fails does not keep the rest back, its error is thrown at the end. */
+export async function startChecked<P extends { id: number; downloads: { id: number }[] }>(
+  packages: P[],
+  unchecked: Unchecked,
+  start: (pkg: P, unchecked: Set<number>) => Promise<unknown>,
+  onStarted: (id: number) => void,
+) {
+  const errors: unknown[] = [];
+  for (const p of packages) {
+    const off = unchecked.get(p.id) ?? new Set<number>();
+    if (p.downloads.every((d) => off.has(d.id))) continue;
+    try {
+      await start(p, off);
+      onStarted(p.id);
+    } catch (e) {
+      errors.push(e);
+    }
+  }
+  if (errors.length) throw errors[0];
+}

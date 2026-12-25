@@ -7,7 +7,7 @@ import { loadCollapsed, pruneCollapsed, saveCollapsed, toggled } from '../compon
 import { IconPlay } from '../components/icons';
 import { PageHeader, usePackages } from '../components/Layout';
 import { ProxyPicker } from '../components/ProxyPicker';
-import { loadUnchecked, pruneUnchecked, saveUnchecked, type Unchecked } from '../components/unchecked';
+import { loadUnchecked, pruneUnchecked, saveUnchecked, startChecked, type Unchecked } from '../components/unchecked';
 import * as m from '../paraglide/messages';
 
 function AddLinksForm() {
@@ -118,13 +118,8 @@ export function CollectorPage() {
   const uncheckedOf = (p: Package) => unchecked.get(p.id) ?? new Set<number>();
   const someUnchecked = packages.some((p) => p.downloads.some((d) => uncheckedOf(p).has(d.id)));
   const startAll = useMutation({
-    mutationFn: async () => {
-      for (const p of packages) {
-        if (p.downloads.every((d) => uncheckedOf(p).has(d.id))) continue;
-        await startPackage(p, uncheckedOf(p));
-      }
-    },
-    onSuccess: () => setUnchecked(new Map()),
+    // Only what was started is forgotten: a package left out stays unchecked.
+    mutationFn: () => startChecked(packages, unchecked, startPackage, (id) => setUnchecked((prev) => new Map([...prev].filter(([p]) => p !== id)))),
   });
   const allCollapsed = packages.every((p) => collapsed.has(p.id));
   const links = packages.reduce((n, p) => n + p.downloads.length, 0);
@@ -139,6 +134,11 @@ export function CollectorPage() {
         )}
       </PageHeader>
       <div className="content">
+        {startAll.error && (
+          <div className="notice" role="alert">
+            {startAll.error.message}
+          </div>
+        )}
         <AddLinksForm />
         {packages.length > 1 && (
           <div className="toolbar">
