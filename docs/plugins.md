@@ -97,7 +97,7 @@ one from `crawl` or `check`.
 | `cookiesFrom(res)` | the cookies a response set |
 | `findCaptcha(html)`, `recaptchaKeyInCode(html)`, `CAPTCHA_FIELD` | find a reCaptcha, hCaptcha or Turnstile widget and its site key; the form field for the token |
 | `isCloudflareChallenge(res)`, `checkCloudflare(res, hoster)` | Cloudflare's browser check left on a page (no [Cloudflare solver](cloudflare.md) set up, or it failed); `checkCloudflare` throws a temporary error that says how to set one up. With a solver, GET requests pass the check in the core and the plugin gets the page. |
-| `checkAnswered(res, hoster)` | for `check`, after the hoster's own "file not found": throws when the page says nothing about the file (Cloudflare's check, 429, any other error status). A link reported as `online` or offline is not asked about again. |
+| `checkAnswered(res, hoster)` | for `check`, after the hoster's own "file not found": throws "offline" for 404 and 410, and a temporary error when the page says nothing about the file (Cloudflare's check, 429, any other error status). A link reported as `online` or offline is not asked about again. |
 | `withPassword(ctx, name, attempt)`, `WRONG_PASSWORD` | up to three password attempts; `attempt` returns `WRONG_PASSWORD` when the hoster rejects one |
 | `memo.get(ctx, site, key)`, `memo.set(ctx, site, key, value, maxAgeSeconds?)` | small values kept between calls, stored in the account's cookie jar |
 | `spaceRequests(ctx, site, ms)` | keeps at least `ms` between requests to a site, also across calls |
@@ -206,7 +206,7 @@ Objects go in and out as JSON text. Functions marked with * return a promise. Th
 | `__host_http`* | `method`, `url`, `headers`, `followRedirects`, `timeoutMs`, `page`, and one of `body`, `form`, `json` | `status`, `url`, `headers` (lower-case names; several `set-cookie` joined with a line break, others with `, `), `body`, `file` (a download, body not read); with an error `temporary: true` when no answer came and a later try can work |
 | `__host_captcha`* | `kind`, `siteKey`, `pageUrl`, `enterprise`, `imageUrl`, `imageUrls`, `columns`, `headers` | `token`, or an error: `cancelled`, `timeout` or a text for the user |
 | `__host_password`* | `get`, `wrong`, `forget` or `saved` as plain text | `password` for `get` and `wrong`, or an error: `cancelled`, `timeout` or `unavailable` (nobody to ask). `saved` never asks: no `password` or `null` if there is none. `forget`: `{}` |
-| `__host_sleep`* | Milliseconds | Nothing |
+| `__host_sleep`* | Milliseconds. In Haul a call may take 5 minutes; up to 10 minutes of sleep do not count, nor does the time for a captcha or password | Nothing |
 | `__host_crypto`* | Name of the operation and its arguments, see `plugins/crypto.rs` | `data` |
 | `__host_aes` | `mode` (`ecb`, `cbc`), `key`, `iv` (`cbc`, zeros if left out), `data` as hex | `data` as hex, decrypted with AES-128, padding left in |
 | `__host_sha256` | Text | Hex |
