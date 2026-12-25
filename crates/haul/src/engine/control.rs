@@ -2,8 +2,8 @@
 
 use anyhow::Result;
 
-use super::{video, Engine};
-use crate::db::{self, status};
+use super::{place, video, Engine};
+use crate::db::{self, status, Download};
 use crate::events::Topic;
 use crate::util::now_ms;
 
@@ -147,6 +147,7 @@ impl Engine {
         .fetch_all(&self.db)
         .await?;
         self.stop_workers(ids).await;
+        self.remove_cut_short(&unfinished).await?;
         for id in unfinished {
             let _ = tokio::fs::remove_file(self.tmp_path(id)).await;
             video::remove_work(self, id).await;
@@ -161,6 +162,25 @@ impl Engine {
             .await?;
         tx.commit().await?;
         self.events.changed(Topic::Downloads);
+        Ok(())
+    }
+
+    /// Removes what was already copied into the package folder of loaded files that never
+    /// arrived there: the server stopped meanwhile.
+    async fn remove_cut_short(&self, ids: &[i64]) -> Result<()> {
+        let loaded: Vec<Download> = sqlx::query_as(
+            "SELECT * FROM downloads WHERE id IN (SELECT value FROM json_each(?))
+             AND bytes_done > 0 AND (kind = 'video' OR size IS NULL OR bytes_done >= size)",
+        )
+        .bind(serde_json::to_string(ids)?)
+        .fetch_all(&self.db)
+        .await?;
+        for d in loaded {
+            if let Some(pkg) = db::get_package(&self.db, d.package_id).await? {
+                let copy = place::partial(&self.download_dir(&pkg, &d), d.id);
+                let _ = tokio::fs::remove_file(copy).await;
+            }
+        }
         Ok(())
     }
 
@@ -240,6 +260,30 @@ mod tests {
                 .unwrap();
             assert_eq!(left, 0, "{table}");
         }
+        e.shutdown().await;
+    }
+
+    /// The server stopped in the middle of the copy into the package folder.
+    #[tokio::test]
+    async fn deleting_removes_a_copy_that_was_cut_short() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine(dir.path()).await;
+        let insert = "INSERT INTO packages(id, name, target_dir, created_at) VALUES (1, 'P', 'P', 0);
+             INSERT INTO downloads(id, package_id, url, status, name, subdir, size, bytes_done, created_at)
+             VALUES (1, 1, 'http://x.test/1', 'paused', 'a', 'CD1', 9, 9, 0),
+                    (2, 1, 'http://x.test/2', 'paused', 'b', 'CD1', 9, 9, 0)";
+        sqlx::raw_sql(insert).execute(&e.db).await.unwrap();
+        let folder = dir.path().join("done/P/CD1");
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in [".haul-move-1", ".haul-move-2", "other"] {
+            std::fs::write(folder.join(name), "half").unwrap();
+        }
+        e.delete(&[1]).await.unwrap();
+        let there = |name: &str| folder.join(name).exists();
+        assert_eq!(
+            [".haul-move-1", ".haul-move-2", "other"].map(there),
+            [false, true, true]
+        );
         e.shutdown().await;
     }
 
