@@ -18,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 use super::place::Taken;
 use super::room::DISK_FULL_SECS;
 use super::segments::{self, Seg};
-use super::transfer::{is_range_from, Transfer};
+use super::transfer::{is_range_from, Transfer, GOT_ON};
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
 use crate::events::Topic;
@@ -600,10 +600,18 @@ async fn execute(
     if cancel.is_cancelled() {
         return Err(Failure::Cancelled);
     }
+    let written = transfer.written();
     if let Some(f) = failure {
+        // Not where the next attempt starts over: that could go on for ever.
+        let kept = ranges && (reuse || existing.is_empty());
+        if kept && written.saturating_sub(already) >= GOT_ON {
+            sqlx::query("UPDATE downloads SET attempts = 0 WHERE id = ?")
+                .bind(id)
+                .execute(&engine.db)
+                .await?;
+        }
         return Err(f);
     }
-    let written = transfer.written();
     if let Some(t) = total {
         if written != t {
             return Err(Failure::Retry(crate::msg!(

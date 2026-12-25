@@ -22,6 +22,9 @@ use super::{Engine, Progress};
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const FLUSH_BYTES: u64 = 8 * 1024 * 1024;
 const SEGMENT_RETRIES: u32 = 3;
+/// A connection that brought this much before it broke off is no failed attempt: a large file on
+/// a shaky server would use them all up, however far it has come.
+pub const GOT_ON: u64 = 1024 * 1024;
 
 /// What the connections of a download share.
 pub struct Transfer {
@@ -221,6 +224,9 @@ pub async fn run_segment(
                 file.flush().await.map_err(|e| ctx.lost(seg, e))?;
                 seg.safe
                     .store(seg.done.load(Ordering::Relaxed), Ordering::Relaxed);
+                if seg.pos().saturating_sub(pos) >= GOT_ON {
+                    attempt = 0;
+                }
                 match result {
                     Ok(()) if seg.end().is_none() || seg.is_done() => return Ok(()),
                     Ok(()) => Failure::Retry(crate::msg!("server_download_closedEarly")),
@@ -304,6 +310,10 @@ async fn pump(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "drops_tests.rs"]
+mod drops_tests;
 
 #[cfg(test)]
 mod tests {

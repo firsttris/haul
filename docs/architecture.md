@@ -208,7 +208,8 @@ connection, the download goes on as before and does not ask again. Per attempt t
 take-overs as connections, since some links stand only so many requests. An answer with another
 range than asked for is never written.
 
-A segment that fails is retried up to 3 times on its own. If the hoster refuses extra connections
+A segment that fails is retried up to 3 times on its own, and the count starts over whenever a connection
+brought at least 1 MiB; the attempts of the download do the same as long as it can be continued. If the hoster refuses extra connections
 (429 or 503) while another segment is loading, the refused one waits and asks again later, so the
 download continues with fewer connections. A link without a plugin that is refused while another
 download loads from the same host goes back to the queue for 15 seconds, without using up an
@@ -249,7 +250,7 @@ A failed attempt ends in one of these outcomes:
 
 | Outcome | Example | What happens |
 |---|---|---|
-| Retry | network error, server busy | back to the queue with backoff from 10 s doubling up to 10 min, until the setting *Retries* is used up |
+| Retry | network error, server busy | back to the queue with backoff from 10 s doubling up to 10 min, until the setting *Retries* is used up by attempts that got nowhere |
 | Wait | free download limit, countdown, proxy unreachable | queued until the time the hoster named, without using up an attempt |
 | Hoster wait | IP blocked by the hoster | like Wait, for every download from that hoster |
 | Offline | file deleted | failed, marked offline |
