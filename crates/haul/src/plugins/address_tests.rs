@@ -102,9 +102,9 @@ async fn answer_that_breaks_off() {
     let host = raw_server(CUT_OFF.into()).await;
     let url = format!("http://{host}/login?{SECRET}");
     let page = r#"await ctx.http.get(url, { page: true });"#;
-    // These errors come without an address, so without a host too.
+    // reqwest does not say the address when a page read in pieces breaks off, so no host either.
     assert_only_host(&error_of(page, &url).await, "");
-    assert_only_host(&error_of(IMAGE, &url).await, "");
+    assert_only_host(&error_of(IMAGE, &url).await, &host);
 }
 
 /// The Cloudflare solver's own address, and the page's address in the solver's words.
