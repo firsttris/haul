@@ -79,6 +79,8 @@ async function page(ctx: Ctx, url: string, init?: Step): Promise<HttpResponse> {
   if (init?.xhr) headers['X-Requested-With'] = 'XMLHttpRequest';
   const res = init?.form ? await ctx.http.post(url, init.form, { headers }) : await ctx.http.get(url, { headers });
   if (isOffline(res.body)) return res;
+  // A limit names its own wait, whatever the status it comes with.
+  if (res.status >= 400) checkLimits(res.body);
   if (init && (init.solved ? res.status >= 400 : res.status === 404 || res.status === 410)) {
     // Without a wait, so that it counts as an attempt: the next one may cost somebody a captcha again.
     throw new TemporaryError({ de: `DepositFiles: Serverfehler ${res.status}`, en: `DepositFiles: server error ${res.status}` });

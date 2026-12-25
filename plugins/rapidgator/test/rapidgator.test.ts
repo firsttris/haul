@@ -321,3 +321,10 @@ describe('rapidgator captcha for nothing', () => {
     expect({ kind: e.haulKind, wait: e.haulWait }).toMatchObject({ wait: undefined });
   });
 });
+
+describe('rapidgator limits after the captcha', () => {
+  it.each([200, 403, 429, 503])('keeps the hourly limit named with HTTP %s', async (status) => {
+    const ctx = fakeCtx(freeRoutes({ 'POST https://rapidgator.net/download/captcha': { status, body: 'You have reached your hourly downloads limit' } }));
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulWait: 3600, haulScope: 'hoster' });
+  });
+});
