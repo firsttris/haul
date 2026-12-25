@@ -584,6 +584,17 @@ fn command(tool: &Tool, archive: &Path, dest: &Path, pw: &str, keep_permissions:
 struct Failed {
     message: String,
     wrong_password: bool,
+    /// The next archive would fail the same way: no extractor, or the disk is full.
+    ends_run: bool,
+}
+
+/// What the archives of one extraction learn from each other.
+#[derive(Default)]
+pub(super) struct Attempts {
+    /// The password that opened the last archive.
+    last_success: Option<String>,
+    /// Nobody answered the question for a password: the next archive does not ask again.
+    unanswered: bool,
 }
 
 /// Where one attempt extracts to: a hidden folder next to the archive, one per archive (two
@@ -679,6 +690,7 @@ async fn extract_one(
         return Err(Failed {
             message: crate::msg!("server_extract_noTool"),
             wrong_password: false,
+            ends_run: true,
         });
     }
     // Per tool, its first failure (without password) says the most; the others add causes.
@@ -699,6 +711,7 @@ async fn extract_one(
                 return Err(Failed {
                     message: format!("{}: {e}", staging.display()),
                     wrong_password: false,
+                    ends_run: false,
                 });
             }
             let cmd = command(tool, archive, &staging, pw, !refuses_permissions(&staging));
@@ -715,6 +728,7 @@ async fn extract_one(
                     Err(e) => Err(Failed {
                         message: crate::msg!("server_extract_notMoved", error = e),
                         wrong_password: false,
+                        ends_run: false,
                     }),
                 };
             }
@@ -750,6 +764,7 @@ async fn extract_one(
     Err(Failed {
         message: failure_message(is_rar(archive), has_unrar, found, lines),
         wrong_password: found.wrong_password && !found.no_space,
+        ends_run: found.no_space,
     })
 }
 
@@ -1097,7 +1112,7 @@ impl Engine {
         }
         let passwords = package_passwords(Some(&pkg));
         let mut errors = Vec::new();
-        let mut last_success = None;
+        let mut attempts = Attempts::default();
         for (dir, sets) in groups {
             let rel = files::relative(&self.done_dir(), &dir);
             if let Err(e) = self
@@ -1107,7 +1122,7 @@ impl Engine {
                     Some(&pkg),
                     &passwords,
                     Some(sets),
-                    &mut last_success,
+                    &mut attempts,
                 )
                 .await
             {
@@ -1144,7 +1159,7 @@ impl Engine {
         package: Option<&db::Package>,
         passwords: &[String],
         only: Option<Vec<ArchiveSet>>,
-        last_success: &mut Option<String>,
+        attempts: &mut Attempts,
     ) -> Result<()> {
         let package_id = package.map(|p| p.id);
         let sets: Vec<ArchiveSet> = match only {
@@ -1158,36 +1173,11 @@ impl Engine {
                     .collect()
             }
         };
-        let loading = self.loading_names(dir).await;
-        let mut incomplete = Vec::new();
-        let mut first = Vec::new();
-        let mut all = Vec::new();
-        for (f, members) in sets {
-            if let Some(names) = self.loading_volumes(&members, &loading) {
-                incomplete.push(crate::msg!(
-                    "server_extract_notDownloaded",
-                    archive = f,
-                    names = names.join(", ")
-                ));
-                continue;
-            }
-            let missing = missing_volumes(dir, &members);
-            if !missing.is_empty() {
-                tracing::info!(archive = %f, missing = ?missing, "extract: archive incomplete");
-                incomplete.push(crate::msg!(
-                    "server_extract_partsMissing",
-                    archive = f,
-                    missing = missing.join(", ")
-                ));
-                continue;
-            }
-            first.push(f);
-            all.extend(members);
-        }
-        let n = first.len().max(1) as u32;
+        let (ready, mut errors) = self.complete_only(dir, sets).await;
+        let n = ready.len().max(1) as u32;
         self.set_extract_progress(rel, package_id, Some(0));
-        let mut result = Ok(());
-        for (i, a) in first.iter().enumerate() {
+        // One that fails does not keep the others packed; what went wrong is told at the end.
+        for (i, (first, volumes)) in ready.iter().enumerate() {
             let mut report = |p: u8| {
                 self.set_extract_progress(
                     rel,
@@ -1195,39 +1185,84 @@ impl Engine {
                     Some(((i as u32 * 100 + p as u32) / n) as u8),
                 );
             };
-            if let Err(e) = self
-                .extract_archive(dir, a, package, passwords, last_success, &mut report)
-                .await
-            {
-                result = Err(anyhow!("{a}: {e:#}"));
-                break;
-            }
-            let extracted = sqlx::query("UPDATE packages SET extracted = 1 WHERE id = ?")
-                .bind(package_id)
-                .execute(&self.db)
-                .await;
-            if let Err(e) = extracted {
-                tracing::warn!("extract: {e}");
+            let run = self.extract_archive(dir, first, package, passwords, attempts, &mut report);
+            match run.await {
+                Ok(()) => self.archive_extracted(dir, volumes, package).await,
+                Err(e) => {
+                    errors.push(format!("{first}: {}", e.message));
+                    if e.ends_run {
+                        break;
+                    }
+                }
             }
         }
         self.set_extract_progress(rel, package_id, None);
+        match errors.is_empty() {
+            true => Ok(()),
+            false => Err(anyhow!(errors.join("\n"))),
+        }
+    }
+
+    /// The sets with all their volumes, and what is wrong with the others (JD leaves an
+    /// incomplete archive alone and says so).
+    async fn complete_only(
+        &self,
+        dir: &Path,
+        sets: Vec<ArchiveSet>,
+    ) -> (Vec<ArchiveSet>, Vec<String>) {
+        let loading = self.loading_names(dir).await;
+        let mut incomplete = Vec::new();
+        let mut ready = Vec::new();
+        for (first, volumes) in sets {
+            if let Some(names) = self.loading_volumes(&volumes, &loading) {
+                incomplete.push(crate::msg!(
+                    "server_extract_notDownloaded",
+                    archive = first,
+                    names = names.join(", ")
+                ));
+                continue;
+            }
+            let missing = missing_volumes(dir, &volumes);
+            if missing.is_empty() {
+                ready.push((first, volumes));
+                continue;
+            }
+            tracing::info!(archive = %first, missing = ?missing, "extract: archive incomplete");
+            incomplete.push(crate::msg!(
+                "server_extract_partsMissing",
+                archive = first,
+                missing = missing.join(", ")
+            ));
+        }
+        (ready, incomplete)
+    }
+
+    /// Marks the package and, if that is on, removes the archive's files and downloads: at once,
+    /// so a package of many archives needs less room, and one that fails keeps only its own.
+    async fn archive_extracted(
+        &self,
+        dir: &Path,
+        volumes: &[String],
+        package: Option<&db::Package>,
+    ) {
+        let marked = sqlx::query("UPDATE packages SET extracted = 1 WHERE id = ?")
+            .bind(package.map(|p| p.id))
+            .execute(&self.db)
+            .await;
+        if let Err(e) = marked {
+            tracing::warn!("extract: {e}");
+        }
         let settings = self.extraction_settings(package);
-        if result.is_ok() && settings.delete_archives {
-            for a in &all {
-                let _ = tokio::fs::remove_file(dir.join(a)).await;
+        if settings.delete_archives {
+            for name in volumes {
+                let _ = tokio::fs::remove_file(dir.join(name)).await;
             }
         }
         // JD `isDeleteArchiveDownloadlinksAfterExtraction`: the extracted volumes' entries go
         // from the list (an emptied package with them); the package's other files stay.
-        if result.is_ok() && !all.is_empty() && settings.remove_archive_downloads {
-            self.remove_finished(dir, &all).await;
+        if settings.remove_archive_downloads {
+            self.remove_finished(dir, volumes).await;
         }
-        // The complete sets are extracted; the incomplete ones are the error (JD leaves an
-        // incomplete archive alone and says so).
-        if result.is_ok() && !incomplete.is_empty() {
-            result = Err(anyhow!(incomplete.join("\n")));
-        }
-        result
     }
 
     /// Takes the finished downloads called `names` in `dir` off the list.
@@ -1313,40 +1348,44 @@ impl Engine {
         file: &str,
         package: Option<&db::Package>,
         package_passwords: &[String],
-        last_success: &mut Option<String>,
+        attempts: &mut Attempts,
         on_progress: &mut (dyn FnMut(u8) + Send),
-    ) -> Result<()> {
+    ) -> Result<(), Failed> {
         let archive = dir.join(file);
         let mut known = candidates(package_passwords, file, &self.archive_passwords().await);
-        prefer_success(&mut known, last_success.as_deref());
+        prefer_success(&mut known, attempts.last_success.as_deref());
         let mut failed = match extract_one(&archive, dir, &known, on_progress).await {
             Ok(pw) => {
                 self.remember_archive_password(&pw).await;
                 if !pw.is_empty() {
-                    *last_success = Some(pw);
+                    attempts.last_success = Some(pw);
                 }
                 return Ok(());
             }
             Err(f) => f,
         };
-        let asker = self.plugins.captchas();
-        let ask = self.extraction_settings(package).ask_archive_password;
-        if !failed.wrong_password || !ask || asker.is_none() {
-            return Err(anyhow!(failed.message));
+        let ask = self.extraction_settings(package).ask_archive_password && !attempts.unanswered;
+        let Some(asker) = self.plugins.captchas() else {
+            return Err(failed);
+        };
+        if !failed.wrong_password || !ask {
+            return Err(failed);
         }
-        let asker = asker.unwrap();
         let name = package.map(|p| p.name.as_str());
         for attempt in 0..3 {
             let pw = match asker.ask_archive_password(file, name, attempt > 0).await {
                 Ok(pw) => pw,
                 // Cancelled or no answer in time: the failure as it was.
-                Err(_) => break,
+                Err(_) => {
+                    attempts.unanswered = true;
+                    break;
+                }
             };
             match extract_one(&archive, dir, std::slice::from_ref(&pw), on_progress).await {
                 Ok(pw) => {
                     self.remember_archive_password(&pw).await;
                     if !pw.is_empty() {
-                        *last_success = Some(pw);
+                        attempts.last_success = Some(pw);
                     }
                     return Ok(());
                 }
@@ -1359,7 +1398,7 @@ impl Engine {
                 }
             }
         }
-        Err(anyhow!(failed.message))
+        Err(failed)
     }
 
     /// The archive password list (Settings → Archive passwords).
@@ -1480,7 +1519,7 @@ impl Engine {
                             package.as_ref(),
                             &passwords,
                             only,
-                            &mut None,
+                            &mut Attempts::default(),
                         )
                         .await
                     }

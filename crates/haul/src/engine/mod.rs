@@ -69,6 +69,8 @@ mod script_removed_tests;
 #[cfg(test)]
 mod script_tests;
 mod segments;
+#[cfg(test)]
+mod several_archives_tests;
 mod slot;
 #[cfg(test)]
 mod slot_hold_tests;
