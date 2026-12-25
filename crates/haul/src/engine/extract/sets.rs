@@ -1,6 +1,6 @@
 //! Archive sets: which files belong together, by their names.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::volumes::{volume, Numbering};
 
@@ -39,19 +39,19 @@ enum Likeness {
     Base,
     /// `x.part1.rar`, `x.part12.rar`
     Ending,
-    /// `x.part1.rar`, `x.part2.rar`, but not `x.part01.rar`
-    Digits,
+    /// `x.part1.rar`, `x.part12.rar`, but not `x.part01.rar`
+    Zeros,
 }
 
 impl Likeness {
     fn key(self, name: &str, base: &str, numbering: Numbering) -> SetKey {
-        let ending = &name[base.len()..];
-        let ending = |digit: &str| ending.replace(|c: char| c.is_ascii_digit(), digit);
         let key = match self {
             Self::AnyCase => base.to_lowercase(),
             Self::Base => base.to_string(),
-            Self::Ending => format!("{base}{}", ending("")),
-            Self::Digits => format!("{base}{}", ending("#")),
+            Self::Ending | Self::Zeros => {
+                let ending = name[base.len()..].replace(|c: char| c.is_ascii_digit(), "");
+                format!("{base}{ending}")
+            }
         };
         (key, numbering)
     }
@@ -60,7 +60,41 @@ impl Likeness {
 /// Which names belong to one archive set. Upper and lower case do not matter, except between names
 /// that claim the same place: `A.zip` and `a.zip` are two archives, and so are `x.part1.rar` and
 /// `x.part01.rar`.
-struct Grouping(HashMap<SetKey, Likeness>);
+struct Grouping {
+    likeness: HashMap<SetKey, Likeness>,
+    /// By [`Likeness::Zeros`]: a number of this width belongs to the set with zeros in front, also if
+    /// it needs none (`x.part10.rar`).
+    zeros: HashSet<(SetKey, usize)>,
+}
+
+/// Set and number of a volume.
+type Numbered = (SetKey, String);
+
+/// See [`Grouping::zeros`]: which numbers of the set with zeros need none. `x.part10.rar` can belong to
+/// `x.part1.rar` or `x.part01.rar`; it goes to the one with more volumes.
+fn full_numbers(volumes: &[Numbered]) -> impl Iterator<Item = (SetKey, usize)> + '_ {
+    let zeros = volumes.iter().filter(|(_, n)| has_zeros(n));
+    let zeros: HashSet<_> = zeros.map(|(key, n)| (key, n.len())).collect();
+    let wins = |(key, width): &(&SetKey, usize)| {
+        let same = || volumes.iter().filter(|(k, _)| k == *key).map(|(_, n)| n);
+        let with = same().filter(|n| has_zeros(n) && n.len() == *width);
+        let without = same().filter(|n| !has_zeros(n) && n.len() < *width);
+        with.count() >= without.count()
+    };
+    zeros
+        .into_iter()
+        .filter(wins)
+        .map(|(key, width)| (key.clone(), width))
+}
+
+fn has_zeros(number: &str) -> bool {
+    number.len() > 1 && number.starts_with('0')
+}
+
+fn number(name: &str, base: &str) -> String {
+    let ending = name[base.len()..].chars();
+    ending.filter(char::is_ascii_digit).collect()
+}
 
 impl Grouping {
     fn new<'a>(names: impl Iterator<Item = &'a String>) -> Self {
@@ -71,6 +105,7 @@ impl Grouping {
                 groups.entry(key).or_default().push((name, base, index));
             }
         }
+        let mut zeros = HashSet::new();
         let likeness = |(key, group): (SetKey, Vec<(&str, String, u32)>)| {
             let shared = |likeness: &Likeness| {
                 let mut taken = HashMap::new();
@@ -82,21 +117,37 @@ impl Grouping {
             let free = [Likeness::AnyCase, Likeness::Base, Likeness::Ending]
                 .into_iter()
                 .find(|l| !shared(l));
-            (key, free.unwrap_or(Likeness::Digits))
+            if free.is_none() {
+                let volumes = group.iter().map(|(name, base, _)| {
+                    (Likeness::Zeros.key(name, base, key.1), number(name, base))
+                });
+                zeros.extend(full_numbers(&volumes.collect::<Vec<_>>()));
+            }
+            (key, free.unwrap_or(Likeness::Zeros))
         };
-        Self(groups.into_iter().map(likeness).collect())
+        let likeness: HashMap<_, _> = groups.into_iter().map(likeness).collect();
+        Self { likeness, zeros }
     }
 
     /// The set a file belongs to, and whether it is the set's first volume
     /// (`x.part3.rar` → set `x` of `.partN.rar`, not first).
     fn of(&self, name: &str) -> Option<(SetKey, bool)> {
         let (base, numbering, index) = place(name)?;
-        let likeness = self.0.get(&Likeness::AnyCase.key(name, &base, numbering))?;
+        let likeness = self
+            .likeness
+            .get(&Likeness::AnyCase.key(name, &base, numbering))?;
+        let mut key = likeness.key(name, &base, numbering);
+        if let Likeness::Zeros = likeness {
+            let number = number(name, &base);
+            if has_zeros(&number) || self.zeros.contains(&(key.clone(), number.len())) {
+                key.0.push_str(&format!(" 0{}", number.len()));
+            }
+        }
         let first = match numbering {
             Numbering::Part | Numbering::Split => 1,
             Numbering::OldRar | Numbering::Whole => 0,
         };
-        Some((likeness.key(name, &base, numbering), index == first))
+        Some((key, index == first))
     }
 }
 
@@ -250,6 +301,18 @@ mod tests {
             sets(&["x.part1.rar", "x.part01.rar", "x.part2.rar", "x.part02.rar"]),
             ["x.part1.rar x.part2.rar", "x.part01.rar x.part02.rar"]
         );
+        // A number that needs no zero belongs to the larger set.
+        let numbers = |style: fn(u32) -> String| (1..=12).map(style).collect::<Vec<_>>();
+        let plain = numbers(|i| format!("x.part{i}.rar"));
+        let padded = numbers(|i| format!("x.part{i:02}.rar"));
+        for (mut names, stray) in [(plain, "x.part01.rar"), (padded, "x.part1.rar")] {
+            let set = (names[0].clone(), names.clone());
+            names.push(stray.into());
+            assert_eq!(
+                archive_sets(&names),
+                [set, (stray.into(), vec![stray.into()])]
+            );
+        }
         let both = list(&["A.zip", "a.zip"]);
         assert_eq!(archive_set(&both, "a.zip").unwrap().1, ["a.zip"]);
 
