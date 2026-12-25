@@ -25,7 +25,7 @@
  *   comes back, the password was wrong: three tries.
  */
 
-import type { AccountInfo, Bilingual, CrawledFile, Ctx, FileHash, HttpResponse, Resolved } from '@haul/plugin-sdk';
+import type { AccountInfo, Bilingual, CheckResult, CrawledFile, Ctx, FileHash, HttpResponse, Resolved } from '@haul/plugin-sdk';
 import {
   AccountError,
   base64Decode,
@@ -38,6 +38,7 @@ import {
   OfflineError,
   PluginError,
   parseForms,
+  query,
   resolveUrl,
   TemporaryError,
   WRONG_PASSWORD,
@@ -59,6 +60,8 @@ const USER_AGENTS = [
 ];
 /** Folder keys are 13 characters (JD: isFolderID); file quick keys are not. */
 const isFolderKey = (id: string) => /^[a-z0-9]{13}$/i.test(id);
+/** The links `parseLink` takes for a folder or for several keys. */
+const FOLDERS = [/\/folder\/[a-z0-9]/i, /[?&]sharekey=[a-z0-9]/i, /^https?:\/\/[^/]+\/\?(?:[a-z0-9]{13}(?:[^a-z0-9]|$)|[a-z0-9]*,)/i];
 const MAX_DEPTH = 5;
 
 type Target = { kind: 'file'; id: string; direct?: string } | { kind: 'folder'; key: string } | { kind: 'ids'; ids: string[] };
@@ -125,10 +128,8 @@ interface ApiResponse {
 /** Error codes treated as "not there" (JD: 104, 110, 111, 114 → file not found). */
 const NOT_FOUND = [104, 110, 111, 114];
 
-async function api(ctx: Ctx, command: string, query: Record<string, string>): Promise<ApiResponse> {
-  const qs = Object.entries({ ...query, response_format: 'json' })
-    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
-    .join('&');
+async function api(ctx: Ctx, command: string, params: Record<string, string>): Promise<ApiResponse> {
+  const qs = query({ ...params, response_format: 'json' });
   let res: HttpResponse | undefined;
   for (let i = 0; i < 3; i++) {
     res = await ctx.http.get(`${API}/${command}.php?${qs}`, {
@@ -169,12 +170,10 @@ interface UserInfo {
 }
 
 /** An API call with the account's session token; `undefined` when the session is not valid. */
-async function sessionApi(ctx: Ctx, command: string, query: Record<string, string> = {}): Promise<Record<string, unknown> | undefined> {
+async function sessionApi(ctx: Ctx, command: string, params: Record<string, string> = {}): Promise<Record<string, unknown> | undefined> {
   const token = memo.get(ctx, SITE, 'mf_session');
   if (!token) return undefined;
-  const qs = Object.entries({ ...query, session_token: token, response_format: 'json' })
-    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
-    .join('&');
+  const qs = query({ ...params, session_token: token, response_format: 'json' });
   const res = await ctx.http.get(`${API}/${command}.php?${qs}`, {
     headers: { Accept: '*/*', 'X-Requested-With': 'XMLHttpRequest', 'User-Agent': USER_AGENTS[0] },
   });
@@ -269,6 +268,7 @@ const sizeOf = (f: FileInfo) => {
   const n = Number(f.size);
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 };
+const found = (f?: FileInfo): CheckResult => (!f || deleted(f) ? { online: false } : { online: true, name: f.filename, size: sizeOf(f), hash: hashOf(f) });
 const fileUrl = (f: FileInfo) => (f.filename ? `${SITE}/file/${f.quickkey}/${encodeURIComponent(f.filename)}/file` : `${SITE}/file/${f.quickkey}`);
 
 /** `file/get_info` for up to 100 quick keys (JD's checkLinks); keys it does not return are gone. */
@@ -429,9 +429,10 @@ function download(url: string, ua: string, referer: string) {
 export default definePlugin({
   id: 'mediafire',
   name: 'Mediafire',
-  version: 7,
+  version: 8,
   domains: ['mediafire.com', 'mfi.re'],
   matches: [new RegExp(`^https?://${HOSTS}/.+`, 'i'), /^https?:\/\/download\d+\.mediafire(?:cdn)?\.com\//i],
+  folders: FOLDERS,
   accountRequired: false,
   account: {
     userLabel: { de: 'E-Mail', en: 'E-mail' },
@@ -480,9 +481,16 @@ export default definePlugin({
       if (t.kind === 'folder') await api(ctx, 'folder/get_info', { folder_key: t.key });
       return { online: true };
     }
-    const f = (await fileInfos(ctx, [t.id])).get(t.id);
-    if (!f || deleted(f)) return { online: false };
-    return { online: true, name: f.filename, size: sizeOf(f), hash: hashOf(f) };
+    return found((await fileInfos(ctx, [t.id])).get(t.id));
+  },
+
+  async checkMany(links, ctx) {
+    const ids = links.map((link) => {
+      const t = parseLink(link);
+      return t?.kind === 'file' ? t.id : null;
+    });
+    const infos = await fileInfos(ctx, [...new Set(ids.filter((id) => id !== null))]);
+    return ids.map((id) => (id === null ? null : found(infos.get(id))));
   },
 
   async resolve(link, ctx) {

@@ -140,6 +140,7 @@ data: {"type":"progress","items":[{"id":12,"bytesDone":1048576,"size":4194304,"s
 
 - `changed`: something is different, read it again. Topics are `downloads` (packages too), `accounts`,
   `plugins`, `settings`, `files`, `captchas` and `scripts`.
+  `downloads` can have `view`: `queue` or `collector` (the link grabber), if surely only that list changed.
 - `progress`: about once a second while files load; `id` is the one of the download, not of the package.
   `extract` has the running extractions with `packageId` and `percent`.
 - Ignore other types: there may be more later.

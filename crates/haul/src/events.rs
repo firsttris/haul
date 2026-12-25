@@ -17,7 +17,12 @@ use tokio_stream::StreamExt;
 pub enum Event {
     /// Rows changed; the UI refetches the affected lists.
     #[serde(rename_all = "camelCase")]
-    Changed { topic: Topic },
+    Changed {
+        topic: Topic,
+        /// Of `downloads`: the only list that changed; absent when it may be both.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        view: Option<View>,
+    },
     /// Live byte counters of running downloads, sent about once a second.
     #[serde(rename_all = "camelCase")]
     Progress {
@@ -44,6 +49,25 @@ pub enum Topic {
     Captchas,
     /// Post-processing scripts: their choices or a run that ended.
     Scripts,
+}
+
+/// The two lists of `/api/packages`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum View {
+    Queue,
+    /// The Linksammler.
+    Collector,
+}
+
+impl View {
+    pub fn of(collector: bool) -> Self {
+        if collector {
+            View::Collector
+        } else {
+            View::Queue
+        }
+    }
 }
 
 impl Topic {
@@ -97,7 +121,16 @@ impl Events {
     }
 
     pub fn changed(&self, topic: Topic) {
-        self.send(Event::Changed { topic });
+        self.send(Event::Changed { topic, view: None });
+    }
+
+    /// Downloads changed that are surely all in this list: a client that shows the other one has
+    /// nothing to fetch.
+    pub fn list_changed(&self, view: View) {
+        self.send(Event::Changed {
+            topic: Topic::Downloads,
+            view: Some(view),
+        });
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<Event> {
@@ -121,9 +154,9 @@ pub fn stream(
     let events = BroadcastStream::new(rx).map(|msg| match msg {
         Ok(e) => vec![e],
         // A slow client missed events: tell it to refetch everything.
-        Err(BroadcastStreamRecvError::Lagged(_)) => {
-            Topic::ALL.map(|topic| Event::Changed { topic }).to_vec()
-        }
+        Err(BroadcastStreamRecvError::Lagged(_)) => Topic::ALL
+            .map(|topic| Event::Changed { topic, view: None })
+            .to_vec(),
     });
     let events = futures::StreamExt::flat_map(events, tokio_stream::iter)
         .map(|e| sse::Event::default().json_data(&e).unwrap_or_default());
@@ -167,6 +200,15 @@ mod tests {
         assert_eq!(
             &next[..],
             b"data: {\"type\":\"changed\",\"topic\":\"downloads\"}\n\n"
+        );
+
+        // Clients that do not know the view find the topic as before.
+        events.list_changed(View::Queue);
+        let next = tokio::time::timeout(wait, body.next()).await;
+        let next = next.expect("no event").unwrap().unwrap();
+        assert_eq!(
+            &next[..],
+            b"data: {\"type\":\"changed\",\"topic\":\"downloads\",\"view\":\"queue\"}\n\n"
         );
     }
 

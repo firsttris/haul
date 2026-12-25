@@ -26,7 +26,7 @@
  *   gives the download link. JD's default: 3 connections per file (MaxPremiumChunks).
  */
 
-import type { AccountInfo, CrawledFile, Ctx, HttpOptions, HttpResponse, Resolved } from '@haul/plugin-sdk';
+import type { AccountInfo, CheckResult, CrawledFile, Ctx, HttpOptions, HttpResponse, Resolved } from '@haul/plugin-sdk';
 import {
   AccountError,
   bilingual,
@@ -118,14 +118,15 @@ async function checkLinks(ctx: Ctx, urls: string[]): Promise<Map<string, LinkInf
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
     checkRate(res);
+    // By the id at the end of the first column; the file names can hold another link's id.
+    const lines = new Map(res.body.split(/\r?\n/).map((l) => [/^[^;]*?([a-z0-9]+)\s*;/i.exec(l)?.[1].toLowerCase(), l]));
     // Not one of the links in the answer: some page instead of the list. It says nothing about them.
-    const listed = batch.some((u) => res.body.toLowerCase().includes(`${u.split('?')[1]};`));
+    const listed = batch.some((u) => lines.has(u.split('?')[1]));
     if (!res.ok() || !listed) {
       throw new TemporaryError({ de: `1fichier: Link-Check HTTP ${res.status}`, en: `1fichier: link check HTTP ${res.status}` });
     }
     for (const url of batch) {
-      const id = url.split('?')[1];
-      const line = res.body.split(/\r?\n/).find((l) => l.toLowerCase().includes(id));
+      const line = lines.get(url.split('?')[1]);
       // JD: "This should not happen but let's treat such links as offline".
       if (!line) {
         out.set(url, { online: false });
@@ -144,6 +145,8 @@ async function checkLinks(ctx: Ctx, urls: string[]): Promise<Map<string, LinkInf
   }
   return out;
 }
+
+const found = ({ online, name, size }: LinkInfo): CheckResult => ({ online, name, size });
 
 /** JD errorHandlingWebsite, the parts for downloads without an account, plus pyLoad's countdown. */
 export function checkErrors(res: HttpResponse): void {
@@ -365,9 +368,10 @@ export function downloadLink(html: string): string | undefined {
 export default definePlugin({
   id: '1fichier',
   name: '1fichier',
-  version: 5,
+  version: 6,
   domains: DOMAINS,
   matches: [FILE, OLD_FILE, FOLDER],
+  folders: [FOLDER],
   accountRequired: false,
   // Free: one download at a time and requests spaced (JD); calls run one after another.
   serial: true,
@@ -426,8 +430,13 @@ export default definePlugin({
 
   async check(link, ctx) {
     const url = mustFileUrl(link);
-    const info = (await checkLinks(ctx, [url])).get(url)!;
-    return { online: info.online, name: info.name, size: info.size };
+    return found((await checkLinks(ctx, [url])).get(url)!);
+  },
+
+  async checkMany(links, ctx) {
+    const urls = links.map(fileUrl);
+    const infos = await checkLinks(ctx, [...new Set(urls.filter((url) => url !== null))]);
+    return urls.map((url) => (url === null ? null : found(infos.get(url)!)));
   },
 
   async resolve(link, ctx) {

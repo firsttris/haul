@@ -1,4 +1,4 @@
-import type { Stats } from '../api';
+import type { Stats } from '../stats';
 
 type Disk = Stats['storage'][number];
 

@@ -22,11 +22,13 @@ import {
   findCaptcha,
   HosterLimitError,
   match,
+  md5Hash,
   memo,
   OfflineError,
   PluginError,
   parseForms,
   parseSize,
+  query,
   resolveUrl,
   TemporaryError,
 } from '@haul/plugin-sdk';
@@ -61,8 +63,7 @@ function fileId(link: string): string {
 }
 
 async function call<T>(ctx: Ctx, method: string, params: Record<string, string>): Promise<Answer<T>> {
-  const query = Object.entries(params).map(([key, value]) => `${key}=${encodeURIComponent(value)}`);
-  const res = await ctx.http.get(`${API}/${method}?${query.join('&')}`);
+  const res = await ctx.http.get(`${API}/${method}?${query(params)}`);
   try {
     return JSON.parse(res.body.slice(res.body.indexOf('{'))) as Answer<T>;
   } catch {
@@ -173,7 +174,7 @@ async function freeLink(ctx: Ctx, id: string): Promise<string> {
 export default definePlugin({
   id: 'alfafile',
   name: 'Alfafile',
-  version: 1,
+  version: 2,
   domains: ['alfafile.net'],
   matches: [FILE, FOLDER],
   accountRequired: false,
@@ -225,9 +226,8 @@ export default definePlugin({
       const { file } = await authorized<{ file?: { name?: string; size?: number | string; hash?: string } }>(ctx, 'file/info', { file_id: id });
       const { download_url: url } = await authorized<{ download_url?: string }>(ctx, 'file/download', { file_id: id });
       if (!url) throw noLink();
-      const hash = file?.hash && /^[a-f0-9]{32}$/i.test(file.hash) ? { type: 'md5' as const, value: file.hash.toLowerCase() } : undefined;
       // JD ACCOUNT_PREMIUM_MAXCHUNKS.
-      return { url, name: file?.name, size: Number(file?.size) || undefined, hash, maxConnections: 5 };
+      return { url, name: file?.name, size: Number(file?.size) || undefined, hash: md5Hash(file?.hash), maxConnections: 5 };
     }
     const page = await filePage(ctx, id);
     if (!page) throw notFound();

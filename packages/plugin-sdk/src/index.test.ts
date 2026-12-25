@@ -10,11 +10,13 @@ import {
   findCaptcha,
   importCookies,
   match,
+  md5Hash,
   OfflineError,
   parseCookieExport,
   parseForms,
   parseSize,
   pickLang,
+  query,
   recaptchaKeyInCode,
   resolveUrl,
   sha1Hex,
@@ -50,6 +52,29 @@ describe('html helpers', () => {
   it('matches and decodes', () => {
     expect(match('<h4>A &amp; B</h4>', /<h3>(.*)<\/h3>/, /<h4>(.*)<\/h4>/)).toBe('A & B');
     expect(decodeHtml('&#65;&#x42;')).toBe('AB');
+  });
+
+  it.each([
+    ['M&uuml;ller &ndash; Stra&szlig;e &Ouml;l', 'Müller – Straße Öl'],
+    ['caf&eacute; &copy; 2024 &hellip; 5&nbsp;&euro;', 'café © 2024 … 5 €'],
+    ['&#128512; &#x1F600;', '😀 😀'],
+    ['&quot;&#39;&apos;&lt;&gt;&amp;', "\"''<>&"],
+    // Decoded once: what comes out is not an entity again.
+    ['&amp;lt; &#38;lt; &#x26;amp;', '&lt; &lt; &amp;'],
+    // Nothing known or no character: as it is.
+    ['&unknown; &toString; &#1114112; &#x110000; ?a=1&copy=2 & b', '&unknown; &toString; &#1114112; &#x110000; ?a=1&copy=2 & b'],
+  ])('decodes %s', (html, text) => {
+    expect(decodeHtml(html)).toBe(text);
+  });
+
+  it('takes only an MD5 for one', () => {
+    const md5 = 'D41D8CD98F00B204E9800998ECF8427E';
+    expect(md5Hash(md5)).toEqual({ type: 'md5', value: md5.toLowerCase() });
+    for (const other of ['', 'abc', `${md5}0`, null, undefined, 5]) expect(md5Hash(other)).toBeUndefined();
+  });
+
+  it('writes a query', () => {
+    expect(query({ user: 'a b&c', file_id: '1' })).toBe('user=a%20b%26c&file_id=1');
   });
 
   it('resolves urls', () => {

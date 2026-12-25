@@ -14,7 +14,6 @@ use super::worker::Failure;
 use super::{Engine, Progress};
 use crate::db::{status, Download, KIND_VIDEO};
 use crate::disk::{human, occupied, Space};
-use crate::events::Topic;
 use crate::util::now_ms;
 
 /// How long a download waits before it looks for room again.
@@ -53,7 +52,7 @@ impl Engine {
             .bind(status::QUEUED)
             .execute(&self.db)
             .await?;
-        self.events.changed(Topic::Downloads);
+        self.download_changed(d.id).await;
         Ok(true)
     }
 

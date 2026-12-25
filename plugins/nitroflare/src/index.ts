@@ -14,7 +14,7 @@
  * Website (free): the file page is posted with `goToFreePage`, `ajax/freeDownload.php` starts the
  * timer and, after the countdown and a captcha, gives the link. One connection, no resume.
  */
-import type { AccountInfo, CrawledFile, Ctx, FileHash } from '@haul/plugin-sdk';
+import type { AccountInfo, CheckResult, CrawledFile, Ctx } from '@haul/plugin-sdk';
 import {
   AccountError,
   CAPTCHA_FIELD,
@@ -22,9 +22,11 @@ import {
   findCaptcha,
   HosterLimitError,
   match,
+  md5Hash,
   OfflineError,
   PluginError,
   parseSize,
+  query,
   resolveUrl,
   TemporaryError,
 } from '@haul/plugin-sdk';
@@ -86,11 +88,6 @@ function apiFailed({ code, message }: Answer<unknown>): never {
   }
 }
 
-const query = (params: Record<string, string>) =>
-  Object.entries(params)
-    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
-    .join('&');
-
 /** The API's captcha (JD: code 12), solved by the user for the account. */
 async function solveApiCaptcha(ctx: Ctx, user: string): Promise<void> {
   const url = `${API}/solveCaptcha?${query({ user })}`;
@@ -120,17 +117,19 @@ function parse<T>(body: string): Answer<T> | null {
   }
 }
 
-/** The file's entry, or null when it is gone. */
-async function info(ctx: Ctx, id: string): Promise<FileInfo | null> {
-  const { files } = await api<{ files: Record<string, FileInfo> | [] }>(ctx, 'getFileInfo', { files: id });
-  const file = (files as Record<string, FileInfo>)[id];
-  return file?.status === 'online' ? file : null;
+/** The entries of the files that are online, by id. */
+async function infos(ctx: Ctx, ids: string[]): Promise<Map<string, FileInfo>> {
+  const { files } = await api<{ files: Record<string, FileInfo> | [] }>(ctx, 'getFileInfo', { files: ids.join(',') });
+  return new Map(Object.entries(files as Record<string, FileInfo>).filter(([, file]) => file.status === 'online'));
 }
 
+const info = async (ctx: Ctx, id: string) => (await infos(ctx, [id])).get(id);
+
 function metadata(file: FileInfo) {
-  const hash: FileHash | undefined = file.md5 && /^[a-f0-9]{32}$/i.test(file.md5) ? { type: 'md5', value: file.md5.toLowerCase() } : undefined;
-  return { name: file.name, size: Number(file.size) || undefined, hash };
+  return { name: file.name, size: Number(file.size) || undefined, hash: md5Hash(file.md5) };
 }
+
+const found = (file?: FileInfo): CheckResult => (file ? { online: true, ...metadata(file) } : { online: false });
 
 function credentials(ctx: Ctx): { user: string; premiumKey: string } | null {
   const account = ctx.account.get();
@@ -214,7 +213,7 @@ async function folderPage(ctx: Ctx, userId: string, folder: string, page: number
 export default definePlugin({
   id: 'nitroflare',
   name: 'NitroFlare',
-  version: 1,
+  version: 2,
   domains: ['nitroflare.com', 'nitroflare.net', 'nitro.download'],
   matches: [FILE, FOLDER],
   accountRequired: false,
@@ -245,8 +244,13 @@ export default definePlugin({
   },
 
   async check(link, ctx) {
-    const file = await info(ctx, fileId(link));
-    return file ? { online: true, ...metadata(file) } : { online: false };
+    return found(await info(ctx, fileId(link)));
+  },
+
+  async checkMany(links, ctx) {
+    const ids = links.map((link) => (FILE.test(link) ? fileId(link) : null));
+    const files = await infos(ctx, [...new Set(ids.filter((id) => id !== null))]);
+    return ids.map((id) => (id === null ? null : found(files.get(id))));
   },
 
   async crawl(link, ctx) {

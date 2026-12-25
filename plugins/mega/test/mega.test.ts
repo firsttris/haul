@@ -134,18 +134,43 @@ describe('mega folders (pyLoad MegaCoNzFolder)', () => {
 
   it('lists all files with names, and one subfolder on request', async () => {
     const ctx = fakeCtx({ 'POST https://g.api.mega.co.nz/cs?id=': api((cmd, req) => listing(req, cmd)) });
-    const url = (n: string) => `https://mega.nz/folder/F0lder12#${FK}/file/${n}`;
+    const url = (n: string, key: Buffer) => `https://mega.nz/folder/F0lder12#${FK}/file/${n}&k=${enc64(key)}`;
     expect(await plugin.crawl!(`https://mega.nz/folder/F0lder12#${FK}`, ctx)).toEqual({
       packageName: 'Meine Filme',
       files: [
-        { url: url('N0de0001'), name: 'a.rar', size: 10 },
-        { url: url('N0de0002'), name: 'b.nfo', size: 20 },
+        { url: url('N0de0001', FILE_KEY), name: 'a.rar', size: 10 },
+        { url: url('N0de0002', key2), name: 'b.nfo', size: 20 },
       ],
     });
     expect(await plugin.crawl!(`https://mega.nz/folder/F0lder12#${FK}/folder/Sub00000`, ctx)).toEqual({
       packageName: 'Extras',
-      files: [{ url: url('N0de0002'), name: 'b.nfo', size: 20 }],
+      files: [{ url: url('N0de0002', key2), name: 'b.nfo', size: 20 }],
     });
+  });
+
+  it('does not list the folder again for each of its files', async () => {
+    const asked: unknown[] = [];
+    const ctx = fakeCtx({
+      'POST https://g.api.mega.co.nz/cs?id=': api((cmd, req) => {
+        asked.push(cmd.a);
+        return listing(req, cmd);
+      }),
+      [`GET ${DL}`]: { status: 206, file: true },
+    });
+    const { files } = await plugin.crawl!(`https://mega.nz/folder/F0lder12#${FK}`, ctx);
+    const r = await plugin.resolve(files[0].url, ctx);
+    expect(r).toMatchObject({ url: DL, name: 'a.rar', decrypt: { key: K.toString('hex') } });
+    expect(await plugin.check!(files[0].url, ctx)).toEqual({ online: true, name: 'a.rar', size: 10 });
+    expect(asked).toEqual(['f', 'g', 'g']);
+  });
+
+  it('lists the folder when the key in the link is not the one of the file', async () => {
+    const ctx = fakeCtx({
+      'POST https://g.api.mega.co.nz/cs?id=': api((cmd, req) => listing(req, cmd)),
+      [`GET ${DL}`]: { status: 206, file: true },
+    });
+    const r = await plugin.resolve(`https://mega.nz/folder/F0lder12#${FK}/file/N0de0001&k=${enc64(key2)}`, ctx);
+    expect(r).toMatchObject({ name: 'a.rar', decrypt: { key: K.toString('hex') } });
   });
 
   it('downloads a file of a folder with its node key', async () => {

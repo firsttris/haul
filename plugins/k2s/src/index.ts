@@ -30,8 +30,8 @@
  * - Premium (login with its own captchas) is not done: this plugin is for free downloads.
  */
 
-import type { CheckResult, Ctx, FileHash, HttpResponse } from '@haul/plugin-sdk';
-import { checkCloudflare, definePlugin, HosterLimitError, OfflineError, PluginError, TemporaryError } from '@haul/plugin-sdk';
+import type { CheckResult, Ctx, HttpResponse } from '@haul/plugin-sdk';
+import { checkCloudflare, definePlugin, HosterLimitError, md5Hash, OfflineError, PluginError, TemporaryError } from '@haul/plugin-sdk';
 
 // keep2.cc is a dead domain (JD getDeadDomains); `/file/info/<id>` is JD's second link form.
 const LINK = /^https?:\/\/(?:www\.)?((?:k2s|keep2share|k2share|keep2s)\.cc|(?:fileboom|fboom|publish2)\.me|tezfiles\.com)\/file\/(?:info\/)?([a-z0-9]+)/i;
@@ -72,6 +72,8 @@ interface Reply {
 
 interface FileInfo {
   id: string;
+  /** The id that was asked for, when the file has another one by now (JD). */
+  requested_id?: string | null;
   name: string | null;
   size: number | null;
   is_available: boolean;
@@ -110,17 +112,21 @@ async function api(ctx: Ctx, site: string, method: string, json: Record<string, 
   }
 }
 
-/** The file's entry in `getFilesInfo`, or null when it is gone (or the id is invalid, like JD). */
-async function info(ctx: Ctx, { site, id }: Target): Promise<FileInfo | null> {
-  const r = await api(ctx, site, 'getFilesInfo', { ids: [id] });
-  if (r.errorCode === 2) return null;
+const available = (file?: FileInfo) => (file?.is_available && !file.is_folder ? file : null);
+
+/** The entries of `getFilesInfo`; none when every id is invalid (JD). */
+async function infos(ctx: Ctx, site: string, ids: string[]): Promise<FileInfo[]> {
+  const r = await api(ctx, site, 'getFilesInfo', { ids });
+  if (r.errorCode === 2) return [];
   if (r.status !== 'success') throw new TemporaryError(`Keep2Share: ${r.message ?? r.status}`, 5 * 60);
-  const file = r.files?.[0];
-  return file?.is_available && !file.is_folder ? file : null;
+  return r.files ?? [];
 }
 
-/** JD setMD5Hash; the API sends `null` for most files. */
-const md5Of = (f: FileInfo): FileHash | undefined => (f.md5 && /^[a-f0-9]{32}$/i.test(f.md5) ? { type: 'md5', value: f.md5.toLowerCase() } : undefined);
+/** The file's entry in `getFilesInfo`, or null when it is gone (or the id is invalid, like JD). */
+const info = async (ctx: Ctx, { site, id }: Target) => available((await infos(ctx, site, [id]))[0]);
+
+const found = (file: FileInfo | null): CheckResult =>
+  file ? { online: true, name: file.name ?? undefined, size: file.size ?? undefined, hash: md5Hash(file.md5) } : { online: false };
 
 const PREMIUM_ONLY = { de: 'Keep2Share: Datei nur mit Premium-Konto ladbar', en: 'Keep2Share: file can only be downloaded with a premium account' };
 const NEXT_DOWNLOAD = { de: 'Keep2Share: Wartezeit bis zum nächsten Download', en: 'Keep2Share: waiting for the next download' };
@@ -215,17 +221,25 @@ async function directUrl(ctx: Ctx, file: Target): Promise<string> {
 export default definePlugin({
   id: 'k2s',
   name: 'Keep2Share',
-  version: 2,
+  version: 3,
   domains: ['k2s.cc', 'keep2share.cc', 'k2share.cc', 'keep2s.cc', ...Object.keys(SITES)],
   matches: [LINK],
   accountRequired: false,
   // JD allows one free download at a time (controlSlot); errorCode 42/6 otherwise.
   serial: true,
 
-  async check(link, ctx): Promise<CheckResult> {
-    const file = await info(ctx, target(link));
-    if (!file) return { online: false };
-    return { online: true, name: file.name ?? undefined, size: file.size ?? undefined, hash: md5Of(file) };
+  async check(link, ctx) {
+    return found(await info(ctx, target(link)));
+  },
+
+  async checkMany(links, ctx) {
+    const targets = links.map(target);
+    const files = new Map<string, FileInfo[]>();
+    for (const site of new Set(targets.map((t) => t.site))) {
+      const ids = targets.filter((t) => t.site === site).map((t) => t.id);
+      files.set(site, await infos(ctx, site, [...new Set(ids)]));
+    }
+    return targets.map(({ site, id }) => found(available(files.get(site)?.find((f) => f.id === id || f.requested_id === id))));
   },
 
   async resolve(link, ctx) {
@@ -235,6 +249,6 @@ export default definePlugin({
     checkAccess(file);
     const url = await directUrl(ctx, wanted);
     // JD getMaxChunks: 1 for free downloads (the URL says `concurrency=1` too).
-    return { url, name: file.name ?? undefined, size: file.size ?? undefined, hash: md5Of(file), maxConnections: 1 };
+    return { url, name: file.name ?? undefined, size: file.size ?? undefined, hash: md5Hash(file.md5), maxConnections: 1 };
   },
 });

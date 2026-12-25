@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
 
+use super::check::Which;
 use super::crawl::Rename;
 use super::Engine;
 use crate::db::status;
-use crate::events::Topic;
+use crate::events::View;
 use crate::util::{self, now_ms};
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -125,7 +126,7 @@ impl Engine {
         let password = req.download_password.as_deref().filter(|p| !p.is_empty());
         for (link, fname) in links.iter().zip(names) {
             let plugin = self.plugins.find_for(link);
-            let crawl = plugin.as_ref().is_some_and(|p| p.has_crawl);
+            let crawl = plugin.as_ref().is_some_and(|p| p.crawls(link));
             crawls |= crawl;
             let status = if crawl {
                 status::CRAWLING
@@ -149,7 +150,7 @@ impl Engine {
             .await?;
         }
         tx.commit().await?;
-        self.events.changed(Topic::Downloads);
+        self.events.list_changed(View::of(!req.start));
         if req.start {
             self.wake();
         }
@@ -163,12 +164,14 @@ impl Engine {
                 };
                 this.crawl_for_queue(pkg_id, rename).await;
             }
-            if !req.start {
-                // Files from a folder crawl are known already; checking each one again would
-                // only cost the hoster's rate limit.
-                if let Err(e) = this.check_downloads(pkg_id, true, probe_direct).await {
-                    tracing::warn!("online check: {e:#}");
-                }
+            // Files from a folder crawl are known already; checking each one again would only
+            // cost the hoster's rate limit. Started links learn the rest when they are loaded.
+            let which = match req.start {
+                true => Which::NewInBatches,
+                false => Which::New { probe_direct },
+            };
+            if let Err(e) = this.check_downloads(pkg_id, which).await {
+                tracing::warn!("online check: {e:#}");
             }
         });
         Ok(pkg_id)

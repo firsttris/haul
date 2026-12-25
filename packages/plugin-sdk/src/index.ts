@@ -333,7 +333,15 @@ export interface PluginDefinition {
    * `secretMultiline`: the secret is several lines (exported browser cookies), a text area.
    */
   account?: { userLabel?: LocalizedText; secretLabel?: LocalizedText; help?: LocalizedText; secretMultiline?: boolean };
+  /** The links `crawl` expands; without it every link goes through `crawl` before it can start. */
+  folders?: RegExp[];
   check?(link: string, ctx: Ctx): Promise<CheckResult>;
+  /**
+   * For a hoster that answers for many links in one request, beside `check`: up to 100 links (never
+   * just one, that goes to `check`). One result per link, in their order; `null` where the hoster
+   * said nothing. An error counts for all of them, as "unknown".
+   */
+  checkMany?(links: string[], ctx: Ctx): Promise<Array<CheckResult | null>>;
   /**
    * Folder links: expands a link into its files when links are added (like JD's crawler).
    * Runs without an account unless `crawlWithAccount`. Links the plugin does not expand
@@ -519,16 +527,45 @@ export function match(text: string, ...patterns: RegExp[]): string | undefined {
   return undefined;
 }
 
+/**
+ * The link as its hoster writes it, for a multihoster: without the file key the MEGA plugin adds to the
+ * links of a folder.
+ */
+export function hosterLink(link: string): string {
+  return link.replace(/^(https:\/\/mega\.nz\/folder\/[^&]+)&k=[\w-]+$/, '$1');
+}
+
+/** HTML's names for the characters from U+00A1 on, in order. */
+const LATIN1 =
+  'iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(
+    ' ',
+  );
+
+const ENTITIES = new Map([
+  ...LATIN1.map((name, i): [string, string] => [name, String.fromCharCode(0xa1 + i)]),
+  ...Object.entries({ quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', amp: '&', euro: '€', ndash: '–', mdash: '—', hellip: '…', bull: '•' }),
+  ...Object.entries({ lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„', trade: '™', OElig: 'Œ', oelig: 'œ', Scaron: 'Š', scaron: 'š' }),
+]);
+
+/** Decodes entities, each once; one it does not know stays as it is. */
 export function decodeHtml(s: string): string {
-  return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&');
+  return s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (entity, dec?: string, hex?: string, name?: string) => {
+    if (name) return ENTITIES.get(name) ?? entity;
+    const code = dec ? Number(dec) : parseInt(hex!, 16);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+  });
+}
+
+/** `value` as the checksum of a file if it is an MD5; many APIs send none for some files. */
+export function md5Hash(value: unknown): FileHash | undefined {
+  return typeof value === 'string' && /^[a-f0-9]{32}$/i.test(value) ? { type: 'md5', value: value.toLowerCase() } : undefined;
+}
+
+/** `a=1&b=2` with encoded names and values. */
+export function query(params: Record<string, string>): string {
+  return Object.entries(params)
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join('&');
 }
 
 export interface HtmlForm {

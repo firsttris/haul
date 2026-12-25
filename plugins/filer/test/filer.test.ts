@@ -33,6 +33,24 @@ describe('filer.net links', () => {
     expect(ctx.requests[0].headers?.Authorization).toBeUndefined();
   });
 
+  it('checks many files with one request', async () => {
+    const data = { [ID]: { file_hash: ID, file_name: 'archive.zip', file_size: 1048576 } };
+    const ctx = fakeCtx({ [`POST ${API}/multi_status.json`]: answer(200, 'success', data) }, ACCOUNT);
+    expect(await plugin.checkMany!([LINK, 'https://filer.net/get/fedcba9876543210'], ctx)).toEqual([
+      { online: true, name: 'archive.zip', size: 1048576 },
+      { online: false },
+    ]);
+    expect(ctx.requests).toHaveLength(1);
+    expect(ctx.requests[0]).toMatchObject({ json: { hashes: [ID, 'fedcba9876543210'] } });
+  });
+
+  // JD: multi_status refuses a list with one entry.
+  it('asks for the file itself when all links are the same one', async () => {
+    const ctx = fakeCtx({ [`GET ${API}/status/${ID}.json`]: FILE });
+    const same = await plugin.checkMany!([LINK, `https://filer.net/dl/${ID}`], ctx);
+    expect(same).toMatchObject([{ name: 'archive.zip' }, { name: 'archive.zip' }]);
+  });
+
   it('knows offline files, whether the code is a number or a string', async () => {
     const check = (code: number | string) => plugin.check!(LINK, fakeCtx({ [`GET ${API}/status/${ID}.json`]: answer(code, 'file not found', []) }));
     expect(await check(505)).toEqual({ online: false });

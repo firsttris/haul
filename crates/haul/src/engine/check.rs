@@ -1,18 +1,29 @@
 //! Asking the hosters whether links are online, their names and sizes.
 
+mod found;
+#[cfg(test)]
+mod news_tests;
+#[cfg(test)]
+mod tests;
+
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use futures::StreamExt;
+use tokio::time::MissedTickBehavior;
 
+use self::found::{store, Found};
 use super::{video, worker, Engine};
 use crate::db::{self, status, Download};
-use crate::events::Topic;
-use crate::plugins::{ErrorKind, PluginManager};
+use crate::events::View;
+use crate::plugins::{ErrorKind, Plugin, PluginManager, CHECK_MANY};
 use crate::proxy::ProxyProfile;
-use crate::util::{self};
+
+/// How often a running check tells its results: with each the UI fetches the whole list.
+const NEWS_EVERY: Duration = Duration::from_secs(2);
 
 /// How many links of a package are checked at once.
 const PARALLEL: usize = 4;
@@ -64,18 +75,39 @@ impl Limits<'_> {
     }
 }
 
+/// Which links of a package are checked.
+pub(super) enum Which {
+    All,
+    /// Those nothing is known about yet; `probe_direct`: with an HTTP request also those no
+    /// plugin handles.
+    New {
+        probe_direct: bool,
+    },
+    /// Of those only the ones a plugin asks about many at a time.
+    NewInBatches,
+}
+
+impl Which {
+    fn covers(&self, d: &Download, plugin: Option<&Plugin>) -> bool {
+        let new = d.online == "unknown" && d.error.is_none();
+        match self {
+            Self::All => true,
+            Self::New { probe_direct } => new && (*probe_direct || plugin.is_some()),
+            Self::NewInBatches => new && plugin.is_some_and(|p| p.has_check_many),
+        }
+    }
+}
+
 impl Engine {
     /// Online check for all downloads of a package: plugin `check` or an HTTP probe.
     pub async fn check_package(self: &Arc<Self>, package_id: i64) -> Result<()> {
-        self.check_downloads(package_id, false, true).await
+        self.check_downloads(package_id, Which::All).await
     }
 
-    /// `probe_direct`: also check links no plugin handles, with an HTTP request.
     pub(super) async fn check_downloads(
         self: &Arc<Self>,
         package_id: i64,
-        only_unknown: bool,
-        probe_direct: bool,
+        which: Which,
     ) -> Result<()> {
         if probe_direct && self.package_proxy(package_id).await?.is_none() {
             video::sort_out(self, package_id).await?;
@@ -84,16 +116,42 @@ impl Engine {
             .await?
             .into_iter()
             .filter(|d| d.status != status::CRAWLING)
-            .filter(|d| probe_direct || self.plugins.find_for(&d.url).is_some())
-            .filter(|d| !only_unknown || (d.online == "unknown" && d.error.is_none()));
-        let result = self.check_in_rounds(package_id, downloads.collect()).await;
-        self.events.changed(Topic::Downloads);
+            .filter(|d| which.covers(d, self.plugins.find_for(&d.url).as_deref()));
+        let news = AtomicBool::new(false);
+        let checks = self.check_in_rounds(package_id, downloads.collect(), &news);
+        tokio::pin!(checks);
+        let mut news_due = tokio::time::interval(NEWS_EVERY);
+        news_due.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        news_due.tick().await; // the first one comes at once
+        let result = loop {
+            tokio::select! {
+                result = &mut checks => break result,
+                _ = news_due.tick() => if news.swap(false, Ordering::Relaxed) {
+                    self.tell_checked(package_id).await?;
+                }
+            }
+        };
+        self.tell_checked(package_id).await?;
         result
     }
 
+    /// The package may have been started or removed while its links are checked.
+    async fn tell_checked(&self, package_id: i64) -> Result<()> {
+        if let Some(pkg) = db::get_package(&self.db, package_id).await? {
+            self.events.list_changed(View::of(pkg.collector));
+        }
+        Ok(())
+    }
+
     /// Asks about `links`. A hoster that says it is limited is left alone for the rest of the
-    /// round; its links that remain get another round once the wait it named is over.
-    async fn check_in_rounds(&self, package_id: i64, mut links: Vec<Download>) -> Result<()> {
+    /// round; its links that remain get another round once the wait it named is over. Sets `news`
+    /// with every result.
+    async fn check_in_rounds(
+        &self,
+        package_id: i64,
+        mut links: Vec<Download>,
+        news: &AtomicBool,
+    ) -> Result<()> {
         // Per hoster: when it may be asked again, and how many waits in a row were in vain.
         let mut waits: HashMap<String, (Instant, usize)> = HashMap::new();
         while !links.is_empty() {
@@ -109,7 +167,7 @@ impl Engine {
             // Before each round: a proxy the package got meanwhile is not to be gone around.
             let proxy = self.package_proxy(package_id).await?;
             let asked = limits.per_hoster(&due);
-            let left = self.check_round(due, proxy.as_ref(), &limits).await;
+            let left = self.check_round(due, proxy.as_ref(), &limits, news).await;
             let open = limits.per_hoster(&left);
             let limited = limits.waits.lock().unwrap().clone();
             for (hoster, limit) in &limited {
@@ -129,7 +187,6 @@ impl Engine {
             let Some(next) = later.iter().filter_map(until).min() else {
                 return Ok(());
             };
-            self.events.changed(Topic::Downloads);
             tokio::select! {
                 () = self.shutdown.cancelled() => return Ok(()),
                 () = tokio::time::sleep_until(next.into()) => {}
@@ -145,28 +202,96 @@ impl Engine {
         links: Vec<Download>,
         proxy: Option<&ProxyProfile>,
         limits: &Limits<'_>,
+        news: &AtomicBool,
     ) -> Vec<Download> {
-        futures::stream::iter(links)
-            .map(|d| async move {
-                if limits.holds(&d) {
-                    return Some(d);
-                }
-                match self.check_download(&d, proxy).await {
-                    Ok(None) => None,
-                    Ok(Some(wait)) => {
-                        limits.set(&d, wait);
-                        Some(d)
-                    }
-                    Err(e) => {
-                        tracing::debug!(id = d.id, "check failed: {e:#}");
-                        None
-                    }
-                }
-            })
+        futures::stream::iter(self.grouped(links))
+            .map(|group| self.check_group(group, proxy, limits, news))
             .buffer_unordered(PARALLEL)
-            .filter_map(|left| async move { left })
+            .flat_map(futures::stream::iter)
             .collect()
             .await
+    }
+
+    /// One group per link, but all links of a plugin with `checkMany` in one.
+    fn grouped(&self, links: Vec<Download>) -> Vec<Vec<Download>> {
+        let mut groups: Vec<Vec<Download>> = Vec::new();
+        let mut of_plugin = HashMap::new();
+        for d in links {
+            let plugin = self.plugins.find_for(&d.url).filter(|p| p.has_check_many);
+            let known = plugin.map(|p| *of_plugin.entry(p.id.clone()).or_insert(groups.len()));
+            match known.and_then(|n| groups.get_mut(n)) {
+                Some(group) => group.push(d),
+                None => groups.push(vec![d]),
+            }
+        }
+        groups
+    }
+
+    /// Asks about the links of a group, [`CHECK_MANY`] at a time; returns those left for a
+    /// limited hoster.
+    async fn check_group(
+        &self,
+        group: Vec<Download>,
+        proxy: Option<&ProxyProfile>,
+        limits: &Limits<'_>,
+        news: &AtomicBool,
+    ) -> Vec<Download> {
+        let mut left = Vec::new();
+        for links in group.chunks(CHECK_MANY) {
+            if limits.holds(&links[0]) {
+                left.extend_from_slice(links);
+                continue;
+            }
+            let checked = match links {
+                [d] => self.check_download(d, proxy).await,
+                _ => self.check_many(links, proxy).await,
+            };
+            news.store(true, Ordering::Relaxed);
+            match checked {
+                Ok(None) => {}
+                Ok(Some(wait)) => {
+                    limits.set(&links[0], wait);
+                    left.extend_from_slice(links);
+                }
+                Err(e) => tracing::debug!(id = links[0].id, "check failed: {e:#}"),
+            }
+        }
+        left
+    }
+
+    /// Asks about several links of one plugin at once. `Some`: the hoster is limited, for that
+    /// long.
+    async fn check_many(
+        &self,
+        links: &[Download],
+        proxy: Option<&ProxyProfile>,
+    ) -> Result<Option<Duration>> {
+        let Some(plugin) = self.plugins.find_for(&links[0].url) else {
+            return Ok(None);
+        };
+        let urls: Vec<&str> = links.iter().map(|d| d.url.as_str()).collect();
+        let answer = self.plugins.check_many(&plugin, &urls, proxy).await;
+        let mut tx = self.db.begin().await?;
+        let limited = match answer {
+            Ok(found) => {
+                let found = found.into_iter().chain(std::iter::repeat_with(|| None));
+                for (d, r) in links.iter().zip(found) {
+                    let found = r.map_or_else(|| Found::nothing("unknown", None), Found::from);
+                    store(&mut tx, d, Some(&plugin), found).await?;
+                }
+                None
+            }
+            // Never "offline": the error is about the request, not about each link.
+            Err(e) => {
+                for d in links {
+                    let found = Found::nothing("unknown", Some(e.message.clone()));
+                    store(&mut tx, d, Some(&plugin), found).await?;
+                }
+                e.wait_secs.filter(|_| e.hoster_wide)
+            }
+        };
+        tx.commit().await?;
+        Ok(limited.map(Duration::from_secs))
     }
 
     /// `links` as they are after a wait, without those deleted, started or moved to
@@ -202,69 +327,39 @@ impl Engine {
         {
             return Ok(None);
         }
-        let mut hash = None;
         let mut limited = None;
-        let (online, name, size, err) = match &plugin {
-            Some(p) if p.has_check => {
-                // Like JD's and pyLoad's link check: anonymous, without the premium session.
-                // Logged in, hosters like ddownload redirect the file page straight to the file
-                // ("direct downloads"), so name and size never show up.
-                match self.plugins.check(p, &d.url, None, proxy).await {
-                    Ok(r) => {
-                        hash = r.hash.filter(|h| h.usable()).map(|h| h.to_db());
-                        (
-                            if r.online.unwrap_or(true) {
-                                "online"
-                            } else {
-                                "offline"
-                            },
-                            r.name.map(|n| util::sanitize_filename(&n)),
-                            r.size,
-                            None,
-                        )
-                    }
-                    Err(e) if e.kind == ErrorKind::Offline => {
-                        ("offline", None, None, Some(e.message))
-                    }
-                    Err(e) => {
-                        limited = e.wait_secs.filter(|_| e.hoster_wide);
-                        ("unknown", None, None, Some(e.message))
-                    }
+        let found = match &plugin {
+            // Like JD's and pyLoad's link check: anonymous, without the premium session.
+            // Logged in, hosters like ddownload redirect the file page straight to the file
+            // ("direct downloads"), so name and size never show up.
+            Some(p) if p.has_check => match self.plugins.check(p, &d.url, None, proxy).await {
+                Ok(r) => r.into(),
+                Err(e) if e.kind == ErrorKind::Offline => {
+                    Found::nothing("offline", Some(e.message))
                 }
-            }
-            Some(_) => ("unknown", None, None, None),
+                Err(e) => {
+                    limited = e.wait_secs.filter(|_| e.hoster_wide);
+                    Found::nothing("unknown", Some(e.message))
+                }
+            },
+            Some(_) => Found::nothing("unknown", None),
             None => match worker::probe_direct(&self.plugins.direct_clients(proxy).follow, &d.url)
                 .await
             {
-                Ok(p) => ("online", p.name, p.size, None),
+                Ok(p) => Found {
+                    name: p.name,
+                    size: p.size,
+                    ..Found::nothing("online", None)
+                },
                 Err(e) => {
                     let offline = e.to_string().contains("404") || e.to_string().contains("410");
-                    (
-                        if offline { "offline" } else { "unknown" },
-                        None,
-                        None,
-                        Some(format!("{e:#}")),
-                    )
+                    let online = if offline { "offline" } else { "unknown" };
+                    Found::nothing(online, Some(format!("{e:#}")))
                 }
             },
         };
-        sqlx::query(
-            "UPDATE downloads SET online = ?, name = COALESCE(?, name), size = COALESCE(?, size),
-             hash = COALESCE(?, hash), plugin_id = ?,
-             error = CASE WHEN status IN ('collected','queued') THEN ? ELSE error END WHERE id = ?",
-        )
-        .bind(online)
-        .bind(name)
-        .bind(size)
-        .bind(hash)
-        .bind(plugin.map(|p| p.id.clone()))
-        .bind(err)
-        .bind(d.id)
-        .execute(&self.db)
-        .await?;
+        let mut db = self.db.acquire().await?;
+        store(&mut db, d, plugin.as_deref(), found).await?;
         Ok(limited.map(Duration::from_secs))
     }
 }
-
-#[cfg(test)]
-mod tests;

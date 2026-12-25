@@ -14,7 +14,7 @@
  *   says 100 percent.
  */
 import type { Ctx } from '@haul/plugin-sdk';
-import { AccountError, definePlugin, OfflineError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, hosterLink, OfflineError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
 
 const API = 'https://linksnappy.com/api';
 const LIFETIME = 2177388000;
@@ -124,7 +124,7 @@ async function cached(ctx: Ctx, hash: string): Promise<void> {
 export default definePlugin({
   id: 'linksnappy',
   name: 'LinkSnappy',
-  version: 2,
+  version: 3,
   matches: [],
   domains: ['linksnappy.com'],
   multihoster: true,
@@ -158,7 +158,7 @@ export default definePlugin({
   async resolve(link, ctx) {
     await login(ctx);
     const generate = async (password?: string): Promise<Generated | typeof WRONG_PASSWORD> => {
-      const answer = await api(ctx, `/linkgen?genLinks=${encodeURIComponent(JSON.stringify({ link, type: '', linkpass: password }))}`);
+      const answer = await api(ctx, `/linkgen?genLinks=${encodeURIComponent(JSON.stringify({ link: hosterLink(link), type: '', linkpass: password }))}`);
       const result = answer.links?.[0];
       const error = result?.error || answer.error;
       if (typeof error === 'string' && /password/i.test(error)) return WRONG_PASSWORD;

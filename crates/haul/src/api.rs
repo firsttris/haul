@@ -263,14 +263,14 @@ async fn move_package(
 /// `downloadIds`: only these (the checked files in the Linksammler); without a body: all.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct StartBody {
+struct DownloadIds {
     download_ids: Vec<i64>,
 }
 
 async fn start_package(
     State(app): State<Arc<App>>,
     Path(id): Path<i64>,
-    body: Option<Json<StartBody>>,
+    body: Option<Json<DownloadIds>>,
 ) -> ApiResult<StatusCode> {
     match body {
         Some(Json(b)) => {
@@ -351,8 +351,13 @@ async fn resume_all(State(app): State<Arc<App>>) -> ApiResult<StatusCode> {
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn clear_finished(State(app): State<Arc<App>>) -> ApiResult<StatusCode> {
-    app.engine.clear_finished().await?;
+/// `downloadIds`: only the finished ones of these; without a body: all.
+async fn clear_finished(
+    State(app): State<Arc<App>>,
+    body: Option<Json<DownloadIds>>,
+) -> ApiResult<StatusCode> {
+    let only = body.as_ref().map(|Json(b)| b.download_ids.as_slice());
+    app.engine.clear_finished(only).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

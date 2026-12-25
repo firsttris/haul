@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router';
-import type { Stats } from '../api';
 import { bytes } from '../format';
 import { localeOf } from '../i18n';
 import * as m from '../paraglide/messages';
+import type { Stats } from '../stats';
 import { DayBars, Segments, Shares } from './charts';
 
 /** The queue's downloads by state, counted from the list (live, like the page's header) */

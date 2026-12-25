@@ -22,7 +22,7 @@ const randomUpTo = (max: number) => String(Math.floor(Math.random() * max) + 1);
 const base = createXfsPlugin({
   id: 'mdiaload',
   name: 'MdiaLoad',
-  version: 2,
+  version: 3,
   domains: ['down.mdiaload.com'],
   accountRequired: false,
   free: true,
@@ -42,23 +42,40 @@ function nameIn(link: string): string | undefined {
   }
 }
 
-async function check(link: string, ctx: Ctx): Promise<CheckResult> {
-  const id = LINK.exec(link)?.[1];
-  if (!id) return { online: false };
-  const list = `${SITE}/${id}`;
+/** How many links go into one list (JD massLinkcheckerWebsite). */
+const LIST = 50;
+
+/** The site's link checker takes a list; `null` for a link without a row. */
+async function checkList(links: string[], ctx: Ctx): Promise<Array<CheckResult | null>> {
+  const ids = links.map((link) => LINK.exec(link)?.[1] ?? '');
+  const list = ids.map((id) => `${SITE}/${id}`).join('\n');
   const res = await ctx.http.post(`${SITE}/?op=check_files`, { op: 'check_files', process: 'Check URLs', list });
-  const row = [...res.body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[1]).find((html) => html.includes(id));
-  if (!res.ok() || !row) {
+  const rows = [...res.body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((m) => m[1]);
+  const found = ids.map((id, i): CheckResult | null => {
+    const row = rows.find((html) => id && html.includes(id));
+    if (!row) return null;
+    if (/not found/i.test(row)) return { online: false };
+    return { online: true, name: nameIn(links[i]), size: parseSize(match(row, />\s*([\d.,]+\s*[KMGT]?B)\s*</i)) };
+  });
+  if (!res.ok() || found.every((result) => !result)) {
     throw new TemporaryError({ de: 'MdiaLoad: Link-Prüfung ohne Ergebnis', en: 'MdiaLoad: link checker without a result' }, 5 * 60);
   }
-  if (/not found/i.test(row)) return { online: false };
-  return { online: true, name: nameIn(link), size: parseSize(match(row, />\s*([\d.,]+\s*[KMGT]?B)\s*</i)) };
+  return found;
 }
+
+const check = async (link: string, ctx: Ctx) => (await checkList([link], ctx))[0] ?? { online: false };
 
 export default definePlugin({
   ...base,
   matches: [LINK],
   check,
+
+  async checkMany(links, ctx) {
+    const lists = Array.from({ length: Math.ceil(links.length / LIST) }, (_, i) => links.slice(i * LIST, (i + 1) * LIST));
+    const found: Array<CheckResult | null> = [];
+    for (const list of lists) found.push(...(await checkList(list, ctx)));
+    return found;
+  },
 
   async resolve(link, ctx) {
     const file = await check(link, ctx);
