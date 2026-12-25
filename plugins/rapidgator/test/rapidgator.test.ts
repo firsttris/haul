@@ -100,6 +100,15 @@ describe('rapidgator free download', () => {
     expect(ctx.captchas).toEqual([]);
   });
 
+  // A wait uses up no attempt, and each of these tries asks somebody for a captcha.
+  it.each([400, 403, 503])('gives up in the end when the captcha is answered with HTTP %s', async (status) => {
+    const ctx = fakeCtx(freeRoutes({ 'POST https://rapidgator.net/download/captcha': { status, body: '<h1>Error</h1>' } }));
+    const error = await plugin.resolve(LINK, ctx).catch((e) => e);
+    expect(ctx.captchas).toHaveLength(1);
+    expect(error).toMatchObject({ haulKind: 'temporary' });
+    expect(error.haulWait).toBeUndefined();
+  });
+
   it('tries again when the captcha was not accepted', async () => {
     const ctx = fakeCtx(freeRoutes({ 'POST https://rapidgator.net/download/captcha': { body: 'The verification code is incorrect.' } }));
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary' });

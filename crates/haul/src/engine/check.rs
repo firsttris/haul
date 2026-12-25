@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use futures::StreamExt;
@@ -23,24 +23,44 @@ const ROUNDS: usize = 3;
 /// The longest wait a check sits out; the links of a hoster that names more stay unknown.
 const PATIENCE: Duration = Duration::from_secs(30 * 60);
 
-/// The hosters that said in this round that they are limited, and for how long.
+/// The hosters that said in this round that they are limited, and until when.
 struct Limits<'a> {
     plugins: &'a PluginManager,
-    waits: Mutex<HashMap<String, Duration>>,
+    waits: Mutex<HashMap<String, Limit>>,
+}
+
+#[derive(Clone, Copy)]
+struct Limit {
+    until: Instant,
+    /// Longer than [`PATIENCE`].
+    long: bool,
 }
 
 impl Limits<'_> {
-    fn of(&self, d: &Download) -> Option<Duration> {
-        let waits = self.waits.lock().unwrap();
-        if waits.is_empty() {
-            return None;
+    fn hoster(&self, d: &Download) -> Option<String> {
+        Some(self.plugins.find_for(&d.url)?.id.clone())
+    }
+
+    fn per_hoster(&self, links: &[Download]) -> HashMap<String, usize> {
+        let mut count = HashMap::new();
+        for hoster in links.iter().filter_map(|d| self.hoster(d)) {
+            *count.entry(hoster).or_default() += 1;
         }
-        waits.get(&self.plugins.find_for(&d.url)?.id).copied()
+        count
+    }
+
+    fn holds(&self, d: &Download) -> bool {
+        let waits = self.waits.lock().unwrap();
+        !waits.is_empty() && self.hoster(d).is_some_and(|h| waits.contains_key(&h))
     }
 
     fn set(&self, d: &Download, wait: Duration) {
-        if let Some(plugin) = self.plugins.find_for(&d.url) {
-            self.waits.lock().unwrap().insert(plugin.id.clone(), wait);
+        if let Some(hoster) = self.hoster(d) {
+            let limit = Limit {
+                until: Instant::now() + wait.min(PATIENCE),
+                long: wait > PATIENCE,
+            };
+            self.waits.lock().unwrap().insert(hoster, limit);
         }
     }
 }
@@ -116,44 +136,62 @@ impl Engine {
         package_id: i64,
         which: Which,
     ) -> Result<()> {
-        let proxy = self.package_proxy(package_id).await?;
         let downloads = db::package_downloads(&self.db, package_id)
             .await?
             .into_iter()
             .filter(|d| d.status != status::CRAWLING)
             .filter(|d| which.covers(d, self.plugins.find_for(&d.url).as_deref()));
-        self.check_in_rounds(downloads.collect(), proxy.as_ref())
-            .await;
+        let result = self.check_in_rounds(package_id, downloads.collect()).await;
         self.events.changed(Topic::Downloads);
-        Ok(())
+        result
     }
 
     /// Asks about `links`. A hoster that says it is limited is left alone for the rest of the
     /// round; its links that remain get another round once the wait it named is over.
-    async fn check_in_rounds(&self, mut links: Vec<Download>, proxy: Option<&ProxyProfile>) {
-        let mut in_vain = 0;
+    async fn check_in_rounds(&self, package_id: i64, mut links: Vec<Download>) -> Result<()> {
+        // Per hoster: when it may be asked again, and how many waits in a row were in vain.
+        let mut waits: HashMap<String, (Instant, usize)> = HashMap::new();
         while !links.is_empty() {
-            let asked = links.len();
             let limits = Limits {
                 plugins: &self.plugins,
                 waits: Mutex::default(),
             };
-            links = self.check_round(links, proxy, &limits).await;
-            in_vain = if links.len() < asked { 0 } else { in_vain + 1 };
-            links.retain(|d| limits.of(d).is_some_and(|wait| wait <= PATIENCE));
-            let Some(wait) = links.iter().filter_map(|d| limits.of(d)).max() else {
-                return;
-            };
-            if in_vain == ROUNDS {
-                return;
+            let now = Instant::now();
+            let (due, mut later): (Vec<_>, Vec<_>) = links.into_iter().partition(|d| {
+                let wait = limits.hoster(d).and_then(|h| waits.get(&h).copied());
+                wait.is_none_or(|(until, _)| until <= now)
+            });
+            // Before each round: a proxy the package got meanwhile is not to be gone around.
+            let proxy = self.package_proxy(package_id).await?;
+            let asked = limits.per_hoster(&due);
+            let left = self.check_round(due, proxy.as_ref(), &limits).await;
+            let open = limits.per_hoster(&left);
+            let limited = limits.waits.lock().unwrap().clone();
+            for (hoster, limit) in &limited {
+                let before = waits.get(hoster).map_or(0, |(_, in_vain)| *in_vain);
+                let in_vain = match open.get(hoster) < asked.get(hoster) {
+                    true => 0,
+                    false => before + 1,
+                };
+                waits.insert(hoster.clone(), (limit.until, in_vain));
             }
+            later.extend(left.into_iter().filter(|d| {
+                let hoster = limits.hoster(d).unwrap_or_default();
+                limited.get(&hoster).is_some_and(|limit| !limit.long)
+                    && waits.get(&hoster).is_some_and(|(_, n)| *n < ROUNDS)
+            }));
+            let until = |d: &Download| Some(waits.get(&limits.hoster(d)?)?.0);
+            let Some(next) = later.iter().filter_map(until).min() else {
+                return Ok(());
+            };
             self.events.changed(Topic::Downloads);
             tokio::select! {
-                () = self.shutdown.cancelled() => return,
-                () = tokio::time::sleep(wait) => {}
+                () = self.shutdown.cancelled() => return Ok(()),
+                () = tokio::time::sleep_until(next.into()) => {}
             }
-            links = self.still_waiting(links).await;
+            links = self.still_waiting(later).await;
         }
+        Ok(())
     }
 
     /// One pass over `links`; returns those a limited hoster has not answered for.
@@ -196,7 +234,7 @@ impl Engine {
     ) -> Vec<Download> {
         let mut left = Vec::new();
         for links in group.chunks(CHECK_MANY) {
-            if limits.of(&links[0]).is_some() {
+            if limits.holds(&links[0]) {
                 left.extend_from_slice(links);
                 continue;
             }

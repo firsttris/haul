@@ -90,6 +90,178 @@ async fn the_check_gives_up_on_a_long_or_endless_limit() {
     }
 }
 
+/// Serves 429 for `limited`, then 200; counts the requests that come after the limit.
+async fn busy_hoster(limited: Duration, after: Arc<AtomicUsize>) -> String {
+    let since = Arc::new(std::sync::OnceLock::new());
+    let app = axum::Router::new().fallback(move || {
+        let limit = since.get_or_init(Instant::now).elapsed() < limited;
+        after.fetch_add(!limit as usize, Ordering::SeqCst);
+        async move {
+            if limit {
+                StatusCode::TOO_MANY_REQUESTS
+            } else {
+                StatusCode::OK
+            }
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    at
+}
+
+fn write_plugin(dir: &std::path::Path, id: &str, hoster: &str, wait: u64) {
+    let code = format!(
+        r#"var __plugin = {{ default: {{ id: "{id}", version: 1, matches: [/{id}\.test/],
+            async check(link, ctx) {{
+                if ((await ctx.http.get("{hoster}/")).status === 200) return {{ online: true }};
+                throw Object.assign(new Error("too many"), {{ haulKind: "temporary", haulWait: {wait}, haulScope: "hoster" }});
+            }},
+            async resolve() {{ throw new Error("not used"); }},
+        }} }};"#
+    );
+    std::fs::write(dir.join(format!("{id}.js")), code).unwrap();
+}
+
+async fn package_of(
+    links: &str,
+    dir: &std::path::Path,
+    plugin_dir: std::path::PathBuf,
+) -> (Arc<Engine>, i64) {
+    let e = engine_with(dir, PluginManager::new(vec![(plugin_dir, true)], None)).await;
+    let add = AddLinks {
+        links: links.into(),
+        source: Some("cnl".into()),
+        ..Default::default()
+    };
+    let pkg = e.add_links(add).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    e.plugins.reload().await;
+    (e, pkg)
+}
+
+/// The short wait of one hoster is over after a second, whatever another one names.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_limit_does_not_hold_up_another_hoster() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    let short = busy_hoster(Duration::from_millis(700), Arc::default()).await;
+    let long = busy_hoster(Duration::MAX, Arc::default()).await;
+    write_plugin(&plugin_dir, "short", &short, 1);
+    write_plugin(&plugin_dir, "long", &long, 1500);
+    let (e, pkg) = package_of(
+        "https://short.test/1\nhttps://long.test/1",
+        dir.path(),
+        plugin_dir,
+    )
+    .await;
+    let run = e.clone();
+    tokio::spawn(async move { run.check_package(pkg).await });
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let all = db::package_downloads(&e.db, pkg).await.unwrap();
+    let d = all.iter().find(|d| d.url.contains("short")).unwrap();
+    assert_eq!((d.online.as_str(), d.error.as_deref()), ("online", None));
+    e.shutdown().await;
+}
+
+/// A package given a proxy while the check waits: nothing goes around the proxy any more.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_check_takes_the_proxy_the_package_has_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    let direct = Arc::new(AtomicUsize::new(0));
+    let hoster = busy_hoster(Duration::from_millis(700), direct.clone()).await;
+    write_plugin(&plugin_dir, "busy", &hoster, 3);
+    let (e, pkg) = package_of("https://busy.test/1", dir.path(), plugin_dir).await;
+    let run = e.clone();
+    let check = tokio::spawn(async move { run.check_package(pkg).await });
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    // A port nobody listens on: whatever arrives at the hoster went around it.
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead = format!("http://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO proxies(name, url, created_at) VALUES('vpn', ?, 0) RETURNING id",
+    )
+    .bind(dead)
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE packages SET proxy_id = ? WHERE id = ?")
+        .bind(id)
+        .bind(pkg)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    let _ = tokio::time::timeout(Duration::from_secs(15), check).await;
+    assert_eq!(
+        direct.load(Ordering::SeqCst),
+        0,
+        "requests around the proxy"
+    );
+    e.shutdown().await;
+}
+
+/// Two links wait at the limit; one is deleted meanwhile and one started and finished.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_gone_during_the_wait_is_not_asked_about() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    let after = Arc::new(AtomicUsize::new(0));
+    let hoster = busy_hoster(Duration::from_millis(700), after.clone()).await;
+    write_plugin(&plugin_dir, "busy", &hoster, 3);
+    let (e, pkg) = package_of(
+        "https://busy.test/1\nhttps://busy.test/2",
+        dir.path(),
+        plugin_dir,
+    )
+    .await;
+    let run = e.clone();
+    let check = tokio::spawn(async move { run.check_package(pkg).await });
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let ids = e.package_ids(pkg).await.unwrap();
+    sqlx::query("DELETE FROM downloads WHERE id = ?")
+        .bind(ids[0])
+        .execute(&e.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE downloads SET status = 'finished' WHERE id = ?")
+        .bind(ids[1])
+        .execute(&e.db)
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(15), check)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(after.load(Ordering::SeqCst), 0);
+    e.shutdown().await;
+}
+
+/// Shutdown during the wait ends the check.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shutdown_ends_the_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    let hoster = busy_hoster(Duration::MAX, Arc::default()).await;
+    write_plugin(&plugin_dir, "busy", &hoster, 1500);
+    let (e, pkg) = package_of("https://busy.test/1", dir.path(), plugin_dir).await;
+    let run = e.clone();
+    let check = tokio::spawn(async move { run.check_package(pkg).await });
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    e.shutdown().await;
+    tokio::time::timeout(Duration::from_secs(5), check)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
 /// Answers `checkMany` with the links it was asked about in one request; those ending in 7 it knows
 /// nothing about. Every other call is noted with its method.
 const BATCHING: &str = r#"var __plugin = { default: { id: "many", version: 1, matches: [/many\.test/],
@@ -132,7 +304,10 @@ async fn batching(dir: &std::path::Path, refuse: usize) -> (Arc<Engine>, Arc<Mut
     .unwrap();
     let plugins = PluginManager::new(vec![(plugin_dir, true)], None);
     plugins.reload().await;
-    (engine_with(dir, plugins).await, seen)
+    let e = engine_with(dir, plugins).await;
+    // The start looks for crawls that were cut short, and would take one added right now for one.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    (e, seen)
 }
 
 /// Adds links and waits until every one of them was asked about.

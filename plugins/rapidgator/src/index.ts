@@ -37,6 +37,7 @@ import {
   definePlugin,
   findCaptcha,
   HosterLimitError,
+  isCloudflareChallenge,
   memo,
   OfflineError,
   PluginError,
@@ -154,6 +155,11 @@ function secondsToMidnight(): number {
 
 /** pyLoad check_errors and PREMIUM_ONLY_PATTERN. */
 export function checkErrors(res: HttpResponse): void {
+  checkTexts(res);
+  checkAnswered(res, 'RapidGator');
+}
+
+function checkTexts(res: HttpResponse): void {
   const html = res.body;
   if (isOffline(res)) throw new OfflineError({ de: 'RapidGator: Datei nicht gefunden', en: 'RapidGator: file not found' });
   if (/You can download files up to|This file can be downloaded by premium only\s*</i.test(html)) {
@@ -175,7 +181,6 @@ export function checkErrors(res: HttpResponse): void {
     const seconds = Number(delay[1]) * (unit === 'hour' ? 3600 : unit === 'min' ? 60 : 1);
     throw new HosterLimitError({ de: 'RapidGator: Wartezeit zwischen Downloads', en: 'RapidGator: delay between downloads' }, seconds);
   }
-  checkAnswered(res, 'RapidGator');
 }
 
 function pageInfo(html: string) {
@@ -237,7 +242,15 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
     }
     link = freeLink(res.body);
     if (!link) {
-      checkErrors(res);
+      checkTexts(res);
+      // Without a wait, so that it counts as an attempt: each one costs somebody a captcha.
+      if (res.status >= 400 && res.status !== 429 && !isCloudflareChallenge(res)) {
+        throw new TemporaryError({
+          de: `RapidGator: Serverfehler ${res.status} nach dem Captcha`,
+          en: `RapidGator: server error ${res.status} after the captcha`,
+        });
+      }
+      checkAnswered(res, 'RapidGator');
       throw new PluginError('fatal', { de: 'RapidGator: kein Download-Link nach dem Captcha', en: 'RapidGator: no download link after the captcha' });
     }
   }
