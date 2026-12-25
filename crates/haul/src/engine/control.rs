@@ -1,5 +1,7 @@
 //! Starting, pausing, resuming and deleting downloads.
 
+use std::collections::HashSet;
+
 use anyhow::Result;
 
 use super::{video, Engine};
@@ -175,8 +177,13 @@ impl Engine {
         Ok(())
     }
 
-    pub async fn clear_finished(&self) -> Result<()> {
-        let ids = self.ids_with_status(&[status::FINISHED]).await?;
+    /// Takes finished downloads out of the list; `only`: those of these, else all.
+    pub async fn clear_finished(&self, only: Option<&[i64]>) -> Result<()> {
+        let mut ids = self.ids_with_status(&[status::FINISHED]).await?;
+        if let Some(only) = only {
+            let only: HashSet<_> = only.iter().collect();
+            ids.retain(|id| only.contains(id));
+        }
         self.delete(&ids).await
     }
 }

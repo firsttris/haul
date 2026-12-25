@@ -171,7 +171,7 @@ async fn a_package_taken_off_the_list_while_extracting_keeps_its_options() {
         })
         .await
         .unwrap();
-        e.clear_finished().await.unwrap();
+        e.clear_finished(None).await.unwrap();
         assert!(db::get_package(&e.db, pkg).await.unwrap().is_none());
         assert!(captchas.solve(&question.id, &question.secret, "secret"));
         job.await.unwrap().unwrap();
