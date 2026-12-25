@@ -1063,9 +1063,12 @@ impl Engine {
         // Until it counts as running: from then on the folder cannot change.
         let folder = self.folder_lock(package_id);
         let folder = folder.read().await;
-        let pkg = db::get_package(&self.db, package_id)
-            .await?
-            .ok_or_else(|| anyhow!(crate::msg!("server_package_notFound")))?;
+        let pkg = match db::get_package(&self.db, package_id).await? {
+            Some(pkg) => pkg,
+            // Emptied while this waited, by the early extraction of an archive it shares.
+            None if which == Sets::Left => return Ok(Extraction::Nothing),
+            None => return Err(anyhow!(crate::msg!("server_package_notFound"))),
+        };
         let groups = self.package_sets(package_id, which).await;
         let failed_early = early_failed.remove(&package_id).is_some();
         let started =

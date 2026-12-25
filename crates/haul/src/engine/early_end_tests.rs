@@ -11,7 +11,8 @@ use tokio_util::sync::CancellationToken;
 use super::early_tests::{
     archive, download, early_engine, finish, last_volume, package, season, state,
 };
-use super::script_tests::settle;
+use super::script_removed_tests::waiting_7z;
+use super::script_tests::{appears, settle};
 use super::{extract, Active, HosterRoute};
 use crate::db::{self, status, Settings};
 use crate::events::Events;
@@ -264,5 +265,37 @@ async fn a_package_that_is_not_to_be_extracted_stays_as_it_is() {
         .unwrap();
     e.clone().on_download_finished(pkg).await;
     assert!(!e.cfg.done_dir.join("Season/e1.txt").exists());
+    e.shutdown().await;
+}
+
+/// The end of the first package waits for the early extraction of the second one, which takes the
+/// archive they share, and with it the first package, off the list.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_package_emptied_by_another_ones_early_extraction_is_finished() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let Some((e, seven)) = early_engine(dir.path(), |s| s.remove_archive_downloads = true).await
+    else {
+        return;
+    };
+    let one = archive(&e, &seven, dir.path(), "e1");
+    let (a, b) = (package(&e).await, package(&e).await);
+    download(&e, a, &one[0], status::FINISHED).await;
+    download(&e, b, &one[1], status::FINISHED).await;
+    download(&e, b, "e1.nfo", status::DOWNLOADING).await;
+    let out = dir.path().join("out");
+    waiting_7z(dir.path(), &seven);
+    let second = tokio::spawn(e.clone().on_download_finished(b));
+    appears(out.join("running")).await;
+    let first = tokio::spawn(e.clone().on_download_finished(a));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    std::fs::write(out.join("go"), "").unwrap();
+    second.await.unwrap();
+    first.await.unwrap();
+    std::env::remove_var("HAUL_7Z");
+    settle().await;
+    assert!(e.cfg.done_dir.join("Season/e1.txt").exists());
+    assert!(db::get_package(&e.db, a).await.unwrap().is_none());
+    assert_eq!(log(dir.path()), ["extract.started", "package.finished"]);
     e.shutdown().await;
 }

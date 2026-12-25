@@ -80,7 +80,7 @@ async fn an_archive_added_later_finishes_the_package_again() {
 }
 
 /// 7-Zip that says when it runs (`running`) and then waits for `go`; both in `out`.
-fn waiting_7z(dir: &Path, seven: &str) {
+pub(super) fn waiting_7z(dir: &Path, seven: &str) {
     use std::os::unix::fs::PermissionsExt;
     let out = dir.join("out");
     let (slow, out) = (dir.join("7z"), out.display());
