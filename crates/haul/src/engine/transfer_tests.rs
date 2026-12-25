@@ -9,6 +9,9 @@ use axum::routing::get;
 use futures::StreamExt;
 
 use super::engine_tests::{engine, engine_with, range_server, wait_for};
+use super::segments::Seg;
+use super::transfer::{run_segment, Transfer};
+use super::worker::{Failure, Source};
 use super::*;
 
 /// A free download server that allows one connection at a time and answers every other one
@@ -247,5 +250,95 @@ async fn checksum_verified_after_download() {
     drop(slot);
     let d = wait_for(&e, id, status::FINISHED).await;
     assert_eq!(d.hash_ok, Some(true));
+    e.shutdown().await;
+}
+
+/// A download of one segment of `size` bytes, written to `path`.
+fn transfer(engine: &Arc<Engine>, id: i64, url: String, path: PathBuf, size: u64) -> Transfer {
+    let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    Transfer {
+        id,
+        engine: engine.clone(),
+        source: Arc::new(Source {
+            client: reqwest::Client::new(),
+            proxy: None,
+            url,
+            headers: Default::default(),
+            no_ranges: false,
+        }),
+        path,
+        segs: Mutex::new(vec![Arc::new(Seg::new(0, 0, Some(size), 0))]),
+        conns: 1,
+        taken_over: Default::default(),
+        queue: Default::default(),
+        taking: Default::default(),
+        fixed: true.into(),
+        progress: Arc::default(),
+        cancel: CancellationToken::new(),
+        ranges: true,
+        file: Arc::new(file),
+        sync_failed: Default::default(),
+        faked_sync_error: None,
+        decrypt: None,
+    }
+}
+
+/// The write that fails is told by the next one or by the flush: its bytes are not there.
+#[tokio::test]
+async fn bytes_a_full_disk_refused_are_not_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path()).await;
+    let app = axum::Router::new().route("/f", get(|| async { vec![7u8; 1_000_000] }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/f", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let first = client.get(&url).send().await.unwrap();
+    let ctx = transfer(&engine, 1, url, "/dev/full".into(), 1_000_000);
+    let seg = ctx.segs().remove(0);
+    let failure = run_segment(&ctx, &seg, Some(first.into()))
+        .await
+        .unwrap_err();
+    assert!(matches!(failure, Failure::Wait(..)), "{failure:?}");
+    assert_eq!(seg.safe.load(Ordering::Relaxed), 0);
+    assert_eq!(seg.done.load(Ordering::Relaxed), 0);
+    assert_eq!(ctx.progress.done.load(Ordering::Relaxed), 0);
+}
+
+/// What was written may be gone after a power cut, although a later sync succeeds.
+#[tokio::test(flavor = "multi_thread")]
+async fn progress_the_disk_did_not_take_is_not_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let base = range_server(Arc::new(vec![7; 1000]), Arc::default()).await;
+    let insert = "INSERT INTO packages(id, name, target_dir, created_at) VALUES (1, 'P', 'P', 0);
+         INSERT INTO downloads(id, package_id, url, status, name, created_at)
+         VALUES (1, 1, 'http://x.test/f', 'paused', 'f', 0);
+         INSERT INTO segments(download_id, idx, start, \"end\", done) VALUES (1, 0, 0, 1000, 0)";
+    sqlx::raw_sql(insert).execute(&e.db).await.unwrap();
+    let path = dir.path().join("f.part");
+    std::fs::write(&path, "").unwrap();
+    let saved = async || -> (i64, i64) {
+        sqlx::query_as("SELECT s.done, d.bytes_done FROM segments s, downloads d")
+            .fetch_one(&e.db)
+            .await
+            .unwrap()
+    };
+    for (error, fails, done) in [
+        (Some(std::io::ErrorKind::Other), true, 0),
+        // The file system cannot: as before.
+        (Some(std::io::ErrorKind::InvalidInput), false, 1000),
+        (None, false, 1000),
+    ] {
+        sqlx::raw_sql("UPDATE segments SET done = 0; UPDATE downloads SET bytes_done = 0")
+            .execute(&e.db)
+            .await
+            .unwrap();
+        let mut ctx = transfer(&e, 1, format!("{base}/file.bin"), path.clone(), 1000);
+        ctx.faked_sync_error = error;
+        let ended = Arc::new(ctx).run(None).await;
+        assert_eq!(!matches!(ended, Ok(None)), fails, "{ended:?}");
+        assert_eq!(saved().await, (done, done), "{error:?}");
+    }
     e.shutdown().await;
 }

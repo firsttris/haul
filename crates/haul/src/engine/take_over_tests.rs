@@ -21,12 +21,12 @@ const SIZE: usize = 32 * MIB;
 #[derive(Clone)]
 struct Server {
     data: Arc<Vec<u8>>,
-    /// The ranges asked for, in MiB; the first is the look at the file.
+    /// The ranges asked for, in MiB; the first is the look at the file and its first half.
     asked: Arc<Mutex<Vec<(usize, usize)>>>,
     odd: Odd,
 }
 
-/// What the server does with the request for the rest, its fourth. All others are answered.
+/// What the server does with the request for the rest, its third. All others are answered.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Odd {
     Nothing,
@@ -63,21 +63,21 @@ async fn serve(State(s): State<Server>, headers: HeaderMap) -> Response {
         refused.body(Body::empty()).unwrap()
     };
     match (s.odd, count) {
-        (Odd::Refuses, 4)
-        | (Odd::BreaksOff, 5..)
-        | (Odd::BreaksOffForGood, 6..)
-        | (Odd::BreaksOffLater, 5) => return refuse(StatusCode::FORBIDDEN),
-        (Odd::OnlyOne, 2 | 3) if start > 0 => return refuse(StatusCode::TOO_MANY_REQUESTS),
-        (Odd::Hangs, 4) => std::future::pending().await,
+        (Odd::Refuses, 3)
+        | (Odd::BreaksOff, 4..)
+        | (Odd::BreaksOffForGood, 5..)
+        | (Odd::BreaksOffLater, 4) => return refuse(StatusCode::FORBIDDEN),
+        (Odd::OnlyOne, 2) => return refuse(StatusCode::TOO_MANY_REQUESTS),
+        (Odd::Hangs, 3) => std::future::pending().await,
         _ => {}
     }
     let breaks_at = match (s.odd, count) {
-        (Odd::BreaksOff, 4) => start,
-        (Odd::BreaksOffLater, 4) | (Odd::BreaksOffForGood, 5) => start + MIB,
+        (Odd::BreaksOff, 3) => start,
+        (Odd::BreaksOffLater, 3) | (Odd::BreaksOffForGood, 4) => start + MIB,
         _ => usize::MAX,
     };
     let start = match (s.odd, count) {
-        (Odd::OtherRange, 4) | (Odd::OtherStart, 1) => start + MIB,
+        (Odd::OtherRange, 3) | (Odd::OtherStart, 1) => start + MIB,
         _ => start,
     };
     let pause = Duration::from_millis(match start {
@@ -166,12 +166,11 @@ async fn a_free_connection_takes_half_of_the_slow_rest() {
     server.assert_complete(dir.path());
     assert_eq!((d.bytes_done, d.attempts), (SIZE as i64, 0));
     let asked = server.asked();
-    assert_eq!(asked.len(), 4, "{asked:?}");
-    // The look, the two halves (in any order), then the second half of the slow one.
-    assert_eq!(asked[0], (0, 32));
-    assert!(asked.contains(&(0, 16)) && asked.contains(&(16, 32)));
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    // The look, which goes on as the first half, the other half, then the rest of the slow one.
+    assert_eq!(asked[..2], [(0, 32), (16, 32)]);
     assert!(
-        (8..11).contains(&asked[3].0) && asked[3].1 == 16,
+        (8..11).contains(&asked[2].0) && asked[2].1 == 16,
         "{asked:?}"
     );
     e.shutdown().await;
@@ -183,12 +182,12 @@ async fn an_odd_answer_does_not_harm_the_running_download() {
     // At the same time: each mostly waits for its slow server
     futures::future::join_all(
         [
-            (Odd::Refuses, 4),
-            (Odd::Hangs, 4),
-            (Odd::BreaksOff, 4),
-            (Odd::OtherRange, 4),
-            (Odd::BreaksOffLater, 6),
-            (Odd::OnlyOne, 4),
+            (Odd::Refuses, 3),
+            (Odd::Hangs, 3),
+            (Odd::BreaksOff, 3),
+            (Odd::OtherRange, 3),
+            (Odd::BreaksOffLater, 5),
+            (Odd::OnlyOne, 3),
         ]
         .map(|(odd, requests)| finishes_with(odd, requests)),
     )

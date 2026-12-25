@@ -94,8 +94,9 @@ impl Engine {
         let mut news_due = tokio::time::interval(NEWS_EVERY);
         news_due.set_missed_tick_behavior(MissedTickBehavior::Delay);
         news_due.tick().await; // the first one comes at once
-                               // Tells both lists: links of the package may have been started meanwhile. It never waits here,
-                               // where the checks stand still: they may hold the database connections it would wait for.
+
+        // Tells both lists: links of the package may have been started meanwhile. It never waits
+        // here, where the checks stand still with the database connections it would wait for.
         let result = loop {
             tokio::select! {
                 result = &mut checks => break result,

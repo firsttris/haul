@@ -228,7 +228,7 @@ async fn finish_only_file(e: &Arc<Engine>, seven: &str, dir: &Path, pkg: i64, na
     let p = db::get_package(&e.db, pkg).await.unwrap().unwrap();
     let d = db::package_downloads(&e.db, pkg).await.unwrap().remove(0);
     let size = std::fs::metadata(&file).unwrap().len();
-    let ended = worker::finish_file(e, &d, p, &file, name.into(), size).await;
+    let ended = worker::finish_file(e, &d, p, &file, name.into(), size, &Default::default()).await;
     assert!(ended.is_ok());
 }
 

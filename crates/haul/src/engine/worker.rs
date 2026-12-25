@@ -371,7 +371,7 @@ async fn execute(
     cancel: &CancellationToken,
     progress: &Arc<Progress>,
 ) -> Result<(), Failure> {
-    let d = db::get_download(&engine.db, id)
+    let mut d = db::get_download(&engine.db, id)
         .await?
         .ok_or(Failure::Cancelled)?;
     let pkg = db::get_package(&engine.db, d.package_id)
@@ -392,6 +392,16 @@ async fn execute(
     }
     engine.started_script_events(&pkg, &d);
     engine.download_changed(id).await;
+
+    // With a wrong checksum it is asked: file or checksum may be corrected by now.
+    let loaded = loaded_before(engine, id).await?;
+    if let Some(size) = loaded.filter(|_| d.hash_ok != Some(false)) {
+        progress.slot.set_turn(false);
+        cancellable(cancel, engine.room_for(id, progress, size)).await??;
+        progress.done.store(size, Ordering::Relaxed);
+        start_loading(engine, &d, &d.name, Some(size), size).await?;
+        return complete(engine, &d, pkg, d.name.clone(), size, cancel, progress).await;
+    }
 
     // The package's route: every request of this download goes through it.
     let proxy = engine
@@ -447,10 +457,24 @@ async fn execute(
         None => None,
     };
 
-    // 2. Probe: size, range support, file name.
-    let resp = cancellable(cancel, source.get(0, None).send())
-        .await?
-        .map_err(|e| net_failure(e, source.proxy.as_deref()))?;
+    // 2. Probe: size, range support, file name. The answer is the first connection too, so a
+    //    download that goes on asks from where that one is needed.
+    let path = engine.tmp_path(id);
+    let existing: Vec<Segment> = sqlx::query_as(
+        "SELECT idx, start, \"end\", done FROM segments WHERE download_id = ? ORDER BY idx",
+    )
+    .bind(id)
+    .fetch_all(&engine.db)
+    .await?;
+    let file_len = tokio::fs::metadata(&path).await.map(|m| m.len()).ok();
+    let known = d.size.map(|s| s as u64);
+    let from = if known.is_some() && known == file_len {
+        let missing = existing.iter().map(Seg::stored).find(|s| !s.is_done());
+        missing.map_or(0, |s| s.pos())
+    } else {
+        0
+    };
+    let (resp, from) = first_answer(&source, from, known, cancel).await?;
     if !resp.status().is_success() {
         return Err(http_failure(resp.status()));
     }
@@ -515,15 +539,7 @@ async fn execute(
     let ranges = probe.ranges && total.is_some();
 
     // 3. Segments: reuse persisted ones to resume, otherwise plan fresh.
-    let path = engine.tmp_path(id);
     tokio::fs::create_dir_all(&engine.cfg.tmp_dir).await?;
-    let existing: Vec<Segment> = sqlx::query_as(
-        "SELECT idx, start, \"end\", done FROM segments WHERE download_id = ? ORDER BY idx",
-    )
-    .bind(id)
-    .fetch_all(&engine.db)
-    .await?;
-    let file_len = tokio::fs::metadata(&path).await.map(|m| m.len()).ok();
     let reuse =
         ranges && !existing.is_empty() && d.size.map(|s| s as u64) == total && file_len == total;
     if let Some(size) = total {
@@ -540,15 +556,19 @@ async fn execute(
         .connections_per_file
         .min(max_conns.unwrap_or(u32::MAX))
         .max(1);
+    if !reuse {
+        // Before the file: stopped in between, the new empty one would count as what was loaded.
+        segments::forget(&engine.db, id).await?;
+    }
+    let file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(!reuse)
+        .open(&path)
+        .await?;
     let segs: Vec<Arc<Seg>> = if reuse {
         existing.iter().map(|s| Arc::new(Seg::stored(s))).collect()
     } else {
-        let file = tokio::fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&path)
-            .await?;
         if let Some(t) = total {
             file.set_len(t).await?;
         }
@@ -560,35 +580,25 @@ async fn execute(
     progress
         .size
         .store(total.map(|t| t as i64).unwrap_or(-1), Ordering::Relaxed);
-    let res = sqlx::query("UPDATE downloads SET status = ?, name = ?, size = ?, bytes_done = ? WHERE id = ? AND status = ?")
-        .bind(status::DOWNLOADING)
-        .bind(&name)
-        .bind(total.map(|t| t as i64))
-        .bind(already as i64)
-        .bind(id)
-        .bind(status::RESOLVING)
-        .execute(&engine.db)
-        .await?;
-    if res.rows_affected() == 0 {
-        return Err(Failure::Cancelled);
+    // Saved now: once all bytes are there, the hoster is not asked again.
+    if let Some(hash) = resolved.hash.as_ref().filter(|h| h.usable()) {
+        d.hash = Some(hash.to_db());
+        sqlx::query("UPDATE downloads SET hash = ? WHERE id = ?")
+            .bind(&d.hash)
+            .bind(id)
+            .execute(&engine.db)
+            .await?;
     }
-    engine.download_changed(id).await;
+    start_loading(engine, &d, &name, total, already).await?;
 
-    // 4. Transfer. Without range support the probe response is the download itself.
-    // The probe asked for `bytes=0-`: without range support, or when a fresh download uses a
-    // single connection, it already is the whole transfer. Some hosters (ddownload) allow only
-    // one connection per file, so a second request would be refused.
-    let fresh_single = segs.len() == 1 && segs[0].pos() == 0;
-    // Bytes of another place are not the start of the file.
-    let odd = resp.status() == StatusCode::PARTIAL_CONTENT && !is_range_from(&resp, 0);
-    let first = if !ranges || (fresh_single && !odd) {
-        Some(resp)
-    } else {
-        // Closed before the segments connect: kept open, it would be one connection more than
-        // the hoster allows (free servers often allow one).
-        drop(resp);
-        None
-    };
+    // 4. Transfer. The probe asked for all from `from` on: it is the answer for the first segment
+    // that is not done, which stops at its own end. Some hosters (ddownload) allow only one
+    // connection per file, or count the requests of a link.
+    let next = segs.iter().find(|s| !s.is_done()).map(|s| s.pos());
+    let fits = resp.status() != StatusCode::PARTIAL_CONTENT || is_range_from(&resp, from);
+    // Bytes of another place are dropped before the segments connect: kept open, that would be
+    // one connection more than the hoster allows (free servers often allow one).
+    let first = (!ranges || (fits && next == Some(from))).then_some(resp);
     let transfer = Arc::new(Transfer {
         id,
         engine: engine.clone(),
@@ -603,6 +613,10 @@ async fn execute(
         progress: progress.clone(),
         cancel: cancel.child_token(),
         ranges,
+        file: Arc::new(file.into_std().await),
+        sync_failed: AtomicBool::new(false),
+        #[cfg(test)]
+        faked_sync_error: None,
         decrypt: decrypt.clone(),
     });
     let failure = transfer.run(first).await?;
@@ -634,14 +648,93 @@ async fn execute(
         }
     }
 
+    complete(engine, &d, pkg, name, written, cancel, progress).await
+}
+
+/// The server's answer from `from` on, or from the start if that one is of no use for a file of
+/// `size` bytes, and where it starts.
+async fn first_answer(
+    source: &Source,
+    from: u64,
+    size: Option<u64>,
+    cancel: &CancellationToken,
+) -> Result<(Response, u64), Failure> {
+    let ask = async |from| {
+        cancellable(cancel, source.get(from, None).send())
+            .await?
+            .map_err(|e| net_failure(e, source.proxy.as_deref()))
+    };
+    let resp = ask(from).await?;
+    let same_file = || {
+        let total = probe_from(&resp).size.map(|s| s as u64);
+        is_range_from(&resp, from) && total == size
+    };
+    match resp.status() {
+        // The file has changed, or the server counts in its own way.
+        StatusCode::RANGE_NOT_SATISFIABLE if from > 0 => {}
+        StatusCode::PARTIAL_CONTENT if from > 0 && !same_file() => {}
+        StatusCode::PARTIAL_CONTENT => return Ok((resp, from)),
+        // Without ranges it is the whole file.
+        _ => return Ok((resp, 0)),
+    }
+    drop(resp);
+    Ok((ask(0).await?, 0))
+}
+
+/// The size of the file, if all of it was loaded by an attempt before this one.
+async fn loaded_before(engine: &Engine, id: i64) -> Result<Option<u64>, Failure> {
+    // A segment without an end is one of a file whose size nobody knows.
+    let done: Option<i64> = sqlx::query_scalar(
+        "SELECT SUM(done) FROM segments WHERE download_id = ? HAVING COUNT(*) = COUNT(\"end\")",
+    )
+    .bind(id)
+    .fetch_optional(&engine.db)
+    .await?
+    .flatten();
+    let part = tokio::fs::metadata(engine.tmp_path(id)).await;
+    let size = part.map_or(0, |part| part.len());
+    Ok((size > 0 && done == Some(size as i64)).then_some(size))
+}
+
+/// Shows the download as loading, unless it was stopped meanwhile.
+async fn start_loading(
+    engine: &Engine,
+    d: &Download,
+    name: &str,
+    size: Option<u64>,
+    done: u64,
+) -> Result<(), Failure> {
+    let marked = sqlx::query("UPDATE downloads SET status = ?, name = ?, size = ?, bytes_done = ? WHERE id = ? AND status = ?")
+        .bind(status::DOWNLOADING)
+        .bind(name)
+        .bind(size.map(|s| s as i64))
+        .bind(done as i64)
+        .bind(d.id)
+        .bind(status::RESOLVING)
+        .execute(&engine.db)
+        .await?;
+    if marked.rows_affected() == 0 {
+        return Err(Failure::Cancelled);
+    }
+    engine.download_changed(d.id).await;
+    Ok(())
+}
+
+/// What is left once all bytes are there: the checksum and the way into the package folder.
+async fn complete(
+    engine: &Arc<Engine>,
+    d: &Download,
+    pkg: db::Package,
+    name: String,
+    written: u64,
+    cancel: &CancellationToken,
+    progress: &Progress,
+) -> Result<(), Failure> {
+    let (id, path) = (d.id, engine.tmp_path(d.id));
     // 5. Checksum, if the hoster published one and checking is on (JD HashInfo, "CRC OK"). A
     //    mismatch loads the file once more from scratch; a second one fails.
-    let spec = resolved
-        .hash
-        .clone()
-        .filter(|h| h.usable())
-        .or_else(|| d.hash.as_deref().and_then(super::hash::HashSpec::from_db))
-        .filter(|h| h.usable());
+    let spec = d.hash.as_deref().and_then(super::hash::HashSpec::from_db);
+    let spec = spec.filter(|h| h.usable());
     if let Some(spec) = spec.filter(|_| engine.settings().verify_checksums) {
         progress.phase.store(PHASE_HASH_WAIT, Ordering::Relaxed);
         let _turn = cancellable(cancel, engine.hash_checks.acquire())
@@ -688,7 +781,7 @@ async fn execute(
     }
 
     // 6. Move into the package folder.
-    finish_file(engine, &d, pkg, &path, name, written).await
+    finish_file(engine, d, pkg, &path, name, written, cancel).await
 }
 
 /// Moves a finished download into its package folder (under a free name) and marks it
@@ -700,6 +793,7 @@ pub(super) async fn finish_file(
     path: &Path,
     name: String,
     written: u64,
+    cancel: &CancellationToken,
 ) -> Result<(), Failure> {
     let id = d.id;
     // Read again: name and folder may have changed since the download started.
@@ -710,11 +804,12 @@ pub(super) async fn finish_file(
     }
     let pkg = db::get_package(&engine.db, pkg.id).await?.unwrap_or(pkg);
     let dest = engine.download_dir(&pkg, d).join(&name);
-    let dest = engine
-        .folders
-        .placing
-        .place(id, path, &dest, Taken::Rename)
-        .await?;
+    let placing = &engine.folders.placing;
+    let placed = placing.place_unless(cancel, id, path, &dest, Taken::Rename);
+    let dest = placed.await.map_err(|e| match e.kind() {
+        std::io::ErrorKind::Interrupted if cancel.is_cancelled() => Failure::Cancelled,
+        _ => e.into(),
+    })?;
     // Before it counts as finished: nothing comes back for the leftovers of a finished video.
     super::video::remove_work(engine, id).await;
     // Held until the event is out; taken before the transaction, which the holder of the other
@@ -778,6 +873,14 @@ pub(super) fn has_extension(name: &str) -> bool {
             && ext.chars().all(|c| c.is_ascii_alphanumeric())
     })
 }
+
+#[cfg(test)]
+#[path = "first_answer_tests.rs"]
+mod first_answer_tests;
+
+#[cfg(test)]
+#[path = "complete_tests.rs"]
+mod complete_tests;
 
 #[cfg(test)]
 mod tests {
