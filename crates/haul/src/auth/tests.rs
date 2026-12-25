@@ -332,3 +332,39 @@ async fn the_current_password_cannot_be_guessed() {
     }
     assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
 }
+
+/// The Cloudflare solver gets the hosters' cookies; the other settings stay open to programs.
+#[tokio::test]
+async fn an_api_token_does_not_redirect_the_cloudflare_solver() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, engine) = app(dir.path()).await;
+    let token = crate::crypto::sha256_hex("token");
+    crate::db::set_setting(&engine.db, "auth.api_token", &token)
+        .await
+        .unwrap();
+    let creds = json!({ "user": "admin", "password": "initial-password" });
+    let login = send(
+        &r,
+        Method::POST,
+        "/auth/login",
+        Some(creds),
+        HeaderMap::new(),
+    );
+    let cookie = session_cookie(&login.await.1).parse().unwrap();
+    let person = HeaderMap::from_iter([(header::COOKIE, cookie)]);
+    let program = HeaderMap::from_iter([(header::AUTHORIZATION, "Bearer token".parse().unwrap())]);
+    let put = async |who: &HeaderMap, address: &str, parallel: u32| {
+        let mut settings = serde_json::to_value(engine.settings()).unwrap();
+        settings["cloudflareSolver"] = address.into();
+        settings["maxParallel"] = parallel.into();
+        let sent = send(&r, Method::PUT, "/settings", Some(settings), who.clone());
+        sent.await.0
+    };
+    assert_eq!(put(&person, "http://byparr:8191", 3).await, StatusCode::OK);
+    let refused = put(&program, "http://other:8191", 3).await;
+    assert_eq!(refused, StatusCode::FORBIDDEN);
+    assert_eq!(put(&program, "http://byparr:8191", 7).await, StatusCode::OK);
+    let now = engine.settings();
+    assert_eq!(now.cloudflare_solver, "http://byparr:8191");
+    assert_eq!(now.max_parallel, 7);
+}

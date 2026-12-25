@@ -42,7 +42,8 @@ FlareSolverr works the same way (`ghcr.io/flaresolverr/flaresolverr`, also port 
 against MegaUp (2026-11-30) both passed; Byparr took 6 seconds, FlareSolverr 11.
 
 Under **Settings → Network → Cloudflare check** the address can also be entered or changed; it takes
-precedence over `HAUL_CF_SOLVER`. **Test** shows whether the solver answers. The solver must reach
+precedence over `HAUL_CF_SOLVER`. Only the web interface can set it, not a program with an API token:
+the solver gets the hosters' cookies. **Test** shows whether the solver answers. The solver must reach
 the internet through the same connection as Haul: Cloudflare binds its clearance to the IP address.
 Do not publish its port; only Haul needs to reach it.
 

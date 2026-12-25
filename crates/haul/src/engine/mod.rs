@@ -222,6 +222,7 @@ impl Engine {
         plugins: Arc<PluginManager>,
         events: Events,
     ) -> Result<Arc<Self>> {
+        crate::proxy::move_logins(&db, &SecretBox::new(&cfg.app_secret)).await?;
         let settings = Settings::load(&db).await?;
         crate::cloudflare::configure(&settings.cloudflare_solver, cfg.cf_solver.as_deref());
         if let Some(c) = plugins.captchas() {

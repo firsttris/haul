@@ -888,6 +888,7 @@
   "notify_testSent": "已发送",
   "notify_lastError": "上一条消息：{error}",
   "server_auth_personOnly": "此操作只能在网页界面中进行，不能使用 API 令牌",
+  "server_cloudflare_personOnly": "Cloudflare 求解器的地址只能在网页界面中更改，不能使用 API 令牌。",
   "server_backup_notOne": "这不是 Haul 的备份文件",
   "server_backup_newer": "该备份来自较新的版本（{version}）。请先更新 Haul",
   "server_backup_wrongPassword": "密码与此备份不匹配",
