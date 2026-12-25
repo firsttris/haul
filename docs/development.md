@@ -187,7 +187,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `POST` | `/speed` | `{ slow }`: download slowly or not from now on, until the times in the settings change it |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
 | `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | |
-| `GET` | `/events` | SSE: `changed` and `progress` |
+| `GET` | `/events` | SSE: `changed` and `progress`; the stream ends when its token is removed or its session is over |
 | `GET` | `/stats?utcOffset=60` | slots, queue, disk space, premium traffic; `utcOffset` (minutes ahead of UTC, 0 without it) decides which day counts as today |
 | `GET` / `POST` | `/accounts` | list / add |
 | `PATCH` / `DELETE` | `/accounts/{id}` | change / delete |
@@ -196,13 +196,13 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `POST` | `/files/delete\|delete-archives\|extract\|move\|mkdir` | Done view actions, paths relative to the done folder |
 | `GET` / `POST` | `/plugins`, `/plugins/reload` | |
 | `GET` | `/plugins/export` | The plugins' code for clients that run them themselves, see [plugins.md](plugins.md#running-plugins-outside-haul) |
-| `GET` / `PUT` | `/settings` | |
+| `GET` / `PUT` | `/settings` | `PUT` takes the settings to change; the ones left out stay as they are. An API token can change neither `defaultProxy` nor the address in `cloudflareSolver` |
 | `GET` / `PUT` | `/settings/archive-passwords` | the archive password list |
-| `GET` / `PUT` | `/settings/notifications` | ntfy and Telegram; `POST` `/settings/notifications/test` sends a test message |
-| `GET` / `PUT` | `/settings/captcha-solver` | the solving service; `POST` `…/balance` asks for the balance, `POST` `…/resume` ends its pause |
+| `GET` / `PUT` | `/settings/notifications` | ntfy and Telegram; `POST` `/settings/notifications/test` sends a test message. `PUT` not with an API token |
+| `GET` / `PUT` | `/settings/captcha-solver` | the solving service; `POST` `…/balance` asks for the balance, `POST` `…/resume` ends its pause. `PUT` not with an API token |
 | `POST` | `/settings/cloudflare-test` | `{ address }`: whether a Cloudflare solver answers there |
-| `GET` / `POST` | `/proxies` | proxy profiles: list / add `{ name, url, username?, password? }` |
-| `PATCH` / `DELETE` | `/proxies/{id}` | change / delete |
+| `GET` / `POST` | `/proxies` | proxy profiles: list / add `{ name, url, username?, password? }`, see [proxies.md](proxies.md#api); `POST` not with an API token |
+| `PATCH` / `DELETE` | `/proxies/{id}` | change / delete; not with an API token |
 | `GET` | `/scripts` | the scripts in `/config/scripts` with their last runs |
 | `PUT` / `POST` | `/scripts/{name}`, `/scripts/{name}/test` | `{ enabled, events }`; a run with a made-up event |
 | `GET` / `POST` | `/ytdlp`, `/ytdlp/update` | yt-dlp's version; update it now |
@@ -210,7 +210,7 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `PUT` | `/desktop/autostart` | desktop mode: `{ enabled }`, start at login on or off; 404 on a server |
 | `PUT` | `/desktop/clipboard` | desktop mode: `{ enabled }`, take copied hoster links into the link grabber; 404 on a server |
 | `POST` | `/desktop/quit` | desktop mode: quit Haul; 404 on a server |
-| `PUT` | `/desktop/download-folder` | desktop mode: `{ path }` (null: the default), the folder finished downloads go to from now on; refused while `HAUL_DONE_DIR` is set or an extraction runs; 404 on a server |
+| `PUT` | `/desktop/download-folder` | desktop mode: `{ path }` (null: the default), the folder finished downloads go to from now on; refused while `HAUL_DONE_DIR` is set or an extraction runs; not with an API token; 404 on a server |
 | `POST` | `/desktop/open-folder` | desktop mode: show the download folder in the file manager (`xdg-open`); 404 on a server |
 | `GET` / `POST` | `/tokens` | API tokens of programs: `{ name }` creates one and answers `{ id, token }`, shown once. Creating and removing works only with the login of the web interface, not with an API token |
 | `DELETE` | `/tokens/{id}` | remove one |
@@ -219,6 +219,11 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `GET` | `/captchas` | captchas and questions waiting for the user |
 | `POST` | `/captchas/{id}/cancel` | cancel one |
 | `POST` | `/cnl/flash/add\|addcrypted2` | Click'n'Load through `haul-cnl` |
+
+An error answers with `{ error, code, message }`: `code` is for a program to act on (the message key, such
+as `server_api_notFound`, or `null`), `message` is the text in English, and `error` is for the UI, which
+renders it in the viewer's language. A request Haul cannot read has the code `server_api_invalidRequest`
+and the reason in `message`. Click'n'Load (`/cnl/…`) keeps the plain text web pages expect.
 
 A program that follows its packages reads the package's `status` instead of working it out from the
 downloads:

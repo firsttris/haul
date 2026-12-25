@@ -96,6 +96,8 @@ impl Engine {
                 drop(errors);
                 this.events.changed(Topic::Files);
             }
+            // The queue may have waited for it.
+            this.check_queue_end().await;
         });
         Ok(())
     }

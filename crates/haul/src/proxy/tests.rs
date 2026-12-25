@@ -338,8 +338,10 @@ async fn a_new_address_does_not_get_the_saved_password() {
         })
     };
     let first = input("http://vpn:8888", "me", Some("secret"));
-    let _ = create(State(app.clone()), first).await.unwrap();
-    let change = |i| update(State(app.clone()), Path(1), i);
+    let _ = create(State(app.clone()), Person::Password, first)
+        .await
+        .unwrap();
+    let change = |i| update(State(app.clone()), Person::Password, Path(1), i);
     let saved = || async {
         let e = &app.engine;
         let p = load(&e.db, &e.secrets, 1).await.unwrap().unwrap();

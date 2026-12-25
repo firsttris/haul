@@ -59,7 +59,7 @@ package folder. A finished package is extracted, and the UI follows every step l
 | Notifications | `crates/haul/src/notify/` | messages through ntfy or a Telegram bot, from the same events as the scripts', what happens within 15 seconds as one |
 | Scripts | `crates/haul/src/scripts/` | executable files in `/config/scripts`, started in the background on download and package events, runs kept in SQLite |
 | Done view | `crates/haul/src/files.rs` | browse, move, delete inside the done folder only |
-| Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start |
+| Database | `crates/haul/src/db.rs`, `migrations/` | SQLite via sqlx, migrations run at start (`db/upgrade.rs`), after a copy of the database if an older version made it |
 | Live updates | `crates/haul/src/events.rs` | Server-Sent Events on `/api/events` |
 | New version | `crates/haul/src/release.rs` | asks GitHub once a day for the latest release, shown in the sidebar |
 | Click'n'Load | `crates/haul/src/cnl.rs`, `crates/haul-cnl` | listener on `:9666`, forwarder for the desktop |
@@ -71,9 +71,9 @@ package folder. A finished package is extracted, and the UI follows every step l
 At start the server reads its [environment variables](installation.md#environment-variables),
 creates the folders, opens the database, loads the plugins, creates the first user if there is none,
 and starts the API, the Click'n'Load listener and the scheduler. On `SIGTERM` or Ctrl+C (in the
-desktop mode also **Quit Haul**) it gives open requests 3 seconds (the live events of an open page
-never end by themselves), then stops all workers and waits up to 10 seconds for each to save its
-progress.
+desktop mode also **Quit Haul**) it tells the workers to stop and ends the live events of the open pages,
+gives other open requests 3 seconds, and waits up to 10 seconds for each worker to save its
+progress. Last it closes the database, so `haul.db` alone is complete then.
 
 ## The life of a download
 
@@ -114,7 +114,8 @@ stateDiagram-v2
    enabled. The plugin returns the direct URL, and optionally headers, a file name, a checksum, a key to
    decrypt the file and a connection limit.
 5. **Downloading**: the worker probes the URL, looks whether the file fits on the disks (`engine/room.rs`; if not, it
-   waits and looks again every minute without resolving the link), plans the segments and streams them into
+   waits and looks again every minute without resolving the link; meanwhile, others that do not fit by the size in
+   the list wait too, apart from a few a minute, as that size can be wrong), plans the segments and streams them into
    `<tmp>/<id>.part`.
 6. **Finished**: the checksum is verified if there is one, the file moves to `<done>/<package folder>/` under a free
    name, and the package is extracted once all its downloads are done.
@@ -209,7 +210,8 @@ connection, the download goes on as before and does not ask again. Per attempt t
 take-overs as connections, since some links stand only so many requests. An answer with another
 range than asked for is never written.
 
-A segment that fails is retried up to 3 times on its own. If the hoster refuses extra connections
+A segment that fails is retried up to 3 times on its own, and the count starts over whenever a connection
+brought at least 1 MiB; the attempts of the download do the same when it gets further than before. If the hoster refuses extra connections
 (429 or 503) while another segment is loading, the refused one waits and asks again later, so the
 download continues with fewer connections. A link without a plugin that is refused while another
 download loads from the same host goes back to the queue for 15 seconds, without using up an
@@ -250,7 +252,7 @@ A failed attempt ends in one of these outcomes:
 
 | Outcome | Example | What happens |
 |---|---|---|
-| Retry | network error, server busy | back to the queue with backoff from 10 s doubling up to 10 min, until the setting *Retries* is used up |
+| Retry | network error, server busy | back to the queue with backoff from 10 s doubling up to 10 min, until the setting *Retries* is used up by attempts that got nowhere |
 | Wait | free download limit, countdown, proxy unreachable | queued until the time the hoster named, without using up an attempt |
 | Hoster wait | IP blocked by the hoster | like Wait, for every download from that hoster |
 | Offline | file deleted | failed, marked offline |
@@ -352,8 +354,12 @@ Everything lives in `/config/haul.db`:
 - **The backup** (`backup.rs`) holds the stored logins, encrypted with a key made by Argon2 from the
   password the user types. Only a person logged in to the UI gets it, never an API token
   (`auth/confirm.rs`). Wrong passwords count towards the login's lock.
-- **Logins** are checked against an Argon2 hash. A session cookie lasts 30 days, and only its hash is
-  stored.
+- **Logins** are checked against an Argon2 hash. A session ends 30 days after its last use (it is
+  renewed once less than half of that is left), and only its hash is stored.
+- **API tokens** can be taken back, so what outlasts them is up to a person (`auth/confirm.rs`): the
+  password, other tokens, the backup, proxy profiles and the default one, the Cloudflare solver, the
+  captcha solving service, the notifications and the download folder of the desktop mode. The live events
+  end with the token or session they were opened with (`auth/live.rs`).
 - **The first login** is created with `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code
   that only the log shows (`auth/setup.rs`). The code is kept in memory, new at every start until
   there is a user; wrong ones count towards the login lock.

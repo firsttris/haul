@@ -9,6 +9,9 @@ use std::time::UNIX_EPOCH;
 use anyhow::{anyhow, bail, Result};
 use serde::Serialize;
 
+mod owners;
+pub use owners::owners;
+
 /// Maps a path relative to `root` onto the disk. Fails for absolute paths, `..`, and paths
 /// whose real location (symlinks resolved) is outside `root`. The path must exist.
 pub fn resolve(root: &Path, rel: &str) -> Result<PathBuf> {
@@ -109,6 +112,10 @@ pub fn dir_size(path: &Path) -> u64 {
 /// Folder contents: folders first, then files, each sorted by name.
 pub fn list(root: &Path, dir: &Path) -> Result<Vec<Entry>> {
     let mut entries = Vec::new();
+    let prefix = match relative(root, dir) {
+        top if top.is_empty() => top,
+        folder => format!("{folder}/"),
+    };
     for e in std::fs::read_dir(dir)?.flatten() {
         let path = e.path();
         let Ok(meta) = path.symlink_metadata() else {
@@ -125,7 +132,7 @@ pub fn list(root: &Path, dir: &Path) -> Result<Vec<Entry>> {
             continue;
         }
         entries.push(Entry {
-            path: relative(root, &path),
+            path: format!("{prefix}{name}"),
             dir: is_dir,
             size: if is_dir { dir_size(&path) } else { meta.len() },
             modified: meta

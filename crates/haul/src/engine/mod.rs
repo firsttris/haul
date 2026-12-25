@@ -75,6 +75,7 @@ mod slot_tests;
 mod speed;
 #[cfg(test)]
 mod speed_tests;
+mod stop;
 mod take_over;
 #[cfg(test)]
 mod take_over_tests;
@@ -178,6 +179,8 @@ pub struct Engine {
     pub events: Events,
     pub secrets: SecretBox,
     settings: RwLock<Settings>,
+    /// Held from reading the settings to saving them changed, so no other change gets lost.
+    pub settings_change: tokio::sync::Mutex<()>,
     /// Where finished downloads go: `cfg.done_dir`, unless the desktop's settings moved it.
     done_dir: RwLock<PathBuf>,
     active: Mutex<HashMap<i64, Active>>,
@@ -270,6 +273,7 @@ impl Engine {
             plugins,
             events,
             settings: RwLock::new(settings),
+            settings_change: Default::default(),
             active: Mutex::new(HashMap::new()),
             speeds: Mutex::new(HashMap::new()),
             wake: Arc::default(),
@@ -312,6 +316,17 @@ impl Engine {
         self.events.changed(Topic::Settings);
         self.wake.notify_one();
         Ok(s)
+    }
+
+    /// After its profile is deleted: new packages go out directly.
+    pub async fn forget_default_proxy(&self, id: i64) -> Result<()> {
+        let _change = self.settings_change.lock().await;
+        let mut settings = self.settings();
+        if settings.default_proxy == Some(id) {
+            settings.default_proxy = None;
+            self.update_settings(settings).await?;
+        }
+        Ok(())
     }
 
     pub fn wake(&self) {
@@ -375,24 +390,5 @@ impl Engine {
             }
         }
         ticker.abort();
-    }
-
-    /// Stops all workers and waits until they have written their progress.
-    pub async fn shutdown(&self) {
-        self.shutdown.cancel();
-        let waits: Vec<_> = {
-            let active = self.active.lock().unwrap();
-            active
-                .values()
-                .map(|a| {
-                    a.cancel.cancel();
-                    a.exited.clone()
-                })
-                .collect()
-        };
-        for mut w in waits {
-            let _ = tokio::time::timeout(Duration::from_secs(10), w.wait_for(|x| *x)).await;
-        }
-        self.notifier.flush().await;
     }
 }

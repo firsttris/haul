@@ -76,6 +76,9 @@ the password is never returned, and has to be sent again when `url` changes to a
 of a package later, `{"proxy": 0}` makes it direct. The Click'n'Load form of the extension
 (`/api/cnl/flash/add`) takes the same id as the `proxy` field.
 
+An API token can use the profiles, but not create, change or delete them, nor change the default: that works
+only in the web interface.
+
 The package shows `via vpn-fr` in the queue.
 
 ## What goes through the proxy

@@ -61,6 +61,6 @@ of memory and 2 seconds. Always bind port 9666 to `127.0.0.1` only.
    **Brave** blocks sites from reaching `localhost` by default. Allow it in the address bar prompt or
    under `brave://settings/content/localhostAccess`. The test button in Haul cannot show this, because
    Haul's own page is allowed.
-3. Haul logs every request as `Click'n'Load request …`, `haul-cnl` as `POST /flash/add von <origin>`. Nothing in the log means the
+3. Haul logs every request as `Click'n'Load request …`, `haul-cnl` as `POST /flash/add from <origin>` (on a German system `von <origin>`). Nothing in the log means the
    browser does not reach the port.
 4. The links are in the **link grabber**, not in the downloads.

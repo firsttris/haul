@@ -9,6 +9,7 @@ use axum::{Json, Router};
 use super::settings::{self, Input, View};
 use super::Message;
 use crate::api::{ApiError, ApiResult, App};
+use crate::auth::Person;
 use crate::events::Topic;
 use crate::i18n;
 
@@ -27,7 +28,12 @@ async fn show(State(app): State<Arc<App>>) -> ApiResult<Json<View>> {
     Ok(Json(view))
 }
 
-async fn save(State(app): State<Arc<App>>, Json(input): Json<Input>) -> ApiResult<Json<View>> {
+/// Only for a person: the messages name every download, and go there from then on.
+async fn save(
+    State(app): State<Arc<App>>,
+    _: Person,
+    Json(input): Json<Input>,
+) -> ApiResult<Json<View>> {
     let notifier = &app.engine.notifier.0;
     settings::save(&notifier.db, &notifier.secrets, input)
         .await

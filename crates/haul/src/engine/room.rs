@@ -1,17 +1,18 @@
 //! Room on the disks for a download, looked for once the server told its real size: the sizes in
 //! the list can be estimates. A download that does not fit waits and looks again, without
 //! resolving its link (that may cost a captcha or traffic) and without using up an attempt; a
-//! smaller one behind it may still fit. Videos are not looked at: nobody knows their size before
+//! smaller one behind it may still fit. While that happens, the sizes in the list are good enough
+//! to put off the others. Videos are not looked at: nobody knows their size before
 //! yt-dlp is done.
 
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::worker::Failure;
 use super::{Engine, Progress};
-use crate::db::{status, Download};
+use crate::db::{status, Download, KIND_VIDEO};
 use crate::disk::{human, occupied, Space};
 use crate::events::Topic;
 use crate::util::now_ms;
@@ -23,21 +24,26 @@ const LOOK_AGAIN_SECS: u64 = 60;
 pub(super) const DISK_FULL_SECS: u64 = 10 * 60;
 /// A network drive that went away hangs; a download does not wait for the answer.
 const DISK_TIMEOUT: Duration = Duration::from_secs(5);
-const NO_ROOM: &str = "server_download_noRoom";
+/// The message once the server told the size.
+const NO_ROOM: &str = "\"server_download_noRoom\"";
 
 impl Engine {
     /// Whether a download that did not fit the last time still does not. It keeps waiting then.
+    /// So does one that does not fit by the size in the list, if another one was just told so: a
+    /// full disk would otherwise ask the hosters for every link of the queue. As the list can be
+    /// wrong, some are asked for every minute.
     pub(super) async fn still_no_room(
         self: &Arc<Self>,
         d: &Download,
         progress: &Arc<Progress>,
     ) -> anyhow::Result<bool> {
         let told = d.error.as_deref().is_some_and(|e| e.contains(NO_ROOM));
-        let Some(size) = d.size.filter(|_| told) else {
+        let video = d.kind.as_deref() == Some(KIND_VIDEO);
+        let Some(size) = d.size.filter(|_| told || (!video && self.just_no_room())) else {
             return Ok(false);
         };
-        let Err(Failure::Wait(message, secs)) = self.room_for(d.id, progress, size as u64).await
-        else {
+        let looked = self.look_for_room(d.id, progress, size as u64, !told).await;
+        let Err(Failure::Wait(message, secs)) = looked else {
             return Ok(false);
         };
         sqlx::query("UPDATE downloads SET error = ?, retry_at = ? WHERE id = ? AND status = ?")
@@ -51,13 +57,34 @@ impl Engine {
         Ok(true)
     }
 
-    /// Looks whether a download of `size` bytes fits and books the room: `progress` counts for
-    /// the downloads that look later.
+    /// Whether there was no room for a download within the last minute.
+    fn just_no_room(&self) -> bool {
+        let told = *self.folders.told_no_room.lock().unwrap();
+        told.is_some_and(|at| at.elapsed() < Duration::from_secs(LOOK_AGAIN_SECS))
+    }
+
+    /// Whether a download fits, with the size its server told.
     pub(super) async fn room_for(
         self: &Arc<Self>,
         id: i64,
         progress: &Arc<Progress>,
         size: u64,
+    ) -> Result<(), Failure> {
+        let looked = self.look_for_room(id, progress, size, false).await;
+        if looked.is_err() {
+            *self.folders.told_no_room.lock().unwrap() = Some(Instant::now());
+        }
+        looked
+    }
+
+    /// Looks whether a download of `size` bytes fits and books the room: `progress` counts for
+    /// the downloads that look later. `listed`: the size is from the list.
+    async fn look_for_room(
+        self: &Arc<Self>,
+        id: i64,
+        progress: &Arc<Progress>,
+        size: u64,
+        listed: bool,
     ) -> Result<(), Failure> {
         let this = self.clone();
         let look = tokio::task::spawn_blocking(move || {
@@ -86,13 +113,13 @@ impl Engine {
         match (tmp, done) {
             // Moving the finished file is a copy, for a moment it takes its room twice.
             (Some(t), Some(_)) if copies => {
-                fits(t, rest + size, to_load + whole, &self.done_dir())?;
+                fits(t, rest + size, to_load + whole, &self.done_dir(), listed)?;
             }
             (Some(t), Some(d)) if t.device != d.device => {
-                fits(t, rest, to_load, &self.cfg.tmp_dir)?;
-                fits(d, size, whole, &self.done_dir())?;
+                fits(t, rest, to_load, &self.cfg.tmp_dir, listed)?;
+                fits(d, size, whole, &self.done_dir(), listed)?;
             }
-            (Some(t), _) => fits(t, rest, to_load, &self.cfg.tmp_dir)?,
+            (Some(t), _) => fits(t, rest, to_load, &self.cfg.tmp_dir, listed)?,
             (None, _) => {}
         }
         progress.size.store(size as i64, Ordering::Relaxed);
@@ -123,20 +150,28 @@ impl Engine {
     }
 }
 
-fn fits(space: Space, needed: u64, booked: u64, path: &Path) -> Result<(), Failure> {
+fn fits(space: Space, needed: u64, booked: u64, path: &Path, listed: bool) -> Result<(), Failure> {
     let usable = space.usable().saturating_sub(booked);
     if needed == 0 || needed <= usable {
         return Ok(());
     }
-    Err(Failure::Wait(
+    let (path, needed, free) = (path.display(), human(needed), human(usable));
+    let message = if listed {
+        crate::msg!(
+            "server_download_noRoomListed",
+            path = path,
+            needed = needed,
+            free = free
+        )
+    } else {
         crate::msg!(
             "server_download_noRoom",
-            path = path.display(),
-            needed = human(needed),
-            free = human(usable)
-        ),
-        LOOK_AGAIN_SECS,
-    ))
+            path = path,
+            needed = needed,
+            free = free
+        )
+    };
+    Err(Failure::Wait(message, LOOK_AGAIN_SECS))
 }
 
 impl Progress {
