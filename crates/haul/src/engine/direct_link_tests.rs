@@ -87,6 +87,58 @@ async fn hotlink_protection_lets_direct_links_through() {
     e.shutdown().await;
 }
 
+/// The page saved for debugging says which server sent it, not the address with its token.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_in_place_of_the_file_is_saved_without_the_address() {
+    // Global, so the engine's threads see it too (other tests only log more).
+    let _ = tracing::subscriber::set_global_default(
+        tracing_subscriber::fmt()
+            .with_env_filter("haul=debug")
+            .with_test_writer()
+            .finish(),
+    );
+    let page = || async { axum::response::Html("<p>please log in</p>") };
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().route("/dl/S3cret/a.rar", get(page));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("tmp")).unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let pkg = e
+        .add_links(AddLinks {
+            links: format!("{base}/dl/S3cret/a.rar?key=S3cret"),
+            start: true,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let id = e.package_ids(pkg).await.unwrap()[0];
+    let saved = dir.path().join(format!("tmp/{id}.page.html"));
+    for _ in 0..200 {
+        if saved.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    e.shutdown().await;
+    let text = std::fs::read_to_string(saved).unwrap();
+    assert_eq!(text, format!("<!-- {base} -->\n<p>please log in</p>"));
+}
+
+/// A server that does not answer says nothing about the file, whatever its address contains.
+#[tokio::test]
+async fn an_unreachable_server_is_not_taken_for_a_missing_file() {
+    let client = reqwest::Client::new();
+    let url = "http://127.0.0.1:1/404.rar?key=S3cret";
+    let e = super::worker::probe_direct(&client, url)
+        .await
+        .err()
+        .unwrap();
+    let text = format!("{e:#}");
+    assert!(!text.contains("404") && !text.contains("S3cret"), "{text}");
+}
+
 /// A file server that serves one client connection at a time and refuses the others with 429.
 /// `big.bin` hangs after its first half until `rest` gets a permit. Returns its address.
 async fn one_connection_only(rest: Arc<Semaphore>) -> String {

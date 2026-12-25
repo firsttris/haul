@@ -95,14 +95,14 @@ async fn a_failed_update_keeps_the_program_and_names_the_error() {
     let bundled = fake(
         dir.path(),
         "2026.01.01",
-        "echo 'ERROR: Unable to download latest version' >&2; exit 1",
+        "echo 'ERROR: Unable to download latest version from https://v.test/x?token=S3cret' >&2; exit 1",
     );
     let s = ytdlp(dir.path(), None, Some(bundled), None).refresh().await;
     assert_eq!(s.version.as_deref(), Some("2026.01.01"));
     assert!(s.checked_at.is_none());
     let error = crate::i18n::plain(s.error.as_deref().unwrap());
     assert!(
-        error.contains("Unable to download latest version"),
+        error.contains("Unable to download latest version") && !error.contains("S3cret"),
         "{error}"
     );
 }

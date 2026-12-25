@@ -36,7 +36,12 @@
     else if (opts.form !== undefined) req.form = toHeaderMap(opts.form);
     else if (opts.body !== undefined) req.body = String(opts.body);
     var r = JSON.parse(await __host_http(JSON.stringify(req)));
-    if (r.error) throw new Error(r.error);
+    if (r.error) {
+      var e = new Error(r.error);
+      // No answer from the server: a later try can work.
+      if (r.temporary) e.haulKind = 'temporary';
+      throw e;
+    }
     return new Response(r);
   }
 

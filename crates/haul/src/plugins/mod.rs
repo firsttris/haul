@@ -2,6 +2,10 @@
 mod address_tests;
 mod crypto;
 pub mod host;
+#[cfg(test)]
+mod network_tests;
+#[cfg(test)]
+mod time_tests;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -560,7 +564,8 @@ impl PluginManager {
             .contains_key(&session_key(plugin, Some(account), proxy))
     }
 
-    /// Restores an account's cookies saved by [`Self::session_json`], e.g. after a restart.
+    /// Restores an account's cookies saved by [`Self::session_json`], e.g. after a restart. A
+    /// session that is there by now stays: another call has restored it and may have logged in.
     pub fn restore_session(
         &self,
         plugin: &str,
@@ -574,7 +579,8 @@ impl PluginManager {
         self.clients
             .lock()
             .unwrap()
-            .insert(session_key(plugin, Some(account), proxy), session);
+            .entry(session_key(plugin, Some(account), proxy))
+            .or_insert(session);
         Ok(())
     }
 
@@ -821,6 +827,37 @@ mod session_tests {
     use super::*;
     use axum::http::{header, HeaderMap};
     use axum::routing::get;
+
+    /// Two downloads of an account start together after a restart, and both saw no session. The
+    /// second one must not throw away what the first has done with its session by then.
+    #[test]
+    fn a_session_is_restored_once() {
+        let (site, login) = ("https://h.test/".parse().unwrap(), "xfss=OLD; path=/");
+        let before = PluginManager::new(vec![], None);
+        let store = before.clients_for("ddownload", Some(7), None).jar.unwrap();
+        store.lock().unwrap().parse(login, &site).unwrap();
+        let saved = before.session_json("ddownload", 7, None).unwrap();
+
+        let restarted = PluginManager::new(vec![], None);
+        let restore = || restarted.restore_session("ddownload", 7, None, &saved);
+        restore().unwrap();
+        let (first, turns) = restarted.session_parts("ddownload", Some(7), None);
+        let store = first.jar.unwrap();
+        store
+            .lock()
+            .unwrap()
+            .parse("xfss=NEW; path=/", &site)
+            .unwrap();
+        restore().unwrap();
+
+        let (_, turns_after) = restarted.session_parts("ddownload", Some(7), None);
+        assert!(
+            Arc::ptr_eq(&turns, &turns_after),
+            "calls no longer take turns"
+        );
+        let kept = restarted.session_json("ddownload", 7, None).unwrap();
+        assert!(kept.contains("NEW") && !kept.contains("OLD"), "{kept}");
+    }
 
     /// A login sets a session cookie; after saving and restoring (= server restart) the new
     /// client must still send it.

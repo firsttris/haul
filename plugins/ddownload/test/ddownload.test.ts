@@ -223,17 +223,29 @@ describe('ddownload', () => {
     expect(pickLang(err.message, 'en')).toContain('session cookie invalid or expired (account page: HTTP 302');
   });
 
+  it('names the account page without what else its address holds', async () => {
+    const ctx = fakeCtx(
+      {
+        'GET https://ddownload.com/abcdefghijkl': LOGGED_OUT,
+        'GET https://ddownload.com/?op=my_account': { url: 'https://ddownload.com/?op=login&token=S3cret', body: LOGIN_PAGE },
+      },
+      { id: 1, user: 'bob', secret: 'xfss=OLD' },
+    );
+    const message = pickLang((await plugin.resolve(LINK, ctx).catch((e) => e)).message, 'en');
+    expect(message).toContain('(account page: HTTP 200, /?op=login)');
+  });
+
   it('names the redirects when nothing is found', async () => {
     const ctx = fakeCtx(
       {
         'GET https://ddownload.com/abcdefghijkl': { body: `<a href="/?op=logout">x</a>${FILE_PAGE}` },
-        'POST https://ddownload.com/abcdefghijkl': { status: 302, headers: { location: '/?op=dl_wait' } },
+        'POST https://ddownload.com/abcdefghijkl': { status: 302, headers: { location: '/?op=dl_wait&token=S3cret' } },
         'GET https://ddownload.com/?op=dl_wait': { body: '<a href="/?op=logout">x</a><p>Bitte warten</p>' },
       },
       { id: 1, user: 'bob', secret: 'xfss=SESSION' },
     );
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({
-      message: expect.stringContaining('weitergeleitet: /?op=dl_wait'),
+      message: expect.stringMatching(/weitergeleitet: \/\?op=dl_wait\)/),
     });
   });
 

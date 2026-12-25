@@ -22,6 +22,7 @@ import {
   CAPTCHA_FIELD,
   type CheckResult,
   type Ctx,
+  checkAnswered,
   decodeHtml,
   type FileHash,
   findCaptcha,
@@ -30,6 +31,7 @@ import {
   type HttpResponse,
   match,
   OfflineError,
+  outage404,
   type PluginDefinition,
   PluginError,
   parseForms,
@@ -132,8 +134,8 @@ export const DEFAULT_OFFLINE = [
 ];
 
 /**
- * Seconds of free countdowns one call waits out, all steps together. The host ends a call after
- * 300 s; what is left is for the requests.
+ * Seconds of free countdowns one call waits out, all steps together. A longer one goes back to the
+ * queue, so that the download does not keep its place for it.
  */
 const MAX_COUNTDOWN = 180;
 
@@ -243,6 +245,13 @@ export function parseDate(text: string | undefined): number | undefined {
   return undefined;
 }
 
+/** Path and `op` of an address for an error text; the rest of the query can hold a key. */
+function pagePath(url: string): string {
+  const path = url.replace(/^https?:\/\/[^/]+/, '').replace(/[?#].*$/, '');
+  const op = match(url, /[?&](op=\w+)/);
+  return op ? `${path}?${op}` : path;
+}
+
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -310,6 +319,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     if (id && new RegExp(`^[A-Za-z0-9]{${idLen}}$`).test(id)) return `${base}/${id.toLowerCase()}`;
     assertOnline(res);
     freeErrors(res);
+    checkAnswered(res, cfg.name);
     throw new OfflineError({ de: `${cfg.name}: Kurzlink führt zu keiner Datei`, en: `${cfg.name}: short link leads to no file` });
   }
 
@@ -395,16 +405,6 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     return (res.status === 403 || res.status === 503) && /cf-chl|Just a moment|challenge-platform/i.test(res.body);
   }
 
-  /**
-   * A 404 that is not the site saying the file is gone: Cloudflare's error and challenge pages
-   * and maintenance pages answer 404 for a whole outage too, and offline is final.
-   */
-  function outage404(res: HttpResponse): boolean {
-    return (
-      res.status === 404 && /cf-chl|Just a moment|challenge-platform|cf-error-details|maintenance mode|under maintenance|Technical Maintenance/i.test(res.body)
-    );
-  }
-
   /** The file is gone: the site's offline texts, or a 404 that is not an outage. */
   function gone(res: HttpResponse, html: string): boolean {
     return offline.some((p) => p.test(html)) || (res.status === 404 && !outage404(res));
@@ -456,7 +456,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     }
     const siteError = match(html, /class=["'][^"']*(?:\berr\b|alert-danger)[^"']*["'][^>]*>\s*([^<]{3,})</i);
     const path = steps.join(' → ');
-    const hops = redirects.map((r) => r.replace(/^https?:\/\/[^/]+/, '')).join(' → ');
+    const hops = redirects.map(pagePath).join(' → ');
     throw new TemporaryError({
       de:
         `${cfg.name}: Direktlink nicht gefunden (${steps.length ? `nach ${path}` : 'kein Download-Formular'}, HTTP ${res.status}` +
@@ -518,7 +518,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     }
     // Like JD: sites comment out the logout button for expired sessions, so ignore comments and scripts.
     if (res.status === 200 && !/op=login|\/login/i.test(res.url) && loggedIn(res)) return res;
-    const where = `HTTP ${res.status}, ${res.url.replace(/^https?:\/\/[^/]+/, '')}`;
+    const where = `HTTP ${res.status}, ${pagePath(res.url)}`;
     lastAccountDetail = { de: `Kontoseite: ${where}`, en: `account page: ${where}` };
     return null;
   }
@@ -794,9 +794,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     const post = (u: string, fields: Record<string, string>, headers?: Record<string, string>) =>
       ctx.http.post(u, fields, { followRedirects: false, headers: headers ? { ...cfg.headers, ...headers } : cfg.headers });
     const countdownOf = (html: string) => hooks.countdown?.(html) ?? countdown(html);
-    // The host ends a call after 5 minutes (time with a captcha or password question not
-    // counted): longer countdowns go back to the queue with the wait, like 1fichier's, instead
-    // of ending as a "plugin timeout" that is tried again at once.
+    // Longer countdowns go back to the queue with the wait, like 1fichier's.
     let waitBudget = MAX_COUNTDOWN;
     const waitOut = async (seconds: number) => {
       if (seconds > waitBudget) {
@@ -940,6 +938,10 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
       if (gone(res, html)) return { online: false };
       if (outage404(res)) throw outageError();
       const name = nameOf(res.body);
+      if (!name || isCloudflare(res)) {
+        assertOnline(res);
+        checkAnswered(res, cfg.name);
+      }
       if (!name)
         ctx.log.warn(`${cfg.name}: kein Dateiname auf der Dateiseite gefunden (HTTP ${res.status}, ${match(res.body, /<title>\s*([^<]*)</i) ?? 'ohne Titel'})`);
       return { online: true, name, size: parseSize(match(html, ...sizes)), hash: sha256Of(html) };
@@ -1001,7 +1003,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
           if (!isSitePage(target) || directs.some((p) => p.test(`"${target}"`))) return direct(target);
           if (/[?&]op=payments|\/upgrade|\/premium/i.test(target)) {
             // JD's isPremiumOnlyURL: the site does not treat this session as premium right now.
-            const where = target.replace(/^https?:\/\/[^/]+/, '');
+            const where = pagePath(target);
             throw new AccountError({
               de:
                 `${cfg.name} leitet zur Premium-Kaufseite um (${where}): ` +

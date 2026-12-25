@@ -134,7 +134,7 @@ describe('depositfiles resolve', () => {
 
   it('retries later when the captcha is not accepted', async () => {
     const ctx = fakeCtx(routes({ [`GET ${GET_FILE}&g-recaptcha-response=null&cf-turnstile-response=CAPTCHA-TOKEN`]: { body: CAPTCHA_FORM } }));
-    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 60 });
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary', haulWait: undefined });
   });
 
   it('fails on a page without a download id', async () => {
@@ -152,5 +152,49 @@ describe('depositfiles resolve', () => {
     const ctx = fakeCtx(routes({ [`GET ${PAGE_URL}`]: challenge, [`POST ${PAGE_URL}`]: challenge }));
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary' });
     await expect(plugin.check!(LINK, fakeCtx({ [`GET ${PAGE_URL}`]: challenge }))).rejects.toMatchObject({ haulKind: 'temporary' });
+  });
+});
+
+describe('depositfiles errors that do not mean the file', () => {
+  const OUT = { status: 404, body: '<html><title>Technical Maintenance</title><h1>Technical Maintenance</h1></html>' };
+  const CF = { status: 404, body: '<html><script src="/cdn-cgi/challenge-platform/x.js"></script><div id="cf-error-details">Error</div></html>' };
+  it.each([OUT, CF])('an outage with 404 does not make the file offline (check)', async (a) => {
+    const said = await Promise.resolve(plugin.check!(LINK, fakeCtx({ 'GET http': a }))).then(
+      (r) => (r.online ? 'online' : 'offline'),
+      (e) => e.haulKind,
+    );
+    expect(said).not.toBe('offline');
+  });
+  it('a 404 of the download step does not make a file offline whose page was just there', async () => {
+    const ctx = fakeCtx(routes({ [`GET ${GET_FILE}&abspeed=0`]: { status: 404, body: '<h1>404 Not Found</h1>' } }) as never);
+    const e = await plugin.resolve(LINK, ctx).catch((e) => e);
+    expect(e.haulKind).not.toBe('offline');
+  });
+  // A wait uses up no attempt, and each of these tries asks somebody for a captcha.
+  it.each([
+    ['HTTP 503', { status: 503, body: '<h1>Error</h1>' }],
+    ['HTTP 429', { status: 429, body: '<h1>Error</h1>' }],
+    ['no link', { body: '<p>wrong</p>' }],
+  ])('uses up an attempt when the solved captcha is answered with %s', async (_, answer) => {
+    const solved = `GET ${GET_FILE}&g-recaptcha-response=null&cf-turnstile-response=CAPTCHA-TOKEN`;
+    const ctx = fakeCtx(routes({ [solved]: answer }) as never);
+    const e = await plugin.resolve(LINK, ctx).catch((e) => e);
+    expect(ctx.captchas).toHaveLength(1);
+    expect(e.haulKind).toBe('temporary');
+    expect(e.haulWait).toBeUndefined();
+  });
+});
+
+describe('depositfiles: a limit named in the body of an error status', () => {
+  const LIMIT = '<span class="html_download_api-limit_interval">3600</span>';
+  const SOLVED = `GET ${GET_FILE}&g-recaptcha-response=null&cf-turnstile-response=CAPTCHA-TOKEN`;
+  const steps = [
+    ['gateway', `POST ${PAGE_URL}`],
+    ['before captcha', `GET ${GET_FILE}&abspeed=0`],
+    ['solved', SOLVED],
+  ];
+  it.each(steps.flatMap(([n, r]) => [403, 429, 503].map((s) => [n, s, r] as const)))('%s HTTP %s keeps the wait the hoster names', async (_, status, r) => {
+    const e = await plugin.resolve(LINK, fakeCtx(routes({ [r]: { status, body: LIMIT } }) as never)).catch((e) => e);
+    expect({ wait: e.haulWait, scope: e.haulScope }).toEqual({ wait: 3600, scope: 'hoster' });
   });
 });

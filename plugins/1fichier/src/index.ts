@@ -102,6 +102,12 @@ interface LinkInfo {
   restricted?: boolean;
 }
 
+/** JD errorHandlingWebsite: "Rate limit reached", 30 seconds. */
+function checkRate(res: HttpResponse): void {
+  if (res.status !== 429 && !/>\s*Your requests are too fast/i.test(res.body)) return;
+  throw new HosterLimitError({ de: '1fichier: zu viele Anfragen', en: '1fichier: requests too fast' }, 30);
+}
+
 /** JD checkLinks: `check_links.pl`, up to 100 links per request. */
 async function checkLinks(ctx: Ctx, urls: string[]): Promise<Map<string, LinkInfo>> {
   const out = new Map<string, LinkInfo>();
@@ -111,7 +117,10 @@ async function checkLinks(ctx: Ctx, urls: string[]): Promise<Map<string, LinkInf
       body: batch.map((u) => `links[]=${encodeURIComponent(u)}`).join('&'),
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
-    if (res.status >= 500 || res.status === 403) {
+    checkRate(res);
+    // Not one of the links in the answer: some page instead of the list. It says nothing about them.
+    const listed = batch.some((u) => res.body.toLowerCase().includes(`${u.split('?')[1]};`));
+    if (!res.ok() || !listed) {
       throw new TemporaryError({ de: `1fichier: Link-Check HTTP ${res.status}`, en: `1fichier: link check HTTP ${res.status}` });
     }
     for (const url of batch) {
@@ -165,9 +174,7 @@ export function checkErrors(res: HttpResponse): void {
       en: '1fichier: access restricted by the owner (IP, registered, premium or owner only)',
     });
   }
-  if (/>\s*Your requests are too fast/i.test(html)) {
-    throw new HosterLimitError({ de: '1fichier: zu viele Anfragen', en: '1fichier: requests too fast' }, 30);
-  }
+  checkRate(res);
   if (res.status === 403) throw new TemporaryError({ de: '1fichier: Serverfehler 403', en: '1fichier: server error 403' }, 15 * 60);
   if (res.status === 503 && />\s*Our services are in maintenance/i.test(html)) {
     throw new HosterLimitError({ de: '1fichier: Wartung', en: '1fichier: maintenance' }, 20 * 60);
@@ -358,7 +365,7 @@ export function downloadLink(html: string): string | undefined {
 export default definePlugin({
   id: '1fichier',
   name: '1fichier',
-  version: 4,
+  version: 5,
   domains: DOMAINS,
   matches: [FILE, OLD_FILE, FOLDER],
   accountRequired: false,
