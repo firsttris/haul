@@ -5,8 +5,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::body::Body;
+use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::get;
+use futures::StreamExt;
 
 use super::engine_tests::{engine_with, range_server, wait_for};
 use super::{AddLinks, Engine};
@@ -234,6 +236,30 @@ async fn a_copy_that_shares_its_blocks_needs_no_room() {
     e.shutdown().await;
 }
 
+/// Serves a file of `size` bytes that never gets done: only the first of them arrive.
+async fn endless_server(size: u64) -> String {
+    let file = get(move |headers: HeaderMap| async move {
+        let range = headers.get("range").and_then(|v| v.to_str().ok());
+        let range = range
+            .and_then(|v| v.strip_prefix("bytes=")?.split_once('-'))
+            .unwrap_or_default();
+        let start: u64 = range.0.parse().unwrap_or(0);
+        let end: u64 = range.1.parse().unwrap_or(size - 1);
+        let first = futures::stream::iter([Ok::<_, std::io::Error>(vec![7u8; 1000])]);
+        Response::builder()
+            .status(206)
+            .header("content-range", format!("bytes {start}-{end}/{size}"))
+            .header("content-length", end - start + 1)
+            .body(Body::from_stream(first.chain(futures::stream::pending())))
+            .unwrap()
+    });
+    let app = axum::Router::new().route("/file.bin", file);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    base
+}
+
 /// While one of 20 MB runs, there is no room for a second one: on neither disk.
 #[tokio::test(flavor = "multi_thread")]
 async fn running_downloads_have_booked_their_room() {
@@ -242,7 +268,7 @@ async fn running_downloads_have_booked_their_room() {
     for (tmp, done) in [(tight, wide), (wide, tight)] {
         let dir = tempfile::tempdir().unwrap();
         let e = engine(&dir).await;
-        let base = range_server(Arc::new(vec![7; size as usize]), Arc::default()).await;
+        let base = endless_server(size).await;
         free(&e, tmp, done);
         let first = add(&e, &format!("{base}/file.bin?1")).await;
         wait_for(&e, first, status::DOWNLOADING).await;
