@@ -137,9 +137,12 @@ impl Engine {
     /// Removes downloads and their partial files. Finished files stay on disk.
     pub async fn delete(&self, ids: &[i64]) -> Result<()> {
         for &id in ids {
-            sqlx::query("UPDATE downloads SET status = ? WHERE id = ?")
+            // Not a finished one: its package would count as unfinished for a moment, and a last
+            // file ending just then would not complete it.
+            sqlx::query("UPDATE downloads SET status = ? WHERE id = ? AND status != ?")
                 .bind(status::PAUSED)
                 .bind(id)
+                .bind(status::FINISHED)
                 .execute(&self.db)
                 .await?;
             self.stop_worker(id).await;

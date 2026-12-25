@@ -2,7 +2,7 @@
 //! the same). The package's own extraction at the end (`extract.rs`) does what is left and tells
 //! how it went: a failure here is only logged, and nobody is asked for a password yet.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::extract::{missing_volumes, package_passwords, rar_ends, ArchiveSet, Sets};
@@ -14,18 +14,19 @@ use crate::files;
 use crate::scripts::Event;
 
 /// Held while archives are extracted early, one package after the other. Inside: the archives
-/// that failed, which wait for the package's own extraction.
-pub(super) type Early = tokio::sync::Mutex<HashSet<PathBuf>>;
+/// of each package that failed, which wait for the package's own extraction.
+pub(super) type Early = tokio::sync::Mutex<HashMap<i64, HashSet<PathBuf>>>;
 
 impl Engine {
     /// Extracts the archives of a package that still loads whose volumes are all there.
     pub(super) async fn extract_early(&self, package_id: i64) {
-        let mut failed = self.early.lock().await;
+        let mut early = self.early.lock().await;
         // The folder must not change under it.
         let folder = self.folder_lock(package_id);
         let _folder = folder.read().await;
         // Only now: the package may have ended, or been deleted, while this waited.
         let Ok(Some(pkg)) = db::get_package(&self.db, package_id).await else {
+            early.remove(&package_id);
             return;
         };
         let loads = db::package_downloads(&self.db, package_id)
@@ -35,8 +36,8 @@ impl Engine {
             return;
         }
         // Its extraction started with the first archive tried.
-        let base = self.package_dir(&pkg);
-        let mut started = pkg.extracted || failed.iter().any(|f| f.starts_with(&base));
+        let mut failed = early.remove(&package_id).unwrap_or_default();
+        let mut started = pkg.extracted || !failed.is_empty();
         let quiet = db::Package {
             ask_archive_password: Some(false),
             ..pkg
@@ -74,6 +75,9 @@ impl Engine {
                 self.events.changed(Topic::Downloads);
                 self.events.changed(Topic::Files);
             }
+        }
+        if !failed.is_empty() {
+            early.insert(package_id, failed);
         }
     }
 

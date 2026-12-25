@@ -14,6 +14,8 @@ pub mod crypt;
 mod direct_link_tests;
 mod early;
 #[cfg(test)]
+mod early_end_tests;
+#[cfg(test)]
 mod early_tests;
 #[cfg(test)]
 pub(crate) mod engine_tests;

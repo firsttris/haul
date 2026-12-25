@@ -11,7 +11,10 @@ use crate::db::{self, status, Settings};
 use crate::plugins::PluginManager;
 
 /// The engine with the setting on, a script that logs the events, and 7-Zip.
-async fn early_engine(dir: &Path, change: fn(&mut Settings)) -> Option<(Arc<Engine>, String)> {
+pub(super) async fn early_engine(
+    dir: &Path,
+    change: fn(&mut Settings),
+) -> Option<(Arc<Engine>, String)> {
     let Some(seven) = seven() else {
         eprintln!("skipped: 7-Zip is not installed");
         return None;
@@ -33,7 +36,7 @@ async fn early_engine(dir: &Path, change: fn(&mut Settings)) -> Option<(Arc<Engi
 }
 
 /// Puts `<name>.7z.001`, `.002`, … with `<name>.txt` into the folder; the volumes' names.
-fn archive(e: &Engine, seven: &str, dir: &Path, name: &str) -> Vec<String> {
+pub(super) fn archive(e: &Engine, seven: &str, dir: &Path, name: &str) -> Vec<String> {
     let folder = e.cfg.done_dir.join("Season");
     let file = format!("{name}.txt");
     std::fs::write(dir.join(&file), [7u8; 1500]).unwrap();
@@ -55,7 +58,7 @@ fn archive(e: &Engine, seven: &str, dir: &Path, name: &str) -> Vec<String> {
     volumes
 }
 
-async fn package(e: &Engine) -> i64 {
+pub(super) async fn package(e: &Engine) -> i64 {
     sqlx::query(
         "INSERT INTO packages(name, target_dir, collector, created_at)
          VALUES ('Season', 'Season', 0, 0)",
@@ -66,7 +69,7 @@ async fn package(e: &Engine) -> i64 {
     .last_insert_rowid()
 }
 
-async fn download(e: &Engine, pkg: i64, name: &str, state: &str) {
+pub(super) async fn download(e: &Engine, pkg: i64, name: &str, state: &str) {
     sqlx::query(
         "INSERT INTO downloads(package_id, url, status, name, online, finished_at, created_at)
          VALUES (?, 'https://x.test/' || ?3, ?2, ?3, 'online', 5, 0)",
@@ -80,7 +83,7 @@ async fn download(e: &Engine, pkg: i64, name: &str, state: &str) {
 }
 
 /// The file ends, and with it the package if it was the last.
-async fn finish(e: &Arc<Engine>, pkg: i64, name: &str) {
+pub(super) async fn finish(e: &Arc<Engine>, pkg: i64, name: &str) {
     let mut db = e.db.acquire().await.unwrap();
     sqlx::query("UPDATE downloads SET status = ? WHERE name = ?")
         .bind(status::FINISHED)
@@ -95,13 +98,13 @@ async fn finish(e: &Arc<Engine>, pkg: i64, name: &str) {
     e.clone().on_download_finished(pkg).await;
 }
 
-async fn state(e: &Engine, pkg: i64) -> (Option<String>, bool) {
+pub(super) async fn state(e: &Engine, pkg: i64) -> (Option<String>, bool) {
     let p = db::get_package(&e.db, pkg).await.unwrap().unwrap();
     (p.extract, p.extracted)
 }
 
 /// A package with two episodes; the last volume of the second still loads.
-async fn season(e: &Engine, seven: &str, dir: &Path) -> i64 {
+pub(super) async fn season(e: &Engine, seven: &str, dir: &Path) -> i64 {
     let one = archive(e, seven, dir, "e1");
     let two = archive(e, seven, dir, "e2");
     let pkg = package(e).await;
@@ -116,7 +119,7 @@ async fn season(e: &Engine, seven: &str, dir: &Path) -> i64 {
 }
 
 /// The second episode's last volume arrives.
-async fn last_volume(e: &Arc<Engine>, dir: &Path, pkg: i64) {
+pub(super) async fn last_volume(e: &Arc<Engine>, dir: &Path, pkg: i64) {
     let to = e.cfg.done_dir.join("Season/e2.7z.002");
     std::fs::rename(dir.join("e2.7z.002"), to).unwrap();
     finish(e, pkg, "e2.7z.002").await;

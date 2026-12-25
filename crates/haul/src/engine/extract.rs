@@ -852,6 +852,12 @@ pub(super) async fn expect_extraction(
     Ok(())
 }
 
+/// Whether archives of the package were extracted already: by itself, or as volumes of an archive
+/// it shares with another package in its folder.
+fn extracted_early(pkg: &db::Package, downloads: &[db::Download]) -> bool {
+    pkg.extracted || downloads.iter().any(|d| d.extracted)
+}
+
 impl Engine {
     /// The settings with what the package brings along instead (`AddLinks::auto_extract`, …).
     /// Takes the package itself, as read when its extraction began: it can be off the list
@@ -1003,8 +1009,9 @@ impl Engine {
                 .iter()
                 .filter(|d| d.status == status::FINISHED && self.download_dir(&pkg, d) == dir)
                 .collect();
-            // Archives extracted before and deleted since were not renamed.
-            let present = (which == Sets::Left && pkg.extracted)
+            // Archives extracted before and deleted since were not renamed, also if another
+            // package in the folder extracted them.
+            let present = (which == Sets::Left && extracted_early(&pkg, &downloads))
                 || finished.iter().any(|d| names.contains(&d.name));
             let own: Vec<&str> = finished
                 .iter()
@@ -1032,14 +1039,22 @@ impl Engine {
         self.extract_sets(package_id, Sets::All).await
     }
 
-    /// Nothing is left for the extraction at the end of the package.
-    async fn all_extracted_early(&self, package_id: i64) -> Result<()> {
-        sqlx::query("UPDATE packages SET extract = 'done' WHERE id = ? AND extract = 'pending'")
-            .bind(package_id)
-            .execute(&self.db)
-            .await?;
+    /// Whether nothing is left for the extraction at the end of the package because its archives
+    /// were extracted early; the package is done then.
+    async fn all_extracted_early(&self, pkg: &db::Package) -> Result<bool> {
+        let downloads = db::package_downloads(&self.db, pkg.id).await?;
+        if !extracted_early(pkg, &downloads) {
+            return Ok(false);
+        }
+        sqlx::query(
+            "UPDATE packages SET extracted = 1,
+             extract = CASE extract WHEN 'pending' THEN 'done' ELSE extract END WHERE id = ?",
+        )
+        .bind(pkg.id)
+        .execute(&self.db)
+        .await?;
         self.events.changed(Topic::Downloads);
-        Ok(())
+        Ok(true)
     }
 
     async fn extract_sets(&self, package_id: i64, which: Sets) -> Result<Extraction> {
@@ -1052,14 +1067,10 @@ impl Engine {
             .await?
             .ok_or_else(|| anyhow!(crate::msg!("server_package_notFound")))?;
         let groups = self.package_sets(package_id, which).await;
-        let base = self.package_dir(&pkg);
-        let tried = early_failed.len();
-        early_failed.retain(|f| !f.starts_with(&base));
-        let started = which == Sets::Left
-            && self.settings().extract_early
-            && (pkg.extracted || early_failed.len() < tried);
-        if groups.is_empty() && which == Sets::Left && pkg.extracted {
-            self.all_extracted_early(package_id).await?;
+        let failed_early = early_failed.remove(&package_id).is_some();
+        let started =
+            which == Sets::Left && self.settings().extract_early && (pkg.extracted || failed_early);
+        if groups.is_empty() && which == Sets::Left && self.all_extracted_early(&pkg).await? {
             return Ok(Extraction::Done);
         }
         if groups.is_empty() {
@@ -1584,6 +1595,18 @@ mod tests {
         );
         assert_eq!(rar_continues(&at("h", b"PK\x03\x04 zip".to_vec())), None);
         assert_eq!(rar_continues(&at("i", Vec::new())), None);
+    }
+
+    #[test]
+    fn rar_ends_with_its_last_volume() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = ["x.part1.rar", "x.part2.rar"].map(String::from);
+        std::fs::write(dir.path().join(&names[0]), rar5(true)).unwrap();
+        std::fs::write(dir.path().join(&names[1]), rar5(false)).unwrap();
+        assert!(!rar_ends(dir.path(), &names[..1]));
+        assert!(rar_ends(dir.path(), &names));
+        assert!(rar_ends(dir.path(), &["x.zip".into()]));
+        assert!(!rar_ends(dir.path(), &["x.7z.001".into()]));
     }
 
     #[test]
