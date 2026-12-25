@@ -8,6 +8,7 @@ import { IconPlay } from '../components/icons';
 import { PageHeader, usePackages } from '../components/Layout';
 import { ProxyPicker } from '../components/ProxyPicker';
 import { loadUnchecked, pruneUnchecked, saveUnchecked, startChecked, type Unchecked } from '../components/unchecked';
+import { VirtualRows } from '../components/VirtualRows';
 import * as m from '../paraglide/messages';
 
 function AddLinksForm() {
@@ -123,6 +124,13 @@ export function CollectorPage() {
   });
   const allCollapsed = packages.every((p) => collapsed.has(p.id));
   const links = packages.reduce((n, p) => n + p.downloads.length, 0);
+  // Of the usual package, until it has been measured: its head and fields, and the rows of its files.
+  const openLinks = packages.reduce((n, p) => n + (collapsed.has(p.id) ? 0 : p.downloads.length), 0);
+  const openShare = packages.filter((p) => !collapsed.has(p.id)).length / packages.length;
+  const height = {
+    wide: Math.round(96 + openShare * 240 + (openLinks / packages.length) * 69),
+    narrow: Math.round(120 + openShare * 300 + (openLinks / packages.length) * 93),
+  };
   return (
     <>
       <PageHeader title={m.collector_title()} subtitle={m.collector_subtitle({ packages: packages.length, links })}>
@@ -148,16 +156,23 @@ export function CollectorPage() {
             </button>
           </div>
         )}
-        {packages.map((p) => (
-          <CollectedPackage
-            key={p.id}
-            pkg={p}
-            unchecked={uncheckedOf(p)}
-            setUnchecked={(s) => setUnchecked((prev) => new Map(prev).set(p.id, s))}
-            open={!collapsed.has(p.id)}
-            onToggle={() => setCollapsed((prev) => toggled(prev, p.id))}
+        <div className="packages">
+          <VirtualRows
+            items={packages}
+            rowKey={(p) => p.id}
+            height={height}
+            render={(p) => (
+              <CollectedPackage
+                pkg={p}
+                links={links}
+                unchecked={uncheckedOf(p)}
+                setUnchecked={(s) => setUnchecked((prev) => new Map(prev).set(p.id, s))}
+                open={!collapsed.has(p.id)}
+                onToggle={() => setCollapsed((prev) => toggled(prev, p.id))}
+              />
+            )}
           />
-        ))}
+        </div>
       </div>
     </>
   );

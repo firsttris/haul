@@ -13,4 +13,9 @@ describe('drawnRows', () => {
     const rows = range(DRAW_ALL + 1);
     expect([rows[0], rows.at(-1), rows.length]).toEqual([10, 40, 31]);
   });
+
+  it('counts the other lists on the page too: fifty short ones are as slow as a long one', () => {
+    const rows = drawnRows({ startIndex: 0, endIndex: 0, overscan: 10, count: 50 }, 2500);
+    expect(rows).toHaveLength(11);
+  });
 });

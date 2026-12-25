@@ -28,12 +28,15 @@ export function CollectedPackage({
   setUnchecked,
   open,
   onToggle,
+  links,
 }: {
   pkg: Package;
   unchecked: Set<number>;
   setUnchecked: (s: Set<number>) => void;
   open: boolean;
   onToggle: () => void;
+  /** The links of all packages on the page. */
+  links: number;
 }) {
   const [name, setName] = useState(pkg.name);
   const [targetDir, setTargetDir] = useState(pkg.targetDir);
@@ -171,6 +174,7 @@ export function CollectedPackage({
               items={pkg.downloads}
               rowKey={(d) => d.id}
               height={{ wide: 69, narrow: 93 }}
+              onPage={links}
               render={(d, i) => {
                 const s = describe(d);
                 const on = !unchecked.has(d.id);

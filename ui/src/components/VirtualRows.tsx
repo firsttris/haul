@@ -14,12 +14,14 @@ type Props<T> = {
   /** The height of a usual row on a wide and on a narrow window, until it has been measured. */
   height: { wide: number; narrow: number };
   render: (item: T, index: number) => ReactNode;
+  /** The rows of all lists on the page, if there is more than this one. */
+  onPage?: number;
 };
 
 /** The rows of a list that the page scrolls. Of a long one only those in sight are drawn, the
  *  rest is empty space of their height. Short and long ones alike go through here: a list that
  *  grows must keep its rows, and with them the focus. */
-export function VirtualRows<T>({ items, rowKey, height, render }: Props<T>) {
+export function VirtualRows<T>({ items, rowKey, height, render, onPage }: Props<T>) {
   const top = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   // Whatever is above the list can grow or go: looked at after every drawing.
@@ -37,12 +39,12 @@ export function VirtualRows<T>({ items, rowKey, height, render }: Props<T>) {
     estimateSize: () => estimate,
     getItemKey,
     overscan: OVERSCAN,
-    rangeExtractor: drawnRows,
+    rangeExtractor: (range) => drawnRows(range, onPage),
     scrollMargin: offset,
   });
   const drawn = rows.getVirtualItems();
   const before = drawn.length > 0 ? drawn[0].start - offset : 0;
-  const after = drawn.length > 0 ? rows.getTotalSize() - (drawn[drawn.length - 1].end - offset) : 0;
+  const after = drawn.length > 0 ? rows.getTotalSize() - (drawn[drawn.length - 1].end - offset) : rows.getTotalSize();
   return (
     <>
       <div ref={top} role="presentation" style={{ height: before }} />
