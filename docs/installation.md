@@ -112,7 +112,7 @@ Logs: `journalctl --user -u haul` or `podman logs haul`.
 ## docker run
 
 ```bash
-docker run -d --name haul --restart unless-stopped \
+docker run -d --name haul --restart unless-stopped --stop-timeout 30 \
   -p 8080:8080 -p 127.0.0.1:9666:9666 \
   -v ./config:/config \
   -v ./downloads/tmp:/downloads/tmp \

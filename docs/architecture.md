@@ -71,9 +71,9 @@ package folder. A finished package is extracted, and the UI follows every step l
 At start the server reads its [environment variables](installation.md#environment-variables),
 creates the folders, opens the database, loads the plugins, creates the first user if there is none,
 and starts the API, the Click'n'Load listener and the scheduler. On `SIGTERM` or Ctrl+C (in the
-desktop mode also **Quit Haul**) it gives open requests 3 seconds (the live events of an open page
-never end by themselves), then stops all workers and waits up to 10 seconds for each to save its
-progress.
+desktop mode also **Quit Haul**) it tells the workers to stop and ends the live events of the open pages,
+gives other open requests 3 seconds, and waits up to 10 seconds for each worker to save its
+progress. Last it closes the database, so `haul.db` alone is complete then.
 
 ## The life of a download
 

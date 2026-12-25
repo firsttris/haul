@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::future::Future;
 use std::time::Duration;
 
 use axum::http::{header, HeaderName};
@@ -99,7 +100,11 @@ const OPENING_BYTES: usize = 2048;
 /// The events as Server-Sent Events. A reverse proxy may hold the response back until its first
 /// bytes; with nothing to report that was the first keep-alive after 15 s, and the UI said
 /// "disconnected" until then. So the stream opens with a comment, which clients ignore.
-pub fn stream(rx: broadcast::Receiver<Event>) -> Response {
+/// It ends with `stop`: an open page must not hold up the end of the server.
+pub fn stream(
+    rx: broadcast::Receiver<Event>,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> Response {
     let opening = sse::Event::default().comment(" ".repeat(OPENING_BYTES));
     let events = BroadcastStream::new(rx).map(|msg| match msg {
         Ok(e) => sse::Event::default().json_data(&e).unwrap_or_default(),
@@ -111,6 +116,7 @@ pub fn stream(rx: broadcast::Receiver<Event>) -> Response {
     let all = tokio_stream::once(opening)
         .chain(events)
         .map(Ok::<_, Infallible>);
+    let all = futures::StreamExt::take_until(all, stop);
     (
         // For the proxies on the way: do not compress or collect the events
         [
@@ -130,7 +136,7 @@ mod tests {
     #[tokio::test]
     async fn the_stream_opens_at_once() {
         let events = Events::new();
-        let resp = stream(events.subscribe());
+        let resp = stream(events.subscribe(), std::future::pending());
         assert_eq!(resp.headers()["content-type"], "text/event-stream");
         assert_eq!(resp.headers()["cache-control"], "no-cache, no-transform");
         assert_eq!(resp.headers()["x-accel-buffering"], "no");

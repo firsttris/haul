@@ -27,13 +27,15 @@ mod probe;
 mod proxy;
 mod release;
 mod scripts;
+#[cfg(test)]
+mod serve_tests;
 mod solver;
 mod stats;
 mod ui;
 mod util;
 mod ytdlp;
 
-use std::future::IntoFuture;
+use std::future::{Future, IntoFuture};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -93,7 +95,15 @@ fn init_logging() {
 
 /// Everything Haul runs, until SIGINT/SIGTERM: the web UI and API on `listener`, Click'n'Load
 /// and the download engine.
-async fn serve(mut cfg: Config, listener: TcpListener) -> Result<()> {
+async fn serve(cfg: Config, listener: TcpListener) -> Result<()> {
+    serve_until(cfg, listener, shutdown_signal()).await
+}
+
+async fn serve_until(
+    mut cfg: Config,
+    listener: TcpListener,
+    end: impl Future<Output = ()>,
+) -> Result<()> {
     for dir in [
         &cfg.config_dir,
         &cfg.tmp_dir,
@@ -166,10 +176,12 @@ async fn serve(mut cfg: Config, listener: TcpListener) -> Result<()> {
     tokio::pin!(server);
     tokio::select! {
         result = &mut server => result?,
-        () = shutdown_signal() => {
+        () = end => {
+            // First: it ends the live events (`/api/events`) of the open pages, which would hold
+            // the server up for all of the time below
+            engine.begin_shutdown();
             let _ = stop.send(());
-            // The live events (`/api/events`) of an open window never end by themselves: a few
-            // seconds for the other requests, then the progress is saved all the same
+            // A few seconds for the other requests, then the progress is saved all the same
             if tokio::time::timeout(Duration::from_secs(3), server).await.is_err() {
                 tracing::info!("closing the connections still open");
             }
@@ -178,6 +190,7 @@ async fn serve(mut cfg: Config, listener: TcpListener) -> Result<()> {
     tracing::info!("shutting down, saving download progress");
     engine.shutdown().await;
     let _ = scheduler.await;
+    db::close(&engine.db).await;
     Ok(())
 }
 

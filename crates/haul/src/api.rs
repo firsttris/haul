@@ -408,7 +408,7 @@ async fn clear_finished(State(app): State<Arc<App>>) -> ApiResult<StatusCode> {
 // ---- events ----------------------------------------------------------------------
 
 async fn events(State(app): State<Arc<App>>) -> Response {
-    crate::events::stream(app.engine.events.subscribe())
+    crate::events::stream(app.engine.events.subscribe(), app.engine.stopping())
 }
 
 // ---- accounts ----------------------------------------------------------------------

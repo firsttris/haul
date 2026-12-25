@@ -77,6 +77,7 @@ mod slot_tests;
 mod speed;
 #[cfg(test)]
 mod speed_tests;
+mod stop;
 mod take_over;
 #[cfg(test)]
 mod take_over_tests;
@@ -377,24 +378,5 @@ impl Engine {
             }
         }
         ticker.abort();
-    }
-
-    /// Stops all workers and waits until they have written their progress.
-    pub async fn shutdown(&self) {
-        self.shutdown.cancel();
-        let waits: Vec<_> = {
-            let active = self.active.lock().unwrap();
-            active
-                .values()
-                .map(|a| {
-                    a.cancel.cancel();
-                    a.exited.clone()
-                })
-                .collect()
-        };
-        for mut w in waits {
-            let _ = tokio::time::timeout(Duration::from_secs(10), w.wait_for(|x| *x)).await;
-        }
-        self.notifier.flush().await;
     }
 }

@@ -22,6 +22,18 @@ pub async fn connect(path: &Path) -> Result<Db> {
     Ok(pool)
 }
 
+/// Closes the database before Haul ends. SQLite then moves what is still in `haul.db-wal` into
+/// `haul.db`: whoever copies only that file gets everything.
+pub async fn close(db: &Db) {
+    // What still uses a connection must not hold up the end for long
+    if tokio::time::timeout(std::time::Duration::from_secs(5), db.close())
+        .await
+        .is_err()
+    {
+        tracing::warn!("the database was still in use at the end");
+    }
+}
+
 pub mod status {
     /// In the Linksammler, never started automatically.
     pub const COLLECTED: &str = "collected";
