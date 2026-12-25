@@ -100,6 +100,15 @@ describe('rapidgator free download', () => {
     expect(ctx.captchas).toEqual([]);
   });
 
+  // A wait uses up no attempt, and each of these tries asks somebody for a captcha.
+  it.each([400, 403, 503])('gives up in the end when the captcha is answered with HTTP %s', async (status) => {
+    const ctx = fakeCtx(freeRoutes({ 'POST https://rapidgator.net/download/captcha': { status, body: '<h1>Error</h1>' } }));
+    const error = await plugin.resolve(LINK, ctx).catch((e) => e);
+    expect(ctx.captchas).toHaveLength(1);
+    expect(error).toMatchObject({ haulKind: 'temporary' });
+    expect(error.haulWait).toBeUndefined();
+  });
+
   it('tries again when the captcha was not accepted', async () => {
     const ctx = fakeCtx(freeRoutes({ 'POST https://rapidgator.net/download/captcha': { body: 'The verification code is incorrect.' } }));
     await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'temporary' });
@@ -298,5 +307,24 @@ describe('rapidgator premium', () => {
       ACCOUNT,
     );
     expect((await plugin.resolve(LINK, ctx)).url).toBe(DIRECT);
+  });
+});
+
+describe('rapidgator captcha for nothing', () => {
+  it.each([
+    ['429', { status: 429, body: '<h1>Too Many Requests</h1>' }],
+    ['a Cloudflare check', { status: 403, headers: { 'cf-mitigated': 'challenge' }, body: '<title>Just a moment...</title>' }],
+  ])('uses up an attempt when the solved captcha is answered with %s', async (_, a) => {
+    const ctx = fakeCtx(freeRoutes({ 'POST https://rapidgator.net/download/captcha': a }));
+    const e = await plugin.resolve(LINK, ctx).catch((e) => e);
+    expect(ctx.captchas).toHaveLength(1);
+    expect({ kind: e.haulKind, wait: e.haulWait }).toMatchObject({ wait: undefined });
+  });
+});
+
+describe('rapidgator limits after the captcha', () => {
+  it.each([200, 403, 429, 503])('keeps the hourly limit named with HTTP %s', async (status) => {
+    const ctx = fakeCtx(freeRoutes({ 'POST https://rapidgator.net/download/captcha': { status, body: 'You have reached your hourly downloads limit' } }));
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulWait: 3600, haulScope: 'hoster' });
   });
 });

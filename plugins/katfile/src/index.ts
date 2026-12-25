@@ -28,7 +28,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'katfile',
     name: 'Katfile',
-    version: 1,
+    version: 2,
     domains: ['katfile.com', 'katfile.co', 'katfile.biz', 'katfile.space', 'katfile.ws', 'katfile.vip', 'katfile.online', 'katfile.cloud'],
     accountRequired: false,
     free: true,

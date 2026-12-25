@@ -175,7 +175,7 @@ impl SolvedCookie {
 }
 
 /// `https://host` of an address.
-fn site_of(url: &str) -> String {
+pub(crate) fn site_of(url: &str) -> String {
     match reqwest::Url::parse(url).map(|u| u.origin()) {
         Ok(origin) if origin.is_tuple() => origin.ascii_serialization(),
         _ => "…".into(),
