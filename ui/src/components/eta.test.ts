@@ -26,7 +26,7 @@ describe('the time left', () => {
     expect(queueEta([{ downloads: [file(3, 'paused', 5000)] }], live(), 0)).toBeUndefined();
   });
 
-  it('of the queue is not shorter than that of its slowest package or file', () => {
+  it('of the queue is not shorter than that of its slowest file', () => {
     const slow = { downloads: [file(1, 'downloading', 1000)] };
     const fast = { downloads: [file(2, 'downloading', 1000)] };
     const speeds = live([1, { speed: 10 }], [2, { speed: 90 }]);
@@ -43,5 +43,16 @@ describe('the time left', () => {
   it('of the queue is unknown while a folder link is still being expanded', () => {
     const files = [file(1, 'downloading', 1000), file(2, 'crawling', null)];
     expect(queueEta([{ downloads: files }], live([1, { speed: 100 }]), 100)).toBeNull();
+  });
+
+  it('of the queue counts the slots the next package gets when the one before it ends', () => {
+    // Four at a time, 10 per second each: 3 files end after 50 s, then the 41 of the next package
+    // have all four slots; the last of them ends after 1100 s.
+    const ending = { downloads: [1, 2, 3].map((id) => file(id, 'downloading', 1000)) };
+    const next = { downloads: Array.from({ length: 41 }, (_, i) => file(10 + i, i === 0 ? 'downloading' : 'queued', 1000)) };
+    const half = { bytesDone: 500, speed: 10 };
+    const eta = queueEta([ending, next], live([1, half], [2, half], [3, half], [10, { speed: 10 }]), 40);
+    expect(eta).toBeGreaterThan(1000);
+    expect(eta).toBeLessThan(1200);
   });
 });

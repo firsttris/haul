@@ -29,14 +29,13 @@ export function packageEta(downloads: Download[], live: Map<number, LiveProgress
 const waits = (d: Download) => isActive(d) || d.status === 'queued' || d.status === 'crawling';
 
 /** The time left for everything that loads or waits for its turn; paused files do not end by themselves.
- *  Never less than a package or a file on its own needs: the speed of one that ends does not pass on to them.
+ *  Never less than one loading file needs: the speed of the others does not pass on to it.
  *  Undefined when there is nothing to wait for, null when the time is not known. */
 export function queueEta(packages: Pick<Package, 'downloads'>[], live: Map<number, LiveProgress>, totalSpeed: number): number | null | undefined {
-  const open = packages.map((p) => p.downloads.filter(waits));
-  const all = open.flat();
+  const all = packages.flatMap((p) => p.downloads.filter(waits));
   if (all.length === 0) return undefined;
   const together = secondsLeft(all, live, totalSpeed);
   if (together === null) return null;
-  const alone = [...open, ...all.map((d) => [d])].map((downloads) => packageEta(downloads, live) ?? 0);
+  const alone = all.map((d) => packageEta([d], live) ?? 0);
   return alone.reduce((a, b) => Math.max(a, b), together);
 }
