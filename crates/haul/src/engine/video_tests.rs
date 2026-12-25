@@ -26,6 +26,17 @@ case "$url" in
   *broken*) echo "/usr/bin/env: 'python3': No such file or directory" >&2; exit 127 ;;
 esac
 if [ -n "$probe" ]; then
+  case "$*" in
+    *" -i "*)
+      while [ "$1" != "--" ]; do shift; done; shift
+      for url in "$@"; do
+        case "$url" in
+          *private*|*playlist*|*video*|*slow*|*busy*) echo "ERROR: [site] abc: Unable to connect to proxy" >&2 ;;
+          *) echo "ERROR: No suitable extractor found for URL $url" >&2 ;;
+        esac
+      done
+      exit 1 ;;
+  esac
   case "$url" in
     *private*) echo "ERROR: [site] abc: Private video. Sign in if you've been granted access" >&2; exit 1 ;;
     *playlist*) echo '{"_type": "playlist", "title": "List"}' ;;
@@ -145,6 +156,40 @@ async fn a_video_link_is_found_named_and_downloaded() {
     assert_eq!((d.name.as_str(), d.size), ("My Clip [abc].mp4", Some(3000)));
     assert!(s.root.join("done/My Clip/My Clip [abc].mp4").is_file());
     assert!(!s.root.join(format!("tmp/{id}.video")).exists());
+    s.e.shutdown().await;
+}
+
+/// The kinds of a package's downloads once all are finished.
+async fn kinds_when_finished(e: &Engine, pkg: i64) -> Vec<Option<String>> {
+    for id in e.package_ids(pkg).await.unwrap() {
+        wait_for(e, id, status::FINISHED).await;
+    }
+    let downloads = db::package_downloads(&e.db, pkg).await.unwrap();
+    downloads.into_iter().map(|d| d.kind).collect()
+}
+
+/// yt-dlp needs over a second for its start alone: a package of files asks it once, a video
+/// among them is still found.
+#[tokio::test]
+async fn files_of_a_package_are_shown_to_yt_dlp_together() {
+    let s = setup().await;
+    let base = range_server(Arc::new(vec![7; 1000]), Default::default()).await;
+    let files: Vec<String> = (0..12).map(|i| format!("{base}/file.bin?n={i}")).collect();
+    let links = format!("{}\nhttps://videos.example/video9", files.join("\n"));
+    let (pkg, _) = add(&s.e, &links, true).await;
+    let kinds = kinds_when_finished(&s.e, pkg).await;
+    let count = |kind| kinds.iter().filter(|k| k.as_deref() == Some(kind)).count();
+    assert_eq!((count(db::KIND_FILE), count(db::KIND_VIDEO)), (12, 1));
+    let calls = calls(&s.root);
+    let probes = calls.lines().filter(|c| c.contains("-J")).count();
+    assert_eq!(probes, 2, "{calls}");
+
+    // The online check in the link grabber as well.
+    let (other, _) = add(&s.e, &files.join("\n"), false).await;
+    s.e.check_package(other).await.unwrap();
+    let calls = self::calls(&s.root);
+    let probes = calls.lines().filter(|c| c.contains("-J")).count();
+    assert_eq!(probes, 3, "{calls}");
     s.e.shutdown().await;
 }
 

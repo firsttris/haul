@@ -77,6 +77,9 @@ impl Engine {
         only_unknown: bool,
         probe_direct: bool,
     ) -> Result<()> {
+        if probe_direct && self.package_proxy(package_id).await?.is_none() {
+            video::sort_out(self, package_id).await?;
+        }
         let downloads = db::package_downloads(&self.db, package_id)
             .await?
             .into_iter()

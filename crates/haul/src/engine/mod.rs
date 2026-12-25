@@ -377,7 +377,7 @@ impl Engine {
         tokio::spawn(async move { this.resume_pending_extractions().await });
         tokio::spawn(self.clone().resume_crawls());
         let ytdlp = self.ytdlp.clone();
-        tokio::spawn(async move { ytdlp.refresh().await });
+        tokio::spawn(async move { ytdlp.keep_current().await });
         loop {
             if let Err(e) = self.fill_slots().await {
                 tracing::error!("scheduler: {e:#}");

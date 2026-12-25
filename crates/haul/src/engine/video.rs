@@ -25,6 +25,8 @@ use crate::ytdlp::{is_offline, Detected};
 
 /// How long yt-dlp gets to stop after SIGTERM before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(5);
+/// Links shown to yt-dlp in one start.
+const SORT_AT_ONCE: usize = 100;
 /// How long a site that answered "too many requests" is left alone.
 const TOO_MANY_WAIT: u64 = 15 * 60;
 
@@ -53,7 +55,11 @@ pub(super) async fn is_video(
     match d.kind.as_deref() {
         Some(KIND_VIDEO) => return Ok(true),
         Some(_) => return Ok(false),
-        None => {}
+        None => cancellable(cancel, sort_out(engine, d.package_id)).await??,
+    }
+    let now = db::get_download(&engine.db, d.id).await?;
+    if now.is_some_and(|d| d.kind.as_deref() == Some(KIND_FILE)) {
+        return Ok(false);
     }
     let Some(found) = cancellable(cancel, engine.ytdlp.probe(&d.url)).await? else {
         return Ok(false);
@@ -66,6 +72,31 @@ pub(super) async fn is_video(
         Detected::Failed { message, offline } if offline => Err(Failure::Offline(message)),
         Detected::Failed { message, .. } => Err(Failure::Retry(message)),
     }
+}
+
+/// Finds the plain files among a package's undecided links with one start of yt-dlp, which takes
+/// over a second each time. What is left, videos most likely, is probed link by link.
+pub(super) async fn sort_out(engine: &Engine, package_id: i64) -> anyhow::Result<()> {
+    // The package's other downloads wait here for the answer instead of asking themselves.
+    let mut sorted = engine.ytdlp.sorted.lock().await;
+    let undecided: Vec<Download> = db::package_downloads(&engine.db, package_id)
+        .await?
+        .into_iter()
+        .filter(|d| d.kind.is_none() && d.status != db::status::CRAWLING)
+        .filter(|d| !sorted.contains(&d.id) && engine.plugins.find_for(&d.url).is_none())
+        .collect();
+    if undecided.len() < 2 {
+        return Ok(());
+    }
+    for some in undecided.chunks(SORT_AT_ONCE) {
+        let urls: Vec<&str> = some.iter().map(|d| d.url.as_str()).collect();
+        let files = engine.ytdlp.no_videos(&urls).await;
+        for d in some.iter().filter(|d| files.contains(&d.url)) {
+            record(engine, d, &Detected::NotVideo).await?;
+        }
+        sorted.extend(some.iter().map(|d| d.id));
+    }
+    Ok(())
 }
 
 /// The online check of a link without a hoster plugin: `false` when yt-dlp does not take it
@@ -179,7 +210,7 @@ pub(super) async fn run(
         ffmpeg: crate::ytdlp::ffmpeg(),
         limit_kib: engine.speed_now().1,
     };
-    let mut cmd = Command::new(&program);
+    let mut cmd = Command::new(&program.path);
     cmd.args(args::download_args(&options, &dir, &d.url))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

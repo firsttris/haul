@@ -4,7 +4,8 @@
 //! Which program, first that applies:
 //! 1. `HAUL_YTDLP`: used as it is, never updated.
 //! 2. Haul's own copy `<config>/bin/yt-dlp`, installed on the first start from the image's copy
-//!    (`HAUL_YTDLP_BUNDLED`) or else downloaded from yt-dlp's releases; updated with `-U`.
+//!    (`HAUL_YTDLP_BUNDLED`) or else downloaded from yt-dlp's releases; updated with `-U`
+//!    on every start and once a day.
 //! 3. `yt-dlp` on `PATH` (a package of the system), never updated.
 
 pub mod args;
@@ -15,8 +16,9 @@ mod tests;
 
 pub use probe::{is_offline, Detected};
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -32,6 +34,10 @@ const NO_GENERIC: &str = "default,-generic";
 
 /// How long `yt-dlp -U` may take, a download of the new version included.
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(180);
+/// How often a running Haul looks for a new version.
+const UPDATE_EVERY: Duration = Duration::from_secs(24 * 3600);
+/// When it looks again while a video was loading.
+const UPDATE_LATER: Duration = Duration::from_secs(3600);
 /// How long `yt-dlp --version` may take.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -65,6 +71,16 @@ pub struct Ytdlp {
     state: Mutex<State>,
     /// One install or update at a time.
     busy: tokio::sync::Mutex<()>,
+    /// Shared by every [`Program`] in use.
+    in_use: Arc<()>,
+    /// The downloads `video::sort_out` already showed to yt-dlp; locked while it does.
+    pub(crate) sorted: tokio::sync::Mutex<HashSet<i64>>,
+}
+
+/// The program, not updated by the daily check while this is held.
+pub struct Program {
+    pub path: PathBuf,
+    _in_use: Arc<()>,
 }
 
 impl Ytdlp {
@@ -77,6 +93,8 @@ impl Ytdlp {
             client,
             state: Mutex::new(State::default()),
             busy: tokio::sync::Mutex::new(()),
+            in_use: Arc::default(),
+            sorted: tokio::sync::Mutex::default(),
         }
     }
 
@@ -85,15 +103,52 @@ impl Ytdlp {
     }
 
     /// The program to run, once the install or update on start is done; none: missing.
-    pub async fn program(&self) -> Option<PathBuf> {
+    pub async fn program(&self) -> Option<Program> {
         let _wait = self.busy.lock().await;
-        self.state().path.map(PathBuf::from)
+        Some(Program {
+            path: self.state().path?.into(),
+            _in_use: self.in_use.clone(),
+        })
     }
 
     /// Whether yt-dlp takes `url`, and what is there; `None` while yt-dlp is missing or
     /// cannot run.
     pub async fn probe(&self, url: &str) -> Option<Detected> {
-        probe::probe(&self.program().await?, url).await
+        probe::probe(&self.program().await?.path, url).await
+    }
+
+    /// Those of `urls` that none of yt-dlp's sites takes, from one start of yt-dlp. The others
+    /// may be videos, or yt-dlp did not run: [`Self::probe`] tells.
+    pub async fn no_videos(&self, urls: &[&str]) -> HashSet<String> {
+        match self.program().await {
+            Some(program) => probe::no_videos(&program.path, urls).await,
+            None => HashSet::new(),
+        }
+    }
+
+    /// Runs as long as Haul: [`Self::refresh`] on the start, then once a day.
+    pub async fn keep_current(&self) {
+        self.keep_current_every(UPDATE_EVERY, UPDATE_LATER).await;
+    }
+
+    async fn keep_current_every(&self, every: Duration, later: Duration) {
+        self.refresh().await;
+        loop {
+            tokio::time::sleep(every).await;
+            while !self.refresh_unused().await {
+                tokio::time::sleep(later).await;
+            }
+        }
+    }
+
+    /// `false` while yt-dlp is in use: replacing the program would break a video that loads.
+    async fn refresh_unused(&self) -> bool {
+        let _guard = self.busy.lock().await;
+        if Arc::strong_count(&self.in_use) > 1 {
+            return false;
+        }
+        self.renew().await;
+        true
     }
 
     /// Finds or installs yt-dlp, updates Haul's own copy and reads the version. Runs on every
@@ -104,6 +159,11 @@ impl Ytdlp {
             let _wait = self.busy.lock().await;
             return self.state();
         };
+        self.renew().await
+    }
+
+    /// [`Self::refresh`] for the holder of `busy`.
+    async fn renew(&self) -> State {
         self.state.lock().unwrap().busy = true;
         // Dropped mid-way (a closed tab cancels **Update now**): no longer busy.
         let _idle = Idle(&self.state);

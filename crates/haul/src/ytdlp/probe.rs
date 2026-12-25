@@ -1,5 +1,6 @@
 //! Whether yt-dlp takes a link, and what it finds there.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
@@ -93,6 +94,38 @@ pub(super) async fn probe(program: &Path, url: &str) -> Option<Detected> {
             offline: false,
         },
     })
+}
+
+/// Asks for many links at once which ones no site takes. A site's own links would be opened one
+/// after the other, so yt-dlp gets a proxy that does not exist: they fail at once and without a
+/// request, and only the answer that needs none counts.
+pub(super) async fn no_videos(program: &Path, urls: &[&str]) -> HashSet<String> {
+    let mut args = vec![
+        "--no-config",
+        "-J",
+        "-i",
+        "--flat-playlist",
+        "--no-playlist",
+        "--no-warnings",
+        "--proxy",
+        "http://127.0.0.1:9",
+        "--retries",
+        "0",
+        "--extractor-retries",
+        "0",
+        "--ies",
+        NO_GENERIC,
+        "--",
+    ];
+    args.extend(urls);
+    let Ok(out) = run(program, &args, PROBE_TIMEOUT).await else {
+        return HashSet::new();
+    };
+    String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .filter_map(|l| l.strip_prefix("ERROR: No suitable extractor found for URL "))
+        .map(str::to_string)
+        .collect()
 }
 
 /// yt-dlp's errors for a video that is gone or not open to Haul, as opposed to one that may
