@@ -5,7 +5,7 @@ import { type Package, post } from '../api';
 import { CollectedPackage, startPackage } from '../components/CollectedPackage';
 import { loadCollapsed, pruneCollapsed, saveCollapsed, toggled } from '../components/collapsed';
 import { IconPlay } from '../components/icons';
-import { PageHeader, usePackages } from '../components/Layout';
+import { NOT_YET, PageHeader, usePackages } from '../components/Layout';
 import { ProxyPicker } from '../components/ProxyPicker';
 import { DRAW_ALL } from '../components/rows';
 import { loadUnchecked, pruneUnchecked, saveUnchecked, startChecked, type Unchecked } from '../components/unchecked';
@@ -107,7 +107,7 @@ function AddLinksForm() {
 const none = new Set<number>();
 
 export function CollectorPage() {
-  const { data: packages = [], isSuccess } = usePackages('collector');
+  const { data: packages = [], isPending, isSuccess } = usePackages('collector');
   // Kept in this browser, so a reload does not check everything again.
   const [unchecked, setUnchecked] = useState<Unchecked>(loadUnchecked);
   useEffect(() => saveUnchecked(unchecked), [unchecked]);
@@ -132,7 +132,7 @@ export function CollectorPage() {
   const onToggle = useCallback((id: number) => setCollapsed((prev) => toggled(prev, id)), []);
   return (
     <>
-      <PageHeader title={m.collector_title()} subtitle={m.collector_subtitle({ packages: packages.length, links })}>
+      <PageHeader title={m.collector_title()} subtitle={isPending ? NOT_YET : m.collector_subtitle({ packages: packages.length, links })}>
         {packages.length > 0 && (
           <button type="button" className="btn primary" onClick={() => startAll.mutate()} disabled={startAll.isPending}>
             <IconPlay size={16} />

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use axum::body::Bytes;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
@@ -351,13 +352,23 @@ async fn resume_all(State(app): State<Arc<App>>) -> ApiResult<StatusCode> {
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `downloadIds`: only the finished ones of these; without a body: all.
-async fn clear_finished(
-    State(app): State<Arc<App>>,
-    body: Option<Json<DownloadIds>>,
-) -> ApiResult<StatusCode> {
-    let only = body.as_ref().map(|Json(b)| b.download_ids.as_slice());
-    app.engine.clear_finished(only).await?;
+/// An unknown field is refused: a misspelled one would clear all.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ClearFinished {
+    download_ids: Option<Vec<i64>>,
+}
+
+/// `downloadIds`: only the finished ones of these; without them: all. The route once took no body,
+/// so clients may send an empty one, with any content type.
+async fn clear_finished(State(app): State<Arc<App>>, body: Bytes) -> ApiResult<StatusCode> {
+    let only = match body.trim_ascii() {
+        b"" => ClearFinished::default(),
+        json => serde_json::from_slice(json).map_err(|e| ApiError::bad_request(e.to_string()))?,
+    };
+    app.engine
+        .clear_finished(only.download_ids.as_deref())
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
