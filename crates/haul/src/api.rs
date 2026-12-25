@@ -629,19 +629,15 @@ async fn list_files(
         let (root, dir) = (root.clone(), dir.clone());
         tokio::task::spawn_blocking(move || {
             let listing = crate::files::list(&root, &dir)?;
-            let real_dirs: Vec<Option<std::path::PathBuf>> =
-                package_dirs.iter().map(|d| d.canonicalize().ok()).collect();
+            let owners = crate::files::owners(&dir, &package_dirs);
             let listing: Vec<(crate::files::Entry, Option<usize>, usize)> = listing
                 .into_iter()
                 .map(|entry| {
                     if !entry.dir {
                         return (entry, None, 0);
                     }
-                    let full = root.join(&entry.path);
-                    let real = full.canonicalize().ok();
-                    let package = real
-                        .as_ref()
-                        .and_then(|r| real_dirs.iter().position(|d| d.as_ref() == Some(r)));
+                    let full = dir.join(&entry.name);
+                    let package = owners.get(&full).copied();
                     let names = crate::files::file_names(&full);
                     let archives = crate::engine::extract::find_archives(&names).1.len();
                     (entry, package, archives)
@@ -1068,3 +1064,5 @@ async fn captcha_userscript() -> impl IntoResponse {
 
 #[cfg(test)]
 mod error_tests;
+#[cfg(test)]
+mod files_tests;
