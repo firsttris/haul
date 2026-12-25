@@ -210,7 +210,7 @@ English, German and Simplified Chinese, every message from the server included, 
 **🔌 Open to scripts**
 
 A REST API next to the web UI, and open source under AGPL-3.0.
-[API](development.md#api)
+[API for programs](api.md)
 </div>
 </div>
 

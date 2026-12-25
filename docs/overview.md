@@ -124,6 +124,6 @@ navigation and in the search.
 
     Building from source, the checks, the REST API and how releases are made.
 
-    [API](development.md#api) · [Releases](development.md#releases)
+    [API](api.md) · [Releases](development.md#releases)
 
 </div>

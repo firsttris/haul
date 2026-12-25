@@ -442,6 +442,8 @@
   "settings_slowZone": "Time in {zone}",
   "settings_limitHelp": "0 = no limit",
   "settings_retries": "Retries",
+  "settings_removeFinishedDays": "Remove finished packages from the list after (days)",
+  "settings_removeFinishedDaysHelp": "0 = never. The files stay.",
   "settings_autoExtract": "Extract finished packages automatically",
   "settings_extractEarly": "Extract each archive as soon as its parts are there",
   "settings_deleteArchives": "Delete archives after successful extraction",

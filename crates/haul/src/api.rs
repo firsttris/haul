@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, Request, State};
@@ -10,15 +9,15 @@ use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::auth;
-use crate::db::{self, status, Account, Download, Package, Settings};
+use crate::db::{self, status, Account, Package, Settings};
 use crate::engine::extract::is_archive;
-use crate::engine::package_state::PackageState;
 use crate::engine::{AddLinks, Engine, MoveTo};
 use crate::events::Topic;
 use crate::plugins::{LoadError, Plugin};
 use crate::util::now_ms;
 
 mod errors;
+mod packages;
 
 pub struct App {
     pub engine: Arc<Engine>,
@@ -72,7 +71,7 @@ pub type ApiResult<T> = Result<T, ApiError>;
 
 pub fn router(app: Arc<App>) -> Router {
     let protected = Router::new()
-        .route("/packages", get(list_packages))
+        .merge(packages::routes())
         .route(
             "/packages/{id}",
             patch(update_package).delete(delete_package),
@@ -166,66 +165,6 @@ async fn to_the_end(req: Request, next: Next) -> Response {
 }
 
 // ---- packages & downloads ----------------------------------------------------------
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct PackageView {
-    #[serde(flatten)]
-    package: Package,
-    #[serde(flatten)]
-    state: PackageState,
-    has_passwords: bool,
-    downloads: Vec<Download>,
-}
-
-#[derive(Deserialize)]
-struct ListQuery {
-    view: Option<String>,
-}
-
-async fn list_packages(
-    State(app): State<Arc<App>>,
-    Query(q): Query<ListQuery>,
-) -> ApiResult<Json<Vec<PackageView>>> {
-    let collector = q.view.as_deref() == Some("collector");
-    // One snapshot: a package and its downloads must fit together for its status.
-    let mut tx = app.engine.db.begin().await?;
-    let packages: Vec<Package> = sqlx::query_as(
-        "SELECT * FROM packages WHERE collector = ? ORDER BY COALESCE(position, id)",
-    )
-    .bind(collector)
-    .fetch_all(&mut *tx)
-    .await?;
-    let downloads: Vec<Download> = sqlx::query_as(
-        "SELECT d.* FROM downloads d JOIN packages p ON p.id = d.package_id WHERE p.collector = ? ORDER BY d.id",
-    )
-    .bind(collector)
-    .fetch_all(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    let live = app.engine.live_bytes();
-    let mut by_package: HashMap<i64, Vec<Download>> = HashMap::new();
-    for mut d in downloads {
-        // Not once it is finished: the worker may still be there with older counters.
-        if let Some(b) = live.get(&d.id).filter(|_| d.status != status::FINISHED) {
-            d.bytes_done = *b as i64;
-        }
-        by_package.entry(d.package_id).or_default().push(d);
-    }
-    let views = packages
-        .into_iter()
-        .map(|p| {
-            let downloads = by_package.remove(&p.id).unwrap_or_default();
-            PackageView {
-                has_passwords: p.passwords.is_some(),
-                state: app.engine.package_state(&p, &downloads),
-                package: p,
-                downloads,
-            }
-        })
-        .collect();
-    Ok(Json(views))
-}
 
 async fn add_links(
     State(app): State<Arc<App>>,
