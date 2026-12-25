@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
 
-const USAGE: &str = "\
+const USAGE_DE: &str = "\
 haul-cnl – leitet Click'n'Load vom Desktop an einen Haul-Server weiter
 
 Verwendung:
@@ -26,6 +26,35 @@ Alternativ per Umgebung: HAUL_SERVER, HAUL_TOKEN, HAUL_CNL_LISTEN.
 Das API-Token wird in der Haul-Weboberfläche unter Einstellungen erstellt.
 HAUL_TOKEN in der Umgebung statt --token vermeidet, dass das Token in der Prozessliste steht.";
 
+const USAGE_EN: &str = "\
+haul-cnl – passes Click'n'Load from the desktop on to a Haul server
+
+Usage:
+  HAUL_TOKEN=<API-TOKEN> haul-cnl --server <URL> [--listen 127.0.0.1:9666]
+
+Or from the environment: HAUL_SERVER, HAUL_TOKEN, HAUL_CNL_LISTEN.
+Create the API token in Haul's web interface, in the settings.
+HAUL_TOKEN in the environment instead of --token keeps the token out of the process list.";
+
+/// Whether the system speaks German; everything else gets English. The first variable that is
+/// set counts, as for other programs.
+fn german() -> bool {
+    let set = |name| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(set);
+    locale.is_some_and(|l| l.starts_with("de"))
+}
+
+/// A text in the language of the system.
+macro_rules! tr {
+    ($de:literal, $en:literal) => {
+        if german() {
+            format!($de)
+        } else {
+            format!($en)
+        }
+    };
+}
+
 struct Config {
     server: String,
     token: String,
@@ -33,6 +62,7 @@ struct Config {
 }
 
 fn parse_args() -> Result<Config> {
+    let usage = if german() { USAGE_DE } else { USAGE_EN };
     let mut server = std::env::var("HAUL_SERVER").ok();
     let mut token = std::env::var("HAUL_TOKEN").ok();
     let mut listen = std::env::var("HAUL_CNL_LISTEN").ok();
@@ -43,14 +73,20 @@ fn parse_args() -> Result<Config> {
             "--token" => token = args.next(),
             "--listen" => listen = args.next(),
             "-h" | "--help" => {
-                println!("{USAGE}");
+                println!("{usage}");
                 std::process::exit(0);
             }
-            other => bail!("unbekanntes Argument {other}\n\n{USAGE}"),
+            other => bail!(tr!(
+                "unbekanntes Argument {other}\n\n{usage}",
+                "unknown argument {other}\n\n{usage}"
+            )),
         }
     }
     let (Some(server), Some(token)) = (server, token) else {
-        bail!("--server und --token sind nötig\n\n{USAGE}");
+        bail!(tr!(
+            "--server und --token sind nötig\n\n{usage}",
+            "--server and --token are needed\n\n{usage}"
+        ));
     };
     let listen: SocketAddr = listen
         .as_deref()
@@ -58,7 +94,11 @@ fn parse_args() -> Result<Config> {
         .parse()
         .context("--listen")?;
     if !listen.ip().is_loopback() {
-        eprintln!("Warnung: {listen} ist nicht nur lokal erreichbar; jede Seite im Netz könnte Links schicken.");
+        let warning = tr!(
+            "Warnung: {listen} ist nicht nur lokal erreichbar; jede Seite im Netz könnte Links schicken.",
+            "Warning: {listen} can be reached from other computers; any page on the network could send links."
+        );
+        eprintln!("{warning}");
     }
     Ok(Config {
         server: server.trim_end_matches('/').to_string(),
@@ -96,7 +136,12 @@ async fn cors(req: Request, next: Next) -> Response {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("-")
         .to_string();
-    tracing::info!("{} {} von {origin}", req.method(), req.uri().path());
+    let (method, path) = (req.method(), req.uri().path());
+    let line = tr!(
+        "{method} {path} von {origin}",
+        "{method} {path} from {origin}"
+    );
+    tracing::info!("{line}");
     let mut resp = if req.method() == Method::OPTIONS {
         StatusCode::NO_CONTENT.into_response()
     } else {
@@ -135,7 +180,8 @@ async fn forward(
     if !action.chars().all(|c| c.is_ascii_alphanumeric()) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let url = format!("{}/api/cnl/flash/{action}", f.cfg.server);
+    let server = &f.cfg.server;
+    let url = format!("{server}/api/cnl/flash/{action}");
     let mut req = f.client.post(&url).bearer_auth(&f.cfg.token).body(body);
     for h in [header::CONTENT_TYPE, header::REFERER] {
         if let Some(v) = headers.get(&h) {
@@ -148,14 +194,27 @@ async fn forward(
                 StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
             let text = resp.text().await.unwrap_or_default();
             if status.is_success() {
-                tracing::info!("{action}: an {} weitergeleitet", f.cfg.server);
+                let line = tr!(
+                    "{action}: an {server} weitergeleitet",
+                    "{action}: passed on to {server}"
+                );
+                tracing::info!("{line}");
             } else {
-                tracing::warn!("{action}: Server antwortete {status}: {}", text.trim());
+                let answer = text.trim();
+                let line = tr!(
+                    "{action}: Server antwortete {status}: {answer}",
+                    "{action}: the server answered {status}: {answer}"
+                );
+                tracing::warn!("{line}");
             }
             (status, text).into_response()
         }
         Err(e) => {
-            tracing::error!("{action}: Server nicht erreichbar: {e}");
+            let line = tr!(
+                "{action}: Server nicht erreichbar: {e}",
+                "{action}: the server cannot be reached: {e}"
+            );
+            tracing::error!("{line}");
             (StatusCode::BAD_GATEWAY, format!("failed: {e}\r\n")).into_response()
         }
     }
@@ -176,7 +235,7 @@ async fn main() {
         }
     };
     if let Err(e) = run(cfg).await {
-        eprintln!("Fehler: {e:#}");
+        eprintln!("{}", tr!("Fehler: {e:#}", "Error: {e:#}"));
         std::process::exit(1);
     }
 }
@@ -195,13 +254,27 @@ async fn run(cfg: Config) -> Result<()> {
         .send()
         .await
     {
-        Ok(r) if r.status().is_success() => tracing::info!("verbunden mit {server}"),
-        Ok(r) if r.status() == reqwest::StatusCode::UNAUTHORIZED => {
-            bail!("API-Token wird von {server} abgelehnt")
+        Ok(r) if r.status().is_success() => {
+            tracing::info!("{}", tr!("verbunden mit {server}", "connected to {server}"))
         }
-        Ok(r) => tracing::warn!("{server} antwortet mit {}", r.status()),
+        Ok(r) if r.status() == reqwest::StatusCode::UNAUTHORIZED => bail!(tr!(
+            "API-Token wird von {server} abgelehnt",
+            "{server} refuses the API token"
+        )),
+        Ok(r) => {
+            let status = r.status();
+            let line = tr!(
+                "{server} antwortet mit {status}",
+                "{server} answers with {status}"
+            );
+            tracing::warn!("{line}");
+        }
         Err(e) => {
-            tracing::warn!("{server} nicht erreichbar ({e}); versuche es bei jedem Klick erneut")
+            let line = tr!(
+                "{server} nicht erreichbar ({e}); versuche es bei jedem Klick erneut",
+                "{server} cannot be reached ({e}); trying again at every click"
+            );
+            tracing::warn!("{line}");
         }
     }
 
@@ -216,8 +289,12 @@ async fn run(cfg: Config) -> Result<()> {
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(listen)
         .await
-        .with_context(|| format!("Port {listen} belegt?"))?;
-    tracing::info!("Click'n'Load lauscht auf {listen}");
+        .with_context(|| tr!("Port {listen} belegt?", "is port {listen} in use?"))?;
+    let line = tr!(
+        "Click'n'Load lauscht auf {listen}",
+        "Click'n'Load listens on {listen}"
+    );
+    tracing::info!("{line}");
     axum::serve(listener, app).await?;
     Ok(())
 }

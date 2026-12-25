@@ -54,7 +54,7 @@ async fn look_again(e: &Engine, id: i64) {
 
 fn no_room(d: &Download) -> bool {
     let told = d.error.as_deref().unwrap_or_default();
-    d.status == status::QUEUED && told.contains("server_download_noRoom")
+    d.status == status::QUEUED && told.contains("\"server_download_noRoom\"")
 }
 
 /// Looks again a few times; whether it still waits.
@@ -268,6 +268,71 @@ async fn two_at_once_do_not_keep_each_other_waiting() {
     };
     let pkg = e.add_links(links).await.unwrap();
     for id in e.package_ids(pkg).await.unwrap() {
+        tries(&e, id, |d| d.status == status::FINISHED).await;
+    }
+    e.shutdown().await;
+}
+
+/// Puts a file with the size its hoster lists into the queue.
+async fn listed(e: &Engine, link: &str, size: i64) -> i64 {
+    let id = sqlx::query_scalar(
+        "INSERT INTO packages(id, name, target_dir, collector, created_at) VALUES (1, 'P', 'P', 0, 0)
+         ON CONFLICT DO NOTHING;
+         INSERT INTO downloads(package_id, url, status, name, size, created_at)
+         VALUES (1, ?, 'queued', 'file.bin', ?, 0) RETURNING id",
+    )
+    .bind(link)
+    .bind(size)
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+    e.wake();
+    id
+}
+
+/// Asking the hoster for each file of the queue could cost a captcha each.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_full_disk_asks_no_hoster_for_the_whole_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(&dir).await;
+    let requests = Arc::new(AtomicU64::new(0));
+    let asked = || requests.load(Ordering::SeqCst);
+    let base = range_server(Arc::new(vec![7; 1000]), requests.clone()).await;
+    let link = |n: usize| format!("{base}/file.bin?{n}");
+    free(&e, 900, 5000);
+    let first = listed(&e, &link(0), 1200).await;
+    tries(&e, first, no_room).await;
+    assert_eq!(asked(), 1);
+
+    let waits_unasked = |d: &Download| {
+        let told = d.error.as_deref().unwrap_or_default();
+        d.status == status::QUEUED && told.contains("\"server_download_noRoomListed\"")
+    };
+    let mut ids = vec![first];
+    for n in 1..6 {
+        ids.push(listed(&e, &link(n), 1200).await);
+    }
+    for id in &ids[1..] {
+        tries(&e, *id, waits_unasked).await;
+        look_again(&e, *id).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(asked(), 1);
+    // One that fits by the list is asked for.
+    let small = listed(&e, &link(6), 100).await;
+    tries(&e, small, no_room).await;
+    assert_eq!(asked(), 2);
+    // The list can be wrong: after a while the next one is asked for.
+    *e.folders.told_no_room.lock().unwrap() = None;
+    look_again(&e, ids[1]).await;
+    tries(&e, ids[1], no_room).await;
+    assert_eq!(asked(), 3);
+    look_again(&e, ids[2]).await;
+    tries(&e, ids[2], waits_unasked).await;
+    assert_eq!(asked(), 3);
+
+    free(&e, 5000, 50_000);
+    for id in ids.into_iter().chain([small]) {
         tries(&e, id, |d| d.status == status::FINISHED).await;
     }
     e.shutdown().await;

@@ -92,7 +92,6 @@ impl Engine {
                 });
             }
             *self.speeds.lock().unwrap() = items.iter().map(|i| (i.id, i.speed)).collect();
-            last = next;
             let extract: Vec<ExtractProgress> = self
                 .extracting
                 .lock()
@@ -104,6 +103,7 @@ impl Engine {
                     percent,
                 })
                 .collect();
+            // Once more after the last one ended: the UI keeps the speeds of the last event.
             if !items.is_empty() || !last.is_empty() || !extract.is_empty() || extracted_before {
                 self.events.send(Event::Progress {
                     items,
@@ -111,6 +111,7 @@ impl Engine {
                     extract: extract.clone(),
                 });
             }
+            last = next;
             extracted_before = !extract.is_empty();
         }
     }
@@ -123,5 +124,53 @@ impl Engine {
             .iter()
             .map(|(id, a)| (*id, a.progress.done.load(Ordering::Relaxed)))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicU64;
+
+    use super::super::engine_tests::{engine, range_server, wait_for};
+    use super::super::AddLinks;
+    use super::*;
+    use crate::db::status;
+
+    /// The UI shows the total speed of the last event until the next one comes.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_end_of_the_last_download_is_told_once() {
+        let data = Arc::new(vec![7; 20 << 20]);
+        let base = range_server(data, Arc::new(AtomicU64::new(0))).await;
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine(dir.path()).await;
+        let mut settings = e.settings();
+        settings.speed_limit_kib = 1024;
+        e.update_settings(settings).await.unwrap();
+        let mut events = e.events.subscribe();
+        let links = AddLinks {
+            links: format!("{base}/file.bin"),
+            start: true,
+            ..Default::default()
+        };
+        let pkg = e.add_links(links).await.unwrap();
+        let id = e.package_ids(pkg).await.unwrap()[0];
+        wait_for(&e, id, status::DOWNLOADING).await;
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        e.pause(&[id]).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(3500)).await;
+
+        let mut told = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            if let Event::Progress {
+                items, total_speed, ..
+            } = event
+            {
+                told.push((items.len(), total_speed));
+            }
+        }
+        assert!(told.iter().any(|(n, speed)| *n == 1 && *speed > 0));
+        assert_eq!(told.last(), Some(&(0, 0)), "{told:?}");
+        assert_eq!(told.iter().filter(|(n, _)| *n == 0).count(), 1, "{told:?}");
+        e.shutdown().await;
     }
 }

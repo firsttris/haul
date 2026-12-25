@@ -1,4 +1,5 @@
 use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 use governor::{DefaultDirectRateLimiter, Quota, RateLimiter};
@@ -6,12 +7,15 @@ use governor::{DefaultDirectRateLimiter, Quota, RateLimiter};
 /// Global bandwidth limit shared by all segments. One cell = 1 KiB.
 pub struct Limiter {
     inner: RwLock<Option<(Arc<DefaultDirectRateLimiter>, u32)>>,
+    /// All bytes so far: whoever completes a KiB waits for it, so none is counted twice.
+    bytes: AtomicU64,
 }
 
 impl Limiter {
     pub fn new(kib_per_sec: u32) -> Self {
         let l = Self {
             inner: RwLock::new(None),
+            bytes: AtomicU64::new(0),
         };
         l.set_limit(kib_per_sec);
         l
@@ -29,7 +33,8 @@ impl Limiter {
         let Some((limiter, burst)) = current else {
             return;
         };
-        let mut cells = bytes.div_ceil(1024) as u32;
+        let before = self.bytes.fetch_add(bytes as u64, Ordering::Relaxed);
+        let mut cells = ((before + bytes as u64) / 1024 - before / 1024) as u32;
         while cells > 0 {
             let n = cells.min(burst);
             // `n <= burst`, so this cannot fail with InsufficientCapacity.
@@ -58,5 +63,24 @@ mod tests {
         l.consume(50 * 1024).await;
         let ms = t.elapsed().as_millis();
         assert!((400..900).contains(&ms), "{ms}");
+    }
+    /// Servers send pieces of any size: the length of a TCP segment, or a bit over 4 KiB.
+    #[tokio::test]
+    async fn odd_pieces_get_the_whole_limit() {
+        // Next to pieces of whole KiB, so a busy machine slows down both.
+        let load = async |piece: usize| {
+            let l = Limiter::new(1000);
+            l.consume(1000 * 1024).await;
+            let t = Instant::now();
+            for _ in 0..500 * 1024 / piece {
+                l.consume(piece).await;
+            }
+            t.elapsed().as_secs_f64()
+        };
+        for piece in [100, 1448, 4100] {
+            let (odd, whole) = tokio::join!(load(piece), load(1024));
+            let ratio = odd / whole;
+            assert!((0.9..1.2).contains(&ratio), "{piece}: {odd} s, {whole} s");
+        }
     }
 }

@@ -154,7 +154,9 @@ impl Content {
 
         let mut settings = Settings::parse(&self.settings.to_string());
         settings.default_proxy = default_proxy;
+        let change = e.settings_change.lock().await;
         e.update_settings(settings).await?;
+        drop(change);
         // Haul adds to the list by itself: what it has found since the backup stays.
         let mut passwords = self.archive_passwords;
         passwords.extend(e.archive_passwords().await);
