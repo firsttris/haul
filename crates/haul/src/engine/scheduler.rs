@@ -242,8 +242,18 @@ impl Engine {
         }
     }
 
+    /// [`stop_worker`](Self::stop_worker) for those of `ids` that run, all at the same time.
+    pub(super) async fn stop_workers(&self, ids: &[i64]) {
+        let running: Vec<i64> = {
+            let active = self.active.lock().unwrap();
+            let runs = |id: &&i64| active.contains_key(id);
+            ids.iter().filter(runs).copied().collect()
+        };
+        futures::future::join_all(running.into_iter().map(|id| self.stop_worker(id))).await;
+    }
+
     /// Cancels a running worker and waits until it has persisted its state.
-    pub(super) async fn stop_worker(&self, id: i64) {
+    async fn stop_worker(&self, id: i64) {
         let exited = {
             let active = self.active.lock().unwrap();
             active.get(&id).map(|a| {
