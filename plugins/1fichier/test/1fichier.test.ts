@@ -41,6 +41,14 @@ describe('1fichier check and crawl', () => {
     expect(await plugin.crawl!(LINK, ctx)).toEqual({ files: [{ url: LINK, name: 'Film.part1.rar', size: 1073741824 }] });
   });
 
+  it('does not take an id in another file’s name or id for the link', async () => {
+    const links = ['https://1fichier.com/?zzz999yyy888', 'https://1fichier.com/?abcdef', 'https://1fichier.com/?abcde'];
+    const names = ['Show.ABCDE.rar', 'Longer.rar', 'Other.rar'];
+    const body = links.map((link, i) => `${link};${names[i]};${i + 1}`).join('\n');
+    const ctx = fakeCtx({ 'POST https://1fichier.com/check_links.pl': { body } });
+    expect(await plugin.checkMany!(links, ctx)).toEqual(names.map((name, i) => ({ online: true, name, size: i + 1 })));
+  });
+
   it('checks many links with one request', async () => {
     const second = 'https://1fichier.com/?zzz999yyy888';
     const ctx = fakeCtx({

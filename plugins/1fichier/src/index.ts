@@ -118,14 +118,15 @@ async function checkLinks(ctx: Ctx, urls: string[]): Promise<Map<string, LinkInf
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
     checkRate(res);
+    // By the id at the end of the first column; the file names can hold another link's id.
+    const lines = new Map(res.body.split(/\r?\n/).map((l) => [/^[^;]*?([a-z0-9]+)\s*;/i.exec(l)?.[1].toLowerCase(), l]));
     // Not one of the links in the answer: some page instead of the list. It says nothing about them.
-    const listed = batch.some((u) => res.body.toLowerCase().includes(`${u.split('?')[1]};`));
+    const listed = batch.some((u) => lines.has(u.split('?')[1]));
     if (!res.ok() || !listed) {
       throw new TemporaryError({ de: `1fichier: Link-Check HTTP ${res.status}`, en: `1fichier: link check HTTP ${res.status}` });
     }
     for (const url of batch) {
-      const id = url.split('?')[1];
-      const line = res.body.split(/\r?\n/).find((l) => l.toLowerCase().includes(id));
+      const line = lines.get(url.split('?')[1]);
       // JD: "This should not happen but let's treat such links as offline".
       if (!line) {
         out.set(url, { online: false });

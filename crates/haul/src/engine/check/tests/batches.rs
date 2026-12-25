@@ -140,3 +140,79 @@ async fn a_check_does_not_rename_a_loaded_file() {
     }
     e.shutdown().await;
 }
+
+/// The hoster's limit is found by the download while the check of the started links is out.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_keeps_why_a_started_link_waits() {
+    // With two links the check itself fails.
+    for links in [3, 2] {
+        started_link_keeps_its_reason(links).await;
+    }
+}
+
+async fn started_link_keeps_its_reason(links: usize) {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    let code = r#"var __plugin = { default: { id: "many", version: 1, matches: [/many\.test/],
+        async checkMany(links, ctx) {
+            await ctx.wait(2);
+            if (links.length === 2) throw new Error("no answer");
+            return links.map(() => ({ online: true, name: "a.bin", size: 5 }));
+        },
+        async check(link, ctx) { return { online: true }; },
+        async resolve() { throw Object.assign(new Error("daily limit"), { haulKind: "temporary", haulWait: 3600, haulScope: "hoster" }); },
+    } };"#;
+    std::fs::write(plugin_dir.join("many.js"), code).unwrap();
+    let plugins = PluginManager::new(vec![(plugin_dir, true)], None);
+    plugins.reload().await;
+    let e = engine_with(dir.path(), plugins).await;
+    let add = AddLinks {
+        links: numbered(links).join("\n"),
+        start: true,
+        ..Default::default()
+    };
+    let pkg = e.add_links(add).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let before = db::package_downloads(&e.db, pkg).await.unwrap();
+    assert!(before
+        .iter()
+        .any(|d| d.error.as_deref() == Some("daily limit")));
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    let after = db::package_downloads(&e.db, pkg).await.unwrap();
+    let why = |all: &[Download]| {
+        all.iter()
+            .map(|d| (d.retry_at.is_some(), d.error.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(why(&after), why(&before));
+    e.shutdown().await;
+}
+
+/// A rounded size from a check makes the next attempt start from zero (worker: `reuse`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_keeps_the_size_of_a_partly_loaded_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = batching(dir.path(), 0).await;
+    let downloads = add_and_wait(&e, numbered(2), false).await;
+    let pkg = downloads[0].package_id;
+    sqlx::query("UPDATE downloads SET name = 'mine.bin', size = 9, bytes_done = 4, status = ?")
+        .bind(status::FAILED)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    for d in &downloads {
+        sqlx::query(
+            "INSERT INTO segments (download_id, idx, start, \"end\", done) VALUES (?, 0, 0, 8, 4)",
+        )
+        .bind(d.id)
+        .execute(&e.db)
+        .await
+        .unwrap();
+    }
+    e.check_package(pkg).await.unwrap();
+    for d in db::package_downloads(&e.db, pkg).await.unwrap() {
+        assert_eq!((d.name.as_str(), d.size), ("mine.bin", Some(9)));
+    }
+    e.shutdown().await;
+}
