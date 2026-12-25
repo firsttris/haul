@@ -174,13 +174,14 @@ scripts              dev-prepare.ts (bun run dev), build-plugins.ts, screenshots
 All endpoints are under `/api` and speak JSON. Authentication with the session cookie (web UI) or
 `Authorization: Bearer <API token>`, created under **Settings → Integration → API tokens**, one per program.
 
-[Quasarr](https://github.com/rix1337/Quasarr) officially supports Haul as a download manager from version 9 on, with
-Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr and Magazarr request.
+How a program uses them, from the token to the status of a package and the errors, is in
+[API for programs](api.md).
 
 | Method | Path | |
 |---|---|---|
-| `POST` | `/links` | `{ links, packageName?, targetDir?, password?, start? }`; `links` is text with one link per line; `start` defaults to `false` (link grabber); `password` is the download and first archive password, or separately `downloadPassword?`, `passwords?`; also `source?`, `category?`, `externalId?` (see below), `sourcePage?`; `autoExtract?`, `deleteArchives?`, `removeArchiveDownloads?`, `askArchivePassword?` replace the setting of the same name for this package alone. Answers `{ packageId }`. |
-| `GET` | `/packages?view=queue\|collector` | packages with their downloads; per package also `status`, `folder`, `speed` and `eta`, see below |
+| `POST` | `/links` | `{ links, packageName?, targetDir?, password?, start? }`; `links` is text with one link per line; `start` defaults to `false` (link grabber); `password` is the download and first archive password, or separately `downloadPassword?`, `passwords?`; also `source?`, `category?`, `externalId?` ([packages of a program](api.md#packages-of-a-program)), `sourcePage?`; `autoExtract?`, `deleteArchives?`, `removeArchiveDownloads?`, `askArchivePassword?` replace the setting of the same name for this package alone. Answers `{ packageId }`. |
+| `GET` | `/packages?view=queue\|collector` | packages with their downloads; per package also [`status`, `folder`, `speed` and `eta`](api.md#follow-a-package). `source` and `externalId` give only the packages of a program |
+| `GET` | `/packages/{id}` | one package, in the queue or the link grabber |
 | `PATCH` / `DELETE` | `/packages/{id}` | `{ name?, targetDir?, passwords?, proxy? }`; with a new folder the finished files move along, unless something of the package is already extracted or a file of that name is there (`400`) / delete |
 | `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those; the rest stays in the link grabber |
 | `POST` | `/packages/{id}/move` | `{ to: "first" \| "up" \| "down" }`: its place in the queue |
@@ -213,46 +214,6 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `GET` | `/captchas` | captchas and questions waiting for the user |
 | `POST` | `/captchas/{id}/cancel` | cancel one |
 | `POST` | `/cnl/flash/add\|addcrypted2` | Click'n'Load through `haul-cnl` |
-
-An error answers with `{ error, code, message }`: `code` is for a program to act on (the message key, such
-as `server_api_notFound`, or `null`), `message` is the text in English, and `error` is for the UI, which
-renders it in the viewer's language. A request Haul cannot read has the code `server_api_invalidRequest`
-and the reason in `message`. Click'n'Load (`/cnl/…`) keeps the plain text web pages expect.
-
-A program that follows its packages reads the package's `status` instead of working it out from the
-downloads:
-
-| `status` | |
-|---|---|
-| `collected`, `crawling` | in the link grabber; a folder link is being expanded |
-| `queued`, `downloading`, `paused` | at least one file still has to load. A failed file does not count while others go on |
-| `extracting` | all files are there, the extraction runs or is about to |
-| `finished` | downloaded and, with automatic extraction on, extracted |
-| `failed` | nothing runs any more: a file failed or was offline, or the extraction failed (`extract`, `extractError`) |
-
-`folder` is the package folder on the server, `speed` is in bytes per second. `eta` is the seconds until
-all files are loaded, without failed and offline ones; it is `null` while nothing loads or a size is
-unknown.
-
-### Packages of a program
-
-A program that adds packages on its own says so, and the user can then look at them apart from the
-links added by hand:
-
-| Field | |
-|---|---|
-| `source` | the program's name in lower case, always the same: `quasarr`. Without it the package counts as added by hand, as do Haul's own `manual`, `cnl`, `extension` and `clipboard` |
-| `category` | optional, up to 64 characters: how the program sorts its packages, such as `movies` or `tv` |
-| `externalId` | optional, up to 200 characters: the program's own id for the package |
-
-`GET /packages` returns all three, `null` for a `category` or `externalId` that was not given. They are set
-when the package is added and stay. **Downloads** offers a filter by program and category as soon as there
-is something to tell apart.
-
-Haul does not act on them: a category changes neither the folder nor the settings, and an `externalId` may
-occur more than once. When only some files of a package are started, they move to a new package with the
-same three values, so `id` stays the way to address one package. Versions before these fields ignore them
-when a package is added and leave them out of the list.
 
 Without login:
 
