@@ -36,3 +36,9 @@ export function pruneCollapsed(ids: Set<number>, packages: { id: number }[]): Se
   const kept = packages.map((p) => p.id).filter((id) => ids.has(id));
   return kept.length === ids.size ? ids : new Set(kept);
 }
+
+/** The rows the downloads table shows open: every package that was not closed. Kept as the closed
+ *  ones, because the table's own list of open rows knows only those in the filter at that moment. */
+export function expandedRows(packages: { id: number }[], collapsed: Set<number>): Record<string, true> {
+  return Object.fromEntries(packages.filter((p) => !collapsed.has(p.id)).map((p) => [`p${p.id}`, true]));
+}
