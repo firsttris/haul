@@ -210,12 +210,14 @@ impl Engine {
         let (c, p) = (cancel.clone(), progress.clone());
         // Started while `active` is locked: the task's own removal waits for the entry.
         let task = tokio::spawn(async move {
-            worker::run(&this, id, &c, &p).await;
+            if worker::run(&this, id, &c, &p).await {
+                this.script_state.ended();
+            }
             this.forget_worker(id, &p);
             let _ = tx.send(true);
             this.events.changed(Topic::Downloads);
             this.wake.notify_one();
-            this.queue_finished_script_event().await;
+            this.check_queue_end().await;
         });
         active.insert(
             id,
@@ -242,8 +244,18 @@ impl Engine {
         }
     }
 
+    /// [`stop_worker`](Self::stop_worker) for those of `ids` that run, all at the same time.
+    pub(super) async fn stop_workers(&self, ids: &[i64]) {
+        let running: Vec<i64> = {
+            let active = self.active.lock().unwrap();
+            let runs = |id: &&i64| active.contains_key(id);
+            ids.iter().filter(runs).copied().collect()
+        };
+        futures::future::join_all(running.into_iter().map(|id| self.stop_worker(id))).await;
+    }
+
     /// Cancels a running worker and waits until it has persisted its state.
-    pub(super) async fn stop_worker(&self, id: i64) {
+    async fn stop_worker(&self, id: i64) {
         let exited = {
             let active = self.active.lock().unwrap();
             active.get(&id).map(|a| {

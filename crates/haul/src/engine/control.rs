@@ -1,9 +1,11 @@
 //! Starting, pausing, resuming and deleting downloads.
 
+use std::collections::HashSet;
+
 use anyhow::Result;
 
-use super::{video, Engine};
-use crate::db::{self, status};
+use super::{place, video, Engine};
+use crate::db::{self, status, Download};
 use crate::events::Topic;
 use crate::util::now_ms;
 
@@ -77,38 +79,35 @@ impl Engine {
         Ok(new_id)
     }
 
+    /// All at once: with one after the other, the slot of the first went to the next that waits.
     pub async fn pause(&self, ids: &[i64]) -> Result<()> {
-        for &id in ids {
-            let res =
-                sqlx::query("UPDATE downloads SET status = ? WHERE id = ? AND status IN (?, ?, ?)")
-                    .bind(status::PAUSED)
-                    .bind(id)
-                    .bind(status::QUEUED)
-                    .bind(status::RESOLVING)
-                    .bind(status::DOWNLOADING)
-                    .execute(&self.db)
-                    .await?;
-            if res.rows_affected() > 0 {
-                self.stop_worker(id).await;
-            }
-        }
+        let paused: Vec<i64> = sqlx::query_scalar(
+            "UPDATE downloads SET status = ?
+             WHERE id IN (SELECT value FROM json_each(?)) AND status IN (?, ?, ?) RETURNING id",
+        )
+        .bind(status::PAUSED)
+        .bind(serde_json::to_string(ids)?)
+        .bind(status::QUEUED)
+        .bind(status::RESOLVING)
+        .bind(status::DOWNLOADING)
+        .fetch_all(&self.db)
+        .await?;
+        self.stop_workers(&paused).await;
         self.events.changed(Topic::Downloads);
         Ok(())
     }
 
     pub async fn resume(&self, ids: &[i64]) -> Result<()> {
-        for &id in ids {
-            sqlx::query(
-                "UPDATE downloads SET status = ?, attempts = 0, retry_at = NULL, error = NULL
-                 WHERE id = ? AND status IN (?, ?)",
-            )
-            .bind(status::QUEUED)
-            .bind(id)
-            .bind(status::PAUSED)
-            .bind(status::FAILED)
-            .execute(&self.db)
-            .await?;
-        }
+        sqlx::query(
+            "UPDATE downloads SET status = ?, attempts = 0, furthest = 0, retry_at = NULL, error = NULL
+             WHERE id IN (SELECT value FROM json_each(?)) AND status IN (?, ?)",
+        )
+        .bind(status::QUEUED)
+        .bind(serde_json::to_string(ids)?)
+        .bind(status::PAUSED)
+        .bind(status::FAILED)
+        .execute(&self.db)
+        .await?;
         self.events.changed(Topic::Downloads);
         self.wake();
         Ok(())
@@ -136,26 +135,40 @@ impl Engine {
 
     /// Removes downloads and their partial files. Finished files stay on disk.
     pub async fn delete(&self, ids: &[i64]) -> Result<()> {
-        for &id in ids {
-            // Not a finished one: its package would count as unfinished for a moment, and a last
-            // file ending just then would not complete it.
-            sqlx::query("UPDATE downloads SET status = ? WHERE id = ? AND status != ?")
-                .bind(status::PAUSED)
-                .bind(id)
-                .bind(status::FINISHED)
-                .execute(&self.db)
+        // The rows first, all at once: while the workers stop, nothing can start one of them
+        // again, and the slot of the first does not go to the next that waits.
+        let mut tx = self.db.begin().await?;
+        let gone: Vec<Download> = sqlx::query_as(
+            "DELETE FROM downloads WHERE id IN (SELECT value FROM json_each(?)) RETURNING *",
+        )
+        .bind(serde_json::to_string(ids)?)
+        .fetch_all(&mut *tx)
+        .await?;
+        let packages: Vec<db::Package> =
+            sqlx::query_as("SELECT * FROM packages WHERE id IN (SELECT value FROM json_each(?))")
+                .bind(serde_json::to_string(
+                    &gone.iter().map(|d| d.package_id).collect::<HashSet<_>>(),
+                )?)
+                .fetch_all(&mut *tx)
                 .await?;
-            self.stop_worker(id).await;
-            let _ = tokio::fs::remove_file(self.tmp_path(id)).await;
-            video::remove_work(self, id).await;
-            sqlx::query("DELETE FROM downloads WHERE id = ?")
-                .bind(id)
-                .execute(&self.db)
-                .await?;
-        }
         sqlx::query("DELETE FROM packages WHERE NOT EXISTS (SELECT 1 FROM downloads d WHERE d.package_id = packages.id)")
-            .execute(&self.db)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
+        self.events.changed(Topic::Downloads);
+        self.stop_workers(ids).await;
+        for d in gone.iter().filter(|d| d.status != status::FINISHED) {
+            let _ = tokio::fs::remove_file(self.tmp_path(d.id)).await;
+            video::remove_work(self, d.id).await;
+            // It may have been on its way into the package folder: now, or when the server stopped.
+            let pkg = packages.iter().find(|p| p.id == d.package_id);
+            if let Some(pkg) = pkg.filter(|_| d.bytes_done > 0) {
+                let copy = place::partial(&self.download_dir(pkg, d), d.id);
+                let _ = tokio::fs::remove_file(&copy).await;
+                self.remove_empty_folders(pkg, &[&copy]).await;
+            }
+        }
+        self.check_queue_end().await;
         self.events.changed(Topic::Downloads);
         Ok(())
     }
@@ -165,3 +178,7 @@ impl Engine {
         self.delete(&ids).await
     }
 }
+
+#[cfg(test)]
+#[path = "control_tests.rs"]
+mod tests;

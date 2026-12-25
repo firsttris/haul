@@ -649,6 +649,7 @@
   "server_api_targetNotAFolder": "Ziel ist kein Ordner",
   "server_api_alreadyExists": "„{name}“ gibt es hier schon",
   "server_download_noRoom": "Nicht genug Platz in {path}: {needed} nötig, {free} frei. Haul wartet, bis Platz ist.",
+  "server_download_noRoomListed": "Nicht genug Platz in {path}: etwa {needed} nötig, {free} frei. Haul wartet, bis Platz ist.",
   "server_download_diskFull": "Der Datenträger ist voll. Haul wartet, bis Platz ist.",
   "server_download_fileError": "Dateifehler: {error}",
   "server_download_databaseError": "Datenbankfehler: {error}",

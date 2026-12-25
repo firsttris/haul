@@ -78,7 +78,8 @@ Details:
   an account.
 - `queue.started` and `queue.finished` belong to no package. **Paused downloads keep the queue open**:
   pausing everything is not the end, so a script that shuts the machine down does not run because of it.
-  Failed and finished downloads do not. A new start after an end is a new `queue.started`.
+  Failed and finished downloads do not. **Deleting the last open download** is not the end either: no
+  `queue.finished` comes, unless an extraction still runs or a file is just being completed. A new start after an end is a new `queue.started`.
 - Haul keeps what it needs for `package.started` and the queue in memory, not in the database.
 
 ## What a script gets

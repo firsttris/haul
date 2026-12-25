@@ -161,11 +161,7 @@ impl Engine {
                     name: (!named_by_user).then(|| name.clone()),
                     dir: (!dir_by_user).then(|| target_dir.clone()),
                 };
-                if let Err(e) = this.crawl_package(pkg_id, rename).await {
-                    tracing::warn!(pkg_id, "crawl: {e:#}");
-                }
-                // A crawl that queued nothing may be the last thing the queue waited for.
-                this.queue_finished_script_event().await;
+                this.crawl_for_queue(pkg_id, rename).await;
             }
             if !req.start {
                 // Files from a folder crawl are known already; checking each one again would
