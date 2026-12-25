@@ -28,9 +28,22 @@ impl Engine {
         }
     }
 
-    /// Takes off the packages whose last file was finished long enough before `now`. One with
-    /// anything left to do or to look at stays: a file that is not there, an extraction that
-    /// waits, runs or failed. In one statement, so nothing can start in between.
+    /// An archive of the package is extracted, also by hand in the Done view.
+    pub(super) async fn note_extracted(&self, package_id: Option<i64>) {
+        let noted =
+            sqlx::query("UPDATE packages SET extracted = 1, extract_ended_at = ? WHERE id = ?")
+                .bind(now_ms())
+                .bind(package_id)
+                .execute(&self.db)
+                .await;
+        if let Err(e) = noted {
+            tracing::warn!("extract: {e}");
+        }
+    }
+
+    /// Takes off the packages whose last file and extraction were done long enough before `now`.
+    /// One with anything left to do or to look at stays: a file that is not there, an extraction
+    /// that waits, runs or failed. In one statement, so nothing can start in between.
     async fn remove_old(&self, now: i64) -> Result<()> {
         let days = self.settings().remove_finished_days;
         if days == 0 {
@@ -39,9 +52,10 @@ impl Engine {
         let removed = sqlx::query(
             "DELETE FROM packages
              WHERE COALESCE(extract, '') NOT IN ('pending', 'running', 'failed')
+               AND COALESCE(extract_ended_at, 0) <= ?2
                AND EXISTS (SELECT 1 FROM downloads d WHERE d.package_id = packages.id)
                AND NOT EXISTS (SELECT 1 FROM downloads d WHERE d.package_id = packages.id
-                               AND (d.status != ? OR COALESCE(d.finished_at, d.created_at) > ?))",
+                               AND (d.status != ?1 OR COALESCE(d.finished_at, d.created_at) > ?2))",
         )
         .bind(status::FINISHED)
         .bind(now - i64::from(days) * DAY_MS)
@@ -61,6 +75,8 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::super::engine_tests::engine_with;
+    use super::super::extract;
+    use super::super::script_extract_tests::{package_with_archive, seven};
     use super::*;
     use crate::db::Settings;
     use crate::plugins::PluginManager;
@@ -151,6 +167,59 @@ mod tests {
         assert_eq!(list(&e).await.len(), 6);
         e.remove_old(NOW + 7 * DAY_MS).await.unwrap();
         assert_eq!(list(&e).await, stay[1..]);
+        e.shutdown().await;
+    }
+
+    /// Failed for weeks, then the right password: the result has only just come.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_package_extracted_a_moment_ago_stays() {
+        let _path = extract::PATH_LOCK.lock().await;
+        let Some(seven) = seven() else {
+            eprintln!("skipped: 7-Zip is not installed");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+        let settings = Settings {
+            remove_finished_days: 7,
+            ..e.settings()
+        };
+        e.update_settings(settings).await.unwrap();
+        // Downloaded in 1970
+        let id = package_with_archive(&e, &seven, dir.path(), true).await;
+        e.extract_package(id).await.unwrap();
+        e.remove_old(now_ms()).await.unwrap();
+        assert_eq!(list(&e).await, ["Film"]);
+        e.remove_old(now_ms() + 8 * DAY_MS).await.unwrap();
+        assert!(list(&e).await.is_empty());
+        e.shutdown().await;
+    }
+
+    /// By hand in the Done view, for example with automatic extraction off.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_archive_extracted_by_hand_counts_too() {
+        let _path = extract::PATH_LOCK.lock().await;
+        let Some(seven) = seven() else {
+            eprintln!("skipped: 7-Zip is not installed");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+        package_with_archive(&e, &seven, dir.path(), true).await;
+        e.extract_paths(&["Film/film.7z".into()]).unwrap();
+        let ended = async || -> Option<i64> {
+            sqlx::query_scalar("SELECT extract_ended_at FROM packages")
+                .fetch_one(&e.db)
+                .await
+                .unwrap()
+        };
+        let wait = async {
+            while ended().await.is_none() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let in_time = tokio::time::timeout(Duration::from_secs(20), wait).await;
+        assert!(in_time.is_ok(), "not noted");
         e.shutdown().await;
     }
 }

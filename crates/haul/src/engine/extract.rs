@@ -1115,12 +1115,15 @@ impl Engine {
             }
         }
         let error = (!errors.is_empty()).then(|| errors.join("\n"));
-        sqlx::query("UPDATE packages SET extract = ?, extract_error = ? WHERE id = ?")
-            .bind(if error.is_some() { "failed" } else { "done" })
-            .bind(&error)
-            .bind(package_id)
-            .execute(&self.db)
-            .await?;
+        sqlx::query(
+            "UPDATE packages SET extract = ?, extract_error = ?, extract_ended_at = ? WHERE id = ?",
+        )
+        .bind(if error.is_some() { "failed" } else { "done" })
+        .bind(&error)
+        .bind(crate::util::now_ms())
+        .bind(package_id)
+        .execute(&self.db)
+        .await?;
         self.events.changed(Topic::Downloads);
         self.events.changed(Topic::Files);
         let outcome = match error {
@@ -1202,13 +1205,7 @@ impl Engine {
                 result = Err(anyhow!("{a}: {e:#}"));
                 break;
             }
-            let extracted = sqlx::query("UPDATE packages SET extracted = 1 WHERE id = ?")
-                .bind(package_id)
-                .execute(&self.db)
-                .await;
-            if let Err(e) = extracted {
-                tracing::warn!("extract: {e}");
-            }
+            self.note_extracted(package_id).await;
         }
         self.set_extract_progress(rel, package_id, None);
         let settings = self.extraction_settings(package);

@@ -27,8 +27,21 @@ function NumberField({
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input id={id} className="input mono" type="number" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      {help && <span className="help">{help}</span>}
+      <input
+        id={id}
+        className="input mono"
+        type="number"
+        min={min}
+        max={max}
+        value={value}
+        aria-describedby={help && `${id}-help`}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      {help && (
+        <span className="help" id={`${id}-help`}>
+          {help}
+        </span>
+      )}
     </div>
   );
 }

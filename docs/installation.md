@@ -333,7 +333,7 @@ Everything else is under **Settings** in the web UI and stored in the database.
 | Slow limit (KiB/s) | 1024 | from 1; for the switch in **Downloads** and the times below, never more than the bandwidth limit |
 | Download slowly every day at these times | off, 08:00 to 22:00 | in the time zone of the browser that set them |
 | Retries | 5 | 0–50 |
-| Remove finished packages from the list after (days) | 0, never | looked at once an hour; only packages with every file there and no extraction waiting, running or failed. The files and the statistics stay |
+| Remove finished packages from the list after (days) | 0, never | counted from the last download or extraction, looked at once an hour; only packages with every file there and no extraction waiting, running or failed. The files and the statistics stay |
 | Extract finished packages automatically | on | |
 | Extract each archive as soon as its parts are there | off | instead of all at the end of the package |
 | Delete archives after successful extraction | off | |
