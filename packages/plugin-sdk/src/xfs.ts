@@ -406,10 +406,6 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     return (res.status === 403 || res.status === 503) && /cf-chl|Just a moment|challenge-platform/i.test(res.body);
   }
 
-  /**
-   * A 404 that is not the site saying the file is gone: Cloudflare's error and challenge pages
-   * and maintenance pages answer 404 for a whole outage too, and offline is final.
-   */
   /** The file is gone: the site's offline texts, or a 404 that is not an outage. */
   function gone(res: HttpResponse, html: string): boolean {
     return offline.some((p) => p.test(html)) || (res.status === 404 && !outage404(res));

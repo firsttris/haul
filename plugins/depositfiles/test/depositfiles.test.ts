@@ -184,3 +184,17 @@ describe('depositfiles errors that do not mean the file', () => {
     expect(e.haulWait).toBeUndefined();
   });
 });
+
+describe('depositfiles: a limit named in the body of an error status', () => {
+  const LIMIT = '<span class="html_download_api-limit_interval">3600</span>';
+  const SOLVED = `GET ${GET_FILE}&g-recaptcha-response=null&cf-turnstile-response=CAPTCHA-TOKEN`;
+  const steps = [
+    ['gateway', `POST ${PAGE_URL}`],
+    ['before captcha', `GET ${GET_FILE}&abspeed=0`],
+    ['solved', SOLVED],
+  ];
+  it.each(steps.flatMap(([n, r]) => [403, 429, 503].map((s) => [n, s, r] as const)))('%s HTTP %s keeps the wait the hoster names', async (_, status, r) => {
+    const e = await plugin.resolve(LINK, fakeCtx(routes({ [r]: { status, body: LIMIT } }) as never)).catch((e) => e);
+    expect({ wait: e.haulWait, scope: e.haulScope }).toEqual({ wait: 3600, scope: 'hoster' });
+  });
+});
