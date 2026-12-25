@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
-use axum::Json;
+use axum::routing::get;
+use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, ApiResult, App};
@@ -13,7 +14,7 @@ use crate::engine::package_state::PackageState;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct PackageView {
+struct PackageView {
     #[serde(flatten)]
     package: Package,
     #[serde(flatten)]
@@ -24,14 +25,20 @@ pub(super) struct PackageView {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct ListQuery {
+struct ListQuery {
     view: Option<String>,
     /// Only the packages of this program, and of those only the ones with its own id.
     source: Option<String>,
     external_id: Option<String>,
 }
 
-pub(super) async fn list(
+pub(super) fn routes() -> Router<Arc<App>> {
+    Router::new()
+        .route("/packages", get(list))
+        .route("/packages/{id}", get(one))
+}
+
+async fn list(
     State(app): State<Arc<App>>,
     Query(q): Query<ListQuery>,
 ) -> ApiResult<Json<Vec<PackageView>>> {
@@ -61,10 +68,7 @@ pub(super) async fn list(
     Ok(Json(views(&app, packages, downloads)))
 }
 
-pub(super) async fn one(
-    State(app): State<Arc<App>>,
-    Path(id): Path<i64>,
-) -> ApiResult<Json<PackageView>> {
+async fn one(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<Json<PackageView>> {
     let mut tx = app.engine.db.begin().await?;
     let package: Vec<Package> = sqlx::query_as("SELECT * FROM packages WHERE id = ?")
         .bind(id)

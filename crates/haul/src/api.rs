@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth;
 use crate::db::{self, status, Account, Package, Settings};
+use crate::engine::extract::is_archive;
 use crate::engine::{AddLinks, Engine, MoveTo};
 use crate::events::Topic;
 use crate::plugins::{LoadError, Plugin};
@@ -70,12 +71,10 @@ pub type ApiResult<T> = Result<T, ApiError>;
 
 pub fn router(app: Arc<App>) -> Router {
     let protected = Router::new()
-        .route("/packages", get(packages::list))
+        .merge(packages::routes())
         .route(
             "/packages/{id}",
-            get(packages::one)
-                .patch(update_package)
-                .delete(delete_package),
+            patch(update_package).delete(delete_package),
         )
         .route("/packages/{id}/start", post(start_package))
         .route("/packages/{id}/move", post(move_package))
@@ -598,7 +597,7 @@ async fn list_files(
                     let full = dir.join(&entry.name);
                     let package = owners.get(&full).copied();
                     let names = crate::files::file_names(&full);
-                    let archives = crate::engine::extract::find_archives(&names).1.len();
+                    let archives = names.iter().filter(|n| is_archive(n)).count();
                     (entry, package, archives)
                 })
                 .collect();
@@ -705,11 +704,10 @@ async fn delete_archives(
             let dir = dir.clone();
             tokio::task::spawn_blocking(move || crate::files::file_names(&dir)).await?
         };
-        let (_, all) = crate::engine::extract::find_archives(&names);
-        for name in &all {
+        for name in names.iter().filter(|n| is_archive(n)) {
             tokio::fs::remove_file(dir.join(name)).await?;
+            deleted += 1;
         }
-        deleted += all.len();
     }
     app.engine.events.changed(Topic::Files);
     Ok(Json(serde_json::json!({ "deleted": deleted })))

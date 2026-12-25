@@ -74,8 +74,7 @@ pub struct Entry {
 
 fn kind_of(name: &str) -> &'static str {
     let lower = name.to_lowercase();
-    let (first, all) = crate::engine::extract::find_archives(&[name.to_string()]);
-    if !first.is_empty() || !all.is_empty() {
+    if crate::engine::extract::is_archive(name) {
         return "archive";
     }
     const VIDEO: [&str; 8] = [
@@ -124,7 +123,7 @@ pub fn list(root: &Path, dir: &Path) -> Result<Vec<Entry>> {
         };
         let name = e.file_name().to_string_lossy().to_string();
         let is_dir = meta.is_dir();
-        // Where an extraction is running (engine::extract::staging_dir): not the user's.
+        // Where an extraction is running (engine::extract::staging): not the user's.
         if is_dir && name.starts_with(".haul-extract-") {
             continue;
         }
