@@ -10,6 +10,7 @@ impl Engine {
     /// Tells the workers, the scheduler and the live events to end, without waiting for them.
     pub fn begin_shutdown(&self) {
         self.shutdown.cancel();
+        self.scripts.stop();
     }
 
     /// Resolves when Haul is about to stop.
@@ -34,6 +35,7 @@ impl Engine {
             let _ = tokio::time::timeout(Duration::from_secs(10), w.wait_for(|x| *x)).await;
         }
         self.extractions.ended().await;
+        self.scripts.saved().await;
         self.notifier.flush().await;
     }
 }

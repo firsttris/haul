@@ -309,15 +309,16 @@ that told `package.started`.
 file: two downloads that end together tell it once, and a file that finishes later tells it again.
 
 `Scripts::dispatch` returns at once: it puts the event into a queue (an unbounded channel) that one task
-(`sequence`) empties in order. For an event it reads the enabled scripts that listen to it and waits until
-all of them are done before it takes the next event, so scripts see `queue.started` before
-`package.started` and so on, however slow one of them is (up to the time limit). `Scripts::run` starts the
-scripts of one event when one of two slots is free (a semaphore, shared with the *Test* button): no shell, the done folder as
-working directory, a cleared environment (only `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR` and
-the `HAUL_*` variables), the JSON on stdin, its own process group. At the time limit
-(`scriptTimeoutSecs`, 5 minutes) the group gets `SIGKILL`. The last 200 lines of both streams, the exit code
-and the duration are stored in `script_runs` (the last ten per script). A failing script is logged and
-shown, and never changes a download.
+(`sequence` in `scripts/waiting.rs`) empties in order. Events about a finished or failed file or package are
+also saved in `script_events` until their scripts start, so they survive a restart. For an event it reads the
+enabled scripts that listen to it and waits until all of them are done before it takes the next event, so
+scripts see `queue.started` before `package.started` and so on, however slow one of them is (up to the time
+limit). `Scripts::run` starts the scripts of one event when one of two slots is free (a semaphore, shared with
+the *Test* button): no shell, the done folder as working directory, a cleared environment (only `PATH`,
+`HOME`, `USER`, `LANG`, `LC_ALL`, `TZ`, `TMPDIR` and the `HAUL_*` variables), the JSON on stdin, its own
+process group. At the time limit (`scriptTimeoutSecs`, 5 minutes) the group gets `SIGKILL`. The last 200 lines
+of both streams, the exit code and the duration are stored in `script_runs` (the last ten per script). A
+failing script is logged and shown, and never changes a download.
 
 ## Live updates
 
@@ -344,7 +345,7 @@ Everything lives in `/config/haul.db`:
 | `proxies` | proxy profiles, passwords encrypted |
 | `finished_days` | files and bytes finished per day, for the statistics |
 | `settings` | key-value settings and the archive password list |
-| `scripts`, `script_runs` | which scripts are on and for which events; their last runs |
+| `scripts`, `script_runs`, `script_events` | which scripts are on and for which events; their last runs; the events that still wait |
 | `sessions` | hashes of login sessions |
 | `api_tokens` | hashes of the programs' API tokens |
 

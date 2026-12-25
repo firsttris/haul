@@ -143,6 +143,10 @@ and `TMPDIR` are passed on, so `APP_SECRET` and the other settings of Haul stay 
   (at most **two at a time**) are done before the next event's scripts start, so a script sees the events
   of a package one after the other, never overlapping. The consequence: a slow script holds up the
   scripts of the events behind it, for at most the time limit.
+- **Across a restart**: `download.finished`, `download.failed`, `extract.failed` and `package.finished` that
+  still wait when Haul stops run after the next start. A script that was already running is not started
+  again. The other events are not kept: they describe a moment that has passed, and a script that turns
+  the machine off on `queue.finished` would do so right after the start.
 - With a **time limit**, 5 minutes by default (**Settings → Integration → Scripts**, 1 second to 24 hours). When it is
   over, the script **and everything it started** (its whole process group) is killed.
 - stdin is closed after the JSON; a script that never reads it is fine. Output after the end of the
