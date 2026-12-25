@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { post } from '../api';
-import { bytes, speed } from '../format';
+import { bytes, clockIn, duration, speed } from '../format';
 import { useLive } from '../live';
 import * as m from '../paraglide/messages';
 import { IconGauge } from './icons';
@@ -16,8 +16,8 @@ export function useSpeedSwitch() {
   });
 }
 
-/** The total speed with the limit that holds now, and the switch to the slow one. */
-export function SpeedTotal({ change }: { change: ReturnType<typeof useSpeedSwitch> }) {
+/** The total speed with the limit that holds now and the time left for the queue, and the switch to the slow one. */
+export function SpeedTotal({ change, eta }: { change: ReturnType<typeof useSpeedSwitch>; eta: number | null | undefined }) {
   const { totalSpeed } = useLive();
   const stats = useStats().data;
   const settings = useSettings().data;
@@ -33,6 +33,9 @@ export function SpeedTotal({ change }: { change: ReturnType<typeof useSpeedSwitc
         <div className="hint">
           {m.downloads_total()} · {stats?.speedLimitKib ? m.downloads_limit({ value: `${bytes(stats.speedLimitKib * 1024)}/s` }) : m.downloads_noLimit()}
         </div>
+        {eta !== undefined && (
+          <div className="hint">{eta === null ? m.downloads_etaUnknown() : m.downloads_eta({ time: duration(eta), clock: clockIn(eta) })}</div>
+        )}
       </div>
       <button
         type="button"
