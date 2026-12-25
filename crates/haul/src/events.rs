@@ -178,7 +178,9 @@ mod tests {
         for _ in 0..300 {
             events.changed(Topic::Files);
         }
-        let mut body = stream(rx).into_body().into_data_stream();
+        let mut body = stream(rx, std::future::pending())
+            .into_body()
+            .into_data_stream();
         let mut sent = String::new();
         while !sent.contains("scripts") {
             let next = tokio::time::timeout(Duration::from_secs(2), body.next()).await;
