@@ -175,6 +175,34 @@ impl Engine {
         Ok(())
     }
 
+    /// Removes the parts of downloads that are no longer in the list: the server was killed while
+    /// they were deleted. Only of those this database has had, by their number.
+    pub async fn remove_left_parts(&self) -> Result<()> {
+        // Before the list is read: what is there belongs to a download in it, or to none.
+        let mut parts = Vec::new();
+        let mut files = tokio::fs::read_dir(&self.cfg.tmp_dir).await?;
+        while let Some(file) = files.next_entry().await? {
+            let name = file.file_name();
+            let id = name.to_str().and_then(|n| n.strip_suffix(".part"));
+            let id = id.and_then(|id| id.parse::<i64>().ok());
+            if let Some(id) = id.filter(|id| self.tmp_path(*id) == file.path()) {
+                parts.push(id);
+            }
+        }
+        let left: Vec<i64> = sqlx::query_scalar(
+            "SELECT value FROM json_each(?) WHERE value NOT IN (SELECT id FROM downloads)
+             AND value <= (SELECT seq FROM sqlite_sequence WHERE name = 'downloads')",
+        )
+        .bind(serde_json::to_string(&parts)?)
+        .fetch_all(&self.db)
+        .await?;
+        for id in left {
+            let removed = tokio::fs::remove_file(self.tmp_path(id)).await;
+            tracing::info!(id, ?removed, "part of a deleted download");
+        }
+        Ok(())
+    }
+
     pub async fn clear_finished(&self) -> Result<()> {
         let ids = self.ids_with_status(&[status::FINISHED]).await?;
         self.delete(&ids).await

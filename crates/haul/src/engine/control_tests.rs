@@ -343,3 +343,39 @@ async fn deleting_leaves_no_empty_folder() {
     assert!(dir.path().join("done/Films").exists(), "not the package's");
     e.shutdown().await;
 }
+
+/// The server was killed while a delete waited for its workers.
+#[tokio::test]
+async fn parts_of_deleted_downloads_go_at_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = crate::auth::tests::app_from(dir.path(), |_| {}).await;
+    let e = &app.engine;
+    let insert = "INSERT INTO packages(id, name, target_dir, created_at) VALUES (1, 'P', 'P', 0);
+         INSERT INTO downloads(id, package_id, url, status, name, created_at)
+         VALUES (1, 1, 'http://x.test/1', 'paused', 'a', 0),
+                (2, 1, 'http://x.test/2', 'paused', 'b', 0),
+                (3, 1, 'http://x.test/3', 'paused', 'c', 0);
+         DELETE FROM downloads WHERE id > 1";
+    sqlx::raw_sql(insert).execute(&e.db).await.unwrap();
+    let tmp = &e.cfg.tmp_dir;
+    std::fs::create_dir_all(tmp.join("3.part")).unwrap();
+    // 4: this database never had one, so it belongs to another.
+    let mine = [
+        "1.part",
+        "4.part",
+        "02.part",
+        "+2.part",
+        "2.part.bak",
+        "2",
+        "film.part",
+        "2.video",
+    ];
+    for name in mine.iter().chain(&["2.part"]) {
+        std::fs::write(tmp.join(name), "x").unwrap();
+    }
+    e.remove_left_parts().await.unwrap();
+    assert!(!tmp.join("2.part").exists());
+    for name in mine.iter().chain(&["3.part"]) {
+        assert!(tmp.join(name).exists(), "{name}");
+    }
+}

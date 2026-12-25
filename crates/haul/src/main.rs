@@ -153,6 +153,9 @@ async fn serve(mut cfg: Config, listener: TcpListener) -> Result<()> {
         }
     }
 
+    if let Err(e) = engine.remove_left_parts().await {
+        tracing::warn!("parts of deleted downloads: {e:#}");
+    }
     let scheduler = tokio::spawn(engine.clone().run());
     tokio::spawn(release::watch(engine.clone()));
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
