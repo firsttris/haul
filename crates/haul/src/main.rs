@@ -167,6 +167,7 @@ async fn serve_until(
 
     let scheduler = tokio::spawn(engine.clone().run());
     tokio::spawn(release::watch(engine.clone()));
+    tokio::spawn(engine.clone().keep_list_short());
     let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
     // With the peer's address, which decides whether a proxy is trusted (auth/forward.rs)
     let router = router.into_make_service_with_connect_info::<std::net::SocketAddr>();
