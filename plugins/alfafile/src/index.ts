@@ -221,13 +221,21 @@ export default definePlugin({
 
   async resolve(link, ctx) {
     const id = fileId(link);
-    // An account without premium downloads like a guest (JD handlePremium).
-    if (ctx.account.get() && isPremium(await userInfo(ctx))) {
+    // An account without premium downloads like a guest (JD handlePremium), unless free downloads
+    // are switched off.
+    const acc = ctx.account.get();
+    if (acc && isPremium(await userInfo(ctx))) {
       const { file } = await authorized<{ file?: { name?: string; size?: number | string; hash?: string } }>(ctx, 'file/info', { file_id: id });
       const { download_url: url } = await authorized<{ download_url?: string }>(ctx, 'file/download', { file_id: id });
       if (!url) throw noLink();
       // JD ACCOUNT_PREMIUM_MAXCHUNKS.
       return { url, name: file?.name, size: Number(file?.size) || undefined, hash: md5Hash(file?.hash), maxConnections: 5 };
+    }
+    if (acc && !ctx.freeFallback) {
+      throw new AccountError({
+        de: 'Alfafile: Account ist nicht Premium und kostenlose Downloads sind ausgeschaltet',
+        en: 'Alfafile: the account is not premium and free downloads are switched off',
+      });
     }
     const page = await filePage(ctx, id);
     if (!page) throw notFound();

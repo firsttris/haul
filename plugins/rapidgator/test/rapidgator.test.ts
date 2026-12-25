@@ -308,6 +308,45 @@ describe('rapidgator premium', () => {
     );
     expect((await plugin.resolve(LINK, ctx)).url).toBe(DIRECT);
   });
+
+  it('keeps the account limit when free downloads are switched off', async () => {
+    const refused = async (details: string) => {
+      const ctx = fakeCtx(
+        {
+          ...login,
+          'GET https://rapidgator.net/api/v2/file/info?token=sid1': fileInfo,
+          'GET https://rapidgator.net/api/v2/file/download?token=sid1': api(423, null, details),
+        },
+        ACCOUNT,
+      );
+      ctx.freeFallback = false;
+      const error = (await plugin.resolve(LINK, ctx).catch((e: Error) => e)) as { haulKind?: string; haulWait?: number; haulScope?: string };
+      expect(ctx.captchas).toEqual([]);
+      expect(ctx.requests.every((r) => r.url.includes('/api/v2/'))).toBe(true);
+      return error;
+    };
+    expect(await refused('You have reached the hourly limit')).toMatchObject({ haulKind: 'temporary', haulWait: 3600 });
+    const daily = await refused('You have reached the daily limit');
+    expect(daily.haulKind).toBe('temporary');
+    expect(daily.haulWait).toBeGreaterThan(0);
+    expect(daily.haulWait).toBeLessThanOrEqual(24 * 3600);
+    // A 423 without a named period still waits instead of retrying at once.
+    expect(await refused('Too much traffic')).toMatchObject({ haulKind: 'temporary', haulWait: 3600 });
+  });
+
+  it('names a non-premium account when free downloads are switched off', async () => {
+    const ctx = fakeCtx(
+      {
+        ...login,
+        'GET https://rapidgator.net/api/v2/file/info?token=sid1': fileInfo,
+        'GET https://rapidgator.net/api/v2/file/download?token=sid1': api(403, null, 'Error: User is not PREMIUM'),
+      },
+      ACCOUNT,
+    );
+    ctx.freeFallback = false;
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'account' });
+    expect(ctx.requests.every((r) => r.url.includes('/api/v2/'))).toBe(true);
+  });
 });
 
 describe('rapidgator captcha for nothing', () => {

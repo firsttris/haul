@@ -381,7 +381,7 @@ async fn execute(
         return Err(Failure::Cancelled);
     }
     let marked =
-        sqlx::query("UPDATE downloads SET status = ?, error = NULL WHERE id = ? AND status = ?")
+        sqlx::query("UPDATE downloads SET status = ?, error = NULL, free_reason = NULL WHERE id = ? AND status = ?")
             .bind(status::RESOLVING)
             .bind(id)
             .bind(status::QUEUED)

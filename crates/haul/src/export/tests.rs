@@ -119,7 +119,7 @@ async fn without_a_login_there_is_no_export() {
 fn a_change_of_the_contract_does_not_go_unnoticed() {
     assert_eq!(
         crate::crypto::sha256_hex(crate::plugins::host::PRELUDE),
-        "c39abaa81c371fece6d3eb056de390fbdd6e085a111b15e6d699378a01cc8f7b",
+        "ee20184d28621119557c5eb9e103c24c1f4bdff09a8fe26e6c9e3daeb8b14cf7",
         "prelude.js changed. Could a client that knows only the old `__host_*` functions still run \
          the plugins? If not, raise FORMAT in export.rs. Then update docs/plugins.md (\"Running \
          plugins outside Haul\") and this hash."

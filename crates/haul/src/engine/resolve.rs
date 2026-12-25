@@ -2,8 +2,10 @@
 //!
 //! The order follows JD's account handling: the hoster's own premium account first, then the
 //! multihoster accounts (debrid services) whose list has the hoster, then the hoster plugin
-//! without premium (free, or a free account). A multihoster that fails hands the link on to the
-//! next one; a link no plugin knows is downloaded as it is.
+//! without premium (free, or a free account). With `disable_free_downloads` a link a premium
+//! account or multihoster covers does not go free: it waits for the limit that one names or fails
+//! with its refusal. A multihoster that fails hands the link on to the next one; a link no plugin
+//! knows is downloaded as it is.
 
 use std::sync::Arc;
 
@@ -14,6 +16,7 @@ use super::worker::{cancellable, save_plugin_pages, Failure};
 use super::{Engine, Slot};
 use crate::captcha::Password;
 use crate::db::Download;
+use crate::events::Topic;
 use crate::plugins::{AccountCreds, ErrorKind, Job, Plugin, PluginError, Resolved};
 use crate::proxy::ProxyProfile;
 
@@ -31,11 +34,13 @@ pub(super) async fn resolve(
     slot: &Slot,
     cancel: &CancellationToken,
 ) -> Result<Route, Failure> {
+    let disable_free = engine.settings().disable_free_downloads;
     let password = Password::new(d.password.clone());
     let job = Job {
         name: Some(&d.name),
         password: &password,
         slot: Some(slot),
+        free_fallback: !disable_free,
     };
     let hoster = engine.plugins.find_for(&d.url);
     let own = match &hoster {
@@ -58,15 +63,90 @@ pub(super) async fn resolve(
         }
     }
 
-    let mut multi_error = None;
-    let candidates = engine
-        .multihoster_accounts(&d.url, hoster.as_deref(), proxy)
-        .await?;
+    let missed =
+        match through_multihoster(engine, d, hoster.as_deref(), proxy, &job, cancel).await? {
+            Ok(route) => return Ok(route),
+            Err(missed) => missed,
+        };
+
+    if let Some(e) = own_error {
+        return Err(e.into());
+    }
+    match &hoster {
+        Some(p) if p.account_required && own.is_none() => Err(no_account(p, missed)),
+        Some(p) => {
+            without_premium(engine, d, missed, disable_free).await?;
+            // The engine decided this link may load free: the plugin's own fallback is allowed.
+            let free = Job {
+                free_fallback: true,
+                ..job
+            };
+            match call(engine, p, d, own.as_ref(), proxy, &free, cancel).await? {
+                Ok(r) => Ok(route(engine, p, own.as_ref(), proxy, r)),
+                Err(e) => Err(e.into()),
+            }
+        }
+        None => match (missed.error, missed.paused) {
+            (Some(e), _) => Err(multihoster_failure(e)),
+            // Only a paused multihoster serves this site (a video site): wait for it rather
+            // than download the link as it is.
+            (None, Some((until, message))) => Err(wait_for_pause(until, message)),
+            (None, None) => Ok(Route {
+                resolved: direct(&d.url),
+                client: engine.plugins.direct_clients(proxy).follow,
+                max_conns: None,
+            }),
+        },
+    }
+}
+
+/// Why no multihoster took the link; both empty when none lists its hoster.
+#[derive(Default)]
+struct Missed {
+    /// What the first one said that was asked.
+    error: Option<PluginError>,
+    /// The earliest end of a pause of those left out, with its message.
+    paused: Option<(i64, String)>,
+}
+
+impl Missed {
+    /// When a multihoster can be asked again, if one named a time.
+    fn until(&self) -> Option<(i64, String)> {
+        let named = self.error.as_ref().and_then(|e| {
+            let until = crate::util::now_ms() + e.wait_secs? as i64 * 1000;
+            Some((until, e.message.clone()))
+        });
+        [named, self.paused.clone()]
+            .into_iter()
+            .flatten()
+            .min_by_key(|(until, _)| *until)
+    }
+
+    fn reason(self) -> Option<String> {
+        let paused = self.paused.map(|(_, message)| message);
+        self.error.map(|e| e.message).or(paused)
+    }
+}
+
+/// Step 2: the multihosters that list the hoster, one after the other.
+async fn through_multihoster(
+    engine: &Arc<Engine>,
+    d: &Download,
+    hoster: Option<&Plugin>,
+    proxy: Option<&ProxyProfile>,
+    job: &Job<'_>,
+    cancel: &CancellationToken,
+) -> Result<Result<Route, Missed>, Failure> {
+    let candidates = engine.multihoster_accounts(&d.url, hoster, proxy).await?;
+    let mut missed = Missed {
+        paused: candidates.paused,
+        ..Default::default()
+    };
     for c in candidates.usable {
-        match call(engine, &c.plugin, d, Some(&c.account), proxy, &job, cancel).await? {
+        match call(engine, &c.plugin, d, Some(&c.account), proxy, job, cancel).await? {
             Ok(r) => {
                 tracing::info!(id = d.id, via = %c.plugin.id, "multihoster resolved the link");
-                return Ok(route(engine, &c.plugin, Some(&c.account), proxy, r));
+                return Ok(Ok(route(engine, &c.plugin, Some(&c.account), proxy, r)));
             }
             // The proxy is down, not the multihoster: no pause for it (that would hold every
             // route), and the next candidate goes through the same dead proxy.
@@ -83,34 +163,40 @@ pub(super) async fn resolve(
                 if let Some(secs) = e.wait_secs {
                     engine.skip_multihoster(c.account.id, &c.domain, secs, &e.message);
                 }
-                multi_error.get_or_insert(e);
+                missed.error.get_or_insert(e);
             }
         }
     }
+    Ok(Err(missed))
+}
 
-    if let Some(e) = own_error {
-        return Err(e.into());
-    }
-    match &hoster {
-        Some(p) if p.account_required && own.is_none() => {
-            Err(no_account(p, multi_error, candidates.paused))
+/// Before step 3: with free downloads switched off (`disable_free_downloads`) a link a multihoster
+/// lists waits for the limit it named or fails with its refusal; else notes why the link loads
+/// without premium.
+async fn without_premium(
+    engine: &Engine,
+    d: &Download,
+    missed: Missed,
+    disable_free: bool,
+) -> Result<(), Failure> {
+    if disable_free {
+        if let Some((until, message)) = missed.until() {
+            return Err(wait_for_pause(until, message));
         }
-        Some(p) => match call(engine, p, d, own.as_ref(), proxy, &job, cancel).await? {
-            Ok(r) => Ok(route(engine, p, own.as_ref(), proxy, r)),
-            Err(e) => Err(e.into()),
-        },
-        None => match (multi_error, candidates.paused) {
-            (Some(e), _) => Err(multihoster_failure(e)),
-            // Only a paused multihoster serves this site (a video site): wait for it rather
-            // than download the link as it is.
-            (None, Some((until, message))) => Err(wait_for_pause(until, message)),
-            (None, None) => Ok(Route {
-                resolved: direct(&d.url),
-                client: engine.plugins.direct_clients(proxy).follow,
-                max_conns: None,
-            }),
-        },
+        if let Some(e) = missed.error {
+            return Err(multihoster_failure(e));
+        }
     }
+    let Some(reason) = missed.reason() else {
+        return Ok(());
+    };
+    sqlx::query("UPDATE downloads SET free_reason = ? WHERE id = ?")
+        .bind(reason)
+        .bind(d.id)
+        .execute(&engine.db)
+        .await?;
+    engine.events.changed(Topic::Downloads);
+    Ok(())
 }
 
 /// One `resolve` call of a plugin, with what goes with it: the session and the password are
@@ -166,12 +252,8 @@ fn route(
 
 /// A hoster that needs an account, without one of its own: the multihosters' error, the wait
 /// for a multihoster that pauses for this hoster, or "no account".
-fn no_account(
-    p: &Plugin,
-    multi_error: Option<PluginError>,
-    paused: Option<(i64, String)>,
-) -> Failure {
-    match (multi_error, paused) {
+fn no_account(p: &Plugin, missed: Missed) -> Failure {
+    match (missed.error, missed.paused) {
         (Some(e), _) => multihoster_failure(e),
         (None, Some((until, message))) => wait_for_pause(until, message),
         (None, None) => Failure::Fail(crate::msg!("server_download_noAccount", plugin = p.name)),

@@ -273,11 +273,18 @@ export default definePlugin({
     const login = credentials(ctx);
     const file = await info(ctx, id);
     if (!file) throw notFound();
-    // The API only serves premium; an account without it downloads like a guest (JD handlePremium).
+    // The API only serves premium; an account without it downloads like a guest (JD handlePremium),
+    // unless free downloads are switched off.
     if (login && isPremium(await keyInfo(ctx, login))) {
       const { url } = await api<{ url?: string }>(ctx, 'getDownloadLink', { file: id, ...login });
       if (!url) throw new TemporaryError({ de: 'NitroFlare: kein Download-Link erhalten', en: 'NitroFlare: no download link received' }, seconds(5));
       return { url, ...metadata(file) };
+    }
+    if (login && !ctx.freeFallback) {
+      throw new AccountError({
+        de: 'NitroFlare: Account ist nicht Premium und kostenlose Downloads sind ausgeschaltet',
+        en: 'NitroFlare: the account is not premium and free downloads are switched off',
+      });
     }
     if (file.premiumOnly) throw new PluginError('fatal', PREMIUM_ONLY);
     const url = await freeLink(ctx, id, file.url ? resolveUrl(`${SITE}/`, file.url) : `${SITE}/view/${id}`);

@@ -112,6 +112,8 @@ pub struct Download {
     /// Its archive was extracted while the package still loaded (`engine/early.rs`).
     #[serde(skip)]
     pub extracted: bool,
+    /// Loaded without premium although a multihoster lists the hoster: what that one said.
+    pub free_reason: Option<String>,
 }
 
 /// `Download::kind` of a link that yt-dlp downloads.
@@ -234,6 +236,9 @@ pub struct Settings {
     /// usually runs in UTC.
     pub time_zone: String,
     pub max_retries: u32,
+    /// A link a premium account or multihoster covers waits while that one is at its limit
+    /// instead of downloading for free.
+    pub disable_free_downloads: bool,
     pub auto_extract: bool,
     /// Extract each archive once its volumes are there instead of all at the end of the
     /// package. Only with `auto_extract`.
@@ -285,6 +290,7 @@ impl Default for Settings {
             slow_to: 22 * 60,
             time_zone: "UTC".into(),
             max_retries: 5,
+            disable_free_downloads: false,
             auto_extract: true,
             extract_early: false,
             delete_archives: false,

@@ -82,6 +82,9 @@
       account: {
         get: function () { return env.account || null; },
       },
+      // false: free downloads are switched off, so an account that cannot download right now
+      // must not fall back to a guest download (Settings: Disable free downloads).
+      freeFallback: env.freeFallback !== false,
       hash: {
         sha256: function (text) { return __host_sha256(String(text)); },
       },
