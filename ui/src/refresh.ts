@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient } from '@tanstack/react-query';
 
 /** The lists each topic of the server's `changed` events stands for. */
 const topicKeys: Record<string, string[]> = {
@@ -12,34 +12,35 @@ const topicKeys: Record<string, string[]> = {
 };
 
 /** Every list again, after a time without events. Fetches from before are dropped: over the broken
- *  connection they may never be answered. */
+ *  connection they may never be answered. By hand, because TanStack Query keeps a first load. */
 export function refreshAll(qc: QueryClient) {
   const names = new Set(Object.values(topicKeys).flat());
-  void qc.invalidateQueries({ predicate: (q) => names.has(String(q.queryKey[0])) });
+  const lists = { predicate: (q: Query) => names.has(String(q.queryKey[0])) };
+  void qc.cancelQueries(lists).then(() => qc.invalidateQueries(lists, { cancelRefetch: false }));
 }
 
 /** Fetches the lists of topics again. TanStack Query would drop a fetch under way for the next one;
  *  with changes coming faster than a slow server answers, nothing new would ever be shown. So a
- *  running fetch is let finish, and one more follows for what changed in the meantime. */
+ *  running fetch is let finish, and one more follows for what changed in the meantime. Each query on
+ *  its own: a folder that was left must not hold up the one shown now. */
 export function refresher(qc: QueryClient) {
-  const running = new Set<string>();
-  const again = new Set<string>();
+  const running = new Set<Query>();
+  const again = new Set<Query>();
 
-  const refresh = async (name: string): Promise<void> => {
-    const queryKey = [name];
-    if (running.has(name)) {
-      again.add(name);
+  const refresh = async (query: Query): Promise<void> => {
+    if (running.has(query)) {
+      again.add(query);
       return;
     }
-    running.add(name);
+    running.add(query);
     // The page's own fetch may have been answered before the change: it does not count.
-    if (qc.isFetching({ queryKey, type: 'active' }) > 0) again.add(name);
-    await qc.invalidateQueries({ queryKey }, { cancelRefetch: false });
-    running.delete(name);
-    if (again.delete(name)) await refresh(name);
+    if (query.state.fetchStatus !== 'idle') await query.fetch().catch(() => {});
+    await qc.invalidateQueries({ predicate: (q) => q === query }, { cancelRefetch: false });
+    running.delete(query);
+    if (again.delete(query)) await refresh(query);
   };
 
   return (topic: string) => {
-    for (const name of topicKeys[topic] ?? []) void refresh(name);
+    for (const name of topicKeys[topic] ?? []) for (const query of qc.getQueryCache().findAll({ queryKey: [name] })) void refresh(query);
   };
 }

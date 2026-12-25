@@ -76,3 +76,67 @@ it('does not wait for an answer from before the connection broke', async () => {
   expect([...shown].at(-1)).toBe(2);
   leave();
 });
+
+/** A query of the page; `ms`: how long the server takes for the answer it has when it is asked. */
+function page(qc: QueryClient, queryKey: string[], server: { version: number; ms: number }) {
+  const list = new QueryObserver(qc, {
+    queryKey,
+    staleTime: 5000,
+    queryFn: async () => {
+      const { version, ms } = server;
+      await new Promise((done) => setTimeout(done, ms));
+      return version;
+    },
+  });
+  return { shown: () => list.getCurrentResult().data, open: () => list.subscribe(() => {}) };
+}
+
+it('does not wait for the slow folder that was left', async () => {
+  const qc = new QueryClient();
+  const refresh = refresher(qc);
+  const slow = { version: 0, ms: 10 };
+  const leave = page(qc, ['files', 'slow'], slow).open();
+  await vi.advanceTimersByTimeAsync(100);
+  slow.ms = 30_000;
+  refresh('files');
+  await vi.advanceTimersByTimeAsync(100);
+  leave();
+  const quick = { version: 0, ms: 10 };
+  const folder = page(qc, ['files', 'quick'], quick);
+  const close = folder.open();
+  await vi.advanceTimersByTimeAsync(100);
+  quick.version = 1;
+  refresh('files');
+  await vi.advanceTimersByTimeAsync(100);
+  expect(folder.shown()).toBe(1);
+  close();
+});
+
+it('loads a list whose first answer was lost with the connection', async () => {
+  const qc = new QueryClient();
+  const server = { version: 0, ms: 1e9 };
+  const list = page(qc, ['packages'], server);
+  const leave = list.open();
+  await vi.advanceTimersByTimeAsync(100);
+  server.ms = 10;
+  refreshAll(qc);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(list.shown()).toBe(0);
+  leave();
+});
+
+it('shows a change on coming back that was told while the page left was still loading', async () => {
+  const qc = new QueryClient();
+  const server = { version: 0, ms: 1000 };
+  const list = page(qc, ['packages'], server);
+  const leave = list.open();
+  await vi.advanceTimersByTimeAsync(100);
+  leave();
+  server.version = 1;
+  refresher(qc)('downloads');
+  await vi.advanceTimersByTimeAsync(2000);
+  const leaveAgain = list.open();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(list.shown()).toBe(1);
+  leaveAgain();
+});
