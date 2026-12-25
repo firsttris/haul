@@ -97,10 +97,7 @@ impl Engine {
 
     /// The package's own extraction leaves these volumes out.
     async fn mark_extracted(&self, dir: &Path, volumes: &[String]) {
-        for d in self.downloads_in_dir(dir).await {
-            if d.status != status::FINISHED || !volumes.contains(&d.name) {
-                continue;
-            }
+        for d in self.finished_in_dir(dir, volumes).await {
             let marked = sqlx::query("UPDATE downloads SET extracted = 1 WHERE id = ?")
                 .bind(d.id)
                 .execute(&self.db)

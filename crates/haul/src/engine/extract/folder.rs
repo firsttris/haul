@@ -123,16 +123,41 @@ impl Engine {
 
     /// Takes the finished downloads called `names` in `dir` off the list.
     async fn remove_finished(&self, dir: &Path, names: &[String]) {
-        let ids: Vec<i64> = self
-            .downloads_in_dir(dir)
-            .await
-            .into_iter()
-            .filter(|d| d.status == status::FINISHED && names.contains(&d.name))
-            .map(|d| d.id)
-            .collect();
+        let finished = self.finished_in_dir(dir, names).await;
+        let ids: Vec<i64> = finished.into_iter().map(|d| d.id).collect();
         if let Err(e) = self.delete(&ids).await {
             tracing::warn!("extract: removing the archive downloads: {e:#}");
         }
+    }
+
+    /// The finished downloads called `names` that went into `dir`, of any package. Only their
+    /// packages are looked at: this runs once per archive.
+    pub(in crate::engine) async fn finished_in_dir(
+        &self,
+        dir: &Path,
+        names: &[String],
+    ) -> Vec<db::Download> {
+        let Ok(dir) = dir.canonicalize() else {
+            return Vec::new();
+        };
+        let called: Vec<db::Download> = sqlx::query_as(
+            "SELECT * FROM downloads WHERE status = ? AND name IN (SELECT value FROM json_each(?))",
+        )
+        .bind(status::FINISHED)
+        .bind(serde_json::json!(names).to_string())
+        .fetch_all(&self.db)
+        .await
+        .unwrap_or_default();
+        let mut here = Vec::new();
+        for d in called {
+            if let Ok(Some(p)) = db::get_package(&self.db, d.package_id).await {
+                let place = self.download_dir(&p, &d).canonicalize();
+                if place.is_ok_and(|place| place == dir) {
+                    here.push(d);
+                }
+            }
+        }
+        here
     }
 
     /// The downloads that go into `dir`, of any package there (into its folder or a subfolder).
