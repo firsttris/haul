@@ -197,15 +197,12 @@ Haul 0.1.24 or newer. It uses this API to pass on what Radarr, Sonarr, Lidarr an
 | `GET` / `POST` | `/plugins`, `/plugins/reload` | |
 | `GET` | `/plugins/export` | The plugins' code for clients that run them themselves, see [plugins.md](plugins.md#running-plugins-outside-haul) |
 | `GET` / `PUT` | `/settings` | `PUT` takes the settings to change; the ones left out stay as they are. An API token can change neither `defaultProxy` nor the address in `cloudflareSolver` |
-| `GET` / `PUT` | `/settings/notifications`, `/settings/captcha-solver` | the message service, the captcha solving service; `PUT` not with an API token |
-| `GET` / `POST` | `/proxies` | proxy profiles, see [proxies.md](proxies.md#api); `POST` not with an API token |
-| `PATCH` / `DELETE` | `/proxies/{id}` | change / delete; not with an API token |
 | `GET` / `PUT` | `/settings/archive-passwords` | the archive password list |
-| `GET` / `PUT` | `/settings/notifications` | ntfy and Telegram; `POST` `/settings/notifications/test` sends a test message |
-| `GET` / `PUT` | `/settings/captcha-solver` | the solving service; `POST` `…/balance` asks for the balance, `POST` `…/resume` ends its pause |
+| `GET` / `PUT` | `/settings/notifications` | ntfy and Telegram; `POST` `/settings/notifications/test` sends a test message. `PUT` not with an API token |
+| `GET` / `PUT` | `/settings/captcha-solver` | the solving service; `POST` `…/balance` asks for the balance, `POST` `…/resume` ends its pause. `PUT` not with an API token |
 | `POST` | `/settings/cloudflare-test` | `{ address }`: whether a Cloudflare solver answers there |
-| `GET` / `POST` | `/proxies` | proxy profiles: list / add `{ name, url, username?, password? }` |
-| `PATCH` / `DELETE` | `/proxies/{id}` | change / delete |
+| `GET` / `POST` | `/proxies` | proxy profiles: list / add `{ name, url, username?, password? }`, see [proxies.md](proxies.md#api); `POST` not with an API token |
+| `PATCH` / `DELETE` | `/proxies/{id}` | change / delete; not with an API token |
 | `GET` | `/scripts` | the scripts in `/config/scripts` with their last runs |
 | `PUT` / `POST` | `/scripts/{name}`, `/scripts/{name}/test` | `{ enabled, events }`; a run with a made-up event |
 | `GET` / `POST` | `/ytdlp`, `/ytdlp/update` | yt-dlp's version; update it now |

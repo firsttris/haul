@@ -4,7 +4,7 @@
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use sqlx::migrate::{MigrateError, Migrator};
 
 use super::Db;
@@ -14,41 +14,68 @@ pub(super) static MIGRATIONS: Migrator = sqlx::migrate!("./migrations");
 /// Before the version of Haul that is behind this in the file's name.
 const COPY: &str = "haul.db.before-";
 
+/// Settings key while an update runs: how many migrations the database had before it.
+const STARTED: &str = "update_started";
+
+/// What has to stay free besides the copy and as much again for the update itself.
+const RESERVE: u64 = 16 << 20;
+
 /// Brings the database at `path` up to this version.
 pub(super) async fn run(db: &Db, path: &Path) -> Result<()> {
-    if outdated(db).await? {
+    let done = done(db).await?;
+    // A new one has nothing to keep
+    let update = !done.is_empty() && !MIGRATIONS.iter().all(|m| done.contains(&m.version));
+    if update && !broke_off(db, done.len()).await? {
         let copy = path.with_file_name(format!("{COPY}{}", env!("CARGO_PKG_VERSION")));
         match keep(db, path, &copy).await {
             Ok(()) => tracing::info!("the database before the update is in {}", copy.display()),
-            // The update itself needs hardly any room: a full disk must not stop it
+            // It has to work without one, too: Haul would not start any more
             Err(e) => tracing::warn!("no copy of the database before the update: {e:#}"),
         }
+        super::set_setting(db, STARTED, &done.len().to_string()).await?;
     }
     match MIGRATIONS.run(db).await {
-        Err(MigrateError::VersionMissing(_)) => Err(newer(path)),
-        result => Ok(result?),
+        Err(MigrateError::VersionMissing(_)) => return Err(newer(path)),
+        result => result?,
     }
+    if update {
+        sqlx::query("DELETE FROM settings WHERE key = ?")
+            .bind(STARTED)
+            .execute(db)
+            .await?;
+    }
+    Ok(())
 }
 
-/// Whether it was made by an older version. A new one is not: there is nothing to keep.
-async fn outdated(db: &Db) -> Result<bool> {
+/// Whether an update got through only a part of its migrations. The database is then no longer
+/// the one before the update, and the copy from the first try stays.
+async fn broke_off(db: &Db, done: usize) -> Result<bool> {
+    let before = super::get_setting(db, STARTED).await?;
+    let before = before.and_then(|n| n.parse::<usize>().ok());
+    Ok(before.is_some_and(|before| before < done))
+}
+
+/// The migrations it already has.
+async fn done(db: &Db) -> Result<Vec<i64>> {
     let made: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name = '_sqlx_migrations')",
     )
     .fetch_one(db)
     .await?;
     if !made {
-        return Ok(false);
+        return Ok(Vec::new());
     }
-    let done: Vec<i64> = sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
-        .fetch_all(db)
-        .await?;
-    let known = MIGRATIONS.iter().all(|m| done.contains(&m.version));
-    Ok(!done.is_empty() && !known)
+    let done = sqlx::query_scalar("SELECT version FROM _sqlx_migrations");
+    Ok(done.fetch_all(db).await?)
 }
 
 /// A whole copy, readable for the same people as the database. Only the last one is kept.
 async fn keep(db: &Db, path: &Path, copy: &Path) -> Result<()> {
+    let length = |file: &Path| std::fs::metadata(file).map_or(0, |m| m.len());
+    let size = length(path) + length(&path.with_extension("db-wal"));
+    if let Some(space) = crate::disk::space(path) {
+        room(size, space.free)?;
+    }
     let half = copy.with_file_name("haul.db.copying");
     let _ = std::fs::remove_file(&half);
     // SQLite writes into an empty file that is there already, so nobody can read it meanwhile
@@ -76,11 +103,28 @@ async fn keep(db: &Db, path: &Path, copy: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The copy must not take the space the update needs.
+fn room(size: u64, free: u64) -> Result<()> {
+    let needed = 2 * size + RESERVE;
+    if free < needed {
+        let mb = |bytes: u64| bytes.div_ceil(1 << 20);
+        bail!("{} MB are free, it needs {}", mb(free), mb(needed));
+    }
+    Ok(())
+}
+
+/// Only those Haul made: somebody may keep one of their own as `haul.db.before-update`.
 fn copies(path: &Path) -> Vec<PathBuf> {
     let Some(files) = path.parent().and_then(|dir| dir.read_dir().ok()) else {
         return Vec::new();
     };
-    let is_copy = |file: &std::fs::DirEntry| file.file_name().to_string_lossy().starts_with(COPY);
+    let is_copy = |file: &std::fs::DirEntry| {
+        let name = file.file_name();
+        let version = name.to_str().and_then(|name| name.strip_prefix(COPY));
+        version.is_some_and(|v| {
+            v.split('.').count() == 3 && v.split('.').all(|n| n.parse::<u32>().is_ok())
+        })
+    };
     files
         .flatten()
         .filter(is_copy)
@@ -161,6 +205,52 @@ mod tests {
         assert!(copies(&path).is_empty());
     }
 
+    /// The first try stops in between. The database is then neither the old one nor the new one.
+    #[tokio::test]
+    async fn a_second_try_keeps_the_copy_of_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("haul.db");
+        old(&path).await;
+        let change = async |sql: &'static str| {
+            let url = format!("sqlite://{}", path.display());
+            let mut db = sqlx::SqliteConnection::connect(&url).await.unwrap();
+            sqlx::query(sql).execute(&mut db).await.unwrap();
+        };
+        // In the way of the second of the migrations
+        change("ALTER TABLE packages ADD COLUMN auto_extract INTEGER").await;
+        crate::db::connect(&path).await.unwrap_err();
+        assert_eq!(count(&path, "api_tokens").await, 1);
+        change("ALTER TABLE packages DROP COLUMN auto_extract").await;
+        crate::db::connect(&path).await.unwrap().close().await;
+        let copy = copies(&path).pop().unwrap();
+        assert_eq!(count(&copy, "api_tokens").await, 0);
+
+        // Back to the old one, and later the update again: a copy of what is there now
+        std::fs::rename(&copy, &path).unwrap();
+        change("ALTER TABLE packages DROP COLUMN auto_extract").await;
+        change("INSERT INTO settings(key, value) VALUES('later', 'yes')").await;
+        crate::db::connect(&path).await.unwrap().close().await;
+        let copy = copies(&path).pop().unwrap();
+        let db = Db::connect_with(SqliteConnectOptions::new().filename(&copy)).await;
+        let later = crate::db::get_setting(&db.unwrap(), "later").await.unwrap();
+        assert_eq!(later.as_deref(), Some("yes"));
+    }
+
+    #[tokio::test]
+    async fn a_copy_somebody_made_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("haul.db");
+        old(&path).await;
+        let own = ["before-update", "before-2026-12-01", "before-0.1.9-mine"];
+        let own = own.map(|name| dir.path().join(format!("haul.db.{name}")));
+        for file in &own {
+            std::fs::write(file, "own").unwrap();
+        }
+        crate::db::connect(&path).await.unwrap();
+        assert!(own.iter().all(|file| file.exists()));
+        assert_eq!(copies(&path).len(), 1);
+    }
+
     #[tokio::test]
     async fn a_new_database_leaves_no_copy() {
         let dir = tempfile::tempdir().unwrap();
@@ -178,6 +268,14 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("haul.db.copying/taken")).unwrap();
         crate::db::connect(&path).await.unwrap();
         assert!(copies(&path).is_empty());
+    }
+
+    /// Else the update fails for lack of space, and Haul does not start.
+    #[test]
+    fn a_copy_leaves_room_for_the_update() {
+        let mb = 1 << 20;
+        assert!(room(100 * mb, 216 * mb).is_ok());
+        assert!(room(100 * mb, 215 * mb).is_err());
     }
 
     #[tokio::test]

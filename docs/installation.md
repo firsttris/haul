@@ -386,7 +386,7 @@ own version in the `User-Agent`. **Settings → General** switches it off.
 
 An older version cannot open a database that a newer one has changed. So before an update changes it, Haul
 copies it next to the original as `haul.db.before-<new version>` and keeps the last of these copies; the
-log names it. Not every version changes the database: without a new copy the older version just starts.
+log names it. With too little space for that it updates without a copy and says so in the log. Not every version changes the database: without a new copy the older version just starts.
 
 1. Stop Haul.
 2. In the config folder, delete `haul.db`, `haul.db-wal` and `haul.db-shm`, and rename the copy to `haul.db`.

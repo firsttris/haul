@@ -368,11 +368,7 @@ async fn delete(
     if gone.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    let mut settings = e.settings();
-    if settings.default_proxy == Some(id) {
-        settings.default_proxy = None;
-        e.update_settings(settings).await?;
-    }
+    e.forget_default_proxy(id).await?;
     e.events.changed(Topic::Settings);
     Ok(StatusCode::NO_CONTENT)
 }

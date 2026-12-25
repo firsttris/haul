@@ -933,11 +933,16 @@ fn changed_settings(
     let serde_json::Value::Object(mut all) = serde_json::to_value(now)? else {
         unreachable!("settings are an object");
     };
-    all.extend(sent);
-    serde_json::from_value(all.into()).map_err(|e| {
-        let message = crate::msg!("server_api_invalidRequest", reason = e);
-        ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, message)
-    })
+    // One after the other: the error of all together does not say which one is wrong.
+    for (name, value) in sent {
+        all.insert(name.clone(), value);
+        serde_json::from_value::<Settings>(all.clone().into()).map_err(|e| {
+            let reason = format!("{name}: {e}");
+            let message = crate::msg!("server_api_invalidRequest", reason = reason);
+            ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, message)
+        })?;
+    }
+    Ok(serde_json::from_value(all.into())?)
 }
 
 async fn put_settings(
@@ -945,14 +950,15 @@ async fn put_settings(
     person: ApiResult<auth::Person>,
     Json(sent): Json<serde_json::Map<String, serde_json::Value>>,
 ) -> ApiResult<Json<Settings>> {
-    let s = changed_settings(&app.engine.settings(), sent)?;
+    let _change = app.engine.settings_change.lock().await;
+    let now = app.engine.settings();
+    let s = changed_settings(&now, sent)?;
     // Where new packages go out is up to a person, as the proxies themselves (`proxy.rs`).
-    if s.default_proxy != app.engine.settings().default_proxy {
+    if s.default_proxy != now.default_proxy {
         person.as_ref().map_err(Clone::clone)?;
     }
     // The solver gets the cookies of the hosters: a program must not send them elsewhere.
-    let solver = s.cloudflare_solver.trim();
-    if person.is_err() && !solver.is_empty() && solver != app.engine.settings().cloudflare_solver {
+    if person.is_err() && s.cloudflare_solver.trim() != now.cloudflare_solver {
         let message = crate::msg!("server_cloudflare_personOnly");
         return Err(ApiError::new(StatusCode::FORBIDDEN, message));
     }
