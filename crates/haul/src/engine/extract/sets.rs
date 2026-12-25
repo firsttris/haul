@@ -63,8 +63,9 @@ impl Likeness {
 struct Grouping {
     likeness: HashMap<SetKey, Likeness>,
     /// By [`Likeness::Zeros`]: a number of this width belongs to the set with zeros in front, also if
-    /// it needs none (`x.part10.rar`).
-    zeros: HashSet<(SetKey, usize)>,
+    /// it needs none (`x.part10.rar`). The value is the width of that set, which can have more
+    /// volumes than fit (`x.part99.rar`, `x.part100.rar`).
+    zeros: HashMap<(SetKey, usize), usize>,
 }
 
 /// Set and number of a volume.
@@ -72,7 +73,7 @@ type Numbered = (SetKey, String);
 
 /// See [`Grouping::zeros`]: which numbers of the set with zeros need none. `x.part10.rar` can belong to
 /// `x.part1.rar` or `x.part01.rar`; it goes to the one with more volumes.
-fn full_numbers(volumes: &[Numbered]) -> impl Iterator<Item = (SetKey, usize)> + '_ {
+fn full_numbers(volumes: &[Numbered]) -> HashMap<(SetKey, usize), usize> {
     let zeros = volumes.iter().filter(|(_, n)| has_zeros(n));
     let zeros: HashSet<_> = zeros.map(|(key, n)| (key, n.len())).collect();
     let wins = |(key, width): &(&SetKey, usize)| {
@@ -81,10 +82,19 @@ fn full_numbers(volumes: &[Numbered]) -> impl Iterator<Item = (SetKey, usize)> +
         let without = same().filter(|n| !has_zeros(n) && n.len() < *width);
         with.count() >= without.count()
     };
-    zeros
-        .into_iter()
-        .filter(wins)
-        .map(|(key, width)| (key.clone(), width))
+    let won: Vec<_> = zeros.into_iter().filter(wins).collect();
+    let own = won
+        .iter()
+        .map(|&(key, width)| ((key.clone(), width), width));
+    let mut full: HashMap<_, _> = own.collect();
+    let there: HashSet<_> = volumes.iter().map(|(key, n)| (key, n.as_str())).collect();
+    for (key, width) in won {
+        let past = (width..).take_while(|w| there.contains(&(key, "9".repeat(*w).as_str())));
+        for w in past {
+            full.entry((key.clone(), w + 1)).or_insert(width);
+        }
+    }
+    full
 }
 
 fn has_zeros(number: &str) -> bool {
@@ -105,7 +115,7 @@ impl Grouping {
                 groups.entry(key).or_default().push((name, base, index));
             }
         }
-        let mut zeros = HashSet::new();
+        let mut zeros = HashMap::new();
         let likeness = |(key, group): (SetKey, Vec<(&str, String, u32)>)| {
             let shared = |likeness: &Likeness| {
                 let mut taken = HashMap::new();
@@ -139,8 +149,9 @@ impl Grouping {
         let mut key = likeness.key(name, &base, numbering);
         if let Likeness::Zeros = likeness {
             let number = number(name, &base);
-            if has_zeros(&number) || self.zeros.contains(&(key.clone(), number.len())) {
-                key.0.push_str(&format!(" 0{}", number.len()));
+            let width = self.zeros.get(&(key.clone(), number.len())).copied();
+            if let Some(width) = width.or(has_zeros(&number).then_some(number.len())) {
+                key.0.push_str(&format!(" 0{width}"));
             }
         }
         let first = match numbering {
@@ -312,6 +323,15 @@ mod tests {
                 archive_sets(&names),
                 [set, (stray.into(), vec![stray.into()])]
             );
+        }
+        // One that outgrows its zeros stays whole.
+        for (count, width) in [(120, 2), (1005, 2), (1005, 3)] {
+            let mut names: Vec<_> = (1..=count)
+                .map(|i| format!("x.part{i:0width$}.rar"))
+                .collect();
+            let set = (names[0].clone(), names.clone());
+            names.push("x.part1.rar".into());
+            assert_eq!(archive_sets(&names)[0], set, "{count} {width}");
         }
         let both = list(&["A.zip", "a.zip"]);
         assert_eq!(archive_set(&both, "a.zip").unwrap().1, ["a.zip"]);
