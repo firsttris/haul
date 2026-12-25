@@ -125,15 +125,34 @@ async fn cloudflare_solver() {
             .await;
     crate::cloudflare::set_test_solver(Some(&format!("http://{garbage}/v1?{SECRET}")));
     assert_only_host(&error_of(GET, &url).await, &garbage);
-
-    let body = serde_json::json!({ "status": "error", "message": format!("navigating to \"{url}\" failed") }).to_string();
-    let solver = raw_server(format!(
-        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-        body.len()
-    ))
-    .await;
-    crate::cloudflare::set_test_solver(Some(&format!("http://{solver}/v1")));
-    let message = error_of(GET, &url).await;
     crate::cloudflare::set_test_solver(None);
-    assert_only_host(&message, &host);
+}
+
+/// The solver's browser may write the address its own way, or name the one it was sent on to.
+#[tokio::test]
+async fn cloudflare_solver_names_addresses_itself() {
+    let host = raw_server(
+        "HTTP/1.1 403 Forbidden\r\ncf-mitigated: challenge\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            .into(),
+    )
+    .await;
+    let url = format!("http://{host}/login?{SECRET}'x y");
+    let rewritten = format!("http://{host}/login?{SECRET}%27x%20y");
+    for said in [
+        format!("navigating to \"{url}\" failed"),
+        format!("net::ERR_CONNECTION_RESET at {rewritten}"),
+        format!("Navigation to \"http://{host}/f\" is interrupted by another navigation to \"{rewritten}\""),
+    ] {
+        let body = serde_json::json!({ "status": "error", "message": said }).to_string();
+        let solver = raw_server(format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        ))
+        .await;
+        crate::cloudflare::set_test_solver(Some(&format!("http://{solver}/v1")));
+        let message = error_of(GET, &url).await;
+        crate::cloudflare::set_test_solver(None);
+        assert_only_host(&message, &host);
+        assert!(!message.contains("login"), "{message}");
+    }
 }

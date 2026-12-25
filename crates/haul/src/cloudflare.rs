@@ -176,9 +176,28 @@ impl SolvedCookie {
 
 /// `https://host` of an address.
 fn site_of(url: &str) -> String {
-    reqwest::Url::parse(url)
-        .map(|u| u.origin().ascii_serialization())
-        .unwrap_or_default()
+    match reqwest::Url::parse(url).map(|u| u.origin()) {
+        Ok(origin) if origin.is_tuple() => origin.ascii_serialization(),
+        _ => "…".into(),
+    }
+}
+
+/// `text` with only the site of every address in it. `known` is replaced first: it can hold a
+/// space, where an address in a text otherwise ends.
+fn only_sites(text: &str, known: &str) -> String {
+    let text = text.replace(known, &site_of(known));
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find("://") {
+        let scheme = |c: char| c.is_ascii_alphanumeric() || "+-.".contains(c);
+        let start = rest[..at].trim_end_matches(scheme).len();
+        let ends = |c: char| c.is_whitespace() || "\"<>".contains(c);
+        let end = rest[at..].find(ends).map_or(rest.len(), |n| at + n);
+        out.push_str(&rest[..start]);
+        out.push_str(&site_of(&rest[start..end]));
+        rest = &rest[end..];
+    }
+    out + rest
 }
 
 /// Has the solver open `url` and pass the check. `cookies` (`a=1; b=2`) go along, so the page
@@ -211,7 +230,7 @@ pub async fn solve(client: &Client, solver: &str, url: &str, cookies: &str) -> R
         ("ok", Some(s)) => s,
         // Its browser's errors name the page's address, which can hold a password or key.
         (_, _) => {
-            let message = answer.message.replace(url, &site_of(url));
+            let message = only_sites(&answer.message, url);
             return Err(anyhow!("Cloudflare solver: {message}"));
         }
     };
