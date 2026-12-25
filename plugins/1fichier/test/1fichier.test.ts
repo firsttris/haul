@@ -41,6 +41,35 @@ describe('1fichier check and crawl', () => {
     expect(await plugin.crawl!(LINK, ctx)).toEqual({ files: [{ url: LINK, name: 'Film.part1.rar', size: 1073741824 }] });
   });
 
+  it('does not take an id in another file’s name or id for the link', async () => {
+    const links = ['https://1fichier.com/?zzz999yyy888', 'https://1fichier.com/?abcdef', 'https://1fichier.com/?abcde'];
+    const names = ['Show.ABCDE.rar', 'Longer.rar', 'Other.rar'];
+    const body = links.map((link, i) => `${link};${names[i]};${i + 1}`).join('\n');
+    const ctx = fakeCtx({ 'POST https://1fichier.com/check_links.pl': { body } });
+    expect(await plugin.checkMany!(links, ctx)).toEqual(names.map((name, i) => ({ online: true, name, size: i + 1 })));
+  });
+
+  it('checks many links with one request', async () => {
+    const second = 'https://1fichier.com/?zzz999yyy888';
+    const ctx = fakeCtx({
+      'POST https://1fichier.com/check_links.pl': (req: HttpRequest) => {
+        expect(req.body).toBe(`links[]=${encodeURIComponent(LINK)}&links[]=${encodeURIComponent(second)}`);
+        return { body: `${LINK};Film.part1.rar;1073741824\n${second};;;NOT FOUND\n` };
+      },
+    });
+    expect(await plugin.checkMany!([LINK, 'https://1fichier.com/dir/AbC1', second], ctx)).toEqual([
+      { online: true, name: 'Film.part1.rar', size: 1073741824 },
+      null,
+      { online: false },
+    ]);
+    expect(ctx.requests).toHaveLength(1);
+  });
+
+  it('names its folder links', () => {
+    expect(plugin.folders!.some((re) => re.test('https://1fichier.com/dir/AbC1'))).toBe(true);
+    expect(plugin.folders!.some((re) => re.test(LINK))).toBe(false);
+  });
+
   it('does not call a link offline when the answer is not the list', async () => {
     const page = (body: string, status = 200) => fakeCtx({ 'POST https://1fichier.com/check_links.pl': { status, body } });
     const answers: Array<[string, number]> = [

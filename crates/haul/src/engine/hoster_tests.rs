@@ -7,7 +7,6 @@ use axum::http::{header, HeaderMap};
 use axum::response::Response;
 use axum::routing::get;
 
-use super::crawl_tests::wait_crawled;
 use super::engine_tests::{engine_with, wait_for};
 use super::*;
 use crate::plugins::{ErrorKind, PluginError};
@@ -172,8 +171,15 @@ async fn mediafire_plugin_end_to_end() {
         })
         .await
         .unwrap();
-    wait_crawled(&e, pkg).await;
-    let d = &db::package_downloads(&e.db, pkg).await.unwrap()[0];
+    // A single file is checked, not crawled.
+    let mut d = db::package_downloads(&e.db, pkg).await.unwrap().remove(0);
+    for _ in 0..200 {
+        if d.online != "unknown" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        d = db::get_download(&e.db, d.id).await.unwrap().unwrap();
+    }
     assert_eq!(
         (d.url.as_str(), d.name.as_str(), d.size, d.online.as_str()),
         (link.as_str(), "Film.part1.rar", Some(size as i64), "online"),

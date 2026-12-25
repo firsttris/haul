@@ -18,7 +18,7 @@
  */
 
 import type { AccountInfo, Ctx, Resolved } from '@haul/plugin-sdk';
-import { AccountError, definePlugin, OfflineError, TemporaryError } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, hosterLink, OfflineError, TemporaryError } from '@haul/plugin-sdk';
 
 export const API = 'https://api.real-debrid.com/rest/1.0';
 const HOUR = 3600;
@@ -105,7 +105,7 @@ export function supportedHosts(status: Record<string, { supported?: number }>): 
 export default definePlugin({
   id: 'real-debrid',
   name: 'Real-Debrid',
-  version: 1,
+  version: 2,
   matches: [],
   domains: ['real-debrid.com'],
   multihoster: true,
@@ -120,7 +120,7 @@ export default definePlugin({
   },
 
   async resolve(link: string, ctx: Ctx): Promise<Resolved> {
-    const form: Record<string, string> = { link };
+    const form: Record<string, string> = { link: hosterLink(link) };
     const password = await ctx.password.saved();
     if (password) form.password = password;
     const r = await api<Unrestricted>(ctx, 'POST', '/unrestrict/link', form);

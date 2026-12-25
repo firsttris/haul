@@ -28,6 +28,15 @@ describe('MdiaLoad', () => {
     expect(await plugin.check!(LINK, fakeCtx({ [CHECK]: GONE }))).toEqual({ online: false });
   });
 
+  it('asks about many links with one request', async () => {
+    const other = `${SITE}/mnopqrstuvwx`;
+    const cells = (id: string, state: string) => `<tr><td>${SITE}/${id}</td><td>${state}</td><td>1 MB</td></tr>`;
+    const ctx = fakeCtx({ [CHECK]: { body: `<table>${cells('mnopqrstuvwx', 'Not found!')}${cells('abcdefghijkl', 'Found')}</table>` } });
+    const links = [LINK, other, `${SITE}/zzzzzzzzzzzz`];
+    expect(await plugin.checkMany!(links, ctx)).toEqual([{ online: true, name: 'archive one.zip', size: 1024 ** 2 }, { online: false }, null]);
+    expect(ctx.requests.map((r) => r.form?.list)).toEqual([links.map((l) => l.slice(0, SITE.length + 13)).join('\n')]);
+  });
+
   it('is not offline when the checker has no answer', async () => {
     await expect(plugin.check!(LINK, fakeCtx({ [CHECK]: { body: '' } }))).rejects.toMatchObject({ haulKind: 'temporary' });
   });

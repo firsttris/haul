@@ -46,10 +46,12 @@ import {
   definePlugin,
   HosterLimitError,
   importCookies,
+  md5Hash,
   OfflineError,
   PluginError,
   parseCookieExport,
   parseForms,
+  query,
   resolveUrl,
   sha1Hex,
   TemporaryError,
@@ -239,8 +241,7 @@ interface DriveItem {
 export function driveHash(item: DriveItem): FileHash | undefined {
   const sha = (item.sha256Checksum ?? '').toLowerCase();
   if (/^[a-f0-9]{64}$/.test(sha)) return { type: 'sha256', value: sha };
-  const md5 = (item.md5Checksum ?? '').toLowerCase();
-  return /^[a-f0-9]{32}$/.test(md5) ? { type: 'md5', value: md5 } : undefined;
+  return md5Hash(item.md5Checksum);
 }
 
 /** JD getSingleFilesFieldsWebsite. */
@@ -490,16 +491,14 @@ export function confirmUrl(html: string, pageUrl: string): string | undefined {
   const form = parseForms(html).find((f) => /id=["'](?:download-form|downloadForm)["']/i.test(f.html));
   if (!form) return undefined;
   const action = resolveUrl(pageUrl, form.action || pageUrl).split('?')[0];
-  const query = Object.entries(form.fields)
-    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-    .join('&');
-  return query ? `${action}?${query}` : action;
+  const fields = query(form.fields);
+  return fields ? `${action}?${fields}` : action;
 }
 
 export default definePlugin({
   id: 'gdrive',
   name: 'Google Drive',
-  version: 8,
+  version: 9,
   domains: ['drive.google.com', 'docs.google.com'],
   matches: [LINK, FOLDER],
   accountRequired: false,

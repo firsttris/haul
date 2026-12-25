@@ -72,5 +72,13 @@ describe('the link check without an answer from the hoster', () => {
       expect(['temporary', 'fatal', 'account']).toContain(said);
       expect(ctx.requests).not.toEqual([]);
     });
+
+    it.skipIf(!plugin.checkMany).each(NO_ANSWER)('says nothing about many files on %s', async (_, answer) => {
+      const ctx = fakeCtx({ 'GET http': answer, 'POST http': answer });
+      const other = LINKS[folder].replace(/\w{3}$/, '999');
+      const said = await Promise.resolve(plugin.checkMany?.([LINKS[folder], other], ctx)).catch((error) => error.haulKind ?? `bug: ${error}`);
+      expect(['temporary', 'fatal', 'account']).toContain(said);
+      expect(ctx.requests).not.toEqual([]);
+    });
   });
 });

@@ -34,6 +34,36 @@ describe('mediafire links', () => {
     expect(plugin.matches.some((re) => re.test('https://example.com/file/abc'))).toBe(false);
   });
 
+  it('names its folder links', () => {
+    const folder = (url: string) => plugin.folders!.some((re) => re.test(url));
+    for (const url of [
+      'https://app.mediafire.com/folder/abcdefghijklm/My+Stuff',
+      'https://www.mediafire.com/?sharekey=abcdefghijklm',
+      'https://www.mediafire.com/?abcdefghijklm',
+      'https://www.mediafire.com/?q1w2e3,q1w2e4',
+    ]) {
+      expect(folder(url), url).toBe(true);
+    }
+    for (const url of [LINK, DL, 'https://www.mediafire.com/?q1w2e3r4t5y6u7i', 'https://www.mediafire.com/download.php?q1w2e3']) {
+      expect(folder(url), url).toBe(false);
+    }
+  });
+
+  it('checks many links with one request', async () => {
+    const ctx = fakeCtx({
+      [`GET ${API}/file/get_info`]: ok({ file_infos: [INFO] }),
+      [`POST ${API}/file/get_info`]: ok({ file_infos: [INFO] }),
+    });
+    const gone = 'https://www.mediafire.com/file/gonegonegone000/x.rar/file';
+    expect(await plugin.checkMany!([gone, LINK, 'https://www.mediafire.com/folder/abcdefghijklm'], ctx)).toMatchObject([
+      { online: false },
+      { online: true, name: 'Film.part1.rar', size: 104857600 },
+      null,
+    ]);
+    expect(ctx.requests).toHaveLength(1);
+    expect(JSON.stringify(ctx.requests[0])).toMatch(/gonegonegone000(?:,|%2C)q1w2e3r4t5y6u7i/);
+  });
+
   it('finds the download link in current and older page layouts', () => {
     expect(findDownloadLink(PAGE)).toBe(DL);
     expect(findDownloadLink(`<a class="input" href="${DL}" id="downloadButton">`)).toBe(DL);

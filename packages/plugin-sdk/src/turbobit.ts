@@ -25,6 +25,7 @@ import {
   type AccountInfo,
   type Ctx,
   definePlugin,
+  md5Hash,
   OfflineError,
   type PluginDefinition,
   PluginError,
@@ -108,8 +109,7 @@ const wantsCaptcha = (answer: Failure) =>
 const metadata = ({ file }: Download) => ({ name: file?.name, size: file?.size });
 
 function md5(url: string) {
-  const value = /[?&]md5=([a-f0-9]{32})\b/i.exec(url)?.[1];
-  return value ? { type: 'md5' as const, value: value.toLowerCase() } : undefined;
+  return md5Hash(/[?&]md5=([a-f0-9]{32})\b/i.exec(url)?.[1]);
 }
 
 /** The JSON answer (`null` and `[]`, as after a login, are an empty one), or null for a page (the redirect of a call without a session). */

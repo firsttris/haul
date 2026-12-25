@@ -103,8 +103,10 @@ stateDiagram-v2
    the link grabber (`collected`) unless they were added with *start*. Click'n'Load links always stay
    there.
 2. **Online check**: plugins with a `check` function report name, size, checksum and whether the file
-   is online, before anything is downloaded. When a hoster says it is limited, its other links wait for that
-   long (up to 30 minutes, three times in a row at most) instead of being asked about; the rest stays unknown.
+   is online, before anything is downloaded. Where the plugin has a `checkMany`, up to 100 links go into one
+   request; these are also asked about when a package starts at once. When a hoster says it is limited, its
+   other links wait for that long (up to 30 minutes, three times in a row at most) instead of being asked
+   about; the rest stays unknown.
 3. **Queued**: the scheduler starts downloads in package order (as added, or as moved in the UI), as many as
    the setting *Parallel downloads* allows, and skips those whose `retry_at` lies in the future. A hoster that serves one link at a
    time (`serial`) gets one at a time per proxy profile. A download that waits for a person (captcha, password)

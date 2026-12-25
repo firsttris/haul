@@ -163,13 +163,15 @@
   globalThis.__haul_meta = function () {
     var p = globalThis.__plugin && (globalThis.__plugin.default || globalThis.__plugin);
     if (!p || typeof p !== 'object') throw new Error('plugin has no default export');
+    var spec = function (r) {
+      return typeof r === 'string' ? { source: r, flags: '' } : { source: r.source, flags: r.flags };
+    };
     return JSON.stringify({
       id: p.id,
       name: p.name || p.id,
       version: p.version || 0,
-      matches: (p.matches || []).map(function (r) {
-        return typeof r === 'string' ? { source: r, flags: '' } : { source: r.source, flags: r.flags };
-      }),
+      matches: (p.matches || []).map(spec),
+      folders: Array.isArray(p.folders) ? p.folders.map(spec) : [],
       domains: Array.isArray(p.domains) ? p.domains.map(String) : [],
       accountRequired: !!p.accountRequired,
       serial: !!p.serial,
@@ -177,6 +179,7 @@
       multihoster: !!p.multihoster,
       account: p.account || null,
       hasCheck: typeof p.check === 'function',
+      hasCheckMany: typeof p.check === 'function' && typeof p.checkMany === 'function',
       hasCheckAccount: typeof p.checkAccount === 'function',
       hasCrawl: typeof p.crawl === 'function',
     });

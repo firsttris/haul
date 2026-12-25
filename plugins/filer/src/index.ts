@@ -9,18 +9,21 @@
  *   and one code has several meanings that only `status` tells apart: 403 is a suspended account,
  *   a missing password or a download that is not possible right now.
  * - `GET /status/<id>.json` (no account): `file_name`, `file_size`, `md5`; 505 is offline.
+ * - `POST /multi_status.json` with `{ hashes }` (JD checkLinks, up to 100): `data` by id, with `file_hash`
+ *   in each entry; a file that is gone is missing.
  * - `GET /profile.json`: `premium`, `until` (Unix seconds), `traffic_left` (bytes, may be negative).
  * - `GET /dl/<id>.json`: a redirect to the file, or an error. The file's server refuses the
  *   Authorization header, so it is not handed on. One connection per file (JD getMaxChunks).
  */
-import type { Ctx } from '@haul/plugin-sdk';
-import { AccountError, definePlugin, OfflineError, PluginError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
+import type { CheckResult, Ctx } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, md5Hash, OfflineError, PluginError, TemporaryError, WRONG_PASSWORD, withPassword } from '@haul/plugin-sdk';
 
 const API = 'https://filer.net/api';
 const FILE = /^https?:\/\/(?:www\.)?filer\.net\/(?:app\.php\/)?(?:get|dl)\/([a-z0-9]{16,})(?:[/?#]|$)/i;
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 interface FileData {
+  file_hash?: string;
   file_name?: string;
   file_size?: number;
   md5?: string;
@@ -74,8 +77,15 @@ function authorization(ctx: Ctx): Record<string, string> {
   return { Authorization: `Basic ${credentials(account.user, account.secret)}` };
 }
 
-async function request<T>(ctx: Ctx, path: string, headers: Record<string, string> = {}): Promise<Answer<T>> {
-  const response = await ctx.http.get(API + path, { headers: { Accept: 'application/json', ...headers }, followRedirects: false });
+async function request<T>(ctx: Ctx, path: string, headers: Record<string, string> = {}, json?: unknown): Promise<Answer<T>> {
+  const method = json === undefined ? 'GET' : 'POST';
+  const response = await ctx.http.request({
+    method,
+    url: API + path,
+    headers: { Accept: 'application/json', ...headers },
+    followRedirects: false,
+    json,
+  });
   const parse = (): { code?: number | string; status?: string; data?: T } => {
     try {
       return response.json() ?? {};
@@ -104,14 +114,23 @@ function metadata(data?: FileData) {
   return {
     name: data?.file_name,
     size: data?.file_size,
-    hash: data?.md5 && /^[a-f0-9]{32}$/i.test(data.md5) ? { type: 'md5' as const, value: data.md5.toLowerCase() } : undefined,
+    hash: md5Hash(data?.md5),
   };
+}
+
+const noStatus = () => new TemporaryError({ de: 'Filer.net: Dateistatus nicht abrufbar', en: 'Filer.net: file status unavailable' }, 60);
+
+async function status(ctx: Ctx, id: string): Promise<CheckResult> {
+  const { code, data } = await request<FileData>(ctx, `/status/${id}.json`);
+  if (code === 505) return { online: false };
+  if (code !== 200 || !data) throw noStatus();
+  return { online: true, ...metadata(data) };
 }
 
 export default definePlugin({
   id: 'filer',
   name: 'Filer.net',
-  version: 2,
+  version: 3,
   domains: ['filer.net'],
   matches: [FILE],
   accountRequired: true,
@@ -136,10 +155,17 @@ export default definePlugin({
   },
 
   async check(link, ctx) {
-    const { code, data } = await request<FileData>(ctx, `/status/${fileId(link)}.json`);
-    if (code === 505) return { online: false };
-    if (code !== 200 || !data) throw new TemporaryError({ de: 'Filer.net: Dateistatus nicht abrufbar', en: 'Filer.net: file status unavailable' }, 60);
-    return { online: true, ...metadata(data) };
+    return status(ctx, fileId(link));
+  },
+
+  async checkMany(links, ctx) {
+    const ids = links.map(fileId);
+    const hashes = [...new Set(ids)];
+    // JD: the API refuses a list with one entry.
+    if (hashes.length === 1) return Array(links.length).fill(await status(ctx, hashes[0]));
+    const { code, data } = await request<Record<string, FileData>>(ctx, '/multi_status.json', {}, { hashes });
+    if (code !== 200 || !data) throw noStatus();
+    return ids.map((id) => (data[id]?.file_hash === id ? { online: true, ...metadata(data[id]) } : { online: false }));
   },
 
   async resolve(link, ctx) {

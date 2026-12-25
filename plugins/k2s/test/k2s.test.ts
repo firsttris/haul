@@ -57,6 +57,28 @@ describe('k2s', () => {
   });
 });
 
+describe('k2s link check', () => {
+  it('asks each site once for all its links', async () => {
+    const files: Record<string, object[]> = {
+      'https://k2s.cc': [{ ...FILE, id: 'newid', requested_id: ID }],
+      'https://tezfiles.com': [{ ...FILE, id: 'b1b1b1b1b1b1b', name: 'b.rar', is_available: false }],
+    };
+    const ctx = fakeCtx(
+      Object.fromEntries(
+        Object.entries(files).map(([site, list]) => [`POST ${site}/api/v2/getFilesInfo`, json({ status: 'success', code: 200, files: list })]),
+      ),
+    );
+    const links = [LINK, 'https://tezfiles.com/file/b1b1b1b1b1b1b', 'https://k2s.cc/file/c1c1c1c1c1c1c'];
+    expect(await plugin.checkMany!(links, ctx)).toEqual([{ online: true, name: 'video.mp4', size: 22718619 }, { online: false }, { online: false }]);
+    expect(ctx.requests.map(body)).toEqual([{ ids: [ID, 'c1c1c1c1c1c1c'] }, { ids: ['b1b1b1b1b1b1b'] }]);
+  });
+
+  it('takes links offline when none of the ids is valid', async () => {
+    const ctx = fakeCtx({ [INFO]: error(2, 'Invalid request params') });
+    expect(await plugin.checkMany!([LINK, 'https://k2s.cc/file/xxxx'], ctx)).toEqual([{ online: false }, { online: false }]);
+  });
+});
+
 describe('k2s sister sites', () => {
   it.each([
     ['fboom.me', 'https://fboom.me'],
