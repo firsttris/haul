@@ -182,17 +182,20 @@ fn site_of(url: &str) -> String {
     }
 }
 
-/// `text` with only the site of every address in it. `known` is replaced first: it can hold a
-/// space, where an address in a text otherwise ends.
-fn only_sites(text: &str, known: &str) -> String {
-    let text = text.replace(known, &site_of(known));
+/// `text` with only the site of every address in it. `known` can hold a space, where an address
+/// in a text otherwise ends.
+pub(crate) fn only_sites(text: &str, known: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut rest = text.as_str();
+    let mut rest = text;
     while let Some(at) = rest.find("://") {
         let scheme = |c: char| c.is_ascii_alphanumeric() || "+-.".contains(c);
         let start = rest[..at].trim_end_matches(scheme).len();
+        let from = match rest[start..].starts_with(known) {
+            true => start + known.len(),
+            false => at,
+        };
         let ends = |c: char| c.is_whitespace() || "\"<>".contains(c);
-        let end = rest[at..].find(ends).map_or(rest.len(), |n| at + n);
+        let end = rest[from..].find(ends).map_or(rest.len(), |n| from + n);
         out.push_str(&rest[..start]);
         out.push_str(&site_of(&rest[start..end]));
         rest = &rest[end..];

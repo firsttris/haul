@@ -141,6 +141,8 @@ async fn cloudflare_solver_names_addresses_itself() {
     for said in [
         format!("navigating to \"{url}\" failed"),
         format!("net::ERR_CONNECTION_RESET at {rewritten}"),
+        // Sent on to an address that begins with the page's own.
+        format!("another navigation to \"{url}/S3cret-Pass\""),
         format!("Navigation to \"http://{host}/f\" is interrupted by another navigation to \"{rewritten}\""),
     ] {
         let body = serde_json::json!({ "status": "error", "message": said }).to_string();
@@ -154,5 +156,19 @@ async fn cloudflare_solver_names_addresses_itself() {
         crate::cloudflare::set_test_solver(None);
         assert_only_host(&message, &host);
         assert!(!message.contains("login"), "{message}");
+    }
+}
+
+#[test]
+fn an_address_below_the_page_keeps_nothing() {
+    for (known, said) in [
+        ("https://a.test/", "at https://a.test/S3cret-Pass?x=1"),
+        ("https://a.test/dl/", "at https://a.test/dl/S3cret-Pass"),
+        ("https://a.test/a b/", "at https://a.test/a b/S3cret-Pass"),
+    ] {
+        assert_eq!(
+            crate::cloudflare::only_sites(said, known),
+            "at https://a.test"
+        );
     }
 }
