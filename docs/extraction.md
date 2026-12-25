@@ -4,6 +4,9 @@ When all downloads of a package are done, Haul extracts its archives into the pa
 `unrar` and `7z` (both are in the image and in the [AppImage](installation.md#desktop-appimage)), with
 progress in percent.
 
+With **Extract each archive as soon as its parts are there** on, it does not wait for the whole package:
+the first episode of a season is extracted while the others still load.
+
 - [What is extracted](#what-is-extracted)
 - [Incomplete archives](#incomplete-archives)
 - [Archive passwords](#archive-passwords)
@@ -58,14 +61,21 @@ with the usual order.
 | Setting | Default |
 |---|---|
 | Extract finished packages automatically | on |
+| Extract each archive as soon as its parts are there | off |
 | Delete archives after successful extraction | off |
 | Remove the downloads from the list after successful extraction | off |
 | Ask for the archive password when none fits | on |
 
+*Extract each archive as soon as its parts are there* works one archive at a time, and an extraction that
+is due meanwhile waits for it. An archive that does not open while the package still loads is tried again
+at the end; only then does Haul ask for a password or show an error. A split archive (`.7z.001`) waits
+while the package has links whose file name Haul does not know yet, since one could be a further part.
+Together with *Delete archives after successful extraction* the package needs less disk space on the way.
+
 Removing the downloads takes only the extracted archive parts out of the list; other files of the
 package, such as an `.nfo`, stay. An emptied package disappears. The files on disk stay either way.
 
-A program that adds links with `POST /api/links` can choose each of these for its package alone, with
+A program that adds links with `POST /api/links` can choose these for its package alone, with
 `autoExtract`, `deleteArchives`, `removeArchiveDownloads` and `askArchivePassword` (`true` or `false`).
 What it leaves out follows the settings, and your other packages are not affected.
 

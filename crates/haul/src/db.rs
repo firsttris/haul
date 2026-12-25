@@ -92,6 +92,9 @@ pub struct Download {
     pub subdir: Option<String>,
     /// `video` (yt-dlp) or `file`; none until a link without a hoster plugin was looked at.
     pub kind: Option<String>,
+    /// Its archive was extracted while the package still loaded (`engine/early.rs`).
+    #[serde(skip)]
+    pub extracted: bool,
 }
 
 /// `Download::kind` of a link that yt-dlp downloads.
@@ -215,6 +218,9 @@ pub struct Settings {
     pub time_zone: String,
     pub max_retries: u32,
     pub auto_extract: bool,
+    /// Extract each archive once its volumes are there instead of all at the end of the
+    /// package. Only with `auto_extract`.
+    pub extract_early: bool,
     pub delete_archives: bool,
     /// Remove the downloads of the extracted archive volumes from the list after a successful
     /// extraction (JD ExtractionConfig `isDeleteArchiveDownloadlinksAfterExtraction`, default
@@ -261,6 +267,7 @@ impl Default for Settings {
             time_zone: "UTC".into(),
             max_retries: 5,
             auto_extract: true,
+            extract_early: false,
             delete_archives: false,
             remove_archive_downloads: false,
             ask_archive_password: true,

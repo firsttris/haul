@@ -200,7 +200,7 @@ fn rar_continues(path: &Path) -> Option<bool> {
 /// incomplete archive is not extracted; ArchiveType.getMissingArchiveFiles: gaps in the
 /// numbering). Beyond the numbering: the last RAR volume there says whether another follows,
 /// so a lone `part01.rar` of a larger set counts as incomplete.
-fn missing_volumes(dir: &Path, members: &[String]) -> Vec<String> {
+pub(super) fn missing_volumes(dir: &Path, members: &[String]) -> Vec<String> {
     let vols: Vec<(String, Numbering, u32, usize)> =
         members.iter().filter_map(|m| volume(m)).collect();
     let Some((base, numbering, _, _)) = vols.first().cloned() else {
@@ -225,6 +225,19 @@ fn missing_volumes(dir: &Path, members: &[String]) -> Vec<String> {
         }
     }
     missing
+}
+
+/// Whether the last volume there says that no other follows, or the archive has only one file.
+pub(super) fn rar_ends(dir: &Path, members: &[String]) -> bool {
+    let last = members
+        .iter()
+        .filter_map(|m| volume(m).map(|v| (v.2, m)))
+        .max();
+    match last {
+        Some((_, name)) => rar_continues(&dir.join(name)) == Some(false),
+        // `x.zip`, `x.7z`
+        None => true,
+    }
 }
 
 pub fn find_archives(names: &[String]) -> (Vec<String>, Vec<String>) {
@@ -446,6 +459,14 @@ pub enum Extraction {
     Done,
     /// Another extraction of the package is running; that one carries on.
     Busy,
+}
+
+/// Which of a package's archive sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sets {
+    All,
+    /// Without those already extracted while the package loaded (`early.rs`).
+    Left,
 }
 
 #[derive(Debug, Clone)]
@@ -756,7 +777,7 @@ fn candidates(package: &[String], archive_file: &str, list: &[String]) -> Vec<St
     out
 }
 
-fn package_passwords(package: Option<&db::Package>) -> Vec<String> {
+pub(super) fn package_passwords(package: Option<&db::Package>) -> Vec<String> {
     package
         .and_then(|p| p.passwords.as_deref())
         .unwrap_or_default()
@@ -831,6 +852,12 @@ pub(super) async fn expect_extraction(
     Ok(())
 }
 
+/// Whether archives of the package were extracted already: by itself, or as volumes of an archive
+/// it shares with another package in its folder.
+fn extracted_early(pkg: &db::Package, downloads: &[db::Download]) -> bool {
+    pkg.extracted || downloads.iter().any(|d| d.extracted)
+}
+
 impl Engine {
     /// The settings with what the package brings along instead (`AddLinks::auto_extract`, …).
     /// Takes the package itself, as read when its extraction began: it can be off the list
@@ -856,13 +883,17 @@ impl Engine {
         let Ok(downloads) = db::package_downloads(&self.db, package_id).await else {
             return;
         };
-        if downloads.iter().any(|d| d.status != status::FINISHED) {
-            return;
-        }
         let Ok(package) = db::get_package(&self.db, package_id).await else {
             return;
         };
-        let auto_extract = self.extraction_settings(package.as_ref()).auto_extract;
+        let settings = self.extraction_settings(package.as_ref());
+        let auto_extract = settings.auto_extract;
+        if downloads.iter().any(|d| d.status != status::FINISHED) {
+            if auto_extract && settings.extract_early {
+                self.extract_early(package_id).await;
+            }
+            return;
+        }
         // Without extraction there is nothing to wait for.
         if auto_extract && self.waits_for_volumes(package_id).await {
             tracing::info!(package_id, "extract: waiting for volumes still downloading");
@@ -875,7 +906,7 @@ impl Engine {
     /// Whether every archive of the package has a volume still loading in another package of
     /// its folder: that one's end starts the extraction.
     async fn waits_for_volumes(&self, package_id: i64) -> bool {
-        let groups = self.package_sets(package_id).await;
+        let groups = self.package_sets(package_id, Sets::Left).await;
         for (dir, sets) in &groups {
             let loading = self.loading_names(dir).await;
             if !sets
@@ -909,7 +940,7 @@ impl Engine {
         // Before the extraction: it may take the downloads, and the package, off the list.
         let finished = self.finished_package(package_id).await;
         if extract {
-            match self.extract_package(package_id).await {
+            match self.extract_sets(package_id, Sets::Left).await {
                 Ok(Extraction::Busy) => return,
                 Ok(Extraction::Done) => {}
                 Ok(Extraction::Nothing) => self.drop_pending_extraction(package_id).await,
@@ -948,7 +979,11 @@ impl Engine {
     /// are neither extracted twice nor, half downloaded, the reason this package fails. If none
     /// of the package's files is there any more (renamed or moved in Fertig): every set in the
     /// folder. Folders without sets are left out.
-    async fn package_sets(&self, package_id: i64) -> Vec<(PathBuf, Vec<ArchiveSet>)> {
+    pub(super) async fn package_sets(
+        &self,
+        package_id: i64,
+        which: Sets,
+    ) -> Vec<(PathBuf, Vec<ArchiveSet>)> {
         let Ok(Some(pkg)) = db::get_package(&self.db, package_id).await else {
             return Vec::new();
         };
@@ -970,12 +1005,19 @@ impl Engine {
         let mut groups = Vec::new();
         for dir in dirs {
             let names = file_names(&dir).await;
-            let own: Vec<&str> = downloads
+            let finished: Vec<&db::Download> = downloads
                 .iter()
                 .filter(|d| d.status == status::FINISHED && self.download_dir(&pkg, d) == dir)
+                .collect();
+            // Archives extracted before and deleted since were not renamed, also if another
+            // package in the folder extracted them.
+            let present = (which == Sets::Left && extracted_early(&pkg, &downloads))
+                || finished.iter().any(|d| names.contains(&d.name));
+            let own: Vec<&str> = finished
+                .iter()
+                .filter(|d| which == Sets::All || !d.extracted)
                 .map(|d| d.name.as_str())
                 .collect();
-            let present = names.iter().any(|n| own.contains(&n.as_str()));
             let sets: Vec<ArchiveSet> = find_archives(&names)
                 .0
                 .iter()
@@ -994,13 +1036,46 @@ impl Engine {
     /// Extracts the package's archives in its folder (see `package_sets`) and records the
     /// result on the package.
     pub async fn extract_package(&self, package_id: i64) -> Result<Extraction> {
+        self.extract_sets(package_id, Sets::All).await
+    }
+
+    /// Whether nothing is left for the extraction at the end of the package because its archives
+    /// were extracted early; the package is done then.
+    async fn all_extracted_early(&self, pkg: &db::Package) -> Result<bool> {
+        let downloads = db::package_downloads(&self.db, pkg.id).await?;
+        if !extracted_early(pkg, &downloads) {
+            return Ok(false);
+        }
+        sqlx::query(
+            "UPDATE packages SET extracted = 1,
+             extract = CASE extract WHEN 'pending' THEN 'done' ELSE extract END WHERE id = ?",
+        )
+        .bind(pkg.id)
+        .execute(&self.db)
+        .await?;
+        self.events.changed(Topic::Downloads);
+        Ok(true)
+    }
+
+    async fn extract_sets(&self, package_id: i64, which: Sets) -> Result<Extraction> {
+        // An archive being extracted early ends first; none starts once this counts as running.
+        let mut early_failed = self.early.lock().await;
         // Until it counts as running: from then on the folder cannot change.
         let folder = self.folder_lock(package_id);
         let folder = folder.read().await;
-        let pkg = db::get_package(&self.db, package_id)
-            .await?
-            .ok_or_else(|| anyhow!(crate::msg!("server_package_notFound")))?;
-        let groups = self.package_sets(package_id).await;
+        let pkg = match db::get_package(&self.db, package_id).await? {
+            Some(pkg) => pkg,
+            // Emptied while this waited, by the early extraction of an archive it shares.
+            None if which == Sets::Left => return Ok(Extraction::Nothing),
+            None => return Err(anyhow!(crate::msg!("server_package_notFound"))),
+        };
+        let groups = self.package_sets(package_id, which).await;
+        let failed_early = early_failed.remove(&package_id).is_some();
+        let started =
+            which == Sets::Left && self.settings().extract_early && (pkg.extracted || failed_early);
+        if groups.is_empty() && which == Sets::Left && self.all_extracted_early(&pkg).await? {
+            return Ok(Extraction::Done);
+        }
         if groups.is_empty() {
             return Ok(Extraction::Nothing);
         }
@@ -1015,8 +1090,11 @@ impl Engine {
             return Ok(Extraction::Busy);
         }
         drop(folder);
+        drop(early_failed);
         self.events.changed(Topic::Downloads);
-        self.package_script_event(Event::ExtractStarted, &pkg, None);
+        if !started {
+            self.package_script_event(Event::ExtractStarted, &pkg, None);
+        }
         let passwords = package_passwords(Some(&pkg));
         let mut errors = Vec::new();
         let mut last_success = None;
@@ -1059,7 +1137,7 @@ impl Engine {
     /// Extracts every archive set directly inside `dir` (or only the sets `only`: first volume
     /// and all volumes), reporting the overall percentage under `rel` (the folder relative to
     /// the done folder).
-    async fn extract_dir(
+    pub(super) async fn extract_dir(
         &self,
         dir: &Path,
         rel: &str,
@@ -1167,7 +1245,7 @@ impl Engine {
     }
 
     /// The downloads that go into `dir`, of any package there (into its folder or a subfolder).
-    async fn downloads_in_dir(&self, dir: &Path) -> Vec<db::Download> {
+    pub(super) async fn downloads_in_dir(&self, dir: &Path) -> Vec<db::Download> {
         let Ok(dir) = dir.canonicalize() else {
             return Vec::new();
         };
@@ -1210,7 +1288,11 @@ impl Engine {
 
     /// The downloads among `loading` that belong to the set of `members` (JD: an archive with
     /// a part not downloaded yet is incomplete), if any.
-    fn loading_volumes(&self, members: &[String], loading: &[String]) -> Option<Vec<String>> {
+    pub(super) fn loading_volumes(
+        &self,
+        members: &[String],
+        loading: &[String],
+    ) -> Option<Vec<String>> {
         let key = members.iter().find_map(|m| set_key(m))?.0;
         let names: Vec<String> = loading
             .iter()
@@ -1516,6 +1598,18 @@ mod tests {
         );
         assert_eq!(rar_continues(&at("h", b"PK\x03\x04 zip".to_vec())), None);
         assert_eq!(rar_continues(&at("i", Vec::new())), None);
+    }
+
+    #[test]
+    fn rar_ends_with_its_last_volume() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = ["x.part1.rar", "x.part2.rar"].map(String::from);
+        std::fs::write(dir.path().join(&names[0]), rar5(true)).unwrap();
+        std::fs::write(dir.path().join(&names[1]), rar5(false)).unwrap();
+        assert!(!rar_ends(dir.path(), &names[..1]));
+        assert!(rar_ends(dir.path(), &names));
+        assert!(rar_ends(dir.path(), &["x.zip".into()]));
+        assert!(!rar_ends(dir.path(), &["x.7z.001".into()]));
     }
 
     #[test]

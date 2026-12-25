@@ -58,7 +58,7 @@ folders a script writes to, such as your media library, into the container.
 | `download.finished` | A file is complete, its checksum was checked (if the hoster published one) and it was moved into the package folder |
 | `download.failed` | A download failed for good: the retries are used up, the file is offline or it needs you. A retry or a wait is no event |
 | `captcha.waiting` | A captcha waits for you: the [solving service](captchas.md#a-solving-service) could not help, or none is set up. Not for passwords Haul asks for |
-| `extract.started` | The extraction of a package starts |
+| `extract.started` | The extraction of a package starts, once per package also if its archives are extracted while the rest still loads |
 | `extract.failed` | Extracting a package failed |
 | `package.finished` | All files of a package are done, **after** the extraction if it runs. For most uses this is the one |
 | `queue.finished` | Nothing is loading, waiting for its turn or paused any more, and no extraction runs. The one for "shut the machine down" or "scan the library once" |

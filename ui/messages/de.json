@@ -443,6 +443,7 @@
   "settings_limitHelp": "0 = kein Limit",
   "settings_retries": "Wiederholungen",
   "settings_autoExtract": "Fertige Pakete automatisch entpacken",
+  "settings_extractEarly": "Jedes Archiv entpacken, sobald seine Teile da sind",
   "settings_deleteArchives": "Archive nach erfolgreichem Entpacken löschen",
   "settings_removeArchiveDownloads": "Downloads nach erfolgreichem Entpacken aus der Liste entfernen",
   "settings_askArchivePassword": "Beim Entpacken nach dem Passwort fragen, wenn keines passt",

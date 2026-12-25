@@ -12,6 +12,11 @@ mod crawl_tests;
 pub mod crypt;
 #[cfg(test)]
 mod direct_link_tests;
+mod early;
+#[cfg(test)]
+mod early_end_tests;
+#[cfg(test)]
+mod early_tests;
 #[cfg(test)]
 pub(crate) mod engine_tests;
 pub mod extract;
@@ -199,6 +204,8 @@ pub struct Engine {
     multihoster_skips: Mutex<HashMap<(i64, String), (i64, String)>>,
     /// Serializes changes to the archive password list (JD: `PWLOCK`).
     archive_passwords: tokio::sync::Mutex<()>,
+    /// Archives extracted while their package still loads.
+    early: early::Early,
     /// One checksum check at a time, the others wait (JD GeneralSettings
     /// `getMaxConcurrentHashChecks`, default 1): several at once only compete for the disk.
     pub(crate) hash_checks: tokio::sync::Semaphore,
@@ -278,6 +285,7 @@ impl Engine {
             hoster_waits: Mutex::new(HashMap::new()),
             multihoster_skips: Mutex::new(HashMap::new()),
             archive_passwords: tokio::sync::Mutex::new(()),
+            early: Default::default(),
             hash_checks: tokio::sync::Semaphore::new(1),
         });
         engine.apply_speed(jiff::Timestamp::now());
