@@ -602,11 +602,14 @@ async fn execute(
     }
     let written = transfer.written();
     if let Some(f) = failure {
-        // Not where the next attempt starts over: that could go on for ever.
-        let kept = ranges && (reuse || existing.is_empty());
-        if kept && written.saturating_sub(already) >= GOT_ON {
-            sqlx::query("UPDATE downloads SET attempts = 0 WHERE id = ?")
+        if ranges && written.saturating_sub(already) >= GOT_ON {
+            // Only further than before: what one attempt loads and the next throws away could go
+            // on for ever.
+            sqlx::query("UPDATE downloads SET attempts = 0, furthest = ? WHERE id = ? AND ? - furthest >= ?")
+                .bind(written as i64)
                 .bind(id)
+                .bind(written as i64)
+                .bind(GOT_ON as i64)
                 .execute(&engine.db)
                 .await?;
         }
@@ -663,7 +666,7 @@ async fn execute(
                 .bind(id)
                 .execute(&engine.db)
                 .await?;
-            sqlx::query("UPDATE downloads SET bytes_done = 0 WHERE id = ?")
+            sqlx::query("UPDATE downloads SET bytes_done = 0, furthest = 0 WHERE id = ?")
                 .bind(id)
                 .execute(&engine.db)
                 .await?;

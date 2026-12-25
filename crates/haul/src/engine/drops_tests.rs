@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
-use axum::routing::get;
+use axum::routing::{get, MethodRouter};
 use futures::StreamExt;
 
 use super::super::engine_tests::engine;
@@ -60,6 +60,22 @@ async fn load(server: Server, retries: u32) -> (Arc<Engine>, tempfile::TempDir, 
         };
         answer.body(Body::from_stream(slow)).unwrap()
     });
+    start(file, retries).await
+}
+
+/// The same with a server that answers its `n`th request with `answer`.
+async fn load_from(
+    answer: fn(usize, &HeaderMap) -> Response,
+    retries: u32,
+) -> (Arc<Engine>, tempfile::TempDir, i64) {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let file = get(move |headers: HeaderMap| async move {
+        answer(asked.fetch_add(1, Ordering::SeqCst), &headers)
+    });
+    start(file, retries).await
+}
+
+async fn start(file: MethodRouter, retries: u32) -> (Arc<Engine>, tempfile::TempDir, i64) {
     let app = axum::Router::new().route("/file.bin", file);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let link = format!("http://{}/file.bin", listener.local_addr().unwrap());
@@ -147,4 +163,59 @@ async fn drops_that_get_nowhere_still_end_it() {
         assert_eq!((d.status.as_str(), d.attempts), (status::FAILED, 2));
         e.shutdown().await;
     }
+}
+
+/// Of `size` bytes from where the request starts, `ranges` or not, 3 MiB; then it breaks off.
+fn piece(headers: &HeaderMap, size: usize, ranges: bool) -> Response {
+    let range = headers[header::RANGE].to_str().unwrap();
+    let (start, _) = range["bytes=".len()..].split_once('-').unwrap();
+    let start = if ranges { start.parse().unwrap() } else { 0 };
+    let parts = [
+        Ok(content(start, size.min(start + 3 * MIB))),
+        Err(std::io::Error::other("broken")),
+    ];
+    let slow = futures::stream::iter(parts).then(|part| async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        part
+    });
+    let answer = Response::builder().header(header::CONTENT_LENGTH, size - start);
+    let answer = match ranges {
+        true => answer.status(StatusCode::PARTIAL_CONTENT).header(
+            header::CONTENT_RANGE,
+            format!("bytes {start}-{}/{size}", size - 1),
+        ),
+        false => answer,
+    };
+    answer.body(Body::from_stream(slow)).unwrap()
+}
+
+fn refused() -> Response {
+    let refused = Response::builder().status(StatusCode::FORBIDDEN);
+    refused.body(Body::empty()).unwrap()
+}
+
+/// What one attempt loads, the next throws away.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_servers_in_turn_one_without_ranges_end_it() {
+    let answer = |n, headers: &HeaderMap| match n % 4 {
+        1 => refused(),
+        2 => piece(headers, SIZE, false),
+        _ => piece(headers, SIZE, true),
+    };
+    let (e, _dir, id) = load_from(answer, 3).await;
+    let d = end(&e, id).await;
+    assert_eq!(d.status, status::FAILED);
+    e.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_size_each_time_ends_it() {
+    let answer = |n, headers: &HeaderMap| match n % 2 {
+        1 => refused(),
+        _ => piece(headers, SIZE + n, true),
+    };
+    let (e, _dir, id) = load_from(answer, 2).await;
+    let d = end(&e, id).await;
+    assert_eq!(d.status, status::FAILED);
+    e.shutdown().await;
 }

@@ -210,7 +210,7 @@ take-overs as connections, since some links stand only so many requests. An answ
 range than asked for is never written.
 
 A segment that fails is retried up to 3 times on its own, and the count starts over whenever a connection
-brought at least 1 MiB; the attempts of the download do the same as long as it can be continued. If the hoster refuses extra connections
+brought at least 1 MiB; the attempts of the download do the same when it gets further than before. If the hoster refuses extra connections
 (429 or 503) while another segment is loading, the refused one waits and asks again later, so the
 download continues with fewer connections. A link without a plugin that is refused while another
 download loads from the same host goes back to the queue for 15 seconds, without using up an

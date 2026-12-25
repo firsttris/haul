@@ -99,7 +99,7 @@ impl Engine {
 
     pub async fn resume(&self, ids: &[i64]) -> Result<()> {
         sqlx::query(
-            "UPDATE downloads SET status = ?, attempts = 0, retry_at = NULL, error = NULL
+            "UPDATE downloads SET status = ?, attempts = 0, furthest = 0, retry_at = NULL, error = NULL
              WHERE id IN (SELECT value FROM json_each(?)) AND status IN (?, ?)",
         )
         .bind(status::QUEUED)
