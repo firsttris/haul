@@ -25,6 +25,8 @@ BIN=/usr/local/bin/haul
 ENV_FILE=/etc/haul/haul.env
 UNIT=/etc/systemd/system/haul.service
 DATA=/var/lib/haul
+# Whether the installed version has answered since it was installed: "works" or "unchecked"
+CHECK=/etc/haul/start-check
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 warn() { printf '\033[33m%s\033[0m\n' "$*" >&2; }
@@ -51,6 +53,30 @@ fetch() {
   fi
 }
 
+# A value from the settings as systemd reads it: without blanks around it and without its quotes.
+setting() {
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$ENV_FILE" | tail -n 1 |
+    sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+
+# Whether Haul answers. Never through a proxy, and the answer has to be Haul's: another program on
+# the port may answer everything, for example with a page to log in.
+healthy() {
+  LISTEN=$(setting HAUL_LISTEN)
+  LISTEN=${LISTEN:-0.0.0.0:8080}
+  ADDRESS=${LISTEN%:*}
+  case $ADDRESS in 0.0.0.0 | "[::]") ADDRESS=127.0.0.1 ;; esac
+  HEALTH="http://$ADDRESS:${LISTEN##*:}/api/health"
+  if have curl; then
+    curl -fs --noproxy '*' -m 3 "$HEALTH" 2>/dev/null
+  else
+    # Empty variables instead of --no-proxy, which BusyBox does not know; timeout, as wget tries again
+    http_proxy='' HTTP_PROXY='' all_proxy='' ALL_PROXY='' timeout 5 wget -q -T 3 -O - "$HEALTH" 2>/dev/null
+  fi | grep -q '"status":"ok"'
+}
+# A Haul that ended shows as "activating" until systemd starts it again.
+active() { systemctl -q is-active haul; }
+
 # ---- 1. Binary --------------------------------------------------------------------------
 ASSET="haul-linux-$ARCH.tar.gz"
 if [ -n "${HAUL_VERSION:-}" ]; then
@@ -71,10 +97,19 @@ fi
 tar -xzf "$TMP/$ASSET" -C "$TMP"
 UPDATE=false
 [ -f "$BIN" ] && UPDATE=true
-# The version that works now, to go back to; one that does not run does not replace it.
-if [ "$UPDATE" = true ] && { [ ! -f "$BIN.old" ] || systemctl -q is-active haul; }; then
+# Keeps the last version that worked, to go back to. One without a check comes from an earlier
+# install.sh; one that did not answer in time may do so by now.
+works() {
+  case $(cat "$CHECK" 2>/dev/null) in
+    unchecked) active && healthy ;;
+    *) true ;;
+  esac
+}
+if [ "$UPDATE" = true ] && works; then
   cp -p "$BIN" "$BIN.old"
 fi
+mkdir -p "$(dirname "$CHECK")"
+echo unchecked >"$CHECK"
 install -m 0755 "$TMP/haul" "$BIN"
 
 # ---- 2. User, folders, settings ---------------------------------------------------------
@@ -115,8 +150,7 @@ EOF
 fi
 
 # The folders from the settings, also when they were changed there.
-dir_of() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1; }
-for dir in "$DATA" "$(dir_of HAUL_CONFIG_DIR)" "$(dir_of HAUL_TMP_DIR)" "$(dir_of HAUL_DONE_DIR)"; do
+for dir in "$DATA" "$(setting HAUL_CONFIG_DIR)" "$(setting HAUL_TMP_DIR)" "$(setting HAUL_DONE_DIR)"; do
   [ -n "$dir" ] || continue
   if [ ! -d "$dir" ]; then
     mkdir -p "$dir"
@@ -196,37 +230,34 @@ LockPersonality=yes
 [Install]
 WantedBy=multi-user.target
 EOF
-healthy() {
-  if have curl; then
-    curl -fs --noproxy '*' -m 5 -o /dev/null "$1"
-  else
-    wget -q -T 5 -O /dev/null "$1"
-  fi
-}
-# Waits until Haul answers. systemctl start says nothing about that: it succeeds even if Haul ends at once.
-wait_for_haul() {
-  LISTEN=$(dir_of HAUL_LISTEN | tr -d '"')
-  LISTEN=${LISTEN:-0.0.0.0:8080}
-  ADDRESS=${LISTEN%:*}
-  case $ADDRESS in 0.0.0.0 | "[::]") ADDRESS=127.0.0.1 ;; esac
+# systemctl start says nothing about whether Haul runs: it succeeds even if Haul ends at once.
+check_start() {
   TRIES=60
-  while [ "$TRIES" -gt 0 ]; do
-    # A crash shows as "activating" until systemd starts it again
-    systemctl -q is-active haul || return 1
-    ! healthy "http://$ADDRESS:${LISTEN##*:}/api/health" || return 0
+  while active && [ "$TRIES" -gt 0 ]; do
+    if healthy; then
+      # If another Haul has the port, that one answered and this one is about to end
+      sleep 2
+      if active; then
+        echo works >"$CHECK"
+        return
+      fi
+      break
+    fi
     TRIES=$((TRIES - 1))
     sleep 1
   done
-  return 1
-}
-check_start() {
-  wait_for_haul && return
-  journalctl -u haul -n 20 -o cat --no-pager >&2 || true
-  if [ "$UPDATE" = true ]; then
-    warn "The version before is $BIN.old. To go back, unless the new one already changed the database:"
+  LOG=$(journalctl -q -u haul -n 20 -o cat --no-pager 2>/dev/null || true)
+  [ -z "$LOG" ] || printf '%s\n' "$LOG" >&2
+  if active; then
+    warn "Haul has started but does not answer yet. After an update it may still be changing a large database:"
+    warn "give it time, and do not restart it or run this script again meanwhile."
+    die "To follow it: sudo journalctl -u haul -f"
+  fi
+  if [ -f "$BIN.old" ]; then
+    warn "The last version that worked is $BIN.old. To go back, unless the new one already changed the database:"
     warn "  sudo mv $BIN.old $BIN && sudo systemctl restart haul"
   fi
-  die "Haul does not run; its last messages are above. More: sudo journalctl -u haul"
+  die "Haul does not run.${LOG:+ Its last messages are above.} More: sudo journalctl -u haul"
 }
 # The setup code from the log of this start; empty if there is a login already.
 setup_code() {
@@ -249,7 +280,7 @@ if [ "$UPDATE" = true ]; then
 else
   systemctl enable --now haul >/dev/null 2>&1 || true
   check_start
-  PORT=$(dir_of HAUL_LISTEN | sed 's/.*://')
+  PORT=$(setting HAUL_LISTEN | sed 's/.*://')
   HOST=$(hostname -I 2>/dev/null | awk '{print $1}')
   say "Haul is running: http://${HOST:-localhost}:${PORT:-8080}"
   CODE=$(setup_code)

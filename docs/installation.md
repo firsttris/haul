@@ -161,7 +161,8 @@ curl -fsSL https://raw.githubusercontent.com/firsttris/haul/main/scripts/install
 ```
 
 The script ends with an error and Haul's last messages if Haul does not answer after the start. An
-update keeps the version before as `/usr/local/bin/haul.old` and then says how to go back to it.
+update keeps the last version that worked as `/usr/local/bin/haul.old` and says how to go back to it if
+the new one does not start.
 
 Later changes go to `/etc/haul/haul.env`, then `sudo systemctl restart haul`. Folders outside
 `/var/lib/haul` must be writable by the user `haul` (`sudo chown -R haul:haul /mnt/disk1/downloads`).
