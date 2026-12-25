@@ -5,10 +5,10 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use super::early_tests::{download, package};
-use super::engine_tests::engine_with;
-use super::extract;
 use crate::db::status;
+use crate::engine::early_tests::{download, package};
+use crate::engine::engine_tests::engine_with;
+use crate::engine::extract;
 use crate::plugins::PluginManager;
 
 const DAMAGED: &str = "film.bin             - checksum error";

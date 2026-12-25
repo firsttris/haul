@@ -38,16 +38,12 @@ mod order;
 #[cfg(test)]
 mod order_tests;
 #[cfg(test)]
-mod package_extraction_tests;
-#[cfg(test)]
 mod package_label_tests;
 pub mod package_state;
 #[cfg(test)]
 mod package_state_tests;
 #[cfg(test)]
 mod password_tests;
-#[cfg(test)]
-mod password_tries_tests;
 mod place;
 #[cfg(test)]
 mod proxy_tests;
@@ -71,8 +67,6 @@ mod script_removed_tests;
 #[cfg(test)]
 mod script_tests;
 mod segments;
-#[cfg(test)]
-mod several_archives_tests;
 mod slot;
 #[cfg(test)]
 mod slot_hold_tests;

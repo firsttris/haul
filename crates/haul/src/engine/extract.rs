@@ -4,8 +4,14 @@ mod attempt;
 mod causes;
 mod folder;
 mod manual;
+#[cfg(test)]
+mod package_extraction_tests;
+#[cfg(test)]
+mod password_tries_tests;
 mod passwords;
 mod rar;
+#[cfg(test)]
+mod several_archives_tests;
 mod staging;
 mod tools;
 mod volumes;

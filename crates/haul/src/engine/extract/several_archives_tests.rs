@@ -4,12 +4,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::early_tests::{archive, download, package, state};
-use super::engine_tests::engine_with;
-use super::script_extract_tests::seven;
-use super::{extract, Engine};
 use crate::captcha::Captchas;
 use crate::db::{self, status, Settings};
+use crate::engine::early_tests::{archive, download, package, state};
+use crate::engine::engine_tests::engine_with;
+use crate::engine::script_extract_tests::seven;
+use crate::engine::{extract, Engine};
 use crate::events::Events;
 use crate::plugins::PluginManager;
 
