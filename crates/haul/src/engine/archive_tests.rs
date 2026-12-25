@@ -9,6 +9,7 @@ use super::*;
 /// password; given lists and download passwords stay as they are.
 #[tokio::test]
 async fn one_password_serves_download_and_archive() {
+    let _path = super::extract::PATH_LOCK.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path()).await;
     let add = |password: Option<&str>, passwords: Option<&str>, download: Option<&str>| {
@@ -283,6 +284,7 @@ async fn extracted_archive_downloads_leave_the_list_when_asked() {
 /// without trying passwords or asking for one (2026-09-30: part01 of a larger set).
 #[tokio::test(flavor = "multi_thread")]
 async fn incomplete_archive_waits_or_names_the_missing_part() {
+    let _path = super::extract::PATH_LOCK.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let plugins = PluginManager::new(vec![], None);
     let captchas = Arc::new(crate::captcha::Captchas::new(Events::new()));

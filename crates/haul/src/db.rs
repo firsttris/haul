@@ -243,6 +243,8 @@ pub struct Settings {
     /// extraction (JD ExtractionConfig `isDeleteArchiveDownloadlinksAfterExtraction`, default
     /// off), apart from deleting the archives themselves.
     pub remove_archive_downloads: bool,
+    /// Take finished packages off the list after so many days (`engine/keep.rs`); 0: never.
+    pub remove_finished_days: u32,
     /// Ask for the password when none of the known ones fits (JD ExtractionConfig
     /// `isAskForUnknownPasswordsEnabled`, default on). The known ones are the package's and
     /// the archive password list (`ARCHIVE_PASSWORDS`).
@@ -287,6 +289,7 @@ impl Default for Settings {
             extract_early: false,
             delete_archives: false,
             remove_archive_downloads: false,
+            remove_finished_days: 0,
             ask_archive_password: true,
             verify_checksums: true,
             cloudflare_solver: String::new(),
@@ -343,6 +346,7 @@ impl Settings {
         self.max_parallel = self.max_parallel.clamp(1, 20);
         self.connections_per_file = self.connections_per_file.clamp(1, 16);
         self.max_retries = self.max_retries.min(50);
+        self.remove_finished_days = self.remove_finished_days.min(3650);
         // 0 would be no limit at all.
         self.slow_limit_kib = self.slow_limit_kib.max(1);
         self.slow_from = self.slow_from.min(24 * 60 - 1);

@@ -182,6 +182,7 @@ fn zip(dir: &Path, name: &str, inner: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_extracted_package_stays_also_without_its_archives() {
+    let _path = super::extract::PATH_LOCK.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path()).await;
     let mut s = e.settings();
@@ -206,6 +207,7 @@ async fn an_extracted_package_stays_also_without_its_archives() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_partly_extracted_package_stays() {
+    let _path = super::extract::PATH_LOCK.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path()).await;
     let pkg = finished(&e, &["a.zip", "b.part1.rar", "b.part3.rar"]).await;

@@ -101,13 +101,7 @@ impl Engine {
         volumes: &[String],
         package: Option<&db::Package>,
     ) {
-        let marked = sqlx::query("UPDATE packages SET extracted = 1 WHERE id = ?")
-            .bind(package.map(|p| p.id))
-            .execute(&self.db)
-            .await;
-        if let Err(e) = marked {
-            tracing::warn!("extract: {e}");
-        }
+        self.note_extracted(package.map(|p| p.id)).await;
         let settings = self.extraction_settings(package);
         if settings.delete_archives {
             for name in volumes {
