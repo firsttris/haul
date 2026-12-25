@@ -19,7 +19,8 @@ const LIST_TIME: Duration = Duration::from_secs(60);
 /// A larger file would take as long as the archive itself.
 const SMALL: u64 = 16 << 20;
 
-/// Empty where the archive does not tell, e.g. because its names are encrypted.
+/// Empty where the archive does not tell, e.g. because its names are encrypted, or where its list
+/// cannot be trusted.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Contents {
     size: Option<u64>,
@@ -32,8 +33,11 @@ pub(super) struct Contents {
 /// Reads the list of 7-Zip (`l -slt`) or unrar (`lt`) line by line.
 #[derive(Default)]
 struct List {
-    /// Past the header, where a comment can say anything.
+    /// Past the header.
     files: bool,
+    /// The archive or a file in it has a comment. It can look like the list, so nothing is
+    /// believed.
+    comment: bool,
     solid: bool,
     name: String,
     /// By name: unrar lists a file once per volume it is in.
@@ -47,10 +51,13 @@ impl List {
     fn line(&mut self, line: &str) {
         let line = line.trim();
         if !self.files {
+            self.comment |= line.starts_with("Comment =") || line == "Archive comment:";
             self.solid |= line == "Solid = +";
             self.files = line == "----------" || line.starts_with("Details: ");
             return;
         }
+        // unrar shows it again for each volume; 7-Zip puts one of several lines in braces.
+        self.comment |= line == "Archive comment:" || line == "{";
         if let Some((key, value)) = line.split_once(" = ").or_else(|| line.split_once(": ")) {
             match key {
                 "Path" | "Name" => {
@@ -62,6 +69,7 @@ impl List {
                     self.size = value.parse().unwrap_or(0);
                     self.sizes.insert(self.name.clone(), self.size);
                 }
+                "Comment" if line.contains(" = ") => self.comment = true,
                 "Encrypted" => self.encrypted = value == "+",
                 "Method" if value.starts_with("Copy") => self.stored(),
                 _ => {}
@@ -77,8 +85,12 @@ impl List {
     }
 
     fn contents(self) -> Contents {
+        if self.comment {
+            return Contents::default();
+        }
+        let sum = |sum: u64, size: &u64| sum.saturating_add(*size);
         Contents {
-            size: (!self.sizes.is_empty()).then(|| self.sizes.values().sum()),
+            size: (!self.sizes.is_empty()).then(|| self.sizes.values().fold(0, sum)),
             sample: self.sample.map(|(_, name)| name),
         }
     }
@@ -123,7 +135,7 @@ pub(super) async fn contents(archive: &Path) -> Contents {
 impl Engine {
     /// An archive that does not fit is not begun; a smaller one after it may still fit.
     pub(super) async fn fits_into(&self, dir: &Path, contents: &Contents) -> Result<(), Failed> {
-        let (Some(needed), Some(free)) = (contents.size, self.usable_in(dir).await) else {
+        let (Some(needed), Some(free)) = (contents.size, self.free_in(dir).await) else {
             return Ok(());
         };
         if needed <= free {
@@ -179,16 +191,52 @@ mod tests {
         }
     }
 
-    /// unrar 6.11 and 7.00: a comment in front, a file in two volumes.
+    /// 7-Zip 23.01 on a ZIP: what a comment holds is not the list, also of a file in it.
+    #[test]
+    fn a_list_with_a_comment_is_not_believed() {
+        let list = |archive: &str, file: &str| {
+            read(&format!(
+                "--\nPath = a.zip\nType = zip\n{archive}\n----------\nPath = film.txt\n\
+                 Size = 5\nEncrypted = -\nComment = {file}\nMethod = Store\n"
+            ))
+        };
+        assert_eq!(list("", "").size, Some(5));
+        let several = "\n{\nRelease\n----------\nPath = x\nSize = 99\n}\n";
+        assert_eq!(
+            list(&format!("Comment = {several}"), ""),
+            Contents::default()
+        );
+        assert_eq!(list("Comment = Release\n", ""), Contents::default());
+        assert_eq!(list("", several), Contents::default());
+        assert_eq!(list("", "Size = 99"), Contents::default());
+    }
+
+    #[test]
+    fn sizes_past_any_disk_do_not_overflow() {
+        let max = u64::MAX;
+        let text = format!("----------\nPath = a\nSize = {max}\n\nPath = b\nSize = {max}\n");
+        assert_eq!(read(&text).size, Some(max));
+    }
+
+    /// unrar 6.11 and 7.00: a file in two volumes, a comment in front.
     #[test]
     fn list_of_unrar() {
         let file = "        Name: film.bin\n        Type: File\n        Size: 200000\n Packed size: 99000\n";
         let text = format!(
-            "UNRAR 7.00 freeware\n\nArchive comment:\nName: x\nSize: 999999999999\n\nArchive: a.part1.rar\n\
+            "UNRAR 7.00 freeware\n\nArchive: a.part1.rar\n\
              Details: RAR 5, volume\n\n{file}\nArchive: a.part2.rar\nDetails: RAR 5, volume\n\n{file}\n\
                      Name: small.nfo\n        Size: 3\n"
         );
         assert_eq!(read(&text).size, Some(200_003));
+        let comment =
+            "\nArchive comment:\nDetails: x\nName: x\nSize: 999999999999\n\nArchive: a.part";
+        for volume in ["1", "2"] {
+            let text = text.replace(
+                &format!("\nArchive: a.part{volume}"),
+                &format!("{comment}{volume}"),
+            );
+            assert_eq!(read(&text), Contents::default());
+        }
         assert_eq!(read("Incorrect password for hp.rar\n"), Contents::default());
     }
 }

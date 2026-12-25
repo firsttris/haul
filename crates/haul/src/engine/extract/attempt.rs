@@ -53,7 +53,7 @@ pub(super) struct Opened {
 }
 
 /// Off the async runtime: removing a large extraction takes a while.
-async fn remove(dir: &Path) {
+pub(super) async fn remove(dir: &Path) {
     let dir = dir.to_path_buf();
     let _ = tokio::task::spawn_blocking(move || std::fs::remove_dir_all(dir)).await;
 }

@@ -6,9 +6,10 @@ use std::sync::LazyLock;
 use anyhow::Result;
 use regex::Regex;
 
-use super::attempt::{extract_one, Failed, Opened};
+use super::attempt::{extract_one, remove, Failed, Opened};
 use super::contents::{contents, Contents};
 use super::queue::Job;
+use super::staging::staging_dir;
 use crate::db;
 use crate::engine::Engine;
 use crate::events::Topic;
@@ -140,6 +141,8 @@ impl Engine {
     ) -> Result<Vec<String>, Failed> {
         let archive = dir.join(file);
         let contents = attempts.look_into(&archive).await?;
+        // What a killed Haul left of this archive would take its room.
+        remove(&staging_dir(&archive, dir)).await;
         self.fits_into(dir, &contents).await?;
         let mut known = candidates(package_passwords, file, &self.archive_passwords().await);
         prefer_success(&mut known, attempts.last_success.as_deref());

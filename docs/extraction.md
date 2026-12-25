@@ -45,8 +45,9 @@ that waits for you to enter its password lets the others pass.
 
 Before an archive is extracted, Haul adds up the sizes of the files in it. If they do not fit on the disk,
 nothing is extracted and the package says how much is needed and how much is free; a smaller archive of
-the package is still extracted. This needs a readable list: an archive whose file names are encrypted is
-simply tried.
+the package is still extracted. What an extraction left behind when Haul was killed is removed first. This
+needs a list that can be trusted: an archive whose file names are encrypted, or one with a comment, which can
+look like a part of the list, is simply tried.
 
 ## Incomplete archives
 
