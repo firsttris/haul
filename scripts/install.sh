@@ -25,7 +25,8 @@ BIN=/usr/local/bin/haul
 ENV_FILE=/etc/haul/haul.env
 UNIT=/etc/systemd/system/haul.service
 DATA=/var/lib/haul
-# Whether the installed version has answered since it was installed: "works" or "unchecked"
+# How far the installed version got: "installed" (its file is there, the old one may still run),
+# "unchecked" (started, no answer yet) or "works" (it answered)
 CHECK=/etc/haul/start-check
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
@@ -55,7 +56,7 @@ fetch() {
 
 # A value from the settings as systemd reads it: without blanks around it and without its quotes.
 setting() {
-  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$ENV_FILE" | tail -n 1 |
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$ENV_FILE" 2>/dev/null | tail -n 1 |
     sed -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
 }
 
@@ -69,8 +70,11 @@ healthy() {
   HEALTH="http://$ADDRESS:${LISTEN##*:}/api/health"
   if have curl; then
     curl -fs --noproxy '*' -m 3 "$HEALTH" 2>/dev/null
+  elif wget --help 2>&1 | grep -q -e --no-proxy; then
+    # timeout, as wget tries again
+    timeout 5 wget --no-proxy -q -T 3 -O - "$HEALTH" 2>/dev/null
   else
-    # Empty variables instead of --no-proxy, which BusyBox does not know; timeout, as wget tries again
+    # BusyBox, which only knows the variables
     http_proxy='' HTTP_PROXY='' all_proxy='' ALL_PROXY='' timeout 5 wget -q -T 3 -O - "$HEALTH" 2>/dev/null
   fi | grep -q '"status":"ok"'
 }
@@ -98,9 +102,10 @@ tar -xzf "$TMP/$ASSET" -C "$TMP"
 UPDATE=false
 [ -f "$BIN" ] && UPDATE=true
 # Keeps the last version that worked, to go back to. One without a check comes from an earlier
-# install.sh; one that did not answer in time may do so by now.
+# install.sh or was gone back to; one that did not answer in time may do so by now.
 works() {
   case $(cat "$CHECK" 2>/dev/null) in
+    installed) false ;;
     unchecked) active && healthy ;;
     *) true ;;
   esac
@@ -109,7 +114,7 @@ if [ "$UPDATE" = true ] && works; then
   cp -p "$BIN" "$BIN.old"
 fi
 mkdir -p "$(dirname "$CHECK")"
-echo unchecked >"$CHECK"
+echo installed >"$CHECK"
 install -m 0755 "$TMP/haul" "$BIN"
 
 # ---- 2. User, folders, settings ---------------------------------------------------------
@@ -232,6 +237,7 @@ WantedBy=multi-user.target
 EOF
 # systemctl start says nothing about whether Haul runs: it succeeds even if Haul ends at once.
 check_start() {
+  echo unchecked >"$CHECK"
   TRIES=60
   while active && [ "$TRIES" -gt 0 ]; do
     if healthy; then
@@ -255,7 +261,7 @@ check_start() {
   fi
   if [ -f "$BIN.old" ]; then
     warn "The last version that worked is $BIN.old. To go back, unless the new one already changed the database:"
-    warn "  sudo mv $BIN.old $BIN && sudo systemctl restart haul"
+    warn "  sudo mv $BIN.old $BIN && sudo rm -f $CHECK && sudo systemctl restart haul"
   fi
   die "Haul does not run.${LOG:+ Its last messages are above.} More: sudo journalctl -u haul"
 }

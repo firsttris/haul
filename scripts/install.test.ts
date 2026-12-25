@@ -14,8 +14,9 @@ const program = (path: string, text: string) => writeFileSync(path, `#!/bin/sh\n
 /** What a version does once it is started: `dies` ends a moment after systemd called it active. */
 type Behaviour = 'works' | 'silent' | 'crashes' | 'dies';
 
-/** A machine without Haul, and what happens on it. `curl: false`: as if only wget were there, the real one for the question whether Haul answers. */
-const machine = ({ curl = true } = {}) => {
+/** A machine without Haul, and what happens on it. `curl: false`: as if only wget were there, the real one for the question whether Haul answers;
+ * `busybox`: it does not know --no-proxy. */
+const machine = ({ curl = true, busybox = false } = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'haul-install-'));
   roots.push(root);
   const bin = join(root, 'stand-ins');
@@ -25,6 +26,7 @@ const machine = ({ curl = true } = {}) => {
   for (const dir of [bin, release]) mkdirSync(dir);
   program(join(bin, 'id'), 'echo 0');
   program(join(bin, 'chown'), '');
+  program(join(bin, 'sudo'), 'exec "$@"');
   program(join(bin, 'sleep'), '');
   program(
     join(bin, 'systemctl'),
@@ -50,7 +52,8 @@ case "$*" in
 esac`,
     );
   } else {
-    program(join(bin, 'wget'), `${last}\ncase "$*" in */api/health*) exec ${Bun.which('wget')} "$@" ;; esac\n${download}`);
+    const refuses = busybox ? `case "$*" in *--no-proxy*) exit 1 ;; *--help*) echo '-Y Use proxy'; exit ;; esac\n` : '';
+    program(join(bin, 'wget'), `${refuses}${last}\ncase "$*" in */api/health*|*--help*) exec ${Bun.which('wget')} "$@" ;; esac\n${download}`);
   }
   const text = readFileSync(join(import.meta.dir, 'install.sh'), 'utf8');
   // Three tries instead of a minute
@@ -89,6 +92,14 @@ esac`,
     set: (line: string) => appendFileSync(join(root, 'etc/haul/haul.env'), `${line}\n`),
     /** As install.sh left it before it checked the start. */
     installedByAnOlderScript: () => rmSync(join(root, 'etc/haul/start-check')),
+    /** The next installation stops after it replaced the file, before the restart. */
+    breakOff: (now: boolean) => program(join(bin, 'chown'), now ? 'exit 1' : ''),
+    /** Runs the command that `install` printed to go back. */
+    goBack: (err: string) => {
+      const command = err.split('\n').find((line) => line.includes('sudo mv'));
+      const clean = Bun.stripANSI(command ?? 'exit 9');
+      return Bun.spawnSync(['/bin/sh', '-c', clean], { env: { PATH: `${bin}:${process.env.PATH}` } }).exitCode;
+    },
     withoutJournal: () => program(join(bin, 'journalctl'), 'exit 1'),
   };
 };
@@ -112,11 +123,24 @@ for (const value of [`'0.0.0.0:9000'`, `"0.0.0.0:9000"`, ` 0.0.0.0:9000`, `0.0.0
   });
 }
 
-test('wget asks Haul itself, not a proxy', async () => {
+for (const [name, options] of Object.entries({ wget: { curl: false }, 'BusyBox wget': { curl: false, busybox: true } })) {
+  test(`${name} asks Haul itself, not a proxy`, async () => {
+    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json({ status: 'ok' }) });
+    const dead = 'http://127.0.0.1:1';
+    const proxies = { http_proxy: dead, HTTP_PROXY: dead, all_proxy: dead, ALL_PROXY: dead };
+    const result = await machine(options).install('1.0.0', 'works', { HAUL_PORT: String(server.port), ...proxies });
+    await server.stop(true);
+    expect(result).toMatchObject(works);
+  });
+}
+
+test('wget asks no proxy of its settings file either', async () => {
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json({ status: 'ok' }) });
-  const dead = 'http://127.0.0.1:1';
-  const proxies = { http_proxy: dead, HTTP_PROXY: dead, all_proxy: dead, ALL_PROXY: dead };
-  const result = await machine({ curl: false }).install('1.0.0', 'works', { HAUL_PORT: String(server.port), ...proxies });
+  const dir = mkdtempSync(join(tmpdir(), 'haul-install-'));
+  roots.push(dir);
+  const WGETRC = join(dir, 'wgetrc');
+  writeFileSync(WGETRC, 'use_proxy = on\nhttp_proxy = http://127.0.0.1:1\n');
+  const result = await machine({ curl: false }).install('1.0.0', 'works', { HAUL_PORT: String(server.port), WGETRC });
   await server.stop(true);
   expect(result).toMatchObject(works);
 });
@@ -146,6 +170,12 @@ for (const answer of ['{"status":"ok"}', '<html>Login</html>']) {
     expect(code).toBe(1);
   });
 }
+
+test('a page of another service is not the answer of a Haul that runs', async () => {
+  const { code, out } = await machine().install('1.0.0', 'silent', { OTHER: '<html>Login</html>' });
+  expect(out).not.toContain('Haul is running');
+  expect(code).toBe(1);
+});
 
 test('a Haul that runs but does not answer yet is left alone', async () => {
   const { install } = machine();
@@ -212,4 +242,34 @@ test('the version an older install.sh put there is kept, also when it is stopped
   stop();
   await install('1.1.0', 'crashes');
   expect(installed('haul.old')).toBe('haul 1.0.0');
+});
+
+test('a file that was never started does not replace the version that worked', async () => {
+  const { install, installed, breakOff } = machine();
+  await install('1.0.0');
+  breakOff(true);
+  expect((await install('1.1.0')).code).toBe(1);
+  breakOff(false);
+  // 1.0.0 is still running and answers, but the file is 1.1.0 by now
+  await install('1.2.0', 'crashes');
+  expect(installed('haul.old')).toBe('haul 1.0.0');
+});
+
+test('the version someone went back to is kept at the next update', async () => {
+  const { install, installed, goBack, stop } = machine();
+  await install('1.0.0');
+  const { err } = await install('1.1.0', 'crashes');
+  expect(goBack(err)).toBe(0);
+  expect(installed('haul')).toBe('haul 1.0.0');
+  stop();
+  await install('1.2.0', 'crashes');
+  expect(installed('haul.old')).toBe('haul 1.0.0');
+});
+
+test('a first installation that broke off before the settings is finished by the next one', async () => {
+  const { install, breakOff } = machine();
+  breakOff(true);
+  await install('1.0.0');
+  breakOff(false);
+  expect(await install('1.0.0')).toMatchObject(works);
 });
