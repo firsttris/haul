@@ -235,6 +235,20 @@ fn aes_decrypt(raw: &str) -> Result<String> {
 /// Largest captcha picture taken; real ones are a few KB.
 const MAX_CAPTCHA_IMAGE: usize = 1024 * 1024;
 
+/// The error of a failed request with its host instead of its address: that can hold a password
+/// or key, and the text is shown, logged and given to scripts.
+pub(crate) fn hide_address(e: reqwest::Error) -> anyhow::Error {
+    let host = e.url().and_then(|url| {
+        let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
+        Some(format!("{}{port}", url.host_str()?))
+    });
+    let e = anyhow::Error::from(e.without_url());
+    match host {
+        Some(host) => e.context(host),
+        None => e,
+    }
+}
+
 /// Loads an image captcha through the plugin's client (its cookie jar) as a `data:` URL.
 async fn fetch_image(
     clients: &HttpClients,
@@ -250,7 +264,7 @@ async fn fetch_image(
     for (k, v) in &req.headers {
         rb = rb.header(k, v);
     }
-    let mut resp = rb.send().await?;
+    let mut resp = rb.send().await.map_err(hide_address)?;
     if !resp.status().is_success() {
         return Err(anyhow!("HTTP {}", resp.status()));
     }
@@ -260,7 +274,7 @@ async fn fetch_image(
         .and_then(|v| v.to_str().ok())
         .map(|v| v.split(';').next().unwrap_or("").trim().to_lowercase());
     let mut bytes = Vec::new();
-    while let Some(chunk) = resp.chunk().await? {
+    while let Some(chunk) = resp.chunk().await.map_err(hide_address)? {
         bytes.extend_from_slice(&chunk);
         if bytes.len() > MAX_CAPTCHA_IMAGE {
             return Err(anyhow!("too big (over {MAX_CAPTCHA_IMAGE} bytes)"));
@@ -346,7 +360,7 @@ async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
                     proxy = proxy.name
                 )));
             }
-            return Err(e.into());
+            return Err(hide_address(e));
         }
     };
     let status = resp.status().as_u16();
@@ -376,7 +390,7 @@ async fn do_http(clients: &HttpClients, raw: &str) -> Result<HttpResp> {
         });
     }
     let mut body = Vec::new();
-    while let Some(chunk) = resp.chunk().await? {
+    while let Some(chunk) = resp.chunk().await.map_err(hide_address)? {
         body.extend_from_slice(&chunk);
         if body.len() > MAX_BODY {
             return Err(anyhow!("response body larger than {MAX_BODY} bytes"));

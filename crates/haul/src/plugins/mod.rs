@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod address_tests;
 mod crypto;
 pub mod host;
 #[cfg(test)]
