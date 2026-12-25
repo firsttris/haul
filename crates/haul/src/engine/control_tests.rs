@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
 use super::super::engine_tests::{engine, range_server, wait_for};
+use super::super::worker::{finish_file, Failure};
 use super::super::{Active, AddLinks, HosterRoute};
 use super::*;
 
@@ -242,12 +243,48 @@ async fn a_deleted_download_does_not_reach_its_folder() {
     let part = e.tmp_path(1);
     std::fs::create_dir_all(part.parent().unwrap()).unwrap();
     std::fs::write(&part, "a").unwrap();
-    let ended = super::super::worker::finish_file(&e, &d, pkg, &part, "a".into(), 1).await;
-    assert!(matches!(
-        ended,
-        Err(super::super::worker::Failure::Cancelled)
-    ));
+    let cancel = CancellationToken::new();
+    let ended = finish_file(&e, &d, pkg, &part, "a".into(), 1, &cancel).await;
+    assert!(matches!(ended, Err(Failure::Cancelled)));
     assert!(!dir.path().join("done/P/a").exists());
+    e.shutdown().await;
+}
+
+/// Pausing or deleting must not wait for a large file on its way to another disk.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_ends_when_it_is_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let shm = tempfile::tempdir_in("/dev/shm").unwrap();
+    let e = engine(dir.path()).await;
+    let insert = "INSERT INTO packages(id, name, target_dir, created_at) VALUES (1, 'P', 'P', 0);
+         INSERT INTO downloads(id, package_id, url, status, name, created_at)
+         VALUES (1, 1, 'http://x.test/1', 'paused', 'a', 0)";
+    sqlx::raw_sql(insert).execute(&e.db).await.unwrap();
+    let d = db::get_download(&e.db, 1).await.unwrap().unwrap();
+    let pkg = db::get_package(&e.db, 1).await.unwrap().unwrap();
+    // The copy lasts until somebody writes to the pipe.
+    let pipe = shm.path().join("a");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let cancel = CancellationToken::new();
+    let copy = finish_file(&e, &d, pkg, &pipe, "a".into(), 1, &cancel);
+    let stop = async {
+        while std::fs::read_dir(dir.path().join("done/P")).map_or(0, |d| d.count()) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        cancel.cancel();
+    };
+    let stopped = async { tokio::join!(copy, stop).0 };
+    let stopped = tokio::time::timeout(Duration::from_secs(5), stopped).await;
+    // Lets the thread that copies end; it may already do so while this writes.
+    let _ = std::fs::write(&pipe, "a");
+    let ended = stopped.expect("it goes on");
+    assert!(matches!(ended, Err(Failure::Cancelled)), "{ended:?}");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let left = std::fs::read_dir(dir.path().join("done/P")).unwrap();
+    assert_eq!(left.count(), 0);
+    assert!(pipe.exists(), "to be moved once it is resumed");
     e.shutdown().await;
 }
 
@@ -274,7 +311,7 @@ async fn deleting_leaves_no_empty_folder() {
     let (gone, cancel) = stuck(&e, 1);
     let copy = tokio::spawn({
         let (e, pipe) = (e.clone(), pipe.clone());
-        async move { super::super::worker::finish_file(&e, &d, pkg, &pipe, "a".into(), 1).await }
+        async move { finish_file(&e, &d, pkg, &pipe, "a".into(), 1, &Default::default()).await }
     });
     let folder = dir.path().join("done/Films/P/CD1");
     while !folder.join(".haul-move-1").exists() {
@@ -305,4 +342,53 @@ async fn deleting_leaves_no_empty_folder() {
     assert!(!dir.path().join("done/Films/P").exists());
     assert!(dir.path().join("done/Films").exists(), "not the package's");
     e.shutdown().await;
+}
+
+/// The server was killed while a delete waited for its workers.
+#[tokio::test]
+async fn files_of_deleted_downloads_go_at_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = crate::auth::tests::app_from(dir.path(), |_| {}).await;
+    let e = app.engine.clone();
+    let insert = "INSERT INTO packages(id, name, target_dir, created_at) VALUES (1, 'P', 'P', 0);
+         INSERT INTO downloads(id, package_id, url, status, name, size, bytes_done, created_at)
+         VALUES (1, 1, 'http://x.test/1', 'paused', 'a', 9, 9, 0),
+                (2, 1, 'http://x.test/2', 'paused', 'b', 9, 9, 0),
+                (9, 1, 'http://x.test/9', 'finished', 'c', 9, 9, 0);
+         DELETE FROM downloads WHERE id = 9";
+    sqlx::raw_sql(insert).execute(&e.db).await.unwrap();
+    let (tmp, folder) = (e.cfg.tmp_dir.clone(), dir.path().join("done/P"));
+    std::fs::create_dir_all(tmp.join("2.video")).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    // 9: this database had one, but the part belongs to another Haul that uses the folder too.
+    let others = [
+        tmp.join("1.part"),
+        tmp.join("9.part"),
+        folder.join(".haul-move-1"),
+    ];
+    let own = [tmp.join("2.part"), folder.join(".haul-move-2")];
+    for file in others.iter().chain(&own) {
+        std::fs::write(file, "x").unwrap();
+    }
+    let (_gone, cancel) = stuck(&e, 2);
+    let deleting = tokio::spawn({
+        let e = e.clone();
+        async move { e.delete(&[2]).await }
+    });
+    cancel.cancelled().await;
+    deleting.abort();
+    let _ = deleting.await;
+    assert!(own.iter().all(|file| file.exists()));
+
+    e.remove_left_parts().await.unwrap();
+    assert!(!own.iter().any(|file| file.exists()));
+    assert!(!tmp.join("2.video").exists());
+    assert!(others.iter().all(|file| file.exists()));
+    // Once is enough, after an ordinary delete too.
+    e.delete(&[1]).await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM deleted_parts")
+        .fetch_one(&e.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }
