@@ -250,3 +250,59 @@ async fn a_deleted_download_does_not_reach_its_folder() {
     assert!(!dir.path().join("done/P/a").exists());
     e.shutdown().await;
 }
+
+/// The file arrives in its folder in the moment in which it is deleted: with it, the folders made
+/// for it go again.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_leaves_no_empty_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let shm = tempfile::tempdir_in("/dev/shm").unwrap();
+    let e = engine(dir.path()).await;
+    let insert = "INSERT INTO packages(id, name, target_dir, created_at) VALUES (1, 'P', 'Films/P', 0);
+         INSERT INTO downloads(id, package_id, url, status, name, subdir, size, bytes_done, created_at)
+         VALUES (1, 1, 'http://x.test/1', 'downloading', 'a', 'CD1', 1, 1, 0),
+                (2, 1, 'http://x.test/2', 'paused', 'b', 'CD2', 9, 0, 0)";
+    sqlx::raw_sql(insert).execute(&e.db).await.unwrap();
+    std::fs::create_dir_all(dir.path().join("done/Films/P/CD2")).unwrap();
+    let d = db::get_download(&e.db, 1).await.unwrap().unwrap();
+    let pkg = db::get_package(&e.db, 1).await.unwrap().unwrap();
+    // The copy lasts until somebody writes to the pipe.
+    let pipe = shm.path().join("a");
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    let (gone, cancel) = stuck(&e, 1);
+    let copy = tokio::spawn({
+        let (e, pipe) = (e.clone(), pipe.clone());
+        async move { super::super::worker::finish_file(&e, &d, pkg, &pipe, "a".into(), 1).await }
+    });
+    let folder = dir.path().join("done/Films/P/CD1");
+    while !folder.join(".haul-move-1").exists() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let deleting = tokio::spawn({
+        let e = e.clone();
+        async move { e.delete(&[1]).await }
+    });
+    cancel.cancelled().await;
+    std::fs::write(&pipe, "a").unwrap();
+    copy.await.unwrap().unwrap_err();
+    e.active.lock().unwrap().remove(&1);
+    gone.send(true).unwrap();
+    deleting.await.unwrap().unwrap();
+    assert!(!folder.exists());
+    assert!(
+        dir.path().join("done/Films/P/CD2").exists(),
+        "not made for it"
+    );
+    std::fs::remove_dir(dir.path().join("done/Films/P/CD2")).unwrap();
+    // What was loaded, and never got as far as its folder.
+    sqlx::raw_sql("UPDATE downloads SET bytes_done = 9")
+        .execute(&e.db)
+        .await
+        .unwrap();
+    e.delete(&[2]).await.unwrap();
+    assert!(!dir.path().join("done/Films/P").exists());
+    assert!(dir.path().join("done/Films").exists(), "not the package's");
+    e.shutdown().await;
+}
