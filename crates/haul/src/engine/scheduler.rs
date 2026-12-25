@@ -210,12 +210,14 @@ impl Engine {
         let (c, p) = (cancel.clone(), progress.clone());
         // Started while `active` is locked: the task's own removal waits for the entry.
         let task = tokio::spawn(async move {
-            worker::run(&this, id, &c, &p).await;
+            let ended = worker::run(&this, id, &c, &p).await;
             this.forget_worker(id, &p);
             let _ = tx.send(true);
             this.events.changed(Topic::Downloads);
             this.wake.notify_one();
-            this.queue_finished_script_event().await;
+            if ended {
+                this.queue_finished_script_event().await;
+            }
         });
         active.insert(
             id,

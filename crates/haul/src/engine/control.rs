@@ -160,13 +160,16 @@ impl Engine {
         for d in gone.iter().filter(|d| d.status != status::FINISHED) {
             let _ = tokio::fs::remove_file(self.tmp_path(d.id)).await;
             video::remove_work(self, d.id).await;
-            // What was copied into the package folder before the server stopped.
-            if let Some(pkg) = packages.iter().find(|p| p.id == d.package_id) {
-                if d.bytes_done > 0 {
-                    let copy = place::partial(&self.download_dir(pkg, d), d.id);
-                    let _ = tokio::fs::remove_file(copy).await;
-                }
+            // It may have been on its way into the package folder: now, or when the server stopped.
+            let pkg = packages.iter().find(|p| p.id == d.package_id);
+            if let Some(pkg) = pkg.filter(|_| d.bytes_done > 0) {
+                let copy = place::partial(&self.download_dir(pkg, d), d.id);
+                let _ = tokio::fs::remove_file(&copy).await;
+                self.remove_empty_folders(pkg, &[&copy]).await;
             }
+        }
+        if gone.iter().any(|d| d.status != status::FINISHED) {
+            self.end_queue_quietly().await;
         }
         self.events.changed(Topic::Downloads);
         Ok(())

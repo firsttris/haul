@@ -238,13 +238,26 @@ impl Engine {
     /// everything must not look like the end (a script that shuts the machine down would run).
     /// So does a crawling link: its files are about to be queued.
     pub(crate) async fn queue_finished_script_event(&self) {
+        if self.queue_ends().await {
+            self.script_event(Payload::queue(Event::QueueFinished, &self.done_dir()));
+        }
+    }
+
+    /// The same after downloads were deleted, but nobody is told: a script that shuts the machine
+    /// down must not run because of a wrong link.
+    pub(crate) async fn end_queue_quietly(&self) {
+        self.queue_ends().await;
+    }
+
+    /// Whether the queue was busy and is done now; the next download starts it anew.
+    async fn queue_ends(&self) -> bool {
         let state = &self.script_state;
         if !state.queue_busy.load(Ordering::SeqCst)
             || self.active_count() > 0
             || state.completing.load(Ordering::SeqCst) > 0
             || self.extraction_running()
         {
-            return;
+            return false;
         }
         let open: Result<i64, _> = sqlx::query_scalar(
             "SELECT COUNT(*) FROM downloads d WHERE d.status IN (?, ?, ?, ?)
@@ -258,8 +271,6 @@ impl Engine {
         .bind(status::CRAWLING)
         .fetch_one(&self.db)
         .await;
-        if open.is_ok_and(|n| n == 0) && state.queue_busy.swap(false, Ordering::SeqCst) {
-            self.script_event(Payload::queue(Event::QueueFinished, &self.done_dir()));
-        }
+        open.is_ok_and(|n| n == 0) && state.queue_busy.swap(false, Ordering::SeqCst)
     }
 }

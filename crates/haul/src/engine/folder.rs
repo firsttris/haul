@@ -82,7 +82,8 @@ impl Engine {
             .bind(id)
             .execute(&self.db)
             .await?;
-        self.remove_empty_folders(&old, &files).await;
+        let from: Vec<&Path> = files.iter().map(|f| f.from.as_path()).collect();
+        self.remove_empty_folders(&old, &from).await;
         self.events.changed(Topic::Downloads);
         self.events.changed(Topic::Files);
         Ok(())
@@ -151,11 +152,11 @@ impl Engine {
     }
 
     /// The folders the files came from, if nothing else is in them; never the done folder.
-    async fn remove_empty_folders(&self, old: &Package, files: &[OwnFile]) {
-        let (root, base) = (self.done_dir(), self.package_dir(old));
+    pub(super) async fn remove_empty_folders(&self, package: &Package, files: &[&Path]) {
+        let (root, base) = (self.done_dir(), self.package_dir(package));
         let mut dirs: Vec<&Path> = files
             .iter()
-            .flat_map(|f| f.from.ancestors().skip(1))
+            .flat_map(|f| f.ancestors().skip(1))
             .filter(|dir| dir.starts_with(&base) && *dir != root)
             .collect();
         dirs.sort_by_key(|dir| std::cmp::Reverse(dir.components().count()));
