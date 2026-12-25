@@ -1,7 +1,7 @@
 import { expect, describe as group, it } from 'vitest';
 import type { Captcha, Download } from '../api';
 import * as m from '../paraglide/messages';
-import { describe, diskFull, waitingByLink } from './status';
+import { countsDown, describe, diskFull, waitingByLink } from './status';
 
 const done = { status: 'downloading', hashType: 'sha256', size: 100, bytesDone: 100, error: null, retryAt: null } as unknown as Download;
 
@@ -52,5 +52,21 @@ group('a full disk', () => {
 
   it('is no longer told once they load', () => {
     expect(diskFull([{ ...waiting, status: 'downloading' }])).toBeNull();
+  });
+});
+
+group('the time to the next try', () => {
+  const waiting = { status: 'queued', error: null, retryAt: 60_000 } as unknown as Download;
+
+  it('goes down, until the try is due', () => {
+    expect(describe(waiting, undefined, undefined, 0).label).toBe(m.status_retryIn({ time: '1:00' }));
+    expect(describe(waiting, undefined, undefined, 1000).label).toBe(m.status_retryIn({ time: '0:59' }));
+    expect([0, 59_999, 60_000].map((now) => countsDown(waiting, now))).toEqual([true, true, false]);
+  });
+
+  it('is not told for what waits for something else', () => {
+    const noRoom = '\u0002["server_download_noRoom",{}]\u0003';
+    expect(countsDown({ ...waiting, error: noRoom }, 0)).toBe(false);
+    expect(countsDown({ ...waiting, status: 'paused' }, 0)).toBe(false);
   });
 });

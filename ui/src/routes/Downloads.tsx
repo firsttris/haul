@@ -1,17 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import {
-  createColumnHelper,
-  createExpandedRowModel,
-  type ExpandedState,
-  flexRender,
-  rowExpandingFeature,
-  tableFeatures,
-  useTable,
-} from '@tanstack/react-table';
+import { createColumnHelper, createExpandedRowModel, flexRender, rowExpandingFeature, tableFeatures, useTable } from '@tanstack/react-table';
 import { useMemo, useRef, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
+import { drawCell } from '../components/cell';
+import { expandedRows, toggled } from '../components/collapsed';
 import { EditPackage } from '../components/EditPackage';
 import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
@@ -22,6 +16,7 @@ import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
 import { Select } from '../components/Select';
 import { SpeedTotal, useSpeedSwitch } from '../components/SpeedTotal';
 import { StatCards } from '../components/StatCards';
+import { StatusCell } from '../components/StatusCell';
 import { describe, diskFull, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { VirtualRows } from '../components/VirtualRows';
 import { bytes, duration, percent, speed } from '../format';
@@ -59,7 +54,8 @@ export function DownloadsPage() {
   const [origin, setOrigin] = useState(ANY_ORIGIN);
   const [editing, setEditing] = useState<Package | null>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState<ExpandedState>(true);
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const expanded = useMemo(() => expandedRows(packages, collapsed), [packages, collapsed]);
 
   const action = useMutation({ mutationFn: ({ path, body }: { path: string; body?: unknown }) => post(path, body) });
   const remove = useMutation({ mutationFn: (path: string) => api(path, { method: 'DELETE' }) });
@@ -169,18 +165,7 @@ export function DownloadsPage() {
       col.display({
         id: 'status',
         header: m.common_status(),
-        cell: ({ row }) => {
-          if (row.original.kind !== 'dl') return null;
-          const s = describe(row.original.d, captchaLinks, live.items.get(row.original.d.id));
-          // Its reason has a line of its own below
-          const label = row.original.d.status === 'failed' ? m.status_error() : s.label;
-          return (
-            <div className="status" style={{ color: toneColor[s.tone].color }} title={localize(row.original.d.error) ?? s.label}>
-              <span className="dot" style={{ background: toneColor[s.tone].color }} />
-              <span>{label}</span>
-            </div>
-          );
-        },
+        cell: ({ row }) => row.original.kind === 'dl' && <StatusCell d={row.original.d} waiting={captchaLinks} live={live.items.get(row.original.d.id)} />,
       }),
       col.display({
         id: 'actions',
@@ -230,7 +215,6 @@ export function DownloadsPage() {
     data: rows,
     columns,
     state: { expanded },
-    onExpandedChange: setExpanded,
     // The table resets the expanded rows whenever the data changes, i.e. on every SSE update; the
     // row ids are stable (getRowId), so keep what the user opened and closed (#56).
     autoResetExpanded: false,
@@ -365,7 +349,7 @@ export function DownloadsPage() {
                       live={live.items}
                       place={wholeQueue ? { first: row.original.pkg === packages[0], last: row.original.pkg === packages.at(-1) } : undefined}
                       open={row.getIsExpanded()}
-                      onToggle={row.getToggleExpandedHandler()}
+                      onToggle={() => row.original.kind === 'pkg' && setCollapsed(toggled(collapsed, row.original.pkg.id))}
                       onAction={(path, body) => action.mutate({ path, body })}
                       onEdit={() => row.original.kind === 'pkg' && setEditing(row.original.pkg)}
                       onDelete={() => {
@@ -378,7 +362,7 @@ export function DownloadsPage() {
                       <div className="trow" role="row" aria-rowindex={index + 2}>
                         {row.getAllCells().map((cell) => (
                           <div key={cell.id} role="cell" className={`col-${cell.column.id}`} style={{ minWidth: 0 }}>
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            {drawCell(cell.column.columnDef.cell, cell.getContext())}
                           </div>
                         ))}
                       </div>

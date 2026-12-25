@@ -165,6 +165,11 @@ async fn segmented_download_with_pause_and_resume() {
     let base = range_server(data.clone(), Arc::default()).await;
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path()).await;
+    let unlimited = e.settings();
+    // About five seconds for the file, so that it is not done when the pause comes late
+    let mut limited = unlimited.clone();
+    limited.speed_limit_kib = 4096;
+    e.update_settings(limited).await.unwrap();
 
     let pkg = e
         .add_links(AddLinks {
@@ -195,6 +200,7 @@ async fn segmented_download_with_pause_and_resume() {
         paused.bytes_done
     );
 
+    e.update_settings(unlimited).await.unwrap();
     e.resume(&[file]).await.unwrap();
     let done = wait_for(&e, file, status::FINISHED).await;
     assert_eq!(done.size, Some(data.len() as i64));
