@@ -1,5 +1,5 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { drawnRows } from './rows';
 
 /** Rows drawn above and below the window, so that the keyboard finds the next one. */
@@ -26,10 +26,16 @@ export function VirtualRows<T>({ items, rowKey, height, render }: Props<T>) {
   useLayoutEffect(() => {
     if (top.current) setOffset(Math.round(top.current.getBoundingClientRect().top + window.scrollY));
   });
+  const estimate = window.matchMedia(NARROW).matches ? height.narrow : height.wide;
+  const keyOf = useRef(rowKey);
+  keyOf.current = rowKey;
+  // A new function here makes the virtualizer measure every row again: only for other rows or heights.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another estimate has to be measured with
+  const getItemKey = useCallback((i: number) => keyOf.current(items[i]), [items, estimate]);
   const rows = useWindowVirtualizer({
     count: items.length,
-    estimateSize: () => (window.matchMedia(NARROW).matches ? height.narrow : height.wide),
-    getItemKey: (i) => rowKey(items[i]),
+    estimateSize: () => estimate,
+    getItemKey,
     overscan: OVERSCAN,
     rangeExtractor: drawnRows,
     scrollMargin: offset,

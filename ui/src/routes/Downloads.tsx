@@ -12,6 +12,7 @@ import {
 import { useMemo, useRef, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { useCaptchas } from '../components/Captchas';
+import { drawCell } from '../components/cell';
 import { EditPackage } from '../components/EditPackage';
 import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
@@ -378,7 +379,7 @@ export function DownloadsPage() {
                       <div className="trow" role="row" aria-rowindex={index + 2}>
                         {row.getAllCells().map((cell) => (
                           <div key={cell.id} role="cell" className={`col-${cell.column.id}`} style={{ minWidth: 0 }}>
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            {drawCell(cell.column.columnDef.cell, cell.getContext())}
                           </div>
                         ))}
                       </div>
