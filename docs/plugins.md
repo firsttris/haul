@@ -190,8 +190,8 @@ everybody with an API token can read it there.
 For each call the client starts a fresh JavaScript context, sets the functions below, evaluates `prelude`
 and the plugin's `code`, and calls `__haul_invoke(method, args, env)`. All three are strings: the name
 (`resolve`, `check`, `crawl`, `checkAccount`), the arguments as a JSON array, and
-`{"pluginId": "…", "account": {"user": "…", "secret": "…"}}` with `account` being `null` without one. It returns a
-promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?}`
+`{"pluginId": "…", "account": {"id": 1, "user": "…", "secret": "…"}}` with `account` being `null` without one; `id`
+is a number of the client's own that stays the same for the account. It returns a promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?}`
 (see [Errors](#errors)).
 
 Objects go in and out as JSON text. Functions marked with * return a promise. Those that can fail return
@@ -199,18 +199,19 @@ Objects go in and out as JSON text. Functions marked with * return a promise. Th
 
 | Function | Takes | Returns |
 | --- | --- | --- |
-| `__host_http`* | `method`, `url`, `headers`, `followRedirects`, `timeoutMs`, `page`, and one of `body`, `form`, `json` | `status`, `url`, `headers` (lower-case names), `body`, `file` (a download, body not read) |
-| `__host_captcha`* | `kind`, `siteKey`, `pageUrl`, `enterprise`, `imageUrl`, `imageUrls`, `columns`, `headers` | `token`, or the error `cancelled` or `timeout` |
-| `__host_password`* | `get`, `wrong`, `forget` or `saved` as plain text | `password`, or the error `cancelled` or `timeout` |
+| `__host_http`* | `method`, `url`, `headers`, `followRedirects`, `timeoutMs`, `page`, and one of `body`, `form`, `json` | `status`, `url`, `headers` (lower-case names; several `set-cookie` joined with a line break, others with `, `), `body`, `file` (a download, body not read) |
+| `__host_captcha`* | `kind`, `siteKey`, `pageUrl`, `enterprise`, `imageUrl`, `imageUrls`, `columns`, `headers` | `token`, or an error: `cancelled`, `timeout` or a text for the user |
+| `__host_password`* | `get`, `wrong`, `forget` or `saved` as plain text | `password` for `get` and `wrong`, or an error: `cancelled`, `timeout` or `unavailable` (nobody to ask). `saved` never asks: no `password` or `null` if there is none. `forget`: `{}` |
 | `__host_sleep`* | Milliseconds | Nothing |
 | `__host_crypto`* | Name of the operation and its arguments, see `plugins/crypto.rs` | `data` |
-| `__host_aes` | `mode` (`ecb`, `cbc`), `key`, `iv`, `data` as hex | `data` as hex |
+| `__host_aes` | `mode` (`ecb`, `cbc`), `key`, `iv` (`cbc`, zeros if left out), `data` as hex | `data` as hex, decrypted with AES-128, padding left in |
 | `__host_sha256` | Text | Hex |
 | `__host_cookies` | Address | The `Cookie` header for it as plain text |
 | `__host_set_cookie` | Address and a `Set-Cookie` value | Nothing |
 | `__host_log` | Level and text | Nothing |
 
-One cookie store is shared by `__host_http` and the cookie functions. When a change here keeps older clients
+`__host_http` and the cookie functions share one cookie store per plugin and account, which is kept from call to
+call. When a change here keeps older clients
 from running the plugins, `format` counts up; a test reminds of it when `prelude.js` changes.
 
 ## Testing

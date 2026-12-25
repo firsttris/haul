@@ -132,3 +132,35 @@ fn a_change_of_the_contract_does_not_go_unnoticed() {
         assert!(docs.contains(name), "{name} is missing in docs/plugins.md");
     }
 }
+
+/// A client chooses and calls the plugins by these fields.
+#[tokio::test]
+async fn the_export_describes_the_plugin_as_it_is() {
+    const FULL: &str = r#"var __plugin = { default: { id: "a", name: "A", version: "1.2",
+        matches: [], domains: ["a.example"], accountRequired: true, serial: true,
+        crawlWithAccount: true, multihoster: true,
+        async check() {}, async crawl() {}, async resolve() {} } };"#;
+    let dir = tempfile::tempdir().unwrap();
+    let (r, app) = app(dir.path()).await;
+    std::fs::write(dir.path().join("plugins/a.js"), FULL).unwrap();
+    app.engine.plugins.reload().await;
+    let (_, body) = ask(&r, "token").await;
+    let export: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(export["userAgent"], crate::plugins::USER_AGENT);
+    let (full, plain) = (&export["plugins"][0], &export["plugins"][1]);
+    assert_eq!(full["name"], "A");
+    assert_eq!(full["version"], "1.2");
+    assert_eq!(full["domains"], serde_json::json!(["a.example"]));
+    for flag in [
+        "accountRequired",
+        "serial",
+        "crawlWithAccount",
+        "multihoster",
+        "hasCheck",
+        "hasCrawl",
+    ] {
+        assert_eq!(full[flag], true, "{flag}");
+        assert_eq!(plain[flag], false, "{flag}");
+    }
+    app.engine.shutdown().await;
+}
