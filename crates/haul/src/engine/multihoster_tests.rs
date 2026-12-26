@@ -91,7 +91,7 @@ pub(super) async fn file_server(seen: Arc<Mutex<Vec<String>>>) -> String {
 }
 
 /// Adds `link`, waits for the download to end in `want` and returns it.
-async fn download(e: &Arc<Engine>, link: &str, want: &str) -> db::Download {
+pub(super) async fn download(e: &Arc<Engine>, link: &str, want: &str) -> db::Download {
     let pkg = e
         .add_links(AddLinks {
             links: link.into(),
@@ -233,7 +233,7 @@ async fn a_multihoster_steps_in_when_the_own_account_fails() {
 }
 
 /// Polls the download until it records an error and returns it.
-async fn until_error(e: &Engine, id: i64) -> db::Download {
+pub(super) async fn until_error(e: &Engine, id: i64) -> db::Download {
     for _ in 0..200 {
         let d = db::get_download(&e.db, id).await.unwrap().unwrap();
         if d.error.is_some() {

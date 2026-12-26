@@ -138,6 +138,7 @@ export function Limits() {
       <SlowTimes form={form} />
       <div className="checks">
         <SettingCheck form={form} name="verifyChecksums" label={m.settings_verifyChecksums()} />
+        <SettingCheck form={form} name="disableFreeDownloads" label={m.settings_disableFreeDownloads()} help={m.settings_disableFreeDownloadsHelp()} />
       </div>
       <SaveBar form={form} />
     </form>

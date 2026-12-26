@@ -351,4 +351,14 @@ describe('mediafire account (JD login / fetchAccountInfo)', () => {
     await plugin.checkAccount!(ctx);
     expect((await plugin.resolve(LINK, ctx)).url).toBe(DL);
   });
+
+  it('keeps a free account off the guest path when free downloads are switched off', async () => {
+    const ctx = fakeCtx(
+      { ...routes('no'), [`GET ${API}/file/get_info.php`]: ok({ file_info: INFO }), 'GET https://www.mediafire.com/file/q1w2e3r4t5y6u7i': { body: PAGE } },
+      acc,
+    );
+    await plugin.checkAccount!(ctx);
+    ctx.freeFallback = false;
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'account' });
+  });
 });

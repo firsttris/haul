@@ -181,7 +181,12 @@ A multihoster plugin (`multihoster: true`, e.g. Debrid-Link) has no URL patterns
 3. the hoster plugin without premium, or the link itself when no plugin knows it.
 
 A multihoster that fails hands the link on; a wait it names (`TemporaryError` with seconds) leaves
-that hoster out at that account until then. Its limits never become hoster-wide waits.
+that hoster out at that account until then. Its limits never become hoster-wide waits. When step 3
+takes a link that a multihoster lists, `downloads.free_reason` keeps the multihoster's message for the
+UI. With the setting `disableFreeDownloads` such a link does not load free: it waits for the time the
+multihoster named, and a refusal without one stands. Links no premium account and no multihoster
+cover still load free; in the plugin `ctx.freeFallback` is `false` then, so an account that cannot
+download right now keeps its refusal instead of falling back to a guest download (RapidGator's 423).
 
 ## Mirrors
 

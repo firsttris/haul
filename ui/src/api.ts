@@ -25,6 +25,8 @@ export interface Download {
   subdir: string | null;
   /** `video`: yt-dlp fetches it; `file`: the usual way; null: not looked at yet. */
   kind: 'video' | 'file' | null;
+  /** Loaded without premium although a multihoster lists the hoster: what that one said. */
+  freeReason: string | null;
   /** Other links of the same file on other hosters, tried when this link is limited or fails. */
   mirrors: Mirror[];
 }
@@ -160,6 +162,8 @@ export interface Settings {
   slowTo: number;
   timeZone: string;
   maxRetries: number;
+  /** Wait while a premium account or multihoster is at its limit instead of downloading free. */
+  disableFreeDownloads: boolean;
   autoExtract: boolean;
   /** Extract each archive once its parts are there, not all at the end of the package. */
   extractEarly: boolean;

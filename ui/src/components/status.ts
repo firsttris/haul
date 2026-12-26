@@ -36,6 +36,7 @@ export function describe(d: Download, waiting?: Map<string, Waiting>, live?: Liv
     return { label, tone: 'run' };
   }
   const error = localize(d.error);
+  const free = localize(d.freeReason);
   switch (d.status) {
     case 'finished':
       return { label: m.status_finished(), tone: 'ok' };
@@ -45,7 +46,7 @@ export function describe(d: Download, waiting?: Map<string, Waiting>, live?: Liv
       if (live?.phase === 'hashing') return { label: m.status_verifying(), tone: 'run' };
       // No live data yet: all bytes there and the hoster published a checksum.
       if (!live && d.hashType && d.size !== null && d.size > 0 && d.bytesDone >= d.size) return { label: m.status_verifying(), tone: 'run' };
-      return { label: m.status_downloading(), tone: 'run' };
+      return { label: free ? m.status_free({ reason: free }) : m.status_downloading(), tone: 'run' };
     case 'resolving':
       return { label: m.status_resolving(), tone: 'run' };
     case 'paused':
@@ -63,7 +64,7 @@ export function describe(d: Download, waiting?: Map<string, Waiting>, live?: Liv
       if (waitsForRoom(d)) return { label: m.status_noRoom(), tone: 'err' };
       if (countsDown(d, now)) {
         const next = m.status_retryIn({ time: duration(((d.retryAt ?? now) - now) / 1000) });
-        return { label: error ? `${next} · ${error}` : next, tone: 'err' };
+        return { label: [next, error, free].filter(Boolean).join(' · '), tone: 'err' };
       }
       return { label: m.status_waiting(), tone: 'wait' };
   }

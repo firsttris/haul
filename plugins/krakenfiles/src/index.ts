@@ -111,7 +111,14 @@ export default definePlugin({
 
   async resolve(link, ctx) {
     const id = fileId(link);
-    const premium = ctx.account.get() ? (await account(ctx)).premium : false;
+    const acc = ctx.account.get();
+    const premium = acc ? (await account(ctx)).premium : false;
+    if (acc && !premium && !ctx.freeFallback) {
+      throw new AccountError({
+        de: 'KrakenFiles: Account ist nicht Premium und kostenlose Downloads sind ausgeschaltet',
+        en: 'KrakenFiles: the account is not premium and free downloads are switched off',
+      });
+    }
     const file = await info(ctx, id);
     if (!file) throw notFound();
     const page = await ctx.http.get(`${SITE}/view/${id}/file.html`);

@@ -335,3 +335,28 @@ async fn a_link_the_package_has_is_not_added_again() {
     assert_eq!(of(&e, d.id).await.unwrap().len(), 1);
     e.shutdown().await;
 }
+
+/// *Disable free downloads*: an account covers the file through one link, so no other link loads
+/// it for free while that account is at its limit.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_free_mirror_does_not_step_in_when_free_downloads_are_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, seen) = engine(
+        dir.path(),
+        HOSTER_LIMIT,
+        r#"return { url: "BASE/file.bin?via=b-free" };"#,
+    )
+    .await;
+    add_account(&e, "a").await;
+    let mut settings = e.settings();
+    settings.disable_free_downloads = true;
+    e.update_settings(settings).await.unwrap();
+    let pkg = add(&e, "https://a.test/f/1 https://b.test/f/1", false).await;
+    let d = downloads_of(&e, pkg, 1).await.remove(0);
+    e.start_package(pkg).await.unwrap();
+    let waiting = until_error(&e, d.id).await;
+    assert_eq!(waiting.status, status::QUEUED);
+    assert_eq!(waiting.error.as_deref(), Some("a limit"));
+    assert!(seen.lock().unwrap().is_empty(), "nothing was loaded free");
+    e.shutdown().await;
+}

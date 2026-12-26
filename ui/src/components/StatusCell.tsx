@@ -21,7 +21,7 @@ export function StatusCell({ d, waiting, live }: { d: Download; waiting: Map<str
   useSeconds(countsDown(d));
   const s = describe(d, waiting, live);
   return (
-    <div className="status" style={{ color: toneColor[s.tone].color }} title={localize(d.error) ?? s.label}>
+    <div className="status" style={{ color: toneColor[s.tone].color }} title={d.freeReason ? s.label : (localize(d.error) ?? s.label)}>
       <span className="dot" style={{ background: toneColor[s.tone].color }} />
       {/* The reason of a failed one has a line of its own below */}
       <span>{d.status === 'failed' ? m.status_error() : s.label}</span>

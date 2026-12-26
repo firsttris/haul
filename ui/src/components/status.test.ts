@@ -70,3 +70,17 @@ group('the time to the next try', () => {
     expect(countsDown({ ...waiting, status: 'paused' }, 0)).toBe(false);
   });
 });
+
+group('a link the multihoster did not take', () => {
+  const freeReason = 'Debrid-Link: daily traffic limit for this hoster reached';
+  const free = { ...done, hashType: null, freeReason } as Download;
+
+  it('says why it loads without premium', () => {
+    expect(describe(free).label).toBe(m.status_free({ reason: freeReason }));
+  });
+
+  it('still says it while the hoster makes the free download wait', () => {
+    const waiting = { ...free, status: 'queued', error: 'hourly limit', retryAt: 90_000 } as Download;
+    expect(describe(waiting, undefined, undefined, 0).label).toMatch(new RegExp(`hourly limit · ${freeReason}$`));
+  });
+});
