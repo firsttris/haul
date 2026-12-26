@@ -649,6 +649,7 @@
   "server_extract_crashedCode": "程序崩溃（退出代码 {code}）",
   "server_extract_code": "退出代码 {code}",
   "server_extract_exists": "{path} 已作为文件或文件夹存在",
+  "server_extract_incomplete": "解压程序没有解出压缩包中的所有文件；已保留压缩包",
   "server_extract_noTool": "未找到解压工具。建议安装 7-Zip 和 unrar；Ubuntu/Debian 可运行“sudo apt install 7zip unrar”；Docker 镜像已包含所需工具",
   "server_extract_notMoved": "已解压，但移动失败：{error}",
   "server_extract_unsafeEntry": "压缩包包含不安全的条目（{name}）；未解压任何内容",
