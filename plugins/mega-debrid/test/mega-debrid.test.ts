@@ -71,11 +71,14 @@ describe('account checks', () => {
     expect(ctx.requests).toHaveLength(1);
   });
 
-  it('classifies rejected credentials as an account error', async () => {
-    const ctx = fakeCtx({ [LOGIN]: json({ response_code: 'UNKNOWN_USER' }) }, ACCOUNT);
+  it.each([json({ response_code: 'UNKNOWN_USER' }), { status: 401, body: 'Unauthorized' }])(
+    'classifies rejected credentials as an account error',
+    async (response) => {
+      const ctx = fakeCtx({ [LOGIN]: response }, ACCOUNT);
 
-    await expect(plugin.checkAccount?.(ctx)).rejects.toBeInstanceOf(AccountError);
-  });
+      await expect(plugin.checkAccount?.(ctx)).rejects.toBeInstanceOf(AccountError);
+    },
+  );
 
   it.each([json({ response_code: 'UNALLOWED_IP' }), { status: 405, body: 'Method Not Allowed' }])('treats an IP block as temporary', async (response) => {
     const ctx = fakeCtx({ [LOGIN]: response }, ACCOUNT);
@@ -131,13 +134,23 @@ describe('link resolution', () => {
     ]);
   });
 
-  it.each([json({ response_code: 'UNRESTRICTING_ERROR_1' }), json({})])('reports a one-minute wait when no link is available', async (response) => {
-    const ctx = fakeCtx({ [LOGIN]: login('sample'), [`${GENERATE}sample`]: response }, ACCOUNT);
+  it('rejects resolve with an account error when the account is not premium', async () => {
+    const ctx = fakeCtx({ [LOGIN]: json({ token: 'sample', vip_end: 0 }) }, ACCOUNT);
 
-    const result = plugin.resolve(LINK, ctx);
-    await expect(result).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 60 });
-    await expect(result).rejects.not.toHaveProperty('haulScope');
+    await expect(plugin.resolve(LINK, ctx)).rejects.toBeInstanceOf(AccountError);
+    expect(ctx.requests).toHaveLength(1);
   });
+
+  it.each([json({ response_code: 'UNRESTRICTING_ERROR_1' }), json({}), json({ debridLink: 'javascript:alert(1)' })])(
+    'reports a one-minute wait when no valid link is available',
+    async (response) => {
+      const ctx = fakeCtx({ [LOGIN]: login('sample'), [`${GENERATE}sample`]: response }, ACCOUNT);
+
+      const result = plugin.resolve(LINK, ctx);
+      await expect(result).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 60 });
+      await expect(result).rejects.not.toHaveProperty('haulScope');
+    },
+  );
 
   it.each([json({ response_code: 'UNALLOWED_IP' }), { status: 405, body: 'Method Not Allowed' }])(
     'reports a one-minute wait when Mega-Debrid rejects the IP',
@@ -158,5 +171,20 @@ describe('link resolution', () => {
     const result = plugin.resolve(LINK, ctx);
     await expect(result).rejects.toBeInstanceOf(TemporaryError);
     await expect(result).rejects.not.toThrow('private account data');
+  });
+
+  it('wraps network errors in TemporaryError without leaking login credentials', async () => {
+    const ctx = fakeCtx(
+      {
+        [LOGIN]: (req) => {
+          throw new Error(`connect failed for ${req.url}`);
+        },
+      },
+      ACCOUNT,
+    );
+
+    const result = plugin.resolve(LINK, ctx);
+    await expect(result).rejects.toMatchObject({ haulKind: 'temporary', haulWait: 60 });
+    await expect(result).rejects.not.toThrow(encodeURIComponent(ACCOUNT.secret));
   });
 });
