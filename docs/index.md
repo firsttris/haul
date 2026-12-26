@@ -38,7 +38,7 @@ hosters. Your server downloads, extracts and sorts, and your browser shows it li
 
 Paste a whole list, or let it arrive over Click'n'Load or the browser extension. Haul checks every link,
 shows name and size, and you set package name, target folder and password before anything downloads.
-Single files are picked with checkboxes.
+Single files are picked with checkboxes, to start or remove them.
 
 [Browser extension](browser-extension.md) · [Click'n'Load](click-n-load.md)
 </div>

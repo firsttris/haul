@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadUnchecked, parseUnchecked, pruneUnchecked, saveUnchecked, serializeUnchecked, startChecked } from './unchecked';
+import { loadUnchecked, parseUnchecked, pruneUnchecked, removeChecked, saveUnchecked, serializeUnchecked, startChecked } from './unchecked';
 
 describe('unchecked files in the Linksammler', () => {
   it('survives a round trip and ignores broken values', () => {
@@ -57,5 +57,29 @@ describe('starting what is checked', () => {
     };
     await expect(startChecked(packages, new Map(), start, (id) => started.push(id))).rejects.toThrow('disk is broken');
     expect(started).toEqual([2, 3]);
+  });
+});
+
+describe('removing what is checked', () => {
+  const downloads = [10, 11, 12, 13].map((id) => ({ id }));
+
+  it('removes the checked files, one after the other, and leaves the unchecked ones', async () => {
+    const calls: string[] = [];
+    await removeChecked(downloads, new Set([12]), async (id) => {
+      calls.push(`start ${id}`);
+      await Promise.resolve();
+      calls.push(`end ${id}`);
+    });
+    expect(calls).toEqual(['start 10', 'end 10', 'start 11', 'end 11', 'start 13', 'end 13']);
+  });
+
+  it('stops at the first that fails and tells the error', async () => {
+    const removed: number[] = [];
+    const remove = async (id: number) => {
+      if (id === 11) throw new Error('server is gone');
+      removed.push(id);
+    };
+    await expect(removeChecked(downloads, new Set(), remove)).rejects.toThrow('server is gone');
+    expect(removed).toEqual([10]);
   });
 });

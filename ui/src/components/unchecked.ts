@@ -84,3 +84,9 @@ export async function startChecked<P extends { id: number; downloads: { id: numb
   }
   if (errors.length) throw errors[0];
 }
+
+/** Removes the checked files of a package, one after the other. Stops at the first that fails:
+ *  it and the ones after it stay in the list, still checked. */
+export async function removeChecked(downloads: { id: number }[], unchecked: Set<number>, remove: (id: number) => Promise<unknown>) {
+  for (const { id } of downloads) if (!unchecked.has(id)) await remove(id);
+}
