@@ -208,10 +208,7 @@ pub struct Engine {
     multihoster_skips: Mutex<HashMap<(i64, String), (i64, String)>>,
     /// Serializes changes to the archive password list (JD: `PWLOCK`).
     archive_passwords: tokio::sync::Mutex<()>,
-    /// Serializes grouping a package's mirrors and making a mirror its main link.
-    mirror_lock: tokio::sync::Mutex<()>,
-    /// Links of a file that resolved but did not load it (`engine/mirror/tries.rs`).
-    mirror_tries: mirror::Tries,
+    mirrors: mirror::Mirrors,
     /// Archives extracted while their package still loads.
     early: early::Early,
     /// One checksum check at a time, the others wait (JD GeneralSettings
@@ -295,8 +292,7 @@ impl Engine {
             hoster_waits: Mutex::new(HashMap::new()),
             multihoster_skips: Mutex::new(HashMap::new()),
             archive_passwords: tokio::sync::Mutex::new(()),
-            mirror_lock: Default::default(),
-            mirror_tries: Default::default(),
+            mirrors: Default::default(),
             early: Default::default(),
             hash_checks: tokio::sync::Semaphore::new(1),
         });

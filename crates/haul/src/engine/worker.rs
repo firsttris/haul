@@ -214,7 +214,7 @@ pub async fn run(
 ) -> bool {
     let failure = match execute(engine, id, cancel, progress).await {
         Ok(()) => {
-            engine.mirror_tries.forget(id);
+            engine.mirrors.tries.forget(id);
             return true;
         }
         Err(Failure::Cancelled) => return false,

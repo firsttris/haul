@@ -155,7 +155,7 @@ async fn links(engine: &Engine, d: &Download) -> Result<Vec<Link>, Failure> {
             url: m.url.clone(),
             mirror: Some(m),
         });
-    let failed = engine.mirror_tries.start(d.id);
+    let failed = engine.mirrors.tries.start(d.id);
     let all = std::iter::once(own).chain(mirrors);
     Ok(all.filter(|l| !failed.contains(&l.url)).collect())
 }
@@ -175,7 +175,7 @@ async fn routed(
         );
         super::mirror::promote(engine, d, m).await?;
     }
-    engine.mirror_tries.resolved(d.id, &d.url);
+    engine.mirrors.tries.resolved(d.id, &d.url);
     Ok(route)
 }
 

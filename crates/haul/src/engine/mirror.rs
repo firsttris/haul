@@ -14,7 +14,16 @@ use super::worker::Failure;
 use super::Engine;
 use crate::db::{self, status, Download, Mirror};
 
-pub(super) use tries::Tries;
+use tries::Tries;
+
+/// What the engine keeps for mirrors.
+#[derive(Default)]
+pub(super) struct Mirrors {
+    /// Serializes grouping a package's mirrors and making a mirror its main link.
+    lock: tokio::sync::Mutex<()>,
+    /// Links of a file that resolved but did not load it.
+    pub(super) tries: Tries,
+}
 
 /// A stop cut a check short: its links start now, without mirrors.
 pub(super) async fn release_holds_after_stop(db: &db::Db) -> Result<()> {
@@ -28,7 +37,7 @@ pub(super) async fn release_holds_after_stop(db: &db::Db) -> Result<()> {
 /// for this check. Runs after every online check of a package.
 pub(super) async fn settle_after_check(engine: &Engine, package_id: i64) -> Result<()> {
     // Two checks of one package (or two packages) must not group the same link twice.
-    let _guard = engine.mirror_lock.lock().await;
+    let _guard = engine.mirrors.lock.lock().await;
     let Some(pkg) = db::get_package(&engine.db, package_id).await? else {
         return Ok(());
     };
@@ -203,7 +212,7 @@ pub(super) async fn links_of_package(db: &db::Db, package_id: i64) -> Result<Vec
 /// Makes `mirror` the download's link and puts the old main link in its place, so retries and the
 /// hoster column show the link that works. `d` is updated for the rest of the attempt.
 pub(super) async fn promote(engine: &Engine, d: &mut Download, mirror: Mirror) -> Result<()> {
-    let _guard = engine.mirror_lock.lock().await;
+    let _guard = engine.mirrors.lock.lock().await;
     let online = match mirror.online.as_str() {
         "unknown" if d.online == "offline" => "unknown",
         "unknown" => d.online.as_str(),
@@ -241,7 +250,7 @@ pub(super) async fn hand_over(engine: &Engine, d: &Download, f: &Failure) -> Res
     let usable = mirrors.into_iter().filter(|m| m.online != "offline");
     let mut urls: Vec<String> = usable.map(|m| m.url).collect();
     urls.push(d.url.clone());
-    if !engine.mirror_tries.go_on(d.id, &urls) {
+    if !engine.mirrors.tries.go_on(d.id, &urls) {
         return Ok(false);
     }
     let offline = matches!(f, Failure::Offline(_));

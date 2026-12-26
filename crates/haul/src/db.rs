@@ -1,10 +1,14 @@
 use std::path::Path;
+mod mirror;
+
 use std::str::FromStr;
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{FromRow, SqlitePool};
+
+pub use mirror::Mirror;
 
 mod upgrade;
 
@@ -121,18 +125,6 @@ pub struct Download {
     /// Waits until the online check that looks for mirrors has run (not for the UI).
     #[serde(skip)]
     pub hold: bool,
-}
-
-/// Another link of the same file as a download, on another hoster (`engine/mirror.rs`).
-#[derive(Debug, Clone, Serialize, FromRow)]
-#[serde(rename_all = "camelCase")]
-pub struct Mirror {
-    pub id: i64,
-    #[serde(skip)]
-    pub download_id: i64,
-    pub url: String,
-    pub plugin_id: Option<String>,
-    pub online: String,
 }
 
 /// `Download::kind` of a link that yt-dlp downloads.
