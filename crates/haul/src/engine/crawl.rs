@@ -49,6 +49,7 @@ impl Engine {
                 name: None,
                 password: &password,
                 slot: None,
+                free_fallback: true,
             };
             let result = match self.plugins.find_for(&d.url).filter(|p| p.has_crawl) {
                 // The profile of the package is gone: no request goes out without it.

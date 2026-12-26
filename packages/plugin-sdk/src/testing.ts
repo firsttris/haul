@@ -142,6 +142,7 @@ export function fakeCtx(routes: Record<string, FakeRoute | Handler>, account: Ac
     },
     log,
     account: { get: () => account },
+    freeFallback: true,
     hash: { sha256: (text: string) => createHash('sha256').update(text, 'utf8').digest('hex') },
     crypto: {
       aesDecrypt({ mode, key, iv, data }) {

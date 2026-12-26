@@ -30,15 +30,33 @@ export function SettingCheck({
   form,
   name,
   label,
+  help,
 }: {
   form: SettingsForm;
-  name: 'autoExtract' | 'extractEarly' | 'deleteArchives' | 'removeArchiveDownloads' | 'askArchivePassword' | 'verifyChecksums' | 'checkVersion';
+  name:
+    | 'autoExtract'
+    | 'extractEarly'
+    | 'deleteArchives'
+    | 'removeArchiveDownloads'
+    | 'askArchivePassword'
+    | 'verifyChecksums'
+    | 'disableFreeDownloads'
+    | 'checkVersion';
   label: string;
+  help?: string;
 }) {
-  return (
+  const box = (
     <label className="checkbox">
       <input type="checkbox" checked={form.s?.[name] ?? false} onChange={(e) => form.set({ [name]: e.target.checked })} />
       {label}
     </label>
+  );
+  return help ? (
+    <div className="field">
+      {box}
+      <span className="help">{help}</span>
+    </div>
+  ) : (
+    box
   );
 }

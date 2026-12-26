@@ -643,7 +643,13 @@ impl PluginManager {
         proxy: Option<&ProxyProfile>,
         job: Option<&Job<'_>>,
     ) -> std::result::Result<T, PluginError> {
-        let env = serde_json::json!({ "pluginId": plugin.id, "account": account });
+        let env = serde_json::json!({
+            "pluginId": plugin.id,
+            "account": account,
+            // With free downloads switched off an account that cannot download for premium
+            // right now must not fall back to a guest download.
+            "freeFallback": job.is_none_or(|j| j.free_fallback),
+        });
         let (mut clients, turns) = self.session_parts(&plugin.id, account.map(|a| a.id), proxy);
         // Own flag per call: parallel calls of one session do not blame each other.
         let proxy_down = clients.proxy.as_mut().map(|p| {
@@ -797,6 +803,9 @@ pub struct Job<'a> {
     pub password: &'a crate::captcha::Password,
     /// The slot a running download gives away while a person is asked.
     pub slot: Option<&'a crate::engine::Slot>,
+    /// Whether an account that cannot download right now may fall back to a guest download
+    /// (`Settings::disable_free_downloads`). `ctx.freeFallback` in the plugin.
+    pub free_fallback: bool,
 }
 
 async fn load_plugin(code: String, file: &Path, builtin: bool) -> Result<Plugin> {
@@ -1165,6 +1174,7 @@ mod cookie_login_tests {
             name: None,
             password: &password,
             slot: None,
+            free_fallback: true,
         };
         let crawled = pm
             .crawl(&plugin, "https://ck.test/a", Some(&acc), None, &job)
