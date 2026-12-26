@@ -250,3 +250,88 @@ async fn the_soonest_wait_is_kept_when_no_link_resolves() {
     assert!((90_000..=130_000).contains(&left), "{left} ms left");
     e.shutdown().await;
 }
+
+const HOSTER_LIMIT: &str = r#"throw Object.assign(new Error("a limit"), { haulKind: "temporary", haulWait: 3600, haulScope: "hoster" });"#;
+
+/// Another file of `a` has met the limit of the hoster: this one has a mirror and need not wait.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_limit_of_the_main_links_hoster_does_not_hold_a_file_with_a_mirror() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, seen) = engine(
+        dir.path(),
+        HOSTER_LIMIT,
+        r#"return { url: "BASE/file.bin?via=b" };"#,
+    )
+    .await;
+    let pkg = add(&e, "https://a.test/f/1 https://b.test/f/1", false).await;
+    let d = downloads_of(&e, pkg, 1).await.remove(0);
+    e.set_hoster_wait("a", now_ms() + 3_600_000, "a limit");
+    e.start_package(pkg).await.unwrap();
+    wait_for(&e, d.id, status::FINISHED).await;
+    assert_eq!(*seen.lock().unwrap(), ["b"]);
+    e.shutdown().await;
+}
+
+/// The limit of a mirror's hoster holds for that hoster, not for the main link's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_limit_of_the_mirrors_hoster_is_not_the_main_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, seen) = engine(
+        dir.path(),
+        r#"if (link.endsWith("/1")) throw new Error("not this file"); return { url: "BASE/file.bin?via=a" };"#,
+        HOSTER_LIMIT,
+    )
+    .await;
+    let pkg = add(&e, "https://a.test/f/1 https://b.test/f/1", false).await;
+    let d = downloads_of(&e, pkg, 1).await.remove(0);
+    e.start_package(pkg).await.unwrap();
+    until_error(&e, d.id).await;
+    let other = add(&e, "https://a.test/f/2", true).await;
+    let id = e.package_ids(other).await.unwrap()[0];
+    wait_for(&e, id, status::FINISHED).await;
+    assert_eq!(*seen.lock().unwrap(), ["a"]);
+    e.shutdown().await;
+}
+
+/// The link resolves, but its server no longer has the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mirror_loads_the_file_when_the_main_links_server_does_not_have_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, seen) = engine(
+        dir.path(),
+        r#"return { url: "BASE/gone.bin" };"#,
+        r#"return { url: "BASE/file.bin?via=b" };"#,
+    )
+    .await;
+    let pkg = add(&e, "https://a.test/f/1 https://b.test/f/1", false).await;
+    let d = downloads_of(&e, pkg, 1).await.remove(0);
+    e.start_package(pkg).await.unwrap();
+    wait_for(&e, d.id, status::FINISHED).await;
+    assert_eq!(*seen.lock().unwrap(), ["b"]);
+    e.shutdown().await;
+}
+
+/// Added once more, a link of the package is neither loaded nor listed twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_the_package_has_is_not_added_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = engine(
+        dir.path(),
+        r#"return { url: "BASE/file.bin?via=a" };"#,
+        r#"return { url: "BASE/file.bin?via=b" };"#,
+    )
+    .await;
+    let pkg = add(&e, "https://a.test/f/1 https://b.test/f/1", false).await;
+    let d = downloads_of(&e, pkg, 1).await.remove(0);
+    e.add_links(AddLinks {
+        links: "https://a.test/f/1 https://b.test/f/1".into(),
+        package_id: Some(pkg),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    e.check_package(pkg).await.unwrap();
+    assert_eq!(db::package_downloads(&e.db, pkg).await.unwrap().len(), 1);
+    assert_eq!(of(&e, d.id).await.unwrap().len(), 1);
+    e.shutdown().await;
+}

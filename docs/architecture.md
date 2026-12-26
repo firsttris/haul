@@ -201,6 +201,10 @@ becomes the download's link (`downloads.url`, `plugin_id`), and the old one take
 mirrors, so retries and the hoster column follow the hoster that works. A partial file in `<tmp>`
 stays, and a mirror that supports range requests and has the same size resumes it.
 
+A limit of a hoster holds for the links of that hoster only: a download with a mirror elsewhere does not wait
+for it. A link that resolves but does not load the file (its server lost it, or all attempts failed) is left out,
+and the download goes on with the next one (`engine/mirror/tries.rs`).
+
 Mirrors are found by the online check: pasting the links into the link grabber, or adding them to an
 existing package with `POST /api/links` and `packageId`. Links added to a started package are held
 (`downloads.hold`) until their check has grouped them, so they cannot load next to their main link;

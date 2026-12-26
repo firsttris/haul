@@ -76,14 +76,10 @@ impl Engine {
                 },
             );
         }
-        let links = parse_links(&req.links);
+        let mut links = parse_links(&req.links);
         if links.is_empty() {
             return Err(anyhow!(crate::msg!("server_links_noneValid")));
         }
-        let names: Vec<String> = links
-            .iter()
-            .map(|l| util::filename_from_url(l).unwrap_or_else(|| "download".into()))
-            .collect();
         let existing = match req.package_id {
             Some(id) => Some(
                 db::get_package(&self.db, id)
@@ -92,6 +88,17 @@ impl Engine {
             ),
             None => None,
         };
+        if let Some(pkg) = &existing {
+            let known = super::mirror::links_of_package(&self.db, pkg.id).await?;
+            links.retain(|l| !known.contains(l));
+            if links.is_empty() {
+                return Ok(pkg.id);
+            }
+        }
+        let names: Vec<String> = links
+            .iter()
+            .map(|l| util::filename_from_url(l).unwrap_or_else(|| "download".into()))
+            .collect();
         let category = label(req.category, MAX_CATEGORY)?;
         let external_id = label(req.external_id, MAX_EXTERNAL_ID)?;
         let given_name = req.package_name.filter(|n| !n.trim().is_empty());

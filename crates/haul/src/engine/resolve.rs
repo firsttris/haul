@@ -35,6 +35,30 @@ struct Link {
     mirror: Option<Mirror>,
 }
 
+impl Link {
+    fn plugin_id(&self, engine: &Engine) -> Option<String> {
+        engine.plugins.find_for(&self.url).map(|p| p.id.clone())
+    }
+
+    /// The rest of the wait for the link's hoster, if that one is at its limit.
+    fn hoster_wait(&self, engine: &Engine) -> Option<Failure> {
+        let (until, message) = engine.hoster_wait(&self.plugin_id(engine)?)?;
+        Some(wait_for_pause(until, message))
+    }
+
+    /// A limit of the hoster holds for this link's hoster, whichever link the download shows.
+    fn keep_wait(&self, engine: &Engine, f: Failure) -> Failure {
+        let Failure::HosterWait(message, secs) = f else {
+            return f;
+        };
+        if let Some(plugin) = self.plugin_id(engine) {
+            let until = crate::util::now_ms() + secs as i64 * 1000;
+            engine.set_hoster_wait(&plugin, until, &message);
+        }
+        Failure::Wait(message, secs)
+    }
+}
+
 /// What one link can still do after its premium accounts and multihosters were asked.
 enum Outcome {
     Route(Box<Route>),
@@ -63,25 +87,32 @@ pub(super) async fn resolve(
         slot: Some(slot),
     };
     let links = links(engine, d).await?;
+    let alone = links.len() == 1;
     let mut failures = Vec::new();
     let mut free = Vec::new();
     for link in links {
+        // Its hoster's limit would only be met again; the file is here for the other links.
+        if let Some(wait) = link.hoster_wait(engine).filter(|_| !alone) {
+            failures.push(wait);
+            continue;
+        }
         match paid(engine, d, &link, proxy, &job, cancel).await? {
             Outcome::Route(route) => return routed(engine, d, link, *route).await,
             Outcome::Free(ready) => free.push((link, ready)),
-            Outcome::Failed(f) => failures.push(f),
+            Outcome::Failed(f) => failures.push(link.keep_wait(engine, f)),
         }
     }
     for (link, ready) in free {
         match free_route(engine, d, &link.url, ready, proxy, &job, cancel).await? {
             Ok(route) => return routed(engine, d, link, route).await,
-            Err(f) => failures.push(f),
+            Err(f) => failures.push(link.keep_wait(engine, f)),
         }
     }
     Err(best_failure(failures))
 }
 
-/// The download's own link first, then its mirrors that are not known offline.
+/// The download's own link first, then its mirrors that are not known offline; without those that
+/// resolved before but did not load the file.
 async fn links(engine: &Engine, d: &Download) -> Result<Vec<Link>, Failure> {
     let own = Link {
         url: d.url.clone(),
@@ -95,7 +126,9 @@ async fn links(engine: &Engine, d: &Download) -> Result<Vec<Link>, Failure> {
             url: m.url.clone(),
             mirror: Some(m),
         });
-    Ok(std::iter::once(own).chain(mirrors).collect())
+    let failed = engine.mirror_tries.start(d.id);
+    let all = std::iter::once(own).chain(mirrors);
+    Ok(all.filter(|l| !failed.contains(&l.url)).collect())
 }
 
 /// A mirror that resolved becomes the download's link.
@@ -113,6 +146,7 @@ async fn routed(
         );
         super::mirror::promote(engine, d, m).await?;
     }
+    engine.mirror_tries.resolved(d.id, &d.url);
     Ok(route)
 }
 

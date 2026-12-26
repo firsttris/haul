@@ -4,12 +4,17 @@
 //! (`resolve.rs`). A mirror that resolves becomes the main link, so retries and the hoster column
 //! follow the hoster that works (JD's mirror detection and link selection).
 
+mod tries;
+
 use std::collections::HashMap;
 
 use anyhow::Result;
 
+use super::worker::Failure;
 use super::Engine;
 use crate::db::{self, status, Download, Mirror};
+
+pub(super) use tries::Tries;
 
 /// A stop cut a check short: its links start now, without mirrors.
 pub(super) async fn release_holds_after_stop(db: &db::Db) -> Result<()> {
@@ -183,6 +188,18 @@ pub(super) async fn of(engine: &Engine, download_id: i64) -> Result<Vec<Mirror>>
     )
 }
 
+/// Every link a package has, mirrors too.
+pub(super) async fn links_of_package(db: &db::Db, package_id: i64) -> Result<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT url FROM downloads WHERE package_id = ?1
+         UNION SELECT m.url FROM download_mirrors m JOIN downloads d ON d.id = m.download_id
+         WHERE d.package_id = ?1",
+    )
+    .bind(package_id)
+    .fetch_all(db)
+    .await?)
+}
+
 /// Makes `mirror` the download's link and puts the old main link in its place, so retries and the
 /// hoster column show the link that works. `d` is updated for the rest of the attempt.
 pub(super) async fn promote(engine: &Engine, d: &mut Download, mirror: Mirror) -> Result<()> {
@@ -215,6 +232,37 @@ pub(super) async fn promote(engine: &Engine, d: &mut Download, mirror: Mirror) -
     d.plugin_id = mirror.plugin_id;
     d.online = online.to_string();
     Ok(())
+}
+
+/// A link that resolved does not load the file (its server lost it, or every attempt failed): the
+/// download starts again with the links left. Returns `false` if there are none.
+pub(super) async fn hand_over(engine: &Engine, d: &Download, f: &Failure) -> Result<bool> {
+    let mirrors = of(engine, d.id).await?;
+    let usable = mirrors.into_iter().filter(|m| m.online != "offline");
+    let mut urls: Vec<String> = usable.map(|m| m.url).collect();
+    urls.push(d.url.clone());
+    if !engine.mirror_tries.go_on(d.id, &urls) {
+        return Ok(false);
+    }
+    let offline = matches!(f, Failure::Offline(_));
+    sqlx::query(
+        "UPDATE downloads SET status = ?, retry_at = NULL, attempts = 0,
+           online = CASE WHEN ? THEN 'offline' ELSE online END
+         WHERE id = ? AND status IN (?, ?)",
+    )
+    .bind(status::QUEUED)
+    .bind(offline)
+    .bind(d.id)
+    .bind(status::RESOLVING)
+    .bind(status::DOWNLOADING)
+    .execute(&engine.db)
+    .await?;
+    tracing::info!(
+        id = d.id,
+        "the link does not load the file, trying a mirror"
+    );
+    engine.wake();
+    Ok(true)
 }
 
 #[cfg(test)]

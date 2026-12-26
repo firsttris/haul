@@ -213,7 +213,10 @@ pub async fn run(
     progress: &Arc<Progress>,
 ) -> bool {
     let failure = match execute(engine, id, cancel, progress).await {
-        Ok(()) => return true,
+        Ok(()) => {
+            engine.mirror_tries.forget(id);
+            return true;
+        }
         Err(Failure::Cancelled) => return false,
         Err(f) => f,
     };
@@ -241,7 +244,16 @@ async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
     };
     let max = engine.settings().max_retries as i64;
     let running = [status::RESOLVING, status::DOWNLOADING];
-    let (new_status, online, retry_at, attempts, msg) = match settle_busy(engine, &d, f).await {
+    let f = settle_busy(engine, &d, f).await;
+    let ends = match &f {
+        Failure::Retry(_) => d.attempts + 1 > max,
+        Failure::Offline(_) | Failure::Fail(_) => true,
+        _ => false,
+    };
+    if ends && super::mirror::hand_over(engine, &d, &f).await? {
+        return Ok(());
+    }
+    let (new_status, online, retry_at, attempts, msg) = match f {
         Failure::Offline(m) => (status::FAILED, "offline", None, d.attempts, m),
         Failure::Fail(m) => (status::FAILED, d.online.as_str(), None, d.attempts, m),
         Failure::Retry(m) if d.attempts + 1 > max => (

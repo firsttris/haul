@@ -46,7 +46,7 @@ One call makes one package and answers with its id: `{"packageId": 7}`. Only `li
 With `packageId`, `packageName`, `targetDir`, `password` and the package settings are left alone. New
 links follow the package: they stay in the link grabber when it is there, and start when it has already
 started. Such new links wait for the check that groups mirrors before they load, so a mirror cannot
-load next to its main link. `start` is ignored with `packageId`.
+load next to its main link. `start` is ignored with `packageId`. Links the package already has are left out.
 
 ### Packages of a program
 
