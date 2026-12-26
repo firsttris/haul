@@ -83,7 +83,7 @@ Radarr, Sonarr, Lidarr and Magazarr can send their downloads to Haul (0.1.24 or 
 FileQ · Filekeeper · Filer.net · FreeDlink · Gofile · Google Drive · Hitfile · IronFiles · Katfile ·
 Keep2Share (with FileBoom and TezFiles) · KrakenFiles · MdiaLoad · MEGA · Mediafire · MegaUp · MultiUp ·
 NitroFlare · RapidGator · RapidRAR · Send (send.now, send.cm, tusfiles, userscloud) · Turbobit,
-and the multihosters Real-Debrid, AllDebrid, Debrid-Link and LinkSnappy with your account there.
+and the multihosters Real-Debrid, AllDebrid, Debrid-Link, LinkSnappy and Mega-Debrid with your account there.
 
 Plus every direct HTTP(S) link. What works without an account, with one and for folders, and each hoster's domains:
 [Hosters](https://firsttris.github.io/haul/hosters.html).
@@ -113,7 +113,7 @@ flowchart LR
 |---|---|---|
 | JDownloader | Java desktop app with the widest hoster support | Built for the server: no VNC, no cloud remote, and as an AppImage on the desktop as well. Haul's plugins are based in part on JDownloader's and name the version they follow |
 | pyLoad | Python download manager with a web UI, made for servers | Same idea, but one small binary, and plugins in TypeScript that an agent writes and repairs against the real hoster |
-| A debrid service | Downloads through someone else's premium accounts, for a fee | Haul is the download manager on your own server; it can use a debrid account ([Real-Debrid, AllDebrid, Debrid-Link](https://firsttris.github.io/haul/hosters.html#multihosters)) next to your own accounts and free downloads |
+| A debrid service | Downloads through someone else's premium accounts, for a fee | Haul is the download manager on your own server; it can use a debrid account ([Real-Debrid, AllDebrid, Debrid-Link, Mega-Debrid](https://firsttris.github.io/haul/hosters.html#multihosters)) next to your own accounts and free downloads |
 
 ## Quick start
 
