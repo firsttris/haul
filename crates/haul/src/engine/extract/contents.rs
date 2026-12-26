@@ -61,7 +61,8 @@ struct List {
 
 impl List {
     fn line(&mut self, line: &str) {
-        let line = line.trim();
+        // Spaces at the end belong to the name.
+        let line = line.trim_end_matches(['\r', '\n']).trim_start();
         if !self.files {
             self.comment |= line.starts_with("Comment =") || line == "Archive comment:";
             self.solid |= line == "Solid = +";
@@ -70,7 +71,11 @@ impl List {
         }
         // unrar shows it again for each volume; 7-Zip puts one of several lines in braces.
         self.comment |= line == "Archive comment:" || line == "{";
-        if let Some((key, value)) = line.split_once(" = ").or_else(|| line.split_once(": ")) {
+        if let Some((key, value)) = [" = ", ": "]
+            .iter()
+            .filter_map(|s| line.split_once(s))
+            .min_by_key(|(k, _)| k.len())
+        {
             match key {
                 "Path" | "Name" => {
                     self.name = value.to_string();
@@ -88,12 +93,14 @@ impl List {
                     }
                 }
                 "Size" => {
-                    self.size = value.parse().unwrap_or(0);
+                    self.size = value.trim().parse().unwrap_or(0);
                     if !self.folder {
                         self.sizes.insert(self.name.clone(), self.size);
                     }
                 }
-                "Comment" if line.contains(" = ") => self.comment = true,
+                "Comment" if line.contains(" = ") && !value.trim().is_empty() => {
+                    self.comment = true
+                }
                 "Encrypted" => self.encrypted = value == "+",
                 "Method" if value.starts_with("Copy") => self.stored(),
                 _ => {}
@@ -329,5 +336,15 @@ mod tests {
         let files = read(text).files.unwrap();
         let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["Film/D", "Film/film.mkv"]);
+    }
+
+    /// unrar 7.00, `lt -v`, on an archive with `a = b.txt` (6 bytes) and `c.txt` (3 bytes).
+    #[test]
+    fn a_name_with_an_equals_sign_is_read_from_unrars_list() {
+        let text = "Archive: eq.rar\nDetails: RAR 5\n\n        Name: c.txt\n        Type: File\n        Size: 3\n\n\
+                    \x20       Name: a = b.txt\n        Type: File\n        Size: 6\n";
+        let files = read(text).files.unwrap();
+        let files: Vec<_> = files.iter().map(|f| (f.name.as_str(), f.size)).collect();
+        assert_eq!(files, [("a = b.txt", 6), ("c.txt", 3)]);
     }
 }

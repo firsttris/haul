@@ -103,7 +103,8 @@ async fn recover_pathless(
         }
         Ok(flat) if flat.ok || only_permissions_failed(tool, &flat) => {
             let Some(files) = listed else {
-                return Ok(true);
+                // Files of the same name replace each other, and nobody could tell.
+                return Ok(false);
             };
             if verify::check(staging, files) == State::CountOnly {
                 let _ = verify::restore_flat(staging, files);

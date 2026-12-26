@@ -93,3 +93,30 @@ async fn extractors_run_with_a_utf8_locale() {
     assert_eq!(without, Some("C.UTF-8".into()));
     assert_eq!(with, None);
 }
+
+/// Extracted without a check before: spaces at the end of a name are part of it.
+#[tokio::test]
+async fn a_name_that_ends_in_a_space_is_no_missing_file() {
+    let _path = PATH_LOCK.lock().await;
+    let tools = available_tools();
+    let Some(seven) = tools.iter().find(|t| t.kind == Kind::SevenZip) else {
+        eprintln!("skipped: no 7-Zip");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("src")).unwrap();
+    std::fs::write(dir.path().join("src/read me "), "text").unwrap();
+    for name in ["a.zip", "a.7z"] {
+        let packed = Command::new(&seven.path)
+            .current_dir(dir.path())
+            .args(["a", "-bso0", name, "src"])
+            .status();
+        assert!(packed.unwrap().success());
+        let dest = dir.path().join(format!("out-{name}"));
+        extract(&dir.path().join(name), &dest).await;
+        assert_eq!(
+            std::fs::read_to_string(dest.join("src/read me ")).unwrap(),
+            "text"
+        );
+    }
+}

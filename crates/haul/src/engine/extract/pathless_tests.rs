@@ -269,3 +269,36 @@ async fn a_failed_extraction_keeps_the_archives_even_with_delete_archives_on() {
     assert_eq!(stored.extract.as_deref(), Some("failed"));
     e.shutdown().await;
 }
+
+/// Without a list (an archive with a comment) nobody can tell that `unrar e` wrote one file over
+/// another of the same name: that must not pass as a complete extraction.
+#[tokio::test]
+async fn files_lost_by_a_flat_extraction_without_a_list_are_no_success() {
+    let _path = PATH_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let spec = r#"{
+      "listed": [],
+      "x_files": [["CD1", "one"]],
+      "x_exit": 9,
+      "x_error": "Cannot create directory CD1/Sub · File exists · Total errors: 1",
+      "flat": [["film.avi", "one"], ["film.avi", "second"]]
+    }"#;
+    let (archive, dest) = setup(dir.path(), spec);
+    let _tools = FakeTools::new(&dir.path().join("bin"));
+    let none = ["".to_string()];
+    let listed = super::contents::contents(&archive).await;
+    let opened = extract_one(
+        &archive,
+        &dest,
+        &none,
+        &listed,
+        &Default::default(),
+        &mut |_| {},
+    )
+    .await;
+    assert!(
+        opened.is_err(),
+        "reported as complete, with only {:?}",
+        opened.unwrap().names
+    );
+}
