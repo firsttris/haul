@@ -27,7 +27,7 @@ async function api(ctx: Ctx, params: Record<string, string>, form?: Record<strin
       followRedirects: false,
     })
     .catch(() => {
-      throw new TemporaryError('Mega-Debrid: API unreachable', RETRY);
+      throw new TemporaryError({ de: 'Mega-Debrid: API nicht erreichbar', en: 'Mega-Debrid: API unreachable' }, RETRY);
     });
   if (res.status === 401 && params.action === 'connectUser') throw invalidLogin();
   if (res.status === 405) throw blockedIp();
@@ -40,27 +40,39 @@ async function api(ctx: Ctx, params: Record<string, string>, form?: Record<strin
     if (error instanceof TemporaryError) throw error;
   }
 
-  throw new TemporaryError('Mega-Debrid: invalid API response', RETRY);
+  throw new TemporaryError({ de: 'Mega-Debrid: ungültige API-Antwort', en: 'Mega-Debrid: invalid API response' }, RETRY);
 }
 
 function invalidLogin(): AccountError {
-  return new AccountError('Mega-Debrid: invalid username or password');
+  return new AccountError({
+    de: 'Mega-Debrid: Benutzername oder Passwort ungültig',
+    en: 'Mega-Debrid: invalid username or password',
+  });
 }
 
 function blockedIp(): TemporaryError {
-  return new TemporaryError("Mega-Debrid: IP address not allowed. Approve Haul's public IP address in your Mega-Debrid account.", RETRY);
+  return new TemporaryError(
+    {
+      de: 'Mega-Debrid: IP-Adresse nicht erlaubt. Gib die öffentliche IP-Adresse von Haul in deinem Mega-Debrid-Konto frei.',
+      en: "Mega-Debrid: IP address not allowed. Approve Haul's public IP address in your Mega-Debrid account.",
+    },
+    RETRY,
+  );
 }
 
 async function login(ctx: Ctx) {
   const account = ctx.account.get();
   if (!account?.user || !account.secret) {
-    throw new AccountError('Mega-Debrid: username and password required');
+    throw new AccountError({
+      de: 'Mega-Debrid: Benutzername und Passwort fehlen',
+      en: 'Mega-Debrid: username and password required',
+    });
   }
 
   const answer = await api(ctx, { action: 'connectUser', login: account.user, password: account.secret });
   if (answer.response_code === 'UNKNOWN_USER') throw invalidLogin();
   if (answer.response_code !== 'ok' || !answer.token) {
-    throw new TemporaryError('Mega-Debrid: login failed', RETRY);
+    throw new TemporaryError({ de: 'Mega-Debrid: Anmeldung fehlgeschlagen', en: 'Mega-Debrid: login failed' }, RETRY);
   }
 
   const expiry = Number(answer.vip_end) * 1000;
@@ -75,7 +87,10 @@ async function login(ctx: Ctx) {
 async function premiumToken(ctx: Ctx): Promise<string> {
   const { token, premium } = await login(ctx);
   if (!premium) {
-    throw new AccountError('Mega-Debrid: premium account required');
+    throw new AccountError({
+      de: 'Mega-Debrid: Premium-Konto erforderlich',
+      en: 'Mega-Debrid: premium account required',
+    });
   }
 
   return token;
@@ -90,9 +105,12 @@ export default definePlugin({
   multihoster: true,
   accountRequired: true,
   account: {
-    userLabel: 'Username',
-    secretLabel: 'Password',
-    help: 'Username and password for a premium account at mega-debrid.eu.',
+    userLabel: { de: 'Benutzername', en: 'Username' },
+    secretLabel: { de: 'Passwort', en: 'Password' },
+    help: {
+      de: 'Benutzername und Passwort für ein Premium-Konto bei mega-debrid.eu.',
+      en: 'Username and password for a premium account at mega-debrid.eu.',
+    },
   },
 
   async checkAccount(ctx) {
@@ -101,10 +119,13 @@ export default definePlugin({
 
     const answer = await api(ctx, { action: 'getHostersList' });
     if (answer.response_code !== 'ok' || !Array.isArray(answer.hosters)) {
-      throw new TemporaryError('Mega-Debrid: host list unavailable', RETRY);
+      throw new TemporaryError({ de: 'Mega-Debrid: Hosterliste nicht abrufbar', en: 'Mega-Debrid: host list unavailable' }, RETRY);
     }
 
-    const hosts = answer.hosters.filter((host) => host.status === 'up').flatMap((host) => host.domains ?? []);
+    const hosts = answer.hosters
+      .filter((host) => host.status?.toLowerCase() === 'up')
+      .flatMap((host) => host.domains ?? [])
+      .filter((domain): domain is string => typeof domain === 'string' && domain.length > 0);
     return { valid: true, premium, validUntil, hosts };
   },
 
@@ -120,12 +141,12 @@ export default definePlugin({
     const answer = first.response_code === 'TOKEN_ERROR' ? await generate(await premiumToken(ctx)) : first;
 
     if (answer.response_code === 'UNRESTRICTING_ERROR_1') {
-      throw new TemporaryError('Mega-Debrid: no server available for this host', RETRY);
+      throw new TemporaryError({ de: 'Mega-Debrid: kein Server für diesen Hoster verfügbar', en: 'Mega-Debrid: no server available for this host' }, RETRY);
     }
 
     const url = answer.debridLink;
     if (answer.response_code !== 'ok' || typeof url !== 'string' || !/^https?:\/\/[^/\s]/i.test(url)) {
-      throw new TemporaryError('Mega-Debrid: no download link received', RETRY);
+      throw new TemporaryError({ de: 'Mega-Debrid: keinen Download-Link erhalten', en: 'Mega-Debrid: no download link received' }, RETRY);
     }
 
     return { url };

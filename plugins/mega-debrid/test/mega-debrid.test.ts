@@ -15,8 +15,19 @@ const EXPIRY = 4102444800;
 const json = (fields: object) => ({ body: JSON.stringify({ response_code: 'ok', ...fields }) });
 const login = (token: string) => json({ token, vip_end: String(EXPIRY) });
 
-it('registers as an account-only multihoster', () => {
-  expect(plugin).toMatchObject({ name: 'Mega-Debrid', domains: ['mega-debrid.eu'], matches: [], accountRequired: true, multihoster: true });
+it('registers as an account-only multihoster with bilingual account labels', () => {
+  expect(plugin).toMatchObject({
+    name: 'Mega-Debrid',
+    domains: ['mega-debrid.eu'],
+    matches: [],
+    accountRequired: true,
+    multihoster: true,
+    account: {
+      userLabel: { de: expect.any(String), en: expect.any(String) },
+      secretLabel: { de: expect.any(String), en: expect.any(String) },
+      help: { de: expect.any(String), en: expect.any(String) },
+    },
+  });
 });
 
 describe('account checks', () => {
@@ -27,6 +38,7 @@ describe('account checks', () => {
         [HOSTS]: json({
           hosters: [
             { status: 'up', domains: ['files.example.com', 'mirror.example.com'] },
+            { status: 'UP', domains: ['upper.example.com'] },
             { status: 'down', domains: ['down.example.com'] },
             { status: 'up' },
           ],
@@ -39,7 +51,7 @@ describe('account checks', () => {
       valid: true,
       premium: true,
       validUntil: EXPIRY * 1000,
-      hosts: ['files.example.com', 'mirror.example.com'],
+      hosts: ['files.example.com', 'mirror.example.com', 'upper.example.com'],
     });
     expect(ctx.requests).toMatchObject([
       { method: 'GET', followRedirects: false },
