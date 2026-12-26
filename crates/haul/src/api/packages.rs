@@ -9,7 +9,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, ApiResult, App};
-use crate::db::{status, Download, Package};
+use crate::db::{status, Download, Mirror, Package};
 use crate::engine::package_state::PackageState;
 
 #[derive(Serialize)]
@@ -54,7 +54,7 @@ async fn list(
     .bind(&q.external_id)
     .fetch_all(&mut *tx)
     .await?;
-    let downloads: Vec<Download> = sqlx::query_as(
+    let mut downloads: Vec<Download> = sqlx::query_as(
         "SELECT d.* FROM downloads d JOIN packages p ON p.id = d.package_id
          WHERE p.collector = ?1 AND (?2 IS NULL OR p.source = ?2)
          AND (?3 IS NULL OR p.external_id = ?3) ORDER BY d.id",
@@ -65,6 +65,7 @@ async fn list(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
+    attach_mirrors(&app.engine.db, &mut downloads).await?;
     Ok(Json(views(&app, packages, downloads)))
 }
 
@@ -74,13 +75,42 @@ async fn one(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<Json
         .bind(id)
         .fetch_all(&mut *tx)
         .await?;
-    let downloads = sqlx::query_as("SELECT * FROM downloads WHERE package_id = ? ORDER BY id")
-        .bind(id)
-        .fetch_all(&mut *tx)
-        .await?;
+    let mut downloads: Vec<Download> =
+        sqlx::query_as("SELECT * FROM downloads WHERE package_id = ? ORDER BY id")
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?;
     tx.commit().await?;
+    attach_mirrors(&app.engine.db, &mut downloads).await?;
     let view = views(&app, package, downloads).pop();
     view.map(Json).ok_or_else(ApiError::not_found)
+}
+
+/// The mirrors of the downloads shown, in the order they were added.
+async fn attach_mirrors(
+    db: &sqlx::SqlitePool,
+    downloads: &mut [Download],
+) -> Result<(), sqlx::Error> {
+    if downloads.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<i64> = downloads.iter().map(|d| d.id).collect();
+    let rows: Vec<Mirror> = sqlx::query_as(
+        "SELECT * FROM download_mirrors WHERE download_id IN (SELECT value FROM json_each(?)) ORDER BY id",
+    )
+    .bind(serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into()))
+    .fetch_all(db)
+    .await?;
+    let mut by: HashMap<i64, Vec<Mirror>> = HashMap::new();
+    for m in rows {
+        by.entry(m.download_id).or_default().push(m);
+    }
+    for d in downloads {
+        if let Some(ms) = by.remove(&d.id) {
+            d.mirrors = ms;
+        }
+    }
+    Ok(())
 }
 
 fn views(app: &App, packages: Vec<Package>, downloads: Vec<Download>) -> Vec<PackageView> {
@@ -171,6 +201,51 @@ mod tests {
             (status, &error["code"]),
             (404, &json!("server_api_notFound"))
         );
+        app.engine.shutdown().await;
+    }
+
+    /// The list and the single package both carry a download's mirrors.
+    #[tokio::test]
+    async fn a_download_shows_its_mirrors() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::auth::tests::app_from(dir.path(), |_| {}).await;
+        let token = crate::crypto::sha256_hex("program");
+        crate::db::set_setting(&app.engine.db, "auth.api_token", &token)
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO packages(id, name, target_dir, collector, created_at) VALUES (1, 'P', 'P', 1, 0);
+             INSERT INTO downloads(id, package_id, url, status, name, created_at)
+             VALUES (1, 1, 'https://a.test/f/1', 'collected', 'f.bin', 0);
+             INSERT INTO download_mirrors(download_id, url, plugin_id, online)
+             VALUES (1, 'https://b.test/f/1', 'b', 'online');",
+        )
+        .execute(&app.engine.db)
+        .await
+        .unwrap();
+        let router = crate::api::router(app.clone());
+        for uri in ["/packages/1", "/packages?view=collector"] {
+            let req = Request::get(uri)
+                .header("authorization", "Bearer program")
+                .body(Body::empty())
+                .unwrap();
+            let resp = router.clone().oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), 200);
+            let body = axum::body::to_bytes(resp.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            let json: Value = serde_json::from_slice(&body).unwrap();
+            let package = if uri.ends_with("/1") {
+                json
+            } else {
+                json[0].clone()
+            };
+            let mirror = &package["downloads"][0]["mirrors"][0];
+            assert_eq!(mirror["url"], "https://b.test/f/1");
+            assert_eq!(mirror["pluginId"], "b");
+            assert_eq!(mirror["online"], "online");
+            assert!(mirror.get("downloadId").is_none(), "{mirror}");
+        }
         app.engine.shutdown().await;
     }
 }

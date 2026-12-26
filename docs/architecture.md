@@ -106,7 +106,8 @@ stateDiagram-v2
    is online, before anything is downloaded. Where the plugin has a `checkMany`, up to 100 links go into one
    request; these are also asked about when a package starts at once. When a hoster says it is limited, its
    other links wait for that long (up to 30 minutes, three times in a row at most) instead of being asked
-   about; the rest stays unknown.
+   about; the rest stays unknown. After the check, links of one package with the same name and size on
+   different hosters are grouped as mirrors ([Mirrors](#mirrors)).
 3. **Queued**: the scheduler starts downloads in package order (as added, or as moved in the UI), as many as
    the setting *Parallel downloads* allows, and skips those whose `retry_at` lies in the future. A hoster that serves one link at a
    time (`serial`) gets one at a time per proxy profile. A download that waits for a person (captcha, password)
@@ -114,7 +115,8 @@ stateDiagram-v2
    (`engine/slot.rs`).
 4. **Resolving**: the worker calls the plugin's `resolve` with an account of that hoster, if one is
    enabled. The plugin returns the direct URL, and optionally headers, a file name, a checksum, a key to
-   decrypt the file and a connection limit.
+   decrypt the file and a connection limit. A limited or failing link hands over to its mirrors
+   ([Mirrors](#mirrors)).
 5. **Downloading**: the worker asks for the file (that answer is its first connection too), looks whether the file fits on the disks (`engine/room.rs`; if not, it
    waits and looks again every minute without resolving the link; meanwhile, others that do not fit by the size in
    the list wait too, apart from a few a minute, as that size can be wrong), plans the segments and streams them into
@@ -185,6 +187,39 @@ UI. With the setting `disableFreeDownloads` such a link does not load free: it w
 multihoster named, and a refusal without one stands. Links no premium account and no multihoster
 cover still load free; in the plugin `ctx.freeFallback` is `false` then, so an account that cannot
 download right now keeps its refusal instead of falling back to a guest download (RapidGator's 423).
+
+## Mirrors
+
+A file that is available on several hosters can be added with several links. After the online check,
+links of one package that have the same name, size and folder (and the same checksum, if both have
+one) are mirrors of each other, provided they come from different hosters. The first link stays the
+download; the others go to `download_mirrors` and are no downloads of their own, so counts, the list
+and the extraction see the file once (JD's mirror detection). Links of the same hoster are never
+grouped.
+
+`resolve.rs` tries every link of a file for its premium account and its multihosters first, in the
+order main link, mirrors. Only when none has such a route come the free downloads, again in that
+order. So a mirror on a hoster with an account or in a multihoster beats a free download of the main
+link, and a limited main link hands over to a working mirror right away. When no link resolves, the
+download keeps the soonest wait, or else a retry, a refusal or offline. The link that resolves
+becomes the download's link (`downloads.url`, `plugin_id`), and the old one takes its place among the
+mirrors, so retries and the hoster column follow the hoster that works. A partial file in `<tmp>`
+stays, and a mirror that supports range requests and has the same size resumes it.
+
+A limit of a hoster holds for the links of that hoster only: a download with a mirror elsewhere does not wait
+for it. A link that resolves but does not load the file (its server lost it, or all attempts failed) is left out,
+and the download goes on with the next one (`engine/mirror/tries.rs`).
+
+With *Disable free downloads* the whole file waits while an account or multihoster covers one of its links: no
+other link loads it for free then, also not after the covered link has failed. A link with a download password
+of its own is no mirror.
+
+Mirrors are found by the online check: pasting the links into the link grabber, or adding them to an
+existing package with `POST /api/links` and `packageId`. Links added to a started package are held
+(`downloads.hold`) until their check has grouped them, so they cannot load next to their main link;
+then the check releases them. A main link that had failed or waited for its hoster's limit tries
+again at once when it gets a mirror. A check cut short by a stop is not run again: its held links
+start ungrouped.
 
 ## Captchas and passwords
 
@@ -353,6 +388,7 @@ Everything lives in `/config/haul.db`:
 |---|---|
 | `packages` | name, target folder, passwords, link grabber or queue, extraction state |
 | `downloads` | URL, plugin, status, size, progress, error, attempts, next try, checksum, password |
+| `download_mirrors` | other links of a download's file: URL, plugin, online state |
 | `segments` | byte ranges of a download and how far each got |
 | `deleted_parts` | deleted downloads whose files in the temporary folder are not gone yet |
 | `accounts` | hoster accounts, secrets encrypted, premium state, traffic, saved session |

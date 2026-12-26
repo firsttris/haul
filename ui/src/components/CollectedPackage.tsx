@@ -6,6 +6,7 @@ import { localize } from '../i18n';
 import * as m from '../paraglide/messages';
 import { partialArchives } from './archive';
 import { IconChevron, IconPlay, IconRefresh, IconTrash } from './icons';
+import { MirrorBadge } from './MirrorBadge';
 import { sourceName } from './origin';
 import { ProxyPicker } from './ProxyPicker';
 import { describe, toneColor } from './status';
@@ -196,10 +197,13 @@ export const CollectedPackage = memo(function CollectedPackage({
                       onChange={() => {}}
                     />
                     <div className="grow">
-                      <span className="cell-name">
-                        {d.subdir && <span className="cell-dir">{d.subdir}/</span>}
-                        {d.name}
-                      </span>
+                      <div className="name-with-badge">
+                        <span className="cell-name">
+                          {d.subdir && <span className="cell-dir">{d.subdir}/</span>}
+                          {d.name}
+                        </span>
+                        <MirrorBadge d={d} />
+                      </div>
                       <span className="sub mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {d.url}
                       </span>

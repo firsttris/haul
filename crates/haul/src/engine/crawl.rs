@@ -177,9 +177,12 @@ impl Engine {
         }
         let now = now_ms();
         for l in links {
+            // A folder link added to a started package keeps its files waiting for the check
+            // that groups mirrors, as the link itself did.
+            let hold = d.hold;
             sqlx::query(
-                "INSERT INTO downloads(package_id, url, plugin_id, status, name, size, online, error, password, hash, subdir, created_at)
-                 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO downloads(package_id, url, plugin_id, status, name, size, online, error, password, hash, subdir, hold, created_at)
+                 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(d.package_id)
             .bind(&l.url)
@@ -192,6 +195,7 @@ impl Engine {
             .bind(&l.password)
             .bind(&l.hash)
             .bind(&l.subdir)
+            .bind(hold)
             .bind(now)
             .execute(&mut *tx)
             .await?;

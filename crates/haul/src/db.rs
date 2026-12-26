@@ -1,10 +1,14 @@
 use std::path::Path;
+mod mirror;
+
 use std::str::FromStr;
 
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{FromRow, SqlitePool};
+
+pub use mirror::Mirror;
 
 mod upgrade;
 
@@ -114,6 +118,13 @@ pub struct Download {
     pub extracted: bool,
     /// Loaded without premium although a multihoster lists the hoster: what that one said.
     pub free_reason: Option<String>,
+    /// Other links of the same file (same name and size in the package), tried when this link is
+    /// limited or fails (`engine/mirror.rs`).
+    #[sqlx(skip)]
+    pub mirrors: Vec<Mirror>,
+    /// Waits until the online check that looks for mirrors has run (not for the UI).
+    #[serde(skip)]
+    pub hold: bool,
 }
 
 /// `Download::kind` of a link that yt-dlp downloads.

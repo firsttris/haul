@@ -38,6 +38,7 @@ async fn queue(e: &Arc<Engine>) -> Vec<Queued> {
                 hoster: "limit".into(),
                 proxy_id: None,
             },
+            mirrored: false,
         });
     }
     queued
