@@ -60,7 +60,8 @@ impl Engine {
     }
 
     /// Puts queued downloads of limited hosters on hold (retry_at and the message), so the
-    /// scheduler skips them and the UI shows why; also those queued after the limit came.
+    /// scheduler skips them and the UI shows why; also those queued after the limit came. Not
+    /// those with a mirror on a hoster that is not limited.
     async fn apply_hoster_waits(&self) -> Result<()> {
         let now = now_ms();
         let waits: Vec<(String, i64, String)> = {
@@ -70,16 +71,22 @@ impl Engine {
                 .map(|(p, (u, m))| (p.clone(), *u, m.clone()))
                 .collect()
         };
-        for (plugin, until, message) in waits {
+        let limited: Vec<&str> = waits.iter().map(|(p, _, _)| p.as_str()).collect();
+        let limited = serde_json::to_string(&limited)?;
+        for (plugin, until, message) in &waits {
             let changed = sqlx::query(
                 "UPDATE downloads SET retry_at = ?, error = ?
-                 WHERE plugin_id = ? AND status = ? AND (retry_at IS NULL OR retry_at < ?)",
+                 WHERE plugin_id = ? AND status = ? AND (retry_at IS NULL OR retry_at < ?)
+                   AND NOT EXISTS (SELECT 1 FROM download_mirrors m
+                                   WHERE m.download_id = downloads.id AND m.online != 'offline'
+                                     AND COALESCE(m.plugin_id, '') NOT IN (SELECT value FROM json_each(?)))",
             )
             .bind(until)
-            .bind(&message)
-            .bind(&plugin)
+            .bind(message)
+            .bind(plugin)
             .bind(status::QUEUED)
             .bind(until)
+            .bind(&limited)
             .execute(&self.db)
             .await?
             .rows_affected();
@@ -116,8 +123,10 @@ impl Engine {
                  FROM (SELECT *, SUBSTR(url, INSTR(url, '://') + 3) || '/' AS after FROM downloads) d
                  JOIN packages p ON p.id = d.package_id
              )
-             SELECT d.id, d.plugin_id, d.hoster, d.proxy_id FROM queue d
-             WHERE d.status = ? AND (d.retry_at IS NULL OR d.retry_at <= ?)
+             SELECT d.id, d.plugin_id, d.hoster, d.proxy_id,
+                    EXISTS (SELECT 1 FROM download_mirrors m WHERE m.download_id = d.id) AS mirrored
+             FROM queue d
+             WHERE d.status = ? AND d.hold = 0 AND (d.retry_at IS NULL OR d.retry_at <= ?)
                AND NOT EXISTS (SELECT 1 FROM json_each(?) held
                                WHERE held.value ->> 'hoster' = d.hoster
                                  AND held.value ->> 'proxy_id' IS d.proxy_id)
@@ -143,7 +152,8 @@ impl Engine {
                 break;
             }
             let plugin = next.plugin_id.as_deref();
-            if plugin.is_some_and(|p| self.hoster_waits_for(p))
+            // With mirrors the links decide (`resolve.rs`).
+            if plugin.is_some_and(|p| !next.mirrored && self.hoster_wait(p).is_some())
                 || self.held_hosters().contains(&next.route)
             {
                 continue;
@@ -153,13 +163,13 @@ impl Engine {
         started
     }
 
-    /// Whether the hoster's limit still holds (`set_hoster_wait`).
-    fn hoster_waits_for(&self, plugin: &str) -> bool {
-        self.hoster_waits
-            .lock()
-            .unwrap()
+    /// Until when the hoster's limit holds, with its message (`set_hoster_wait`).
+    pub(super) fn hoster_wait(&self, plugin: &str) -> Option<(i64, String)> {
+        let waits = self.hoster_waits.lock().unwrap();
+        waits
             .get(plugin)
-            .is_some_and(|(until, _)| *until > now_ms())
+            .filter(|(until, _)| *until > now_ms())
+            .cloned()
     }
 
     /// Whether another download without a plugin loads from the server of `d` (its link's host).

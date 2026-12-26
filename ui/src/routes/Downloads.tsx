@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { createColumnHelper, createExpandedRowModel, flexRender, rowExpandingFeature, tableFeatures, useTable } from '@tanstack/react-table';
 import { useMemo, useRef, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
+import { AddLinksToPackage } from '../components/AddLinksToPackage';
 import { useCaptchas } from '../components/Captchas';
 import { drawCell } from '../components/cell';
 import { expandedRows, toggled } from '../components/collapsed';
@@ -11,6 +12,7 @@ import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
 import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
 import { NOT_YET, PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
+import { MirrorBadge } from '../components/MirrorBadge';
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
 import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
 import { Select } from '../components/Select';
@@ -53,6 +55,7 @@ export function DownloadsPage() {
   const [search, setSearch] = useState('');
   const [origin, setOrigin] = useState(ANY_ORIGIN);
   const [editing, setEditing] = useState<Package | null>(null);
+  const [adding, setAdding] = useState<Package | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const expanded = useMemo(() => expandedRows(packages, collapsed), [packages, collapsed]);
@@ -100,6 +103,7 @@ export function DownloadsPage() {
                 {row.original.d.subdir && <span className="cell-dir">{row.original.d.subdir}/</span>}
                 {row.original.d.name}
               </div>
+              <MirrorBadge d={row.original.d} />
               <HashBadge d={row.original.d} />
             </div>
           ),
@@ -355,6 +359,7 @@ export function DownloadsPage() {
                       onToggle={() => row.original.kind === 'pkg' && setCollapsed(toggled(collapsed, row.original.pkg.id))}
                       onAction={(path, body) => action.mutate({ path, body })}
                       onEdit={() => row.original.kind === 'pkg' && setEditing(row.original.pkg)}
+                      onAddLinks={() => row.original.kind === 'pkg' && setAdding(row.original.pkg)}
                       onDelete={() => {
                         const pkg = row.original.kind === 'pkg' ? row.original.pkg : undefined;
                         if (pkg && confirm(m.downloads_confirmRemovePackage({ name: pkg.name, n: pkg.downloads.length }))) remove.mutate(`/packages/${pkg.id}`);
@@ -400,6 +405,8 @@ export function DownloadsPage() {
           if (at === document.body || at?.closest('dialog')) list.current?.focus({ preventScroll: true });
         }}
       />
+
+      <AddLinksToPackage pkg={adding} onClose={() => setAdding(null)} />
 
       <footer className="footer">
         <span>

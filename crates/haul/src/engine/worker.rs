@@ -213,11 +213,14 @@ pub async fn run(
     progress: &Arc<Progress>,
 ) -> bool {
     let failure = match execute(engine, id, cancel, progress).await {
-        Ok(()) => return true,
+        Ok(()) => {
+            engine.mirror_tries.forget(id);
+            return true;
+        }
         Err(Failure::Cancelled) => return false,
         Err(f) => f,
     };
-    if let Err(e) = record_failure(engine, id, failure).await {
+    if let Err(e) = end_attempt(engine, id, failure).await {
         tracing::error!(id, "failed to record download state: {e:#}");
     }
     !cancel.is_cancelled()
@@ -235,13 +238,28 @@ async fn settle_busy(engine: &Engine, d: &Download, f: Failure) -> Failure {
     }
 }
 
-async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
+/// Goes on with another link of the file if this one has failed for good, else records the failure.
+async fn end_attempt(engine: &Engine, id: i64, f: Failure) -> Result<()> {
     let Some(d) = db::get_download(&engine.db, id).await? else {
         return Ok(());
     };
+    let f = settle_busy(engine, &d, f).await;
     let max = engine.settings().max_retries as i64;
+    let ends = match &f {
+        Failure::Retry(_) => d.attempts + 1 > max,
+        Failure::Offline(_) | Failure::Fail(_) => true,
+        _ => false,
+    };
+    if ends && super::mirror::hand_over(engine, &d, &f).await? {
+        return Ok(());
+    }
+    record_failure(engine, &d, f, max).await
+}
+
+async fn record_failure(engine: &Engine, d: &Download, f: Failure, max: i64) -> Result<()> {
+    let id = d.id;
     let running = [status::RESOLVING, status::DOWNLOADING];
-    let (new_status, online, retry_at, attempts, msg) = match settle_busy(engine, &d, f).await {
+    let (new_status, online, retry_at, attempts, msg) = match f {
         Failure::Offline(m) => (status::FAILED, "offline", None, d.attempts, m),
         Failure::Fail(m) => (status::FAILED, d.online.as_str(), None, d.attempts, m),
         Failure::Retry(m) if d.attempts + 1 > max => (
@@ -309,8 +327,8 @@ async fn record_failure(engine: &Engine, id: i64, f: Failure) -> Result<()> {
     // A retry or a wait is no event; the end of the attempts is.
     if new_status == status::FAILED && changed.rows_affected() > 0 {
         if let Some(pkg) = db::get_package(&engine.db, d.package_id).await? {
-            let path = engine.download_dir(&pkg, &d).join(&d.name);
-            engine.download_script_event(Event::DownloadFailed, &pkg, &d, &path, Some(&msg));
+            let path = engine.download_dir(&pkg, d).join(&d.name);
+            engine.download_script_event(Event::DownloadFailed, &pkg, d, &path, Some(&msg));
         }
     }
     Ok(())
@@ -420,7 +438,7 @@ async fn execute(
         resolved,
         client,
         max_conns,
-    } = super::resolve::resolve(engine, &d, proxy, &progress.slot, cancel).await?;
+    } = super::resolve::resolve(engine, &mut d, proxy, &progress.slot, cancel).await?;
     progress.slot.set_turn(false);
     let mut headers = HeaderMap::new();
     for (k, v) in &resolved.headers {
