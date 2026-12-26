@@ -199,3 +199,37 @@ async fn a_later_multihosters_limit_is_waited_for_too() {
     assert!(seen.lock().unwrap().is_empty(), "nothing was loaded free");
     e.shutdown().await;
 }
+
+/// Only multihosters serve this site: with free downloads off the later one's limit counts too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_multihosters_limit_is_waited_for_without_a_hoster_plugin() {
+    let base = file_server(Arc::default()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let e = setup(
+        dir.path(),
+        &base,
+        "",
+        r#"throw new Error("not this file");"#,
+    )
+    .await;
+    std::fs::write(
+        dir.path().join("plugins/mh2.js"),
+        format!(
+            r#"var __plugin = {{ default: {{ id: "mh2", version: 1, matches: [], multihoster: true, accountRequired: true,
+                async resolve() {{ {LIMIT} }},
+                async checkAccount() {{ return {{ valid: true, premium: true, hosts: ["other.test"] }}; }} }} }};"#
+        ),
+    )
+    .unwrap();
+    e.plugins.reload().await;
+    add_account(&e, "mh", "me").await;
+    add_account(&e, "mh2", "me").await;
+    switch_free_downloads(&e, true).await;
+    let d = download(&e, "https://other.test/f/1", status::QUEUED).await;
+    let d = until_error(&e, d.id).await;
+    assert_eq!(
+        (d.status.as_str(), d.error.as_deref()),
+        (status::QUEUED, Some("maxDataHost"))
+    );
+    e.shutdown().await;
+}
