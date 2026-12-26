@@ -42,7 +42,7 @@ pub(super) async fn links(engine: &Engine, d: &Download) -> Result<Vec<Link>, Fa
         url: d.url.clone(),
         mirror: None,
     };
-    let mirrors = super::mirror::of(engine, d.id)
+    let mirrors = crate::engine::mirror::of(engine, d.id)
         .await?
         .into_iter()
         .filter(|m| m.online != "offline")
@@ -69,7 +69,7 @@ pub(super) async fn routed(
             hoster = m.plugin_id.as_deref().unwrap_or("direct"),
             "using mirror"
         );
-        super::mirror::promote(engine, d, m).await?;
+        crate::engine::mirror::promote(engine, d, m).await?;
     }
     engine.mirrors.tries.resolved(d.id, &d.url, paid);
     Ok(route)

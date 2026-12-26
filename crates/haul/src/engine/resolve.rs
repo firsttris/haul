@@ -73,7 +73,8 @@ pub(super) async fn resolve(
     let mut failures = Vec::new();
     let mut covered = false;
     if let Some(m) = engine
-        .mirror_tries
+        .mirrors
+        .tries
         .paid_failed(d.id)
         .filter(|_| disable_free)
     {
