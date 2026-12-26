@@ -105,23 +105,12 @@ pub(super) async fn resolve(
 struct Missed {
     /// What the first one said that was asked.
     error: Option<PluginError>,
-    /// The earliest end of a pause of those left out, with its message.
+    /// The earliest time one can be asked again, of those left out and those that named a time
+    /// now, with its message.
     paused: Option<(i64, String)>,
 }
 
 impl Missed {
-    /// When a multihoster can be asked again, if one named a time.
-    fn until(&self) -> Option<(i64, String)> {
-        let named = self.error.as_ref().and_then(|e| {
-            let until = crate::util::now_ms() + e.wait_secs? as i64 * 1000;
-            Some((until, e.message.clone()))
-        });
-        [named, self.paused.clone()]
-            .into_iter()
-            .flatten()
-            .min_by_key(|(until, _)| *until)
-    }
-
     fn reason(self) -> Option<String> {
         let paused = self.paused.map(|(_, message)| message);
         self.error.map(|e| e.message).or(paused)
@@ -162,6 +151,10 @@ async fn through_multihoster(
                 );
                 if let Some(secs) = e.wait_secs {
                     engine.skip_multihoster(c.account.id, &c.domain, secs, &e.message);
+                    let until = crate::util::now_ms() + secs as i64 * 1000;
+                    if missed.paused.as_ref().is_none_or(|(t, _)| until < *t) {
+                        missed.paused = Some((until, e.message.clone()));
+                    }
                 }
                 missed.error.get_or_insert(e);
             }
@@ -180,7 +173,7 @@ async fn without_premium(
     disable_free: bool,
 ) -> Result<(), Failure> {
     if disable_free {
-        if let Some((until, message)) = missed.until() {
+        if let Some((until, message)) = missed.paused {
             return Err(wait_for_pause(until, message));
         }
         if let Some(e) = missed.error {

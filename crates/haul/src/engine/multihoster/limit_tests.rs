@@ -162,3 +162,40 @@ async fn a_premium_account_that_would_fall_back_to_a_guest_download_waits() {
     assert_eq!(d.free_reason, None);
     e.shutdown().await;
 }
+
+/// The first multihoster refuses without a time, the second names one: the link waits for that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_multihosters_limit_is_waited_for_too() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let base = file_server(seen.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let e = setup(
+        dir.path(),
+        &base,
+        "",
+        r#"throw new Error("not this file");"#,
+    )
+    .await;
+    std::fs::write(
+        dir.path().join("plugins/mh2.js"),
+        format!(
+            r#"var __plugin = {{ default: {{ id: "mh2", version: 1, matches: [], multihoster: true, accountRequired: true,
+                async resolve() {{ {LIMIT} }},
+                async checkAccount() {{ return {{ valid: true, premium: true, hosts: ["h.test"] }}; }} }} }};"#
+        ),
+    )
+    .unwrap();
+    e.plugins.reload().await;
+    add_account(&e, "mh", "me").await;
+    add_account(&e, "mh2", "me").await;
+    switch_free_downloads(&e, true).await;
+
+    let d = download(&e, "https://h.test/f/1", status::QUEUED).await;
+    let d = until_error(&e, d.id).await;
+    assert_eq!(
+        (d.status.as_str(), d.error.as_deref()),
+        (status::QUEUED, Some("maxDataHost"))
+    );
+    assert!(seen.lock().unwrap().is_empty(), "nothing was loaded free");
+    e.shutdown().await;
+}
