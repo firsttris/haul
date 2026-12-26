@@ -76,6 +76,13 @@ export interface Ctx {
   wait(seconds: number): Promise<void>;
   log: Logger;
   account: { get(): Account | null };
+  /**
+   * `false` when the setting *Disable free downloads* is on: an account that cannot download
+   * right now (its limit is reached, or it is not premium) must not fall back to a free or guest
+   * download. Throw the account's refusal or limit instead. Without an account free downloads
+   * still work, since nothing covers the link.
+   */
+  freeFallback: boolean;
   /** Hashes computed by the core (QuickJS has no crypto). */
   hash: {
     /** Lower-case hex SHA-256 of the UTF-8 text. */

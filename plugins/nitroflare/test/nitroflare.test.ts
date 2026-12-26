@@ -167,6 +167,18 @@ describe('NitroFlare free downloads', () => {
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: CDN, maxConnections: 1, ranges: false });
   });
 
+  it('keeps a free account off the guest path when free downloads are switched off', async () => {
+    const ctx = fakeCtx(
+      {
+        ...info(),
+        [`GET ${API}/getKeyInfo`]: success({ status: 'inactive', expiryDate: 0 }),
+      },
+      ACCOUNT,
+    );
+    ctx.freeFallback = false;
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'account' });
+  });
+
   // JD controlFree: else every file asks for its captcha at once and only one download may start.
   it('asks guests for one captcha at a time', () => {
     expect(plugin.serial).toBe(true);

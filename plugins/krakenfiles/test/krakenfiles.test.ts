@@ -52,6 +52,13 @@ describe('KrakenFiles', () => {
     expect(ctx.captchas).toEqual([]);
   });
 
+  it('keeps a free account off the guest path when free downloads are switched off', async () => {
+    const ctx = fakeCtx({ [`GET ${SITE}/`]: { body: '<a href="/logout">Logout</a>' }, ...ROUTES }, ACCOUNT);
+    ctx.freeFallback = false;
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'account' });
+    expect(ctx.captchas).toEqual([]);
+  });
+
   it('logs in with the captcha of the form', async () => {
     const ctx = fakeCtx({ [`GET ${SITE}/`]: { body: '' }, [`GET ${SITE}/login`]: { body: LOGIN }, [`POST ${SITE}/login`]: { body: HOME } }, ACCOUNT);
     const info = await plugin.checkAccount!(ctx);

@@ -515,6 +515,12 @@ export default definePlugin({
     if (ctx.account.get()) {
       const premium = await resolvePremium(ctx, t.id, info);
       if (premium) return premium;
+      if (!ctx.freeFallback) {
+        throw new AccountError({
+          de: 'Mediafire: Account ist nicht Premium und kostenlose Downloads sind ausgeschaltet',
+          en: 'Mediafire: the account is not premium and free downloads are switched off',
+        });
+      }
     }
     if (info.privacy && info.privacy !== 'public') {
       throw new PluginError('fatal', {

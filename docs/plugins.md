@@ -75,6 +75,7 @@ one from `crawl` or `check`.
 | `ctx.http.get/post/request` | HTTP with one cookie jar per account; the login survives between calls and restarts. Options: `headers`, `followRedirects`, `form`, `json`, `body`, `timeoutMs`, `page` (read the answer as a page even if its headers say it is a file). |
 | `ctx.cookies.get/set` | the jar directly |
 | `ctx.account.get()` | `{ id, user, secret }` or `null` |
+| `ctx.freeFallback` | `false` with the setting *Disable free downloads*: an account that cannot download right now must not fall back to a guest download, throw its limit or refusal instead |
 | `ctx.password.get({ wrong? })` | the download password; asks the user if none is stored. `wrong: true` forgets the rejected one and asks again. `withPassword(ctx, name, attempt)` gives up to three attempts. |
 | `ctx.password.saved()`, `forget()` | the stored password without asking, or `null`; forget a rejected one without asking |
 | `ctx.captcha.solve(...)` | see [Captchas](captchas.md) |
@@ -199,8 +200,10 @@ everybody with an API token can read it there.
 For each call the client starts a fresh JavaScript context, sets the functions below, evaluates `prelude`
 and the plugin's `code`, and calls `__haul_invoke(method, args, env)`. All three are strings: the name
 (`resolve`, `check`, `checkMany`, `crawl`, `checkAccount`), the arguments as a JSON array (for `checkMany` one argument, the list; it is optional, `check` answers for the same links), and
-`{"pluginId": "…", "account": {"id": 1, "user": "…", "secret": "…"}}` with `account` being `null` without one; `id`
-is a number of the client's own that stays the same for the account. It returns a promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?}`
+`{"pluginId": "…", "account": {"id": 1, "user": "…", "secret": "…"}, "freeFallback": true}` with `account` being `null` without one; `id`
+is a number of the client's own that stays the same for the account. `freeFallback` is optional: `false` turns off
+the guest fallback of an account that cannot download right now, like the setting *Disable free downloads* in Haul
+(see `ctx.freeFallback` under [The context](#the-context)); left out it is `true`. It returns a promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?}`
 (see [Errors](#errors)).
 
 Objects go in and out as JSON text. Functions marked with * return a promise. Those that can fail return

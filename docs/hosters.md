@@ -134,7 +134,12 @@ Which way a link takes:
 Links of hosters Haul has no plugin for go through the multihoster too, when it lists them. If the
 multihoster cannot take a link right now (daily limit for that hoster, hoster down at the service),
 the link goes on to the next step, and that hoster is left out at that multihoster for the time the
-service names.
+service names. A download without premium then says why in its status. To keep such links premium
+only, switch on **Settings → Downloads → Disable free downloads**: a link a premium account or
+multihoster covers waits for the limit that one named instead of loading for free, and an account
+that cannot download right now keeps its refusal (for example RapidGator's guest fallback instead of
+a captcha). A multihoster that refuses a link without naming a time is not waited for; the refusal
+stands. Links neither a premium account nor a multihoster covers still load free.
 
 Debrid services are meant for downloads from your own internet connection, which is where Haul runs
 on a home server. Some refuse requests from servers in data centres or from VPNs; Haul then shows the

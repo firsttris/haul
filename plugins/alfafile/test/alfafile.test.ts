@@ -137,6 +137,18 @@ describe('Alfafile free downloads', () => {
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: CDN, maxConnections: 1, ranges: false });
   });
 
+  it('keeps a free account off the guest path when free downloads are switched off', async () => {
+    const ctx = fakeCtx(
+      {
+        [`GET ${API}/user/login`]: json({ token: 'T', user: { is_premium: false } }),
+        [`GET ${API}/user/info`]: json({ user: { is_premium: false } }),
+      },
+      ACCOUNT,
+    );
+    ctx.freeFallback = false;
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'account' });
+  });
+
   // JD getMaxSimultanFreeDownloadNum: 1.
   it('asks guests for one captcha at a time', () => {
     expect(plugin.serial).toBe(true);

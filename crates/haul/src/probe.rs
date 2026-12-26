@@ -556,6 +556,7 @@ impl Probe<'_> {
             name: None,
             password: &password,
             slot: None,
+            free_fallback: true,
         };
 
         if let (Some(acc), true) = (&account, plugin.has_check_account) {

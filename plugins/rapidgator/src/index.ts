@@ -31,6 +31,7 @@
 
 import type { AccountInfo, Ctx, HttpResponse, Resolved } from '@haul/plugin-sdk';
 import {
+  AccountError,
   bilingual,
   CAPTCHA_FIELD,
   checkAnswered,
@@ -323,8 +324,23 @@ export default definePlugin({
       if (dl.status === 200 && typeof dl.data.download_url === 'string') {
         return { url: dl.data.download_url, headers: { 'User-Agent': UA }, ...fileInfo(info.data) };
       }
-      // This account cannot download it (now): download it as a guest instead.
+      // This account cannot download it (now). Otherwise it downloads as a guest.
       if (dl.status !== 423 && dl.status !== 404 && !/premium|You can download files up to/i.test(dl.details)) apiFailure(dl);
+      if (!ctx.freeFallback) {
+        const why = dl.details ? ` (${dl.details})` : '';
+        const limit = /(daily|hourly)/i.exec(dl.details)?.[1]?.toLowerCase();
+        if (dl.status === 423 || limit) {
+          const wait = limit === 'daily' ? secondsToMidnight() : 60 * 60;
+          throw new TemporaryError(
+            { de: `RapidGator: Account kann gerade nicht laden${why}`, en: `RapidGator: the account cannot download right now${why}` },
+            wait,
+          );
+        }
+        throw new AccountError({
+          de: `RapidGator: Account ist nicht Premium${why}`,
+          en: `RapidGator: the account is not premium${why}`,
+        });
+      }
     }
     return resolveFree(url, ctx);
   },
