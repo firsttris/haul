@@ -129,8 +129,8 @@ A plugin with `multihoster: true` has no links of its own (`matches: []`). Its `
 the domains the account can download from in `hosts`; Haul stores them and checks the account again
 every 12 hours. Its `resolve` then gets links of those hosters, when the user has no premium account
 of the hoster itself, and returns the direct URL as any plugin does. A `TemporaryError` with seconds
-leaves the hoster out at this account for that time; any error hands the link on to the next
-multihoster or the hoster's own plugin. See `plugins/debrid-link`.
+pauses this account for the hoster and lets Haul try other routes. With *Disable free downloads* on,
+a covered link waits if no paid route succeeds. See `plugins/debrid-link` and `plugins/mega-debrid`.
 
 ## XFileSharing sites
 

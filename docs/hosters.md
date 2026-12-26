@@ -39,6 +39,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | LinkSnappy ([multihoster](#multihosters)) | – | Elite account: the hosters LinkSnappy supports, download not tested | – |
 | MdiaLoad | ✅ countdown, Turnstile in the browser, download after it not tested | premium login (or `xfss` cookie), not tested | – |
 | MEGA | ✅ free transfer quota | Pro account (no 2FA yet) | ✅ |
+| Mega-Debrid ([multihoster](#multihosters)) | – | premium login: the hosters Mega-Debrid supports | – |
 | Mediafire | ✅ | e-mail and password | ✅ |
 | MegaUp | ✅ countdown, [Cloudflare solver](cloudflare.md) | – | – |
 | MultiUp ([mirrors](#hoster-notes)) | ✅ becomes the links of its hosters | – | ✅ projects |
@@ -67,6 +68,7 @@ The plugins also recognise the other domains of these hosters:
 | MdiaLoad | down.mdiaload.com |
 | MEGA | mega.nz, mega.co.nz |
 | Mediafire | mediafire.com, mfi.re |
+| Mega-Debrid | mega-debrid.eu |
 | MultiUp | multiup.io, multiup.eu, multiup.org, goflix.sbs |
 | NitroFlare | nitroflare.com, nitroflare.net, nitro.download |
 | RapidGator | rapidgator.net, rg.to, rapidgator.asia |
@@ -92,6 +94,7 @@ Add accounts under **Accounts & plugins**. Each plugin says there what it expect
 | Real-Debrid (multihoster) | any name | private API token from real-debrid.com/apitoken |
 | AllDebrid (multihoster) | any name | API key from alldebrid.com/apikeys |
 | LinkSnappy (multihoster) | user name | password |
+| Mega-Debrid (multihoster) | user name | password |
 | Gofile | – | API token from your profile |
 | Mediafire | e-mail | password |
 | Alfafile, Filer.net, Hitfile, KrakenFiles, NitroFlare, RapidGator, Turbobit | e-mail | password |
@@ -116,10 +119,9 @@ optional line `User-Agent: …` makes Haul use the same browser identity.
 ## Multihosters
 
 A multihoster (debrid service) downloads links of many hosters through one account. Haul supports
-**Real-Debrid**, **AllDebrid**, **Debrid-Link** and **LinkSnappy**: add the API key (LinkSnappy: user
-name and password) under **Accounts & plugins**, and
-the account shows the hosters it downloads from. Haul asks the service for that list when the
-account is checked, and again every 12 hours. AllDebrid also downloads from video sites such as
+**Real-Debrid**, **AllDebrid**, **Debrid-Link**, **LinkSnappy** and **Mega-Debrid**. Add your account
+under **Accounts & plugins** to see the hosters it downloads from. Haul asks the service for that
+list when the account is checked, and again every 12 hours. AllDebrid also downloads from video sites such as
 YouTube or Vimeo, always in the best quality it offers; while it prepares a video, Haul waits up to
 3 minutes and otherwise tries again later.
 
@@ -140,6 +142,11 @@ multihoster covers waits for the limit that one named instead of loading for fre
 that cannot download right now keeps its refusal (for example RapidGator's guest fallback instead of
 a captcha). A multihoster that refuses a link without naming a time is not waited for; the refusal
 stands. Links neither a premium account nor a multihoster covers still load free.
+
+When Mega-Debrid cannot generate a download URL or rejects the IP address, Haul skips that
+Mega-Debrid account for the hoster for one minute. With **Disable free downloads** on, the
+link waits if no other paid route succeeds. If the IP address needs approval, approve the public
+IP address of the Haul server or the package's proxy in your Mega-Debrid account.
 
 Debrid services are meant for downloads from your own internet connection, which is where Haul runs
 on a home server. Some refuse requests from servers in data centres or from VPNs; Haul then shows the

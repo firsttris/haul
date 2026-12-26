@@ -209,6 +209,13 @@
         "@haul/plugin-sdk": "workspace:*",
       },
     },
+    "plugins/mega-debrid": {
+      "name": "@haul/plugin-mega-debrid",
+      "version": "0.1.0",
+      "dependencies": {
+        "@haul/plugin-sdk": "workspace:*",
+      },
+    },
     "plugins/megaup": {
       "name": "@haul/plugin-megaup",
       "version": "0.1.0",
@@ -458,6 +465,8 @@
     "@haul/plugin-mediafire": ["@haul/plugin-mediafire@workspace:plugins/mediafire"],
 
     "@haul/plugin-mega": ["@haul/plugin-mega@workspace:plugins/mega"],
+
+    "@haul/plugin-mega-debrid": ["@haul/plugin-mega-debrid@workspace:plugins/mega-debrid"],
 
     "@haul/plugin-megaup": ["@haul/plugin-megaup@workspace:plugins/megaup"],
 
