@@ -10,7 +10,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 
 use super::attempt::Failed;
-use super::tools::{available_tools, is_rar, Kind, Tool};
+use super::tools::{available_tools, is_rar, new_command, Kind, Tool};
 use crate::disk::human;
 use crate::engine::Engine;
 
@@ -54,7 +54,7 @@ struct List {
     sizes: HashMap<String, u64>,
     size: u64,
     encrypted: bool,
-    /// The entry being read is a folder, which every tool marks before its size line.
+    /// The entry being read is marked as a folder before its size line (a .7z: `Attributes`).
     folder: bool,
     sample: Option<(u64, String)>,
 }
@@ -80,6 +80,13 @@ impl List {
                 }
                 "Folder" => self.folder = value == "+",
                 "Type" => self.folder = value == "Directory",
+                // 7-Zip marks the folders of a .7z only here, after the size: `D drwxr-xr-x`.
+                "Attributes" => {
+                    let flags = value.split_whitespace().next().unwrap_or_default();
+                    if flags.contains('D') {
+                        self.sizes.remove(&self.name);
+                    }
+                }
                 "Size" => {
                     self.size = value.parse().unwrap_or(0);
                     if !self.folder {
@@ -128,7 +135,7 @@ impl List {
 }
 
 fn list_command(tool: &Tool, archive: &Path, pw: Option<&str>) -> Option<Command> {
-    let mut cmd = Command::new(&tool.path);
+    let mut cmd = new_command(tool);
     match tool.kind {
         Kind::SevenZip => {
             cmd.args(["l", "-slt"]);
@@ -309,5 +316,18 @@ mod tests {
             assert_eq!(read(&text), Contents::default());
         }
         assert_eq!(read("Incorrect password for hp.rar\n"), Contents::default());
+    }
+
+    /// 7-Zip names a folder of a .7z only in its attributes, after the size.
+    #[test]
+    fn a_folder_of_a_7z_is_no_file() {
+        let text = "----------\nPath = Film\nSize = 0\nPacked Size = 0\n\
+                    Modified = 2026-12-26 07:00:00\nAttributes = D drwxr-xr-x\nCRC = \nEncrypted = -\n\
+                    Method = \nBlock = \n\nPath = Film/film.mkv\nSize = 5\nPacked Size = 9\n\
+                    Attributes = A -rw-r--r--\nEncrypted = -\nMethod = LZMA2:12\nBlock = 0\n\n\
+                    Path = Film/D\nSize = 0\nPacked Size = 0\nAttributes = A -rw-r--r--\n";
+        let files = read(text).files.unwrap();
+        let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["Film/D", "Film/film.mkv"]);
     }
 }

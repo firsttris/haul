@@ -28,7 +28,8 @@ you want that, and the package names the ones that are left.
 For RAR, Haul prefers `unrar`: the RAR module of some 7-Zip versions crashes on certain archives. It
 finds `7zz`, `7z`, `7za`, `unrar` and `unar` by itself, first next to its own program (where the
 AppImage keeps them), then on `PATH`; which ones it found is shown under
-**Settings → Extraction**.
+**Settings → Extraction**. Without a UTF-8 locale (Docker) it runs them with `C.UTF-8`; else they damage
+names with umlauts and the like.
 
 What an extractor reports as done is checked against the archive's list: file count, sizes and,
 where the list can show them, names. When `unrar x` cannot create an archive's folders (`Cannot

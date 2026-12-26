@@ -18,6 +18,8 @@ mod queue;
 #[cfg(all(test, target_os = "linux"))]
 mod queue_tests;
 mod rar;
+#[cfg(test)]
+mod real_tools_tests;
 mod sets;
 #[cfg(test)]
 mod several_archives_tests;
