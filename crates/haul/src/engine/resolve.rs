@@ -72,6 +72,11 @@ pub(super) async fn resolve(
     if let Some(e) = own_error {
         return Err(e.into());
     }
+    let missed = if disable_free {
+        missed.waiting()
+    } else {
+        missed
+    };
     match &hoster {
         Some(p) if p.account_required && own.is_none() => Err(no_account(p, missed)),
         Some(p) => {
@@ -111,6 +116,14 @@ struct Missed {
 }
 
 impl Missed {
+    /// Without free downloads a named time counts before the refusal of another multihoster.
+    fn waiting(mut self) -> Self {
+        if self.paused.is_some() {
+            self.error = None;
+        }
+        self
+    }
+
     fn reason(self) -> Option<String> {
         let paused = self.paused.map(|(_, message)| message);
         self.error.map(|e| e.message).or(paused)
