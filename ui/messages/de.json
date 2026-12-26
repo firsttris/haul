@@ -686,6 +686,7 @@
   "server_extract_crashedCode": "abgestürzt (Code {code})",
   "server_extract_code": "Code {code}",
   "server_extract_exists": "{path} gibt es schon als Datei oder Ordner",
+  "server_extract_incomplete": "der Entpacker hat nicht alle Dateien des Archivs entpackt; das Archiv wurde behalten",
   "server_extract_noTool": "kein Entpacker gefunden. Empfohlen: 7-Zip und unrar, unter Ubuntu/Debian „sudo apt install 7zip unrar“; im Docker-Image ist alles enthalten",
   "server_extract_notMoved": "Entpackt, aber nicht verschoben: {error}",
   "server_extract_unsafeEntry": "Das Archiv enthält einen unsicheren Eintrag ({name}); es wurde nichts entpackt",
