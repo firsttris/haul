@@ -55,12 +55,11 @@ impl Attempts {
         let Ok(_turn) = self.job.turn().await else {
             return Err(Failed::cancelled());
         };
-        let sample = contents.sample.as_deref();
         extract_one(
             archive,
             dir,
             passwords,
-            sample,
+            contents,
             &self.job.cancel,
             on_progress,
         )
