@@ -14,11 +14,11 @@ use crate::engine::AddLinks;
 use crate::plugins::PluginManager;
 use crate::util::now_ms;
 
-const NAME: &str = "Movie.2026.part1.rar";
-const SIZE: i64 = 1000;
+pub(super) const NAME: &str = "Movie.2026.part1.rar";
+pub(super) const SIZE: i64 = 1000;
 
 /// A plugin `id` for `id.test` links: its `check` names every link [`NAME`] and [`SIZE`].
-fn script(id: &str, check: &str, resolve: &str) -> String {
+pub(super) fn script(id: &str, check: &str, resolve: &str) -> String {
     format!(
         r#"var __plugin = {{ default: {{ id: "{id}", version: 1, matches: [/{id}\.test/],
             async check(link, ctx) {{ {check} }},
@@ -29,7 +29,7 @@ fn script(id: &str, check: &str, resolve: &str) -> String {
 }
 
 /// Serves [`NAME`] and notes the `via` of each request: which link loaded the file.
-async fn file_server(seen: Arc<Mutex<Vec<String>>>) -> String {
+pub(super) async fn file_server(seen: Arc<Mutex<Vec<String>>>) -> String {
     let app = axum::Router::new().route(
         "/file.bin",
         get(move |Query(q): Query<HashMap<String, String>>| {
@@ -54,7 +54,7 @@ async fn file_server(seen: Arc<Mutex<Vec<String>>>) -> String {
 }
 
 /// An engine with `a` (`a.test`) and `b` (`b.test`) plugins. Both checks answer the same file.
-async fn engine(
+pub(super) async fn engine(
     dir: &std::path::Path,
     resolve_a: &str,
     resolve_b: &str,
@@ -80,7 +80,7 @@ async fn engine(
     (engine_with(dir, plugins).await, seen)
 }
 
-async fn add(e: &Arc<Engine>, links: &str, start: bool) -> i64 {
+pub(super) async fn add(e: &Arc<Engine>, links: &str, start: bool) -> i64 {
     e.add_links(AddLinks {
         links: links.into(),
         package_name: Some("Pack".into()),
@@ -92,7 +92,7 @@ async fn add(e: &Arc<Engine>, links: &str, start: bool) -> i64 {
 }
 
 /// Waits until the package has `want` downloads: the check has grouped the mirrors.
-async fn downloads_of(e: &Arc<Engine>, pkg: i64, want: usize) -> Vec<Download> {
+pub(super) async fn downloads_of(e: &Arc<Engine>, pkg: i64, want: usize) -> Vec<Download> {
     for _ in 0..200 {
         let downloads = db::package_downloads(&e.db, pkg).await.unwrap();
         if downloads.len() == want {
@@ -103,7 +103,7 @@ async fn downloads_of(e: &Arc<Engine>, pkg: i64, want: usize) -> Vec<Download> {
     panic!("package {pkg} never had {want} downloads");
 }
 
-async fn add_account(e: &Engine, plugin: &str) -> i64 {
+pub(super) async fn add_account(e: &Engine, plugin: &str) -> i64 {
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO accounts(plugin_id, user, secret, created_at) VALUES(?, 'me', ?, 0) RETURNING id",
     )
@@ -116,7 +116,7 @@ async fn add_account(e: &Engine, plugin: &str) -> i64 {
     id
 }
 
-async fn until_error(e: &Arc<Engine>, id: i64) -> Download {
+pub(super) async fn until_error(e: &Arc<Engine>, id: i64) -> Download {
     for _ in 0..200 {
         let d = db::get_download(&e.db, id).await.unwrap().unwrap();
         if d.error.is_some() {

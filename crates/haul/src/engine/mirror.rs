@@ -35,7 +35,11 @@ pub(super) async fn release_holds_after_stop(db: &db::Db) -> Result<()> {
 
 /// Groups the links of a package that point to the same file and releases the links that waited
 /// for this check. Runs after every online check of a package.
-pub(super) async fn settle_after_check(engine: &Engine, package_id: i64) -> Result<()> {
+pub(super) async fn settle_after_check(
+    engine: &std::sync::Arc<Engine>,
+    package_id: i64,
+    checked: &[i64],
+) -> Result<()> {
     // Two checks of one package (or two packages) must not group the same link twice.
     let _guard = engine.mirrors.lock.lock().await;
     let Some(pkg) = db::get_package(&engine.db, package_id).await? else {
@@ -43,14 +47,30 @@ pub(super) async fn settle_after_check(engine: &Engine, package_id: i64) -> Resu
     };
     let downloads = db::package_downloads(&engine.db, package_id).await?;
     let mut tx = engine.db.begin().await?;
-    let touched = group(&mut tx, &downloads, pkg.collector).await?;
-    let released = sqlx::query("UPDATE downloads SET hold = 0 WHERE package_id = ? AND hold = 1")
-        .bind(package_id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+    let (touched, waited) = group(&mut tx, &downloads, pkg.collector).await?;
+    if waited {
+        super::extract::expect_extraction(&mut tx, package_id, engine.settings().auto_extract)
+            .await?;
+    }
+    let released = sqlx::query(
+        "UPDATE downloads SET hold = 0 WHERE id IN (SELECT value FROM json_each(?)) AND hold = 1",
+    )
+    .bind(serde_json::to_string(checked)?)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
     let woken = wake_with_mirror(&mut tx, &touched).await?;
     tx.commit().await?;
+    if waited {
+        // The link that became a mirror was the last one its package waited for.
+        engine.script_state.begin_completing();
+        let e = engine.clone();
+        tokio::spawn(async move {
+            e.clone().on_download_finished(package_id).await;
+            e.script_state.end_completing();
+            e.check_queue_end().await;
+        });
+    }
     if released > 0 || woken > 0 {
         engine.wake();
     }
@@ -63,10 +83,12 @@ async fn group(
     tx: &mut sqlx::SqliteConnection,
     downloads: &[Download],
     collector: bool,
-) -> Result<Vec<(i64, bool)>> {
+) -> Result<(Vec<(i64, bool)>, bool)> {
     // One main link per file: the first one in the package that is not a new link itself.
     let mut main: HashMap<String, Main> = HashMap::new();
     let mut touched: HashMap<i64, bool> = HashMap::new();
+    let mut waited = false;
+    let mut gone = Vec::new();
     for d in downloads {
         let Some(key) = mirror_key(d) else { continue };
         let source = source_of(d);
@@ -77,16 +99,32 @@ async fn group(
                     id: d.id,
                     hash: d.hash.clone(),
                     source,
+                    password: d.password.clone(),
                 },
             );
             continue;
         };
         if !can_become_mirror(d, collector)
             || m.source == source
+            || (d.password.is_some() && d.password != m.password)
             || !same_hash(m.hash.as_deref(), d.hash.as_deref())
         {
             continue;
         }
+        // Not one started or paused since the links were read.
+        let taken = sqlx::query("DELETE FROM downloads WHERE id = ? AND status = ? AND hold = ?")
+            .bind(d.id)
+            .bind(&d.status)
+            .bind(d.hold)
+            .execute(&mut *tx)
+            .await?;
+        if taken.rows_affected() == 0 {
+            continue;
+        }
+        gone.push(d.id);
+        waited |= downloads
+            .iter()
+            .any(|f| f.finished_at.is_some_and(|t| t >= d.created_at));
         sqlx::query(
             "INSERT INTO download_mirrors(download_id, url, plugin_id, online)
              VALUES(?, ?, ?, ?)",
@@ -97,13 +135,11 @@ async fn group(
         .bind(&d.online)
         .execute(&mut *tx)
         .await?;
-        sqlx::query("DELETE FROM downloads WHERE id = ?")
-            .bind(d.id)
-            .execute(&mut *tx)
-            .await?;
         *touched.entry(m.id).or_default() |= d.online == "online";
     }
-    Ok(touched.into_iter().collect())
+    let left: Vec<&Download> = downloads.iter().filter(|d| !gone.contains(&d.id)).collect();
+    waited &= left.iter().all(|d| d.status == status::FINISHED);
+    Ok((touched.into_iter().collect(), waited))
 }
 
 /// A new mirror may work right away: a main link that failed or waits for its hoster's limit tries
@@ -145,6 +181,7 @@ struct Main {
     id: i64,
     hash: Option<String>,
     source: String,
+    password: Option<String>,
 }
 
 fn source_of(d: &Download) -> String {
@@ -250,7 +287,11 @@ pub(super) async fn hand_over(engine: &Engine, d: &Download, f: &Failure) -> Res
     let usable = mirrors.into_iter().filter(|m| m.online != "offline");
     let mut urls: Vec<String> = usable.map(|m| m.url).collect();
     urls.push(d.url.clone());
-    if !engine.mirrors.tries.go_on(d.id, &urls) {
+    let message = match f {
+        Failure::Retry(m) | Failure::Fail(m) | Failure::Offline(m) => m.as_str(),
+        _ => "",
+    };
+    if !engine.mirrors.tries.go_on(d.id, &urls, message) {
         return Ok(false);
     }
     let offline = matches!(f, Failure::Offline(_));
@@ -274,6 +315,8 @@ pub(super) async fn hand_over(engine: &Engine, d: &Download, f: &Failure) -> Res
     Ok(true)
 }
 
+#[cfg(test)]
+mod added_tests;
 #[cfg(test)]
 #[path = "mirror/tests.rs"]
 mod tests;

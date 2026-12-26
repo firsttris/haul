@@ -122,13 +122,14 @@ impl Engine {
         if which.probes_direct() && self.package_proxy(package_id).await?.is_none() {
             video::sort_out(self, package_id).await?;
         }
-        let downloads = db::package_downloads(&self.db, package_id)
-            .await?
+        let mut downloads = db::package_downloads(&self.db, package_id).await?;
+        downloads.retain(|d| d.status != status::CRAWLING);
+        let checked: Vec<i64> = downloads.iter().map(|d| d.id).collect();
+        let downloads = downloads
             .into_iter()
-            .filter(|d| d.status != status::CRAWLING)
             .filter(|d| which.covers(d, self.plugins.find_for(&d.url).as_deref()));
         let news = AtomicBool::new(false);
-        let checks = self.check_in_rounds(package_id, downloads.collect(), &news);
+        let checks = self.check_in_rounds(package_id, downloads.collect(), &checked, &news);
         tokio::pin!(checks);
         let mut news_due = tokio::time::interval(NEWS_EVERY);
         news_due.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -144,7 +145,7 @@ impl Engine {
                 }
             }
         };
-        let settled = super::mirror::settle_after_check(self, package_id).await;
+        let settled = super::mirror::settle_after_check(self, package_id, &checked).await;
         self.events.changed(Topic::Downloads);
         result?;
         settled
@@ -154,9 +155,10 @@ impl Engine {
     /// round; its links that remain get another round once the wait it named is over. Sets `news`
     /// with every result.
     async fn check_in_rounds(
-        &self,
+        self: &Arc<Self>,
         package_id: i64,
         mut links: Vec<Download>,
+        checked: &[i64],
         news: &AtomicBool,
     ) -> Result<()> {
         // Per hoster: when it may be asked again, and how many waits in a row were in vain.
@@ -194,6 +196,8 @@ impl Engine {
             let Some(next) = later.iter().filter_map(until).min() else {
                 return Ok(());
             };
+            // The wait can take half an hour: nothing is held for it.
+            super::mirror::settle_after_check(self, package_id, checked).await?;
             tokio::select! {
                 () = self.shutdown.cancelled() => return Ok(()),
                 () = tokio::time::sleep_until(next.into()) => {}

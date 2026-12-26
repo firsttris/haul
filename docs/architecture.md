@@ -210,6 +210,10 @@ A limit of a hoster holds for the links of that hoster only: a download with a m
 for it. A link that resolves but does not load the file (its server lost it, or all attempts failed) is left out,
 and the download goes on with the next one (`engine/mirror/tries.rs`).
 
+With *Disable free downloads* the whole file waits while an account or multihoster covers one of its links: no
+other link loads it for free then, also not after the covered link has failed. A link with a download password
+of its own is no mirror.
+
 Mirrors are found by the online check: pasting the links into the link grabber, or adding them to an
 existing package with `POST /api/links` and `packageId`. Links added to a started package are held
 (`downloads.hold`) until their check has grouped them, so they cannot load next to their main link;
