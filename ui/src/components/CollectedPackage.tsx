@@ -10,6 +10,7 @@ import { MirrorBadge } from './MirrorBadge';
 import { sourceName } from './origin';
 import { ProxyPicker } from './ProxyPicker';
 import { describe, toneColor } from './status';
+import { removeChecked } from './unchecked';
 import { VirtualRows } from './VirtualRows';
 
 // Unchecked files per package (components/unchecked): everything starts checked (like JD's
@@ -53,7 +54,15 @@ export const CollectedPackage = memo(function CollectedPackage({
   const start = useMutation({ mutationFn: () => startPackage(pkg, unchecked), onSuccess: () => setUnchecked(new Set()) });
   const remove = useMutation({ mutationFn: () => api(`/packages/${pkg.id}`, { method: 'DELETE' }) });
   const removeOne = useMutation({ mutationFn: (id: number) => api(`/downloads/${id}`, { method: 'DELETE' }) });
-  const failed = [start, save, act, remove, removeOne].find((x) => x.error)?.error;
+  const removePicked = useMutation({
+    mutationFn: () => removeChecked(pkg.downloads, unchecked, (id) => api(`/downloads/${id}`, { method: 'DELETE' })),
+    // What is left is what the user wants: checked again, ready to start.
+    onSuccess: () => {
+      last.current = null;
+      setUnchecked(new Set());
+    },
+  });
+  const failed = [start, save, act, remove, removeOne, removePicked].find((x) => x.error)?.error;
 
   const total = pkg.downloads.reduce((n, d) => n + (d.size ?? 0), 0);
   const offline = pkg.downloads.filter((d) => d.online === 'offline').length;
@@ -77,12 +86,23 @@ export const CollectedPackage = memo(function CollectedPackage({
     setUnchecked(next);
   }
 
+  /** One link is pasted again in a moment; a whole package is asked about. */
+  function discard() {
+    const n = pkg.downloads.length;
+    if (n <= 1 || confirm(m.collector_confirmDiscard({ name: pkg.name, n }))) remove.mutate();
+  }
+
+  function discardChecked() {
+    const n = checked.length;
+    if (n <= 1 || confirm(m.collector_confirmRemoveChecked({ name: pkg.name, n }))) removePicked.mutate();
+  }
+
   const startButton = (
     <button
       type="button"
       className="btn primary small"
       aria-describedby={open ? undefined : `head-${pkg.id}`}
-      disabled={startable === 0 || start.isPending}
+      disabled={startable === 0 || start.isPending || removePicked.isPending}
       onClick={() => start.mutate()}
     >
       <IconPlay size={16} />
@@ -121,6 +141,17 @@ export const CollectedPackage = memo(function CollectedPackage({
               {offline > 0 && <span style={{ color: 'var(--err)' }}> · {m.collector_offline({ n: offline })}</span>} ·{' '}
               {m.collector_checkedOf({ n: checked.length, total: pkg.downloads.length })}
             </div>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={m.collector_discard()}
+              aria-describedby={`head-${pkg.id}`}
+              title={m.collector_discard()}
+              disabled={remove.isPending}
+              onClick={discard}
+            >
+              <IconTrash size={16} />
+            </button>
             {startButton}
           </>
         )}
@@ -260,18 +291,16 @@ export const CollectedPackage = memo(function CollectedPackage({
             <IconRefresh size={16} />
             {m.collector_check()}
           </button>
-          <button
-            type="button"
-            className="btn small danger"
-            onClick={() => {
-              // One link is pasted again in a moment; a whole package is asked about
-              const n = pkg.downloads.length;
-              if (n <= 1 || confirm(m.collector_confirmDiscard({ name: pkg.name, n }))) remove.mutate();
-            }}
-          >
+          <button type="button" className="btn small danger" onClick={discard}>
             <IconTrash size={16} />
             {m.collector_discard()}
           </button>
+          {checked.length > 0 && !allChecked && (
+            <button type="button" className="btn small danger" disabled={removePicked.isPending || start.isPending} onClick={discardChecked}>
+              <IconTrash size={16} />
+              {m.collector_removeSome({ n: checked.length, total: pkg.downloads.length })}
+            </button>
+          )}
           <div className="spacer" />
           {startButton}
         </div>
