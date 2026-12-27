@@ -182,4 +182,35 @@ describe('AllDebrid review', () => {
     expect(await plugin.resolve(LINK, ctx)).toMatchObject({ url: 'https://xyz.debrid.it/dl/abc/Film.mkv' });
     expect(ctx.passwordAsks).toEqual([{ wrong: false }, { wrong: true }]);
   });
+
+  it('retries LINK_TOO_MANY_DOWNLOADS once after a short pause and waits 15 s if still busy', async () => {
+    const recovered = fakeCtx(
+      {
+        [`POST ${API}/link/unlock?${AUTH}`]: (req: HttpRequest) => {
+          expect(req.form).toEqual({ link: LINK });
+          return recovered.requests.length === 1
+            ? err('LINK_TOO_MANY_DOWNLOADS', 'Too many concurrent downloads')
+            : ok({ link: 'https://xyz.debrid.it/dl/abc/Film.mkv', filename: 'Film.mkv', filesize: 7340032 });
+        },
+      },
+      ACCOUNT,
+    );
+    expect(await plugin.resolve(LINK, recovered)).toMatchObject({ url: 'https://xyz.debrid.it/dl/abc/Film.mkv', name: 'Film.mkv' });
+    expect(recovered.waits).toEqual([3]);
+    expect(recovered.requests).toHaveLength(2);
+
+    const stillBusy = fakeCtx(
+      {
+        [`POST ${API}/link/unlock?${AUTH}`]: err('LINK_TOO_MANY_DOWNLOADS', 'Too many concurrent downloads'),
+      },
+      ACCOUNT,
+    );
+    await expect(plugin.resolve(LINK, stillBusy)).rejects.toMatchObject({
+      haulKind: 'temporary',
+      haulWait: 15,
+      message: expect.stringContaining('LINK_TOO_MANY_DOWNLOADS'),
+    });
+    expect(stillBusy.waits).toEqual([3]);
+    expect(stillBusy.requests).toHaveLength(2);
+  });
 });
