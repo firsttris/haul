@@ -141,6 +141,18 @@ To be told on your phone, let a [script](scripts.md#example-captchas-on-your-pho
 A captcha waits 10 minutes for you. Without an answer, Haul tries again 30 minutes later. **Cancel**
 in the banner fails the download at once; resuming it asks again.
 
+### Haul did not take the answer
+
+The captcha page says why (extension, and userscript from version 4 on):
+
+- **Already solved** (green): the same captcha was answered before, for example in another tab. Nothing to do.
+- **Expired or cancelled**: nobody waits for this captcha any more, because its 10 minutes ran out or the
+  download was paused. Press **Solve** again when Haul shows the next one.
+- **Did not accept the answer**: Haul does not know the captcha. It came from another Haul server, or Haul was
+  restarted since.
+
+Haul's log has a line `captcha answer not taken` with the reason for each.
+
 ### The captcha does not appear
 
 If the page stays empty below the heading, Haul says so there (extension, and userscript from version

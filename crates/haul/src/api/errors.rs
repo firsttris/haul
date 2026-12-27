@@ -9,13 +9,26 @@ use axum::Json;
 
 use super::ApiError;
 
-pub(super) fn answer(status: StatusCode, error: &str) -> Response {
-    let body = serde_json::json!({
+fn body(error: &str) -> serde_json::Value {
+    serde_json::json!({
         "error": error,
         "code": crate::i18n::key(error),
         "message": crate::i18n::render(error, "en"),
-    });
-    (status, Json(body)).into_response()
+    })
+}
+
+pub(super) fn answer(status: StatusCode, error: &str) -> Response {
+    (status, Json(body(error))).into_response()
+}
+
+/// A captcha answer that is not taken: the usual form, and why, for the extension and userscript.
+pub(super) fn captcha_refused(why: crate::captcha::Refused) -> Response {
+    let mut body = body(&crate::msg!(
+        "server_api_invalidRequest",
+        reason = "Forbidden"
+    ));
+    body["reason"] = serde_json::json!(why);
+    (StatusCode::FORBIDDEN, Json(body)).into_response()
 }
 
 /// Gives the errors that axum answers itself (a body that is no JSON, a wrong id, a method that

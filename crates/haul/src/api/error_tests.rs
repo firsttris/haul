@@ -103,6 +103,23 @@ async fn every_error_has_a_code_and_a_text() {
     assert_eq!(error, crate::msg!("server_api_notFound"));
 }
 
+/// The extension reads `reason`; the rest is as with every other error.
+#[tokio::test]
+async fn a_refused_captcha_answer_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let requests = [(
+        "POST",
+        "/captcha/solve",
+        r#"{"id":"a","secret":"b","token":"c"}"#,
+    )];
+    let answers = call(dir.path(), &requests).await;
+    let (status, body) = &answers[0];
+    assert_eq!(*status, 403);
+    assert_eq!(body["reason"], "unknown");
+    assert_eq!(body["code"], "server_api_invalidRequest");
+    assert_eq!(body["message"].as_str().map(str::is_empty), Some(false));
+}
+
 /// Web pages and `haul-cnl` expect the plain text of Click'n'Load.
 #[tokio::test]
 async fn click_n_load_keeps_its_answers() {

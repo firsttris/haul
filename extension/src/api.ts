@@ -73,12 +73,21 @@ export async function forwardCnl(s: Settings, action: 'add' | 'addcrypted2', bod
   });
 }
 
+/** What became of a captcha's answer; `rejected` when Haul gives no reason we know. */
+export type CaptchaResult = 'taken' | 'solved' | 'expired' | 'rejected';
+
+/** The reason in Haul's refusal; none from a Haul older than the extension. */
+async function refusal(res: Response): Promise<CaptchaResult> {
+  const body = (await res.json().catch(() => null)) as { reason?: unknown } | null;
+  return body?.reason === 'solved' || body?.reason === 'expired' ? body.reason : 'rejected';
+}
+
 /**
  * Sends a captcha's answer to Haul, as the userscript does: `/api/captcha/solve` needs no token,
  * the task's one-time secret is the proof. Always to the server set up in the extension. Resolves
- * to whether Haul took it; throws `unreachable` when it does not answer.
+ * to what Haul made of it; throws `unreachable` when it does not answer.
  */
-export async function answerCaptcha(s: Pick<Settings, 'server'>, id: string, secret: string, token: string): Promise<boolean> {
+export async function answerCaptcha(s: Pick<Settings, 'server'>, id: string, secret: string, token: string): Promise<CaptchaResult> {
   if (!s.server) throw new HaulError('notConfigured');
   let res: Response;
   try {
@@ -90,5 +99,5 @@ export async function answerCaptcha(s: Pick<Settings, 'server'>, id: string, sec
   } catch (e) {
     throw new HaulError('unreachable', String(e));
   }
-  return res.status === 204;
+  return res.status === 204 ? 'taken' : refusal(res);
 }

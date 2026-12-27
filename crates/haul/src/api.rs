@@ -1023,12 +1023,19 @@ struct CaptchaAnswer {
     token: String,
 }
 
-async fn solve_captcha(State(app): State<Arc<App>>, Json(a): Json<CaptchaAnswer>) -> StatusCode {
-    if app.captchas.solve(&a.id, &a.secret, &a.token) {
-        tracing::info!(id = %a.id, "captcha solved in the browser");
-        StatusCode::NO_CONTENT
-    } else {
-        StatusCode::FORBIDDEN
+/// 403 with a `reason` when the answer is not taken; older extensions only look at the status.
+async fn solve_captcha(State(app): State<Arc<App>>, Json(a): Json<CaptchaAnswer>) -> Response {
+    match app.captchas.answer(&a.id, &a.secret, &a.token) {
+        Ok(()) => {
+            tracing::info!(id = %a.id, "captcha solved in the browser");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(reason) => {
+            // Anyone on the network can send this: no more of the id than a real one has, quoted.
+            let id: String = a.id.chars().take(16).collect();
+            tracing::warn!(?id, ?reason, "captcha answer not taken");
+            errors::captcha_refused(reason)
+        }
     }
 }
 

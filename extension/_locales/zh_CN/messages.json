@@ -119,6 +119,15 @@
   "captchaDone": {
     "message": "已完成。Haul 将继续下载，可以关闭此标签页。"
   },
+  "captchaAlreadySolved": {
+    "message": "此验证码已处理，可以关闭此标签页。"
+  },
+  "captchaExpired": {
+    "message": "此验证码已过期或已取消。当 Haul 中再次出现等待处理的验证码时，请再次点击“处理验证码”。"
+  },
+  "captchaNoReply": {
+    "message": "扩展未能确认答案是否已送达 Haul。如果验证码仍在 Haul 中等待，请再次点击“处理验证码”。"
+  },
   "captchaRejected": {
     "message": "Haul 未接受该答案（验证码已过期或已处理，或者它来自另一个 Haul 服务器？）。"
   },

@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userscript from '../../crates/haul/src/captcha.user.js?raw';
+import { answerCaptcha } from '../src/api';
+
+const GREEN = '#6fcf97';
+const RED = '#f07a6a';
 
 const hash = '#haul-captcha=abc123&secret=s3cret&server=http%3A%2F%2Fraspberrypi%3A8080&kind=turnstile&sitekey=0x4AAA&enterprise=0&lang=en';
 
@@ -49,7 +53,11 @@ function hosterPage() {
     storage: { local: { get: async () => ({ server: 'http://raspberrypi:8080', captcha: true }) } },
     runtime: { getManifest: () => ({ version: '1' }), sendMessage: async () => ({ ok: true }) },
   });
-  return { fields, shown: () => made.map((el) => el.textContent).join('\n') };
+  return {
+    fields,
+    shown: () => made.map((el) => el.textContent).join('\n'),
+    color: (text: string) => made.find((el) => el.textContent.includes(text))?.style.color,
+  };
 }
 
 const pages = {
@@ -57,7 +65,7 @@ const pages = {
   userscript: async () => new Function(userscript)(),
 };
 
-describe.each(Object.entries(pages))('the captcha page of the %s', (_, open) => {
+describe.each(Object.entries(pages))('the captcha page of the %s', (name, open) => {
   beforeEach(() => {
     vi.resetModules();
     vi.useFakeTimers();
@@ -76,4 +84,36 @@ describe.each(Object.entries(pages))('the captcha page of the %s', (_, open) => 
     await vi.advanceTimersByTimeAsync(1_000);
     expect(shown()).not.toContain('challenges.cloudflare.com');
   });
+
+  // [Haul's status and body, the extension's text, the userscript's text, colour]
+  it.each([
+    [204, '', 'captchaDone', 'Solved. Haul continues', GREEN],
+    [403, '{"reason":"solved"}', 'captchaAlreadySolved', 'already solved, you can close', GREEN],
+    [403, '{"reason":"expired"}', 'captchaExpired', 'has expired or was cancelled', RED],
+    [403, '', 'captchaRejected', 'did not accept the answer', RED],
+  ])('says what became of the answer: %i %s', async (status, body, key, text, expected) => {
+    const { fields, color } = hosterPage();
+    vi.stubGlobal('fetch', async () => new Response(body || null, { status }));
+    chrome.runtime.sendMessage = (async (m: { id: string; secret: string; token: string }) => ({
+      result: await answerCaptcha({ server: 'http://raspberrypi:8080' }, m.id, m.secret, m.token),
+    })) as typeof chrome.runtime.sendMessage;
+    await open();
+    fields.push({ value: 'TOKEN' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(color(name === 'extension' ? key : text)).toBe(expected);
+  });
+});
+
+it('does not call a missing reply of the extension a refusal', async () => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  const { fields, shown } = hosterPage();
+  chrome.runtime.sendMessage = (async () => undefined) as typeof chrome.runtime.sendMessage;
+  await pages.extension();
+  fields.push({ value: 'TOKEN' });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(shown()).toContain('captchaNoReply');
+  expect(shown()).not.toContain('captchaRejected');
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
