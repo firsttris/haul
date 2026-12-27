@@ -119,6 +119,15 @@
   "captchaDone": {
     "message": "Gelöst. Haul lädt weiter, dieser Tab kann zu."
   },
+  "captchaAlreadySolved": {
+    "message": "Dieses Captcha ist schon gelöst, dieser Tab kann zu."
+  },
+  "captchaExpired": {
+    "message": "Dieses Captcha ist abgelaufen oder wurde abgebrochen. Drücke in Haul noch einmal „Lösen“, sobald dort wieder eines wartet."
+  },
+  "captchaNoReply": {
+    "message": "Die Erweiterung hat nicht gemeldet, ob die Antwort bei Haul ankam. Wartet das Captcha dort noch, drücke noch einmal „Lösen“."
+  },
   "captchaRejected": {
     "message": "Haul hat die Antwort nicht angenommen (Captcha abgelaufen oder schon gelöst, oder kam es von einem anderen Haul-Server?)."
   },

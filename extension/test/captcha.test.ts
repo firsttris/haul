@@ -63,7 +63,7 @@ describe('answerCaptcha', () => {
   it('posts the answer to the configured server only, without the API token', async () => {
     const fetch = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetch);
-    expect(await answerCaptcha({ server: 'http://raspberrypi:8080' }, 'abc123', 's3cret', 'TOKEN')).toBe(true);
+    expect(await answerCaptcha({ server: 'http://raspberrypi:8080' }, 'abc123', 's3cret', 'TOKEN')).toBe('taken');
     expect(fetch).toHaveBeenCalledWith('http://raspberrypi:8080/api/captcha/solve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -72,8 +72,16 @@ describe('answerCaptcha', () => {
   });
 
   it('reports a refused answer and an unreachable server', async () => {
-    vi.stubGlobal('fetch', async () => new Response(null, { status: 403 }));
-    expect(await answerCaptcha({ server: 'http://raspberrypi:8080' }, 'a', 'b', 'c')).toBe(false);
+    const refused = async (body: string | null) => {
+      vi.stubGlobal('fetch', async () => new Response(body, { status: 403 }));
+      return answerCaptcha({ server: 'http://raspberrypi:8080' }, 'a', 'b', 'c');
+    };
+    expect(await refused('{"reason":"solved"}')).toBe('solved');
+    expect(await refused('{"reason":"expired"}')).toBe('expired');
+    expect(await refused('{"reason":"unknown"}')).toBe('rejected');
+    // An older Haul gives no reason, a reverse proxy its own page.
+    expect(await refused(null)).toBe('rejected');
+    expect(await refused('<h1>403</h1>')).toBe('rejected');
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('Failed to fetch');
     });

@@ -23,6 +23,9 @@ use tokio::sync::oneshot;
 
 use crate::events::{Events, Topic};
 
+mod ended;
+pub use ended::Refused;
+
 /// How long a challenge waits for the user (JD's default dialog timeout is similar).
 pub const TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
@@ -120,6 +123,8 @@ type OnWaiting = Box<dyn Fn(Waiting) + Send + Sync>;
 
 pub struct Captchas {
     pending: Mutex<HashMap<String, Pending>>,
+    /// Locked only while `pending` is, so that a question is always in one of the two.
+    ended: Mutex<ended::Ended>,
     /// Captchas at the solving service, shown to the UI but not answerable.
     solving: Mutex<HashMap<String, CaptchaView>>,
     events: Events,
@@ -215,7 +220,7 @@ struct Withdraw<'a> {
 
 impl Drop for Withdraw<'_> {
     fn drop(&mut self) {
-        self.captchas.pending.lock().unwrap().remove(&self.id);
+        self.captchas.expire(&self.id);
         self.captchas.solving.lock().unwrap().remove(&self.id);
         self.captchas.events.changed(Topic::Captchas);
     }
@@ -230,6 +235,7 @@ impl Captchas {
     pub fn with_solver(events: Events, solver: std::sync::Arc<crate::solver::Solver>) -> Self {
         Self {
             pending: Mutex::default(),
+            ended: Mutex::default(),
             solving: Mutex::default(),
             events,
             solver,
@@ -459,14 +465,30 @@ impl Captchas {
         v
     }
 
-    /// The userscript's answer; false for an unknown id or a wrong secret.
+    /// Takes a question off the list that nobody answered.
+    fn expire(&self, id: &str) -> Option<Pending> {
+        let mut pending = self.pending.lock().unwrap();
+        let p = pending.remove(id)?;
+        self.ended
+            .lock()
+            .unwrap()
+            .add(id, &p.view.secret, Refused::Expired);
+        Some(p)
+    }
+
+    #[cfg(test)]
     pub fn solve(&self, id: &str, secret: &str, token: &str) -> bool {
+        self.answer(id, secret, token).is_ok()
+    }
+
+    /// The person's answer, from the browser extension, the userscript or the UI.
+    pub fn answer(&self, id: &str, secret: &str, token: &str) -> Result<(), Refused> {
         let mut pending = self.pending.lock().unwrap();
         let Some(p) = pending
             .get(id)
             .filter(|p| same(p.view.secret.as_bytes(), secret.as_bytes()))
         else {
-            return false;
+            return Err(self.ended.lock().unwrap().why(id, secret));
         };
         // A password is taken as typed; a token never has spaces around it.
         let answer = if p.view.kind == "password" || p.view.kind == ARCHIVE_PASSWORD {
@@ -477,16 +499,17 @@ impl Captchas {
         if answer.is_empty()
             || (p.view.kind == "grid" && !grid_answer_fits(answer, p.view.images.len()))
         {
-            return false;
+            return Err(Refused::Invalid);
         }
         let answer = answer.to_string();
         let p = pending.remove(id).unwrap();
+        self.ended.lock().unwrap().add(id, secret, Refused::Solved);
         let _ = p.tx.send(Ok(answer));
-        true
+        Ok(())
     }
 
     pub fn cancel(&self, id: &str) -> bool {
-        match self.pending.lock().unwrap().remove(id) {
+        match self.expire(id) {
             Some(p) => {
                 let _ = p.tx.send(Err("cancelled".into()));
                 true

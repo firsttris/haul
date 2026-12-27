@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userscript from '../../crates/haul/src/captcha.user.js?raw';
+import { answerCaptcha } from '../src/api';
+
+const GREEN = '#6fcf97';
+const RED = '#f07a6a';
 
 const hash = '#haul-captcha=abc123&secret=s3cret&server=http%3A%2F%2Fraspberrypi%3A8080&kind=turnstile&sitekey=0x4AAA&enterprise=0&lang=en';
 
@@ -49,7 +53,11 @@ function hosterPage() {
     storage: { local: { get: async () => ({ server: 'http://raspberrypi:8080', captcha: true }) } },
     runtime: { getManifest: () => ({ version: '1' }), sendMessage: async () => ({ ok: true }) },
   });
-  return { fields, shown: () => made.map((el) => el.textContent).join('\n') };
+  return {
+    fields,
+    shown: () => made.map((el) => el.textContent).join('\n'),
+    color: (text: string) => made.find((el) => el.textContent.includes(text))?.style.color,
+  };
 }
 
 const pages = {
@@ -57,7 +65,7 @@ const pages = {
   userscript: async () => new Function(userscript)(),
 };
 
-describe.each(Object.entries(pages))('the captcha page of the %s', (_, open) => {
+describe.each(Object.entries(pages))('the captcha page of the %s', (name, open) => {
   beforeEach(() => {
     vi.resetModules();
     vi.useFakeTimers();
@@ -75,5 +83,87 @@ describe.each(Object.entries(pages))('the captcha page of the %s', (_, open) => 
     fields.push({ value: '' });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(shown()).not.toContain('challenges.cloudflare.com');
+  });
+
+  // [Haul's status and body, the extension's text, the userscript's text, colour]
+  it.each([
+    [204, '', 'captchaDone', 'Solved. Haul continues', GREEN],
+    [403, '{"reason":"solved"}', 'captchaAlreadySolved', 'already solved, you can close', GREEN],
+    [403, '{"reason":"expired"}', 'captchaExpired', 'has expired or was cancelled', RED],
+    [403, '', 'captchaRejected', 'did not accept the answer', RED],
+  ])('says what became of the answer: %i %s', async (status, body, key, text, expected) => {
+    const { fields, color } = hosterPage();
+    vi.stubGlobal('fetch', async () => new Response(body || null, { status }));
+    chrome.runtime.sendMessage = (async (m: { id: string; secret: string; token: string }) => ({
+      result: await answerCaptcha({ server: 'http://raspberrypi:8080' }, m.id, m.secret, m.token),
+    })) as typeof chrome.runtime.sendMessage;
+    await open();
+    fields.push({ value: 'TOKEN' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(color(name === 'extension' ? key : text)).toBe(expected);
+  });
+});
+
+describe('the way of the answer', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const refusal = (reason: string) => JSON.stringify({ reason });
+
+  it.each([
+    ['is not there', async () => undefined],
+    // Chrome's promise when it stops the worker after the listener said it would answer.
+    ['ends before it replies', () => Promise.reject(new Error('message channel closed before a response was received'))],
+  ])('does not blame Haul when the background %s', async (_, sendMessage) => {
+    const { fields, shown } = hosterPage();
+    chrome.runtime.sendMessage = sendMessage as typeof chrome.runtime.sendMessage;
+    await pages.extension();
+    fields.push({ value: 'TOKEN' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(shown()).toContain('captchaNoReply');
+  });
+
+  it.each([
+    ['solved', 'captchaAlreadySolved'],
+    ['expired', 'captchaExpired'],
+    ['unknown', 'captchaRejected'],
+  ])('brings the reason "%s" through the background', async (reason, key) => {
+    const { fields, shown } = hosterPage();
+    const listeners: ((msg: unknown, sender: unknown, reply: (v: unknown) => void) => unknown)[] = [];
+    const event = { addListener: () => {} };
+    Object.assign(chrome, { contextMenus: { onClicked: event } });
+    Object.assign(chrome.runtime, {
+      onInstalled: event,
+      onStartup: event,
+      onMessage: { addListener: (l: (typeof listeners)[number]) => listeners.push(l) },
+      sendMessage: (msg: unknown) =>
+        new Promise((reply) => {
+          for (const l of listeners) l(msg, { tab: {} }, reply);
+        }),
+    });
+    vi.stubGlobal('fetch', async () => new Response(refusal(reason), { status: 403 }));
+    await import('../src/background');
+    await pages.extension();
+    fields.push({ value: 'TOKEN' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(shown()).toContain(key);
+  });
+
+  it.each([
+    ['solved', 'already solved, you can close'],
+    ['expired', 'has expired or was cancelled'],
+  ])('brings the reason "%s" through the userscript manager', async (reason, text) => {
+    const { fields, shown } = hosterPage();
+    vi.stubGlobal('GM_xmlhttpRequest', (o: { onload: (r: unknown) => void }) => o.onload({ status: 403, responseText: refusal(reason) }));
+    await pages.userscript();
+    fields.push({ value: 'TOKEN' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(shown()).toContain(text);
   });
 });

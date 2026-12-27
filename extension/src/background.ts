@@ -103,12 +103,12 @@ chrome.runtime.onMessage.addListener((msg: CaptchaMessage, sender, reply) => {
   void (async () => {
     const settings = await loadSettings();
     try {
-      if (!settings.captcha) return reply({ ok: false });
-      reply({ ok: await answerCaptcha(settings, id, secret, token) });
+      if (!settings.captcha) return reply({ result: 'rejected' });
+      reply({ result: await answerCaptcha(settings, id, secret, token) });
     } catch (e) {
       console.error(e);
       // "Haul is not reachable: <address>"; anything else in the browser's words.
-      reply({ ok: false, error: e instanceof HaulError && e.key === 'unreachable' ? settings.server : errorText(e) });
+      reply({ error: e instanceof HaulError && e.key === 'unreachable' ? settings.server : errorText(e) });
     }
   })();
   return true; // answers asynchronously

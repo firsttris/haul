@@ -119,6 +119,15 @@
   "captchaDone": {
     "message": "Solved. Haul continues, you can close this tab."
   },
+  "captchaAlreadySolved": {
+    "message": "This captcha is already solved, you can close this tab."
+  },
+  "captchaExpired": {
+    "message": "This captcha has expired or was cancelled. Press “Solve” in Haul again as soon as one is waiting there."
+  },
+  "captchaNoReply": {
+    "message": "The extension did not say whether the answer reached Haul. If the captcha is still waiting there, press “Solve” again."
+  },
   "captchaRejected": {
     "message": "Haul did not accept the answer (captcha expired or already solved, or it came from another Haul server?)."
   },

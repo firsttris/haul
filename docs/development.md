@@ -229,7 +229,7 @@ Without login:
 | `GET` | `/auth/state` | whether a user exists, and whether the session or the reverse proxy's login is valid |
 | `POST` | `/auth/setup\|login\|logout` | create the first user (with the setup `code` from the log), log in, log out |
 | `POST` | `/auth/desktop` | desktop mode: `{ token }` from the window's address opens a session; 404 on a server |
-| `POST` | `/captcha/solve` | the userscript sends a solved captcha; the challenge's one-time secret is the proof |
+| `POST` | `/captcha/solve` | the userscript sends a solved captcha; the challenge's one-time secret is the proof. 403 with a `reason` if it is not taken: `solved`, `expired`, `invalid` or `unknown` |
 | `GET` | `/captcha/haul-captcha.user.js` | the userscript |
 
 The Click'n'Load port `9666` serves `/jdcheck.js`, `/crossdomain.xml`, `/flash`, `/flash/add` and

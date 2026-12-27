@@ -103,6 +103,23 @@ async fn every_error_has_a_code_and_a_text() {
     assert_eq!(error, crate::msg!("server_api_notFound"));
 }
 
+/// The extension reads `reason`; the rest is as with every other error.
+#[tokio::test]
+async fn a_refused_captcha_answer_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let requests = [(
+        "POST",
+        "/captcha/solve",
+        r#"{"id":"a","secret":"b","token":"c"}"#,
+    )];
+    let answers = call(dir.path(), &requests).await;
+    let (status, body) = &answers[0];
+    assert_eq!(*status, 403);
+    assert_eq!(body["reason"], "unknown");
+    assert_eq!(body["code"], "server_api_invalidRequest");
+    assert_eq!(body["message"].as_str().map(str::is_empty), Some(false));
+}
+
 /// Web pages and `haul-cnl` expect the plain text of Click'n'Load.
 #[tokio::test]
 async fn click_n_load_keeps_its_answers() {
@@ -172,4 +189,55 @@ async fn changes_at_the_same_time_all_stay() {
     assert_eq!([a.unwrap().status(), b.unwrap().status()], [200, 200]);
     let now = app.engine.settings();
     assert_eq!((now.max_parallel, now.max_retries), (7, 9));
+}
+
+/// Without the secret a pending, an ended and an unknown question look the same.
+#[tokio::test]
+async fn no_oracle_without_the_secret() {
+    use std::time::Duration;
+    let dir = tempfile::tempdir().unwrap();
+    let app = crate::auth::tests::app_from(dir.path(), |cfg| cfg.initial_user = None).await;
+    let router = axum::Router::new().nest("/api", super::router(app.clone()));
+    let captchas = app.captchas.clone();
+    let _wait = tokio::spawn({
+        let c = captchas.clone();
+        async move { c.ask_archive_password("a.rar", None, false).await }
+    });
+    let q = loop {
+        if let Some(q) = captchas.list().pop() {
+            break q;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    // No session: as the extension and an attacker in the network send it.
+    let send = |id: String, secret: String, token: &'static str| {
+        let router = router.clone();
+        async move {
+            let body = json!({ "id": id, "secret": secret, "token": token }).to_string();
+            let req = Request::post("/api/captcha/solve")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap();
+            let r = router.oneshot(req).await.unwrap();
+            let status = r.status().as_u16();
+            let b = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+            (status, String::from_utf8_lossy(&b).to_string())
+        }
+    };
+    let unknown = send("nosuch".into(), "x".into(), "A").await;
+    assert_eq!(unknown.0, 403);
+    assert!(unknown.1.contains(r#""reason":"unknown""#));
+    assert_eq!(send(q.id.clone(), "x".into(), "A").await, unknown);
+    assert_eq!(send(q.id.clone(), "x".into(), "").await, unknown);
+    assert!(send(q.id.clone(), q.secret.clone(), "")
+        .await
+        .1
+        .contains(r#""reason":"invalid""#));
+    assert_eq!(send(q.id.clone(), q.secret.clone(), "A").await.0, 204);
+    assert_eq!(send(q.id.clone(), "x".into(), "A").await, unknown);
+    assert_eq!(send(q.id.clone(), String::new(), "A").await, unknown);
+    let solved = send(q.id.clone(), q.secret.clone(), "A").await;
+    assert_eq!(solved.0, 403);
+    assert!(solved.1.contains(r#""reason":"solved""#));
+    assert!(!solved.1.contains(&q.secret));
 }

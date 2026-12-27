@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Haul Captcha
 // @namespace    https://github.com/firsttris/haul
-// @version      3
+// @version      4
 // @description  Solves captchas for Haul on the hoster's own page.
 // @match        *://*/*
 // @run-at       document-start
@@ -56,8 +56,8 @@
     });
     var de = (p.lang || navigator.language || '').toLowerCase().indexOf('de') === 0;
     var T = de
-      ? { title: 'Captcha für Haul', solve: 'Captcha lösen', sending: 'Wird an Haul geschickt …', done: 'Gelöst. Haul lädt weiter, dieser Tab kann zu.', failed: 'Haul hat die Antwort nicht angenommen (Captcha abgelaufen oder schon gelöst?).', unreachable: 'Haul ist nicht erreichbar: ', blocked: 'Das Captcha wurde nicht geladen. Vielleicht blockiert ein Werbeblocker, eine Datenschutz-Erweiterung oder ein DNS-Filter diese Adresse: ' }
-      : { title: 'Captcha for Haul', solve: 'Solve the captcha', sending: 'Sending to Haul …', done: 'Solved. Haul continues, you can close this tab.', failed: 'Haul did not accept the answer (captcha expired or already solved?).', unreachable: 'Haul is not reachable: ', blocked: 'The captcha did not load. An ad blocker, a privacy extension or a DNS filter may be blocking this address: ' };
+      ? { title: 'Captcha für Haul', solve: 'Captcha lösen', sending: 'Wird an Haul geschickt …', done: 'Gelöst. Haul lädt weiter, dieser Tab kann zu.', solved: 'Dieses Captcha ist schon gelöst, dieser Tab kann zu.', expired: 'Dieses Captcha ist abgelaufen oder wurde abgebrochen. Drücke in Haul noch einmal „Lösen“, sobald dort wieder eines wartet.', failed: 'Haul hat die Antwort nicht angenommen (Captcha abgelaufen oder schon gelöst?).', unreachable: 'Haul ist nicht erreichbar: ', blocked: 'Das Captcha wurde nicht geladen. Vielleicht blockiert ein Werbeblocker, eine Datenschutz-Erweiterung oder ein DNS-Filter diese Adresse: ' }
+      : { title: 'Captcha for Haul', solve: 'Solve the captcha', sending: 'Sending to Haul …', done: 'Solved. Haul continues, you can close this tab.', solved: 'This captcha is already solved, you can close this tab.', expired: 'This captcha has expired or was cancelled. Press “Solve” in Haul again as soon as one is waiting there.', failed: 'Haul did not accept the answer (captcha expired or already solved?).', unreachable: 'Haul is not reachable: ', blocked: 'The captcha did not load. An ad blocker, a privacy extension or a DNS filter may be blocking this address: ' };
     var widgets = {
       recaptcha: {
         src: (p.enterprise === '1' ? 'https://www.google.com/recaptcha/enterprise.js' : 'https://www.google.com/recaptcha/api.js') + '?hl=' + (de ? 'de' : 'en'),
@@ -104,16 +104,23 @@
       status.textContent = T.sending;
       var body = JSON.stringify({ id: p['haul-captcha'], secret: p.secret, token: token });
       var url = p.server.replace(/\/+$/, '') + '/api/captcha/solve';
-      var done = function (code, err) {
-        if (code === 204) {
+      // `answer`: Haul's reply, with the reason when it did not take the captcha.
+      var done = function (code, err, answer) {
+        var reason = '';
+        try {
+          reason = JSON.parse(answer).reason;
+        } catch (e) {
+          /* no reason: taken, or an older Haul */
+        }
+        if (code === 204 || reason === 'solved') {
           status.style.color = '#6fcf97';
-          status.textContent = T.done;
+          status.textContent = code === 204 ? T.done : T.solved;
           setTimeout(function () {
             window.close();
           }, 1500);
         } else {
           status.style.color = '#f07a6a';
-          status.textContent = err ? T.unreachable + err : T.failed;
+          status.textContent = err ? T.unreachable + err : reason === 'expired' ? T.expired : T.failed;
         }
       };
       if (typeof GM_xmlhttpRequest === 'function') {
@@ -123,7 +130,7 @@
           headers: { 'Content-Type': 'application/json' },
           data: body,
           onload: function (r) {
-            done(r.status);
+            done(r.status, '', r.responseText);
           },
           onerror: function () {
             done(0, url);
@@ -132,7 +139,9 @@
       } else {
         fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body })
           .then(function (r) {
-            done(r.status);
+            return r.text().then(function (answer) {
+              done(r.status, '', answer);
+            });
           })
           .catch(function (e) {
             done(0, String(e));

@@ -12,6 +12,7 @@
  * mark. When the extension is not set up after all, it lets go (`RELEASE`) and the userscript takes
  * over. On Haul's own pages it leaves a mark (`PRESENT`), so Settings → Captchas knows it is there.
  */
+import type { CaptchaResult } from './api';
 import { CLAIM, isHaulPage, LOAD, LOAD_FAILED, PRESENT, parseTask, RELEASE, sameServer, type Task, widget } from './captcha-task';
 import { t } from './i18n';
 import { loadSettings } from './settings';
@@ -88,6 +89,23 @@ function watchLoading(field: string, say: () => void) {
   setTimeout(failed, LOAD_MS);
 }
 
+/** What the page says about Haul's reply, and whether the captcha is done with. */
+function outcome(r: { result?: CaptchaResult; error?: string } | undefined): { ok: boolean; text: string } {
+  if (r?.error) return { ok: false, text: t('captchaUnreachable', r.error) };
+  switch (r?.result) {
+    case 'taken':
+      return { ok: true, text: t('captchaDone') };
+    case 'solved':
+      return { ok: true, text: t('captchaAlreadySolved') };
+    case 'expired':
+      return { ok: false, text: t('captchaExpired') };
+    case 'rejected':
+      return { ok: false, text: t('captchaRejected') };
+    default:
+      return { ok: false, text: t('captchaNoReply') };
+  }
+}
+
 /** Shows the widget and sends its answer on. */
 function show(task: Task, server: string) {
   const de = (task.lang || navigator.language).toLowerCase().startsWith('de');
@@ -121,14 +139,15 @@ function show(task: Task, server: string) {
     status.textContent = t('captchaSending');
     void chrome.runtime
       .sendMessage({ type: 'captcha', id: task.id, secret: task.secret, token: answer })
-      .then((r: { ok?: boolean; error?: string } | undefined) => {
-        if (r?.ok) {
-          setStatus(true, t('captchaDone'));
-          setTimeout(() => window.close(), 1500);
-        } else {
-          setStatus(false, r?.error ? t('captchaUnreachable', r.error) : t('captchaRejected'));
-        }
+      .then((r: Parameters<typeof outcome>[0]) => {
+        const { ok, text } = outcome(r);
+        setStatus(ok, text);
+        if (ok) setTimeout(() => window.close(), 1500);
       })
-      .catch((e: unknown) => setStatus(false, t('captchaUnreachable', String(e))));
+      .catch((e: unknown) => {
+        // The background ended before it replied: the answer may have reached Haul all the same.
+        console.error(e);
+        setStatus(false, t('captchaNoReply'));
+      });
   }, 400);
 }
