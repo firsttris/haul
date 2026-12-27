@@ -190,3 +190,54 @@ async fn changes_at_the_same_time_all_stay() {
     let now = app.engine.settings();
     assert_eq!((now.max_parallel, now.max_retries), (7, 9));
 }
+
+/// Without the secret a pending, an ended and an unknown question look the same.
+#[tokio::test]
+async fn no_oracle_without_the_secret() {
+    use std::time::Duration;
+    let dir = tempfile::tempdir().unwrap();
+    let app = crate::auth::tests::app_from(dir.path(), |cfg| cfg.initial_user = None).await;
+    let router = axum::Router::new().nest("/api", super::router(app.clone()));
+    let captchas = app.captchas.clone();
+    let _wait = tokio::spawn({
+        let c = captchas.clone();
+        async move { c.ask_archive_password("a.rar", None, false).await }
+    });
+    let q = loop {
+        if let Some(q) = captchas.list().pop() {
+            break q;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    // No session: as the extension and an attacker in the network send it.
+    let send = |id: String, secret: String, token: &'static str| {
+        let router = router.clone();
+        async move {
+            let body = json!({ "id": id, "secret": secret, "token": token }).to_string();
+            let req = Request::post("/api/captcha/solve")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap();
+            let r = router.oneshot(req).await.unwrap();
+            let status = r.status().as_u16();
+            let b = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+            (status, String::from_utf8_lossy(&b).to_string())
+        }
+    };
+    let unknown = send("nosuch".into(), "x".into(), "A").await;
+    assert_eq!(unknown.0, 403);
+    assert!(unknown.1.contains(r#""reason":"unknown""#));
+    assert_eq!(send(q.id.clone(), "x".into(), "A").await, unknown);
+    assert_eq!(send(q.id.clone(), "x".into(), "").await, unknown);
+    assert!(send(q.id.clone(), q.secret.clone(), "")
+        .await
+        .1
+        .contains(r#""reason":"invalid""#));
+    assert_eq!(send(q.id.clone(), q.secret.clone(), "A").await.0, 204);
+    assert_eq!(send(q.id.clone(), "x".into(), "A").await, unknown);
+    assert_eq!(send(q.id.clone(), String::new(), "A").await, unknown);
+    let solved = send(q.id.clone(), q.secret.clone(), "A").await;
+    assert_eq!(solved.0, 403);
+    assert!(solved.1.contains(r#""reason":"solved""#));
+    assert!(!solved.1.contains(&q.secret));
+}

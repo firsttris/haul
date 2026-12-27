@@ -104,16 +104,66 @@ describe.each(Object.entries(pages))('the captcha page of the %s', (name, open) 
   });
 });
 
-it('does not call a missing reply of the extension a refusal', async () => {
-  vi.resetModules();
-  vi.useFakeTimers();
-  const { fields, shown } = hosterPage();
-  chrome.runtime.sendMessage = (async () => undefined) as typeof chrome.runtime.sendMessage;
-  await pages.extension();
-  fields.push({ value: 'TOKEN' });
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(shown()).toContain('captchaNoReply');
-  expect(shown()).not.toContain('captchaRejected');
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
+describe('the way of the answer', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const refusal = (reason: string) => JSON.stringify({ reason });
+
+  it.each([
+    ['is not there', async () => undefined],
+    // Chrome's promise when it stops the worker after the listener said it would answer.
+    ['ends before it replies', () => Promise.reject(new Error('message channel closed before a response was received'))],
+  ])('does not blame Haul when the background %s', async (_, sendMessage) => {
+    const { fields, shown } = hosterPage();
+    chrome.runtime.sendMessage = sendMessage as typeof chrome.runtime.sendMessage;
+    await pages.extension();
+    fields.push({ value: 'TOKEN' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(shown()).toContain('captchaNoReply');
+  });
+
+  it.each([
+    ['solved', 'captchaAlreadySolved'],
+    ['expired', 'captchaExpired'],
+    ['unknown', 'captchaRejected'],
+  ])('brings the reason "%s" through the background', async (reason, key) => {
+    const { fields, shown } = hosterPage();
+    const listeners: ((msg: unknown, sender: unknown, reply: (v: unknown) => void) => unknown)[] = [];
+    const event = { addListener: () => {} };
+    Object.assign(chrome, { contextMenus: { onClicked: event } });
+    Object.assign(chrome.runtime, {
+      onInstalled: event,
+      onStartup: event,
+      onMessage: { addListener: (l: (typeof listeners)[number]) => listeners.push(l) },
+      sendMessage: (msg: unknown) =>
+        new Promise((reply) => {
+          for (const l of listeners) l(msg, { tab: {} }, reply);
+        }),
+    });
+    vi.stubGlobal('fetch', async () => new Response(refusal(reason), { status: 403 }));
+    await import('../src/background');
+    await pages.extension();
+    fields.push({ value: 'TOKEN' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(shown()).toContain(key);
+  });
+
+  it.each([
+    ['solved', 'already solved, you can close'],
+    ['expired', 'has expired or was cancelled'],
+  ])('brings the reason "%s" through the userscript manager', async (reason, text) => {
+    const { fields, shown } = hosterPage();
+    vi.stubGlobal('GM_xmlhttpRequest', (o: { onload: (r: unknown) => void }) => o.onload({ status: 403, responseText: refusal(reason) }));
+    await pages.userscript();
+    fields.push({ value: 'TOKEN' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(shown()).toContain(text);
+  });
 });

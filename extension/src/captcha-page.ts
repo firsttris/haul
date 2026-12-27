@@ -144,6 +144,10 @@ function show(task: Task, server: string) {
         setStatus(ok, text);
         if (ok) setTimeout(() => window.close(), 1500);
       })
-      .catch((e: unknown) => setStatus(false, t('captchaUnreachable', String(e))));
+      .catch((e: unknown) => {
+        // The background ended before it replied: the answer may have reached Haul all the same.
+        console.error(e);
+        setStatus(false, t('captchaNoReply'));
+      });
   }, 400);
 }
