@@ -2,7 +2,8 @@
  * AllDebrid (alldebrid.com), a multihoster: one account downloads from many hosters.
  *
  * References: the API v4.1 (https://docs.alldebrid.com/) as pyLoad's AlldebridCom downloader
- * (0.69) and account (0.48) plugins use it.
+ * (0.70, 0348cbc) and account (0.48) plugins and JDownloader's AllDebridCom.java (mirror 7849956)
+ * use it.
  *
  * - The account is an API key from https://alldebrid.com/apikeys. Every request carries it as
  *   `apikey` and names the client as `agent`, as pyLoad does.
@@ -19,6 +20,10 @@
  *   has a `link` (pyLoad waits without end; Haul gives up after 3 minutes and tries again later).
  *   `link/unlock` answers with such a `delayed` id as well for hosters whose link takes time.
  * - `LINK_PASS_PROTECTED`: the user is asked for the password (three tries, `withPassword`).
+ * - `LINK_TOO_MANY_DOWNLOADS`: JDownloader treats it as a per-file temporary error rather than a
+ *   5-minute hoster disable (`downloadErrorsFileUnavailable`); hosters like RapidGator can keep a
+ *   slot briefly after a transfer ends, so Haul retries `link/unlock` once after 3 s and waits
+ *   15 s if still busy.
  * - `LINK_DOWN` is offline (pyLoad); for the other codes the API's own message is shown, and
  *   limits wait, so Haul leaves the hoster to its plugin or another multihoster meanwhile.
  */
@@ -86,7 +91,7 @@ const ERRORS: Record<string, { account?: boolean; offline?: boolean; wait?: numb
   LINK_HOST_UNAVAILABLE: { wait: 15 * 60 },
   LINK_HOST_FULL: { wait: 15 * 60 },
   LINK_HOST_LIMIT_REACHED: { wait: HOUR },
-  LINK_TOO_MANY_DOWNLOADS: { wait: 5 * 60 },
+  LINK_TOO_MANY_DOWNLOADS: { wait: 15 },
   LINK_PASS_PROTECTED: { wait: HOUR },
 };
 
@@ -98,11 +103,15 @@ export function fail(code: string | undefined, message?: string): never {
   if (how.account) throw new AccountError(msg);
   if (how.offline) throw new OfflineError(msg);
   if (code === 'LINK_PASS_PROTECTED') throw new PasswordError(msg, how.wait);
+  if (code === 'LINK_TOO_MANY_DOWNLOADS') throw new TooManyDownloadsError(msg, how.wait);
   throw new TemporaryError(msg, how.wait ?? 10 * 60);
 }
 
 /** A protected link without the right password: `resolve` asks the user for it. */
 class PasswordError extends TemporaryError {}
+
+/** A busy slot (e.g. a hoster still closing the previous transfer): `unlock` retries once briefly. */
+class TooManyDownloadsError extends TemporaryError {}
 
 async function api<T>(ctx: Ctx, method: 'GET' | 'POST', path: string, form?: Record<string, string>): Promise<T> {
   const account = ctx.account.get();
@@ -172,12 +181,22 @@ async function streamLink(ctx: Ctx, unlocked: Unlocked): Promise<Resolved> {
   };
 }
 
+/** Short pause before one retry on `LINK_TOO_MANY_DOWNLOADS` (e.g. a hoster still closing the previous transfer). */
+const BUSY_RETRY_WAIT = 3;
+
 /** `link/unlock` with the download's password; `WRONG_PASSWORD` while the link wants another one. */
 async function unlock(ctx: Ctx, link: string, password: string | null): Promise<Unlocked | typeof WRONG_PASSWORD> {
   const form: Record<string, string> = { link: hosterLink(link) };
   if (password) form.password = password;
+  const call = () => api<Unlocked>(ctx, 'POST', 'link/unlock', form);
   try {
-    return await api<Unlocked>(ctx, 'POST', 'link/unlock', form);
+    try {
+      return await call();
+    } catch (e) {
+      if (!(e instanceof TooManyDownloadsError)) throw e;
+      await ctx.wait(BUSY_RETRY_WAIT);
+      return await call();
+    }
   } catch (e) {
     if (e instanceof PasswordError) return WRONG_PASSWORD;
     throw e;
@@ -187,7 +206,7 @@ async function unlock(ctx: Ctx, link: string, password: string | null): Promise<
 export default definePlugin({
   id: 'alldebrid',
   name: 'AllDebrid',
-  version: 2,
+  version: 3,
   matches: [],
   domains: ['alldebrid.com'],
   multihoster: true,
