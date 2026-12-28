@@ -227,7 +227,7 @@ function directPatterns(hosts: string[]): RegExp[] {
 const DEFAULT_VALID_UNTIL = [
   /Premium(?:[- ]Account)?\s*expires?:?\s*(?:<[^>]+>\s*)*([^<]+)/i,
   /Premium until:?\s*(?:<[^>]+>\s*)*([^<]+)/i,
-  />\s*Active until\s+([^<]+?)\s*</i,
+  /Active until:?(?:\s|&nbsp;)*(?:<[^>]+>(?:\s|&nbsp;)*)*([^<]+)/i,
 ];
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -586,17 +586,18 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
   }
 
   function accountInfo(html: string): AccountInfo {
-    const validUntil = parseDate(match(html, ...(cfg.validUntilPatterns ?? DEFAULT_VALID_UNTIL)));
+    const vis = visible(html);
+    const validUntil = parseDate(match(vis, ...(cfg.validUntilPatterns ?? DEFAULT_VALID_UNTIL)));
     let trafficLeft: number | undefined;
     if (cfg.trafficLeft) {
       trafficLeft = cfg.trafficLeft(html);
     } else {
-      const t = match(html, /Traffic available(?: today)?:?\s*(?:<[^>]+>\s*)*([^<]+)/i);
+      const t = match(vis, /Traffic available(?: today)?:?\s*(?:<[^>]+>\s*)*([^<]+)/i);
       trafficLeft = t && !/unlimited/i.test(t) ? parseSize(t) : undefined;
     }
     // A future expiry date is proof enough; the badge pattern breaks with every redesign.
     const byDate = validUntil !== undefined ? validUntil > Date.now() : undefined;
-    const premium = cfg.premiumPattern ? cfg.premiumPattern.test(html) || byDate === true : byDate;
+    const premium = cfg.premiumPattern ? cfg.premiumPattern.test(vis) || byDate === true : byDate;
     return {
       valid: true,
       premium,

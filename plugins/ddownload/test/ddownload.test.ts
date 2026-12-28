@@ -494,4 +494,46 @@ describe('ddownload', () => {
     const r = await plugin.resolve(LINK, ctx);
     expect(r.url).toBe('https://srv12.ddownload.com/d/HASH/Some.File.part1.rar');
   });
+
+  it('reads Ultra status and tag-wrapped expiry dates from the dashboard', async () => {
+    const ultra = `<a href="/?op=logout">Logout</a>
+      <span class="badge ma-ultra-pill">Ultra</span>
+      <span>Active until <strong>4 February 2028</strong></span>
+      <span>Ultimate Active until <strong>22 March 2028</strong></span>
+      <div class="traffic-bar" data-traffic="78700"></div>`;
+    const ctx = fakeCtx({ 'GET https://ddownload.com/?op=my_account': { body: ultra } }, { id: 1, user: 'bob', secret: 'pw' });
+    expect(await plugin.checkAccount!(ctx)).toMatchObject({
+      valid: true,
+      premium: true,
+      validUntil: Date.UTC(2028, 1, 4),
+      trafficLeft: 78_700_000_000,
+    });
+  });
+
+  it('recognises Ultra with an unknown badge class via a split Active until date', async () => {
+    const ultra = `<a href="/?op=logout">Logout</a>
+      <span class="plan-badge">Ultra</span>
+      <span>Active until</span>&nbsp;<b>4 February 2028</b>`;
+    const ctx = fakeCtx({ 'GET https://ddownload.com/?op=my_account': { body: ultra } }, { id: 1, user: 'bob', secret: 'pw' });
+    expect(await plugin.checkAccount!(ctx)).toMatchObject({
+      valid: true,
+      premium: true,
+      validUntil: Date.UTC(2028, 1, 4),
+    });
+  });
+
+  it('keeps a free account free when upgrade copy mentions Ultimate and Ultra', async () => {
+    const free = `<a href="/?op=logout">Logout</a>
+      <p>Enter your Ultimate Key (DDL-xxx) or your gift code (GIFT-XXXX-XXXX / ULTRA-XXXX-XXXX) to instantly upgrade your account.</p>`;
+    const ctx = fakeCtx({ 'GET https://ddownload.com/?op=my_account': { body: free } }, { id: 1, user: 'bob', secret: 'pw' });
+    expect(await plugin.checkAccount!(ctx)).toMatchObject({ valid: true, premium: false });
+  });
+
+  it('ignores commented-out badge and expiry date on a free account', async () => {
+    const free = `<a href="/?op=logout">Logout</a>
+      <!-- <span class="ma-ultimate-pill">Ultimate</span> -->
+      <!-- Active until 31 January 2099 -->`;
+    const ctx = fakeCtx({ 'GET https://ddownload.com/?op=my_account': { body: free } }, { id: 1, user: 'bob', secret: 'pw' });
+    expect(await plugin.checkAccount!(ctx)).toMatchObject({ valid: true, premium: false });
+  });
 });

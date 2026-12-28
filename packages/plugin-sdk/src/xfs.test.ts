@@ -129,3 +129,17 @@ describe('XFS pages that are no answer', () => {
     await expect(plugin.check!(link, fakeCtx({ [`GET ${link}`]: { status: 429 } }))).rejects.toMatchObject({ haulKind: 'temporary', haulScope: 'hoster' });
   });
 });
+
+describe('XFS web account parsing', () => {
+  const plugin = createXfsPlugin({ id: 'x', name: 'X', version: 1, domains: ['x.example'] });
+
+  it('reads tag-wrapped Active until dates and ignores commented-out ones', async () => {
+    const premium = `<a href="/?op=logout">Logout</a><div>Active until <strong>18 August 2099</strong></div>`;
+    const pCtx = fakeCtx({ 'GET https://x.example/?op=my_account': { body: premium } }, { id: 1, user: 'bob', secret: 'pw' });
+    expect(await plugin.checkAccount!(pCtx)).toMatchObject({ valid: true, premium: true, validUntil: Date.UTC(2099, 7, 18) });
+
+    const free = `<a href="/?op=logout">Logout</a><!-- Active until 18 August 2099 -->`;
+    const fCtx = fakeCtx({ 'GET https://x.example/?op=my_account': { body: free } }, { id: 1, user: 'bob', secret: 'pw' });
+    expect(await plugin.checkAccount!(fCtx)).toMatchObject({ valid: true, premium: undefined, validUntil: undefined });
+  });
+});
