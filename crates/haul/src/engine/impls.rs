@@ -4,8 +4,8 @@ use std::sync::Arc;
 use anyhow::Result;
 
 use crate::db::{self, Download, Settings};
-use crate::events::{Topic};
-use crate::engine::{Engine};
+use crate::engine::Engine;
+use crate::events::Topic;
 use crate::util;
 
 impl Engine {

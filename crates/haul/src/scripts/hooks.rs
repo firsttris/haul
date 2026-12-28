@@ -351,7 +351,10 @@ impl Engine {
     }
 
     pub(crate) async fn check_hoster_limit(&self) {
-        if self.active_count() > 0 || self.script_state.completing.load(Ordering::SeqCst) > 0 || self.script_state.crawling.load(Ordering::SeqCst) > 0 {
+        if self.active_count() > 0
+            || self.script_state.completing.load(Ordering::SeqCst) > 0
+            || self.script_state.crawling.load(Ordering::SeqCst) > 0
+        {
             return;
         }
         let limited: Result<i64, _> = sqlx::query_scalar(
@@ -361,12 +364,11 @@ impl Engine {
         .fetch_one(&self.db)
         .await;
 
-        let total: Result<i64, _> = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM downloads WHERE status = ?",
-        )
-        .bind(status::QUEUED)
-        .fetch_one(&self.db)
-        .await;
+        let total: Result<i64, _> =
+            sqlx::query_scalar("SELECT COUNT(*) FROM downloads WHERE status = ?")
+                .bind(status::QUEUED)
+                .fetch_one(&self.db)
+                .await;
 
         if let (Ok(limited_count), Ok(total_count)) = (limited, total) {
             if limited_count > 0 && limited_count == total_count {
