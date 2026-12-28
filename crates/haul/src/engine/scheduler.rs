@@ -57,12 +57,6 @@ impl Engine {
             .lock()
             .unwrap()
             .insert(plugin.to_string(), (until, message.to_string()));
-        if self.active_count() == 0 {
-            self.scripts.dispatch(
-                crate::scripts::Payload::new(crate::scripts::Event::HosterLimitReached, None, None, None, false),
-                std::time::Duration::from_secs(30),
-            );
-        }
     }
 
     /// Puts queued downloads of limited hosters on hold (retry_at and the message), so the
@@ -234,6 +228,7 @@ impl Engine {
             this.download_changed(id).await;
             this.wake.notify_one();
             this.check_queue_end().await;
+            this.check_hoster_limit().await;
         });
         active.insert(
             id,

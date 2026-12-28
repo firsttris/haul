@@ -207,7 +207,8 @@ export type ScriptEvent =
   | 'extract.started'
   | 'extract.failed'
   | 'package.finished'
-  | 'queue.finished';
+  | 'queue.finished'
+  | 'hoster.limit';
 
 /** One recorded run of a script. */
 export interface ScriptRun {

@@ -21,6 +21,22 @@ async fn hoster_limit_reached_event_fires_when_all_limited_and_nothing_active() 
 
     // Trigger hoster limit
     let until = crate::util::now_ms() + 60000;
+    // We need a queued download that has a free_reason
+    e.add_links(
+        &base,
+        "test-hoster",
+        vec!["http://test-hoster/file1".to_string()],
+        None,
+        None,
+    ).await;
+    
+    // Set the free_reason for the download
+    sqlx::query("UPDATE downloads SET free_reason = 'limit' WHERE status = ?")
+        .bind(status::QUEUED)
+        .execute(&e.db)
+        .await
+        .unwrap();
+
     e.set_hoster_wait("test-hoster", until, "limit");
 
     // The event should have fired because no downloads were active
