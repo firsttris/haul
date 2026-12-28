@@ -153,10 +153,10 @@
     "message": "要连接到位于 $1 的 Haul 吗？"
   },
   "connectIntro": {
-    "message": "仅当您刚刚在自己的 Haul 中点击了“连接扩展”，并且这就是它的地址时，才选择连接。此后您发送的链接（包括 Click'n'Load）都会发往该地址。"
+    "message": "仅当您刚刚在自己的 Haul 中点击了“连接扩展”，并且这就是它的地址时，才点击“连接”。此后您发送的链接（包括 Click'n'Load）都会发往该地址。扩展会获得一个 API 令牌，它在 Haul 中的权限与任何 API 令牌相同。"
   },
   "connectSame": {
-    "message": "扩展中已经是这个地址。连接后它会获得一个新令牌。"
+    "message": "扩展中已经是这个地址。连接后它会获得一个新令牌；旧令牌仍保留在 Haul 的 API 令牌中，直到您在那里删除。"
   },
   "connectSwitch": {
     "message": "扩展目前连接到 $1。连接后将改为 $2。"
@@ -176,10 +176,10 @@
   "codeRejected": {
     "message": "Haul 未接受该请求：它已过期或已被使用。请在 Haul 中再次点击“连接扩展”。"
   },
-  "tooManyCodes": {
-    "message": "Haul 收到的错误尝试过多。请等一分钟，然后再次点击“连接扩展”。"
-  },
   "noToken": {
     "message": "Haul 没有发放令牌。如果前面有带独立登录的反向代理，请放行带 Authorization 标头的 /api/ 请求。"
+  },
+  "lang": {
+    "message": "zh-CN"
   }
 }

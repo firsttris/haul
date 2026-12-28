@@ -25,7 +25,7 @@ menu, the popup, Click'n'Load buttons on web pages, and the answers of captchas 
   passes them to the user's Haul server. Captchas are on any hoster's page; the content script acts
   only when Haul opened the page with a task in the URL fragment. These sites are not known in
   advance, so `activeTab` or a fixed list cannot do it. The address of the Haul server is an
-  optional host permission, asked for when the user saves it.
+  optional host permission, asked for when the user saves it or confirms it in the extension after *Connect extension* in Haul.
 - **contextMenus**: the entries *Send link to Haul*, *Send links in selection to Haul* and *Send
   page to Haul*.
 - **storage**: the Haul server's address, the API token and three switches.
@@ -42,7 +42,7 @@ docker run --rm -p 8080:8080 -e APP_SECRET="$(openssl rand -hex 32)" tristanteu/
 ```
 
 Then open `http://localhost:8080`, create a login, create an API token under *Settings → Click'n'Load from the
-desktop*, and enter `http://localhost:8080` and the token in the extension's settings.
+desktop*, and enter `http://localhost:8080` and the token in the extension's settings. Or click *Connect extension* under *Settings → Integration* and confirm on the page the extension opens.
 
 To build the packages from the source archive (the whole repository; the extension is in
 `extension/`), with [Bun](https://bun.sh) in the version of `packageManager` in `package.json`:

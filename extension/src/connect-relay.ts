@@ -4,7 +4,8 @@
  * Every website can pretend to be Haul, so nothing a page says is believed:
  * - The extension's page only opens after a real click (`isTrusted`) on an element marked
  *   `data-haul-connect`, and once per click.
- * - The address is where this script runs, as the browser says, never what the page sends.
+ * - The address is not sent from here: the background takes it from what the browser says about
+ *   the sender.
  * - Nothing is stored here: the user confirms the address in the extension's own page.
  *
  * The page answers the click with a one-time code of its Haul (`postMessage`). The code is no
@@ -17,22 +18,14 @@ export const ARM_MS = 30_000;
 /** Set on the clicked element, so the page knows the extension is there without waiting. */
 export const READY = 'data-haul-connect-ready';
 
-export type ConnectState = 'opened' | 'busy' | 'failed';
-
-/**
- * Haul's address: the origin and, behind a proxy with a path, what comes before the settings
- * page the button is on.
- */
-export const haulBase = (at: { origin: string; pathname: string }): string =>
-  `${at.origin}${at.pathname.replace(/\/einstellungen(\/.*)?$/, '').replace(/\/+$/, '')}`;
+export type ConnectState = 'opened' | 'failed';
 
 export interface RelayHost {
   /** The window the script runs in; only its own messages count. */
   self: unknown;
-  location: () => { origin: string; pathname: string };
-  version: string;
+  origin: () => string;
   now: () => number;
-  open: (request: { type: 'connect'; code: string; base: string }) => Promise<{ state?: ConnectState } | undefined>;
+  open: (request: { type: 'connect'; code: string }) => Promise<{ state?: ConnectState } | undefined>;
   answer: (state: ConnectState) => void;
 }
 
@@ -44,17 +37,18 @@ export function createRelay(host: RelayHost) {
       const target = e.target as { closest?: (selector: string) => Element | null } | null;
       const button = target?.closest?.('[data-haul-connect]');
       if (!button) return;
-      button.setAttribute(READY, host.version);
+      // Empty: which version is installed is none of the page's business.
+      button.setAttribute(READY, '');
       armed.until = host.now() + ARM_MS;
     },
     message(e: { source: unknown; origin: string; data: unknown }) {
-      if (e.source !== host.self || e.origin !== host.location().origin) return;
+      if (e.source !== host.self || e.origin !== host.origin()) return;
       const data = e.data as { haulConnect?: unknown; code?: unknown } | null;
       if (data?.haulConnect !== 'code' || typeof data.code !== 'string') return;
       if (host.now() > armed.until) return;
       armed.until = 0;
       void host
-        .open({ type: 'connect', code: data.code, base: haulBase(host.location()) })
+        .open({ type: 'connect', code: data.code })
         .then((r) => host.answer(r?.state ?? 'failed'))
         .catch(() => host.answer('failed'));
     },

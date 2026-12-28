@@ -233,7 +233,7 @@ Without login:
 | `POST` | `/auth/desktop` | desktop mode: `{ token }` from the window's address opens a session; 404 on a server |
 | `POST` | `/captcha/solve` | the userscript sends a solved captcha; the challenge's one-time secret is the proof. 403 with a `reason` if it is not taken: `solved`, `expired`, `invalid` or `unknown` |
 | `GET` | `/captcha/haul-captcha.user.js` | the userscript |
-| `POST` | `/extension/connect` | the extension exchanges the code, sent as `Authorization: Bearer <code>`, with `{ browser }` for an API token of its own: `{ token }`. Once per code; 403 if it is not valid, 429 after too many wrong ones |
+| `POST` | `/extension/connect` | the extension exchanges the code, sent as `Authorization: Bearer <code>`, with `{ browser }` for an API token of its own: `{ token }`. Once per code; 403 if it is not valid |
 
 The Click'n'Load port `9666` serves `/jdcheck.js`, `/crossdomain.xml`, `/flash`, `/flash/add` and
 `/flash/addcrypted2` without login, as link sites expect.

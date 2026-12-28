@@ -7,7 +7,12 @@
 /** Set by the extension on a clicked `data-haul-connect` button, with its version. */
 const READY = 'data-haul-connect-ready';
 
-export type HandOver = 'opened' | 'busy' | 'failed';
+export type HandOver = 'opened' | 'failed';
+
+/** The token the extension has got since the click: newer than `after`, named as Haul names them. */
+export function newToken<T extends { id: number; name: string }>(tokens: T[], after: number, label: string): T | undefined {
+  return tokens.find((t) => t.id > after && t.name.startsWith(`${label}, `));
+}
 
 /** Whether an extension took the click; the mark is taken off for the next one. */
 export function answered(button: Pick<Element, 'getAttribute' | 'removeAttribute'>): boolean {
@@ -27,7 +32,7 @@ export function handOver(code: string, win: Window = window, timeoutMs = 10_000)
     const listen = (e: MessageEvent) => {
       const data = e.data as { haulConnect?: unknown; state?: unknown } | null;
       if (e.source !== win || data?.haulConnect !== 'result') return;
-      done(data.state === 'opened' || data.state === 'busy' ? data.state : 'failed');
+      done(data.state === 'opened' ? 'opened' : 'failed');
     };
     const timer = setTimeout(() => done('failed'), timeoutMs);
     win.addEventListener('message', listen);

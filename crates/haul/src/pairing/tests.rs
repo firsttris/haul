@@ -187,19 +187,6 @@ async fn a_code_ends_with_the_session_that_asked() {
 }
 
 #[tokio::test]
-async fn guessing_is_locked_and_leaves_the_sign_in_alone() {
-    let dir = tempfile::tempdir().unwrap();
-    let (r, app) = haul(dir.path()).await;
-    let good = code(&r).await;
-    for _ in 0..5 {
-        assert_eq!(redeem(&r, "guess", "x").await.0, 403);
-    }
-    assert_eq!(redeem(&r, &good, "x").await.0, 429);
-    assert!(app.login_limiter.locked_for().is_none());
-    app.engine.shutdown().await;
-}
-
-#[tokio::test]
 async fn only_so_many_codes_wait_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let (r, app) = haul(dir.path()).await;
@@ -257,5 +244,18 @@ async fn works_with_the_login_of_a_reverse_proxy() {
     let (status, answer) = redeem(&r, answer["code"].as_str().unwrap(), "Edge").await;
     assert_eq!(status, 200, "{answer}");
     assert!(works(&r, answer["token"].as_str().unwrap()).await);
+    app.engine.shutdown().await;
+}
+
+/// A stranger on the network, without a login, sends wrong codes all the time.
+#[tokio::test]
+async fn a_stranger_cannot_stop_the_user_from_connecting() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, app) = haul(dir.path()).await;
+    for _ in 0..50 {
+        assert_eq!(redeem(&r, "guess", "x").await.0, 403);
+    }
+    let (status, answer) = redeem(&r, &code(&r).await, "Chrome").await;
+    assert_eq!(status, 200, "{answer}");
     app.engine.shutdown().await;
 }

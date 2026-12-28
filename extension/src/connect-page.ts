@@ -3,8 +3,7 @@ import { createRelay } from './connect-relay';
 
 const relay = createRelay({
   self: window,
-  location: () => location,
-  version: chrome.runtime.getManifest().version,
+  origin: () => location.origin,
   now: Date.now,
   open: (request) => chrome.runtime.sendMessage(request),
   answer: (state) => window.postMessage({ haulConnect: 'result', state }, location.origin),

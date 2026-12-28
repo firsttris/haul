@@ -4,7 +4,8 @@
 //! for an API token of its own (listed and removed with the others, `api_tokens.rs`).
 //!
 //! The code lives a few minutes, works once, dies with the session that asked for it and is kept
-//! as a hash in memory only: a restart forgets it.
+//! as a hash in memory only: a restart forgets it. Wrong codes lock nothing: 256 random bits are
+//! not guessed, and a lock would only let a stranger keep the user from connecting.
 
 use std::sync::{Arc, Mutex};
 
@@ -18,7 +19,6 @@ use crate::api::{ApiError, ApiResult, App};
 use crate::auth::{self, Login, Person};
 use crate::crypto::{random_token, sha256_hex};
 use crate::events::Topic;
-use crate::login_limit::LoginLimiter;
 use crate::util::now_ms;
 
 const CODE_MS: i64 = 5 * 60_000;
@@ -39,8 +39,6 @@ struct Pending {
 #[derive(Default)]
 pub struct Codes {
     pending: Mutex<Vec<Pending>>,
-    /// Wrong codes; its own, so that they never lock the sign-in.
-    limiter: LoginLimiter,
 }
 
 impl Codes {
@@ -131,19 +129,12 @@ async fn connect(
     headers: HeaderMap,
     Json(input): Json<ConnectInput>,
 ) -> ApiResult<Json<Connected>> {
-    if let Some(wait) = app.pairing.limiter.locked_for() {
-        return Err(ApiError::new(
-            StatusCode::TOO_MANY_REQUESTS,
-            crate::msg!("server_pairing_tooManyAttempts", seconds = wait),
-        ));
-    }
     let code = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .unwrap_or_default();
     let Some(pending) = app.pairing.take(code.trim(), now_ms()) else {
-        app.pairing.limiter.record_failure();
         return Err(invalid());
     };
     if let Some(session) = &pending.session {

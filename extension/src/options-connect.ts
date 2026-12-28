@@ -5,13 +5,13 @@
  */
 import { HaulError, redeemCode } from './api';
 import { browserName } from './browser-name';
-import { forgetPending, type PendingConnect, pendingConnect } from './connect';
+import { forgetPending, onReplaced, type PendingConnect, pendingConnect } from './connect';
 import { t } from './i18n';
 import { loadSettings, originPattern, saveSettings } from './settings';
 
 /**
- * The button waits this long after the tab comes up: a page that opened it with a click must not
- * get the second click of a double click on "Connect".
+ * The button waits this long after the tab comes up, and again after every press or key while it
+ * waits: a page that opened it with a click must not get the clicks that simply go on.
  */
 export const SETTLE_MS = 1000;
 
@@ -24,7 +24,7 @@ export async function connect(pending: PendingConnect, allowed: Promise<boolean>
   const { server } = await loadSettings();
   // Another Haul has other proxy profiles.
   await saveSettings({ server: pending.base, token, ...(server !== pending.base && { proxy: null }) });
-  await forgetPending();
+  await forgetPending(pending.code);
 }
 
 /** What the card says about the address the extension has now. */
@@ -33,9 +33,10 @@ export function switchNote(current: string, asked: string): string {
   return current === asked ? t('connectSame') : t('connectSwitch', current, asked);
 }
 
-function settleFirst(button: HTMLButtonElement) {
+function holdBack(button: HTMLButtonElement, working: () => boolean) {
   const timer: { id?: ReturnType<typeof setTimeout> } = {};
   const settle = () => {
+    if (working()) return;
     button.disabled = true;
     clearTimeout(timer.id);
     timer.id = setTimeout(() => {
@@ -44,6 +45,12 @@ function settleFirst(button: HTMLButtonElement) {
   };
   window.addEventListener('focus', settle);
   document.addEventListener('visibilitychange', settle);
+  // A disabled button gets no click (style.css lets the press through to the page).
+  const again = () => {
+    if (button.disabled) settle();
+  };
+  window.addEventListener('pointerdown', again, true);
+  window.addEventListener('keydown', again, true);
   settle();
 }
 
@@ -59,6 +66,11 @@ function done() {
   $('form').hidden = false;
 }
 
+const closeTab = async () => {
+  const tab = await chrome.tabs.getCurrent();
+  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
+};
+
 function ask(pending: PendingConnect, current: string, connected: () => Promise<void>) {
   $('connectTitle').textContent = t('connectTitle', pending.base);
   const note = switchNote(current, pending.base);
@@ -66,29 +78,33 @@ function ask(pending: PendingConnect, current: string, connected: () => Promise<
   $('connectSwitch').hidden = !note;
   $('connectAsk').hidden = false;
   const yes = $<HTMLButtonElement>('connectYes');
-  settleFirst(yes);
+  const exchange = { running: false };
+  holdBack(yes, () => exchange.running);
+  onReplaced(pending.code, () => {
+    if (!exchange.running) void closeTab();
+  });
   yes.addEventListener('click', (e) => {
     if (!e.isTrusted) return;
     const allowed = chrome.permissions.request({ origins: [originPattern(pending.base)] });
+    exchange.running = true;
     yes.disabled = true;
     void connect(pending, allowed)
       .then(async () => {
         done();
         say(true, t('connectDone'));
+        // The button that had the focus is gone.
+        $('connectStatus').focus();
         await connected();
       })
       .catch((err: unknown) => {
         console.error(err);
         say(false, err instanceof HaulError ? t(err.key) : String(err));
+        exchange.running = false;
         yes.disabled = false;
       });
   });
   $('connectNo').addEventListener('click', () => {
-    void (async () => {
-      await forgetPending();
-      const tab = await chrome.tabs.getCurrent();
-      if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
-    })();
+    void forgetPending(pending.code).then(closeTab);
   });
 }
 

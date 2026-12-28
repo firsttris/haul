@@ -60,7 +60,7 @@ of your own:
 
 That is all: the extension has the address you opened Haul with and an API token of its own, listed as
 *Browser extension, Brave, Linux* or the like under **Settings → Integration → API tokens**, where you
-remove it to disconnect that browser. Every browser gets its own, and connecting one leaves the others
+remove it to disconnect that browser. It has the rights of any API token. Every browser gets its own, and connecting one leaves the others
 alone. Connecting the same browser again adds another token; remove the old one.
 
 *Connected: 0 active, 0 queued* means everything is set. **Settings → Integration → Test Click'n'Load in this
@@ -88,9 +88,11 @@ When Haul has [proxy profiles](proxies.md), the extension's settings also have *
 
 Any website can look like Haul, so the extension believes nothing a page says:
 
-- Its page opens only after a real click on the button, one at a time. A script cannot click it.
-- The address it asks about comes from the browser, not from the page. If the extension is connected to
-  another address already, it shows both. Nothing changes until you click **Connect** there.
+- Its page opens only after a real click on the button. A script cannot click it. Only one question is open
+  at a time: a newer click replaces it.
+- The address it asks about is the one the browser reports for the page, without any path. If the extension
+  is connected to another address already, it shows both. Nothing changes until you click **Connect** there.
+  The button waits a moment, longer while you keep clicking.
 - No token passes through the page. Haul hands the page a one-time code that works once, for five
   minutes, and ends when you log out; the extension exchanges it for its token after you confirmed.
 

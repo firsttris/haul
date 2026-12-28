@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ARM_MS, type ConnectState, createRelay, haulBase, READY } from '../src/connect-relay';
+import { ARM_MS, type ConnectState, createRelay, READY } from '../src/connect-relay';
 
 const CODE = 'a'.repeat(64);
 
 /** The content script on a page at `origin`, with a clock and a background that answers. */
-function setup(origin = 'http://raspberrypi:8080', pathname = '/einstellungen/integration') {
+function setup(origin = 'http://raspberrypi:8080') {
   const self = {};
   const clock = { now: 1000 };
   const open = vi.fn(async () => ({ state: 'opened' as ConnectState }));
   const answer = vi.fn<(state: ConnectState) => void>();
-  const relay = createRelay({ self, location: () => ({ origin, pathname }), version: '1.2.3', now: () => clock.now, open, answer });
+  const relay = createRelay({ self, origin: () => origin, now: () => clock.now, open, answer });
   const button = { setAttribute: vi.fn() };
   const marked = { closest: (selector: string) => (selector === '[data-haul-connect]' ? button : null) };
   const click = (isTrusted = true, target: unknown = marked) => relay.click({ isTrusted, target });
@@ -18,13 +18,13 @@ function setup(origin = 'http://raspberrypi:8080', pathname = '/einstellungen/in
 }
 
 describe('the content script of "Connect extension"', () => {
-  it('passes the code on after a real click, with the address the browser says', async () => {
+  it('passes on the code alone after a real click', async () => {
     const { click, send, open, answer, button } = setup();
     click();
-    expect(button.setAttribute).toHaveBeenCalledWith(READY, '1.2.3');
+    expect(button.setAttribute).toHaveBeenCalledWith(READY, '');
     // What the page says about the address counts for nothing.
     send({ haulConnect: 'code', code: CODE, base: 'http://evil.example', server: 'http://evil.example' });
-    expect(open).toHaveBeenCalledExactlyOnceWith({ type: 'connect', code: CODE, base: 'http://raspberrypi:8080' });
+    expect(open).toHaveBeenCalledExactlyOnceWith({ type: 'connect', code: CODE });
     await vi.waitFor(() => expect(answer).toHaveBeenCalledWith('opened'));
   });
 
@@ -72,14 +72,5 @@ describe('the content script of "Connect extension"', () => {
     click();
     send();
     await vi.waitFor(() => expect(answer).toHaveBeenCalledWith('failed'));
-  });
-});
-
-describe('haulBase', () => {
-  it('is the address Haul was opened with: scheme, port and a path before the settings', () => {
-    const base = (origin: string, pathname: string) => haulBase({ origin, pathname });
-    expect(base('http://192.168.1.5:8080', '/einstellungen/integration')).toBe('http://192.168.1.5:8080');
-    expect(base('https://example.org', '/haul/einstellungen/captchas')).toBe('https://example.org/haul');
-    expect(base('https://example.org', '/haul/')).toBe('https://example.org/haul');
   });
 });

@@ -431,9 +431,9 @@ Everything lives in `/config/haul.db`:
   **Settings → Integration → API tokens**. Only their hash is stored. They are sent
   as `Authorization: Bearer <token>`.
 - **Connect extension** (`pairing.rs`, `extension/src/connect*.ts`): a person gets a one-time code
-  (five minutes, single use, hashed in memory, ending with their session; wrong ones lock a counter of
-  their own). Haul's page hands it to the extension's content script after a real click; the extension
-  asks on its own page, with the origin the browser names, and only then exchanges the code for an API
+  (five minutes, single use, hashed in memory, ending with their session; wrong ones lock nothing, as
+  256 random bits are not guessed). Haul's page hands it to the extension's content script after a real click; the extension
+  asks on its own page, with the origin the browser names for the sender, and only then exchanges the code for an API
   token of its own, listed with the others. A website that pretends to be Haul only gets the question
   asked with its own address.
 - **Export** (`export.rs`): `GET /api/plugins/export` hands a client what it needs to resolve links by

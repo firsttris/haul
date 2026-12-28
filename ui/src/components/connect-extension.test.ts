@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { answered, handOver } from './connect-extension';
+import { answered, handOver, newToken } from './connect-extension';
 
 /** A window that records what is posted and lets the test answer. */
 function fakeWindow() {
@@ -27,6 +27,18 @@ describe('answered', () => {
   });
 });
 
+describe('newToken', () => {
+  it('sees the token the extension got, not one from before or of another program', () => {
+    const tokens = [
+      { id: 3, name: 'Browser extension, Brave, Linux' },
+      { id: 4, name: 'Quasarr' },
+    ];
+    expect(newToken(tokens, 3, 'Browser extension')).toBeUndefined();
+    const added = { id: 5, name: 'Browser extension, Firefox, Linux' };
+    expect(newToken([...tokens, added], 3, 'Browser extension')).toBe(added);
+  });
+});
+
 describe('handOver', () => {
   it('posts the code to its own origin only and reports what the extension says', async () => {
     const { win, post, say, listeners } = fakeWindow();
@@ -34,9 +46,9 @@ describe('handOver', () => {
     expect(post).toHaveBeenCalledWith({ haulConnect: 'code', code: 'c0de' }, 'http://raspberrypi:8080');
     // Its own message comes back to the window, and another frame may talk too.
     say({ haulConnect: 'code', code: 'c0de' });
-    say({ haulConnect: 'result', state: 'opened' }, {});
-    say({ haulConnect: 'result', state: 'busy' });
-    expect(await result).toBe('busy');
+    say({ haulConnect: 'result', state: 'failed' }, {});
+    say({ haulConnect: 'result', state: 'opened' });
+    expect(await result).toBe('opened');
     expect(listeners.size).toBe(0);
   });
 

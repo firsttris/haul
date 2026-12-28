@@ -3,16 +3,19 @@ import type { Settings } from './settings';
 /** A failure with a key into `_locales` (and details for the log). */
 export class HaulError extends Error {
   constructor(
-    readonly key: 'notConfigured' | 'unauthorized' | 'unreachable' | 'serverError' | 'noLinks' | 'noPermission' | 'codeRejected' | 'tooManyCodes' | 'noToken',
+    readonly key: 'notConfigured' | 'unauthorized' | 'unreachable' | 'serverError' | 'noLinks' | 'noPermission' | 'codeRejected' | 'noToken',
     detail?: string,
   ) {
     super(detail ?? key);
   }
 }
 
-/** `fetch`, with Haul not answering as a failure of its own. */
+/**
+ * `fetch`, with Haul not answering as a failure of its own. Without cookies: the token is the
+ * proof, and a removed one must not go on working through the login of Haul's web interface.
+ */
 const reach = (url: string, init: RequestInit): Promise<Response> =>
-  fetch(url, init).catch((e: unknown) => {
+  fetch(url, { ...init, credentials: 'omit' }).catch((e: unknown) => {
     throw new HaulError('unreachable', String(e));
   });
 
@@ -37,12 +40,12 @@ export async function redeemCode(server: string, code: string, browser: string):
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${code}` },
     body: JSON.stringify({ browser }),
     // The code and the token go to the confirmed address, nowhere it forwards to.
-    redirect: 'error',
+    redirect: 'manual',
   });
-  if (res.status === 403) throw new HaulError('codeRejected');
-  if (res.status === 429) throw new HaulError('tooManyCodes');
-  const answer = res.ok ? ((await res.json().catch(() => null)) as { token?: unknown } | null) : null;
-  if (typeof answer?.token !== 'string' || !answer.token) throw new HaulError('noToken', `HTTP ${res.status}`);
+  const answer = (await res.json().catch(() => null)) as { token?: unknown; error?: unknown } | null;
+  // Haul says why it refuses; a proxy in front of it answers with its own page.
+  if (res.status === 403 && typeof answer?.error === 'string') throw new HaulError('codeRejected');
+  if (!res.ok || typeof answer?.token !== 'string' || !answer.token) throw new HaulError('noToken', `HTTP ${res.status}`);
   return answer.token;
 }
 

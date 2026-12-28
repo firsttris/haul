@@ -9,6 +9,7 @@ function element() {
   const listeners = new Map<string, (e: unknown) => void>();
   return {
     hidden: true,
+    focus: () => {},
     disabled: true,
     textContent: '',
     className: '',
@@ -34,6 +35,7 @@ async function open(hash = '#connect', waiting = true) {
     storage: {
       local: { get: async () => ({ ...local }), set: vi.fn(async (v: object) => void Object.assign(local, v)) },
       session: { get: async () => session, remove: async () => {} },
+      onChanged: { addListener: () => {} },
     },
     permissions: { request },
     i18n: { getMessage: (key: string, subs: string[]) => [key, ...subs].join(' ') },

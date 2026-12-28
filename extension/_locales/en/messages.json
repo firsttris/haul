@@ -153,10 +153,10 @@
     "message": "Connect with Haul at $1?"
   },
   "connectIntro": {
-    "message": "Say yes only if you have just clicked “Connect extension” in your own Haul and this is its address. Links you send, also with Click'n'Load, go there from then on."
+    "message": "Click “Connect” only if you have just clicked “Connect extension” in your own Haul and this is its address. Links you send, also with Click'n'Load, go there from then on. The extension gets an API token, with the same rights in Haul as any API token."
   },
   "connectSame": {
-    "message": "The extension already has this address. Connecting gives it a new token."
+    "message": "The extension already has this address. Connecting gives it a new token; the old one stays in Haul under API tokens until you remove it there."
   },
   "connectSwitch": {
     "message": "At the moment the extension is connected to $1. Connecting replaces that with $2."
@@ -176,10 +176,10 @@
   "codeRejected": {
     "message": "Haul did not accept the request: it has expired or was used already. Click “Connect extension” in Haul again."
   },
-  "tooManyCodes": {
-    "message": "Haul had too many wrong attempts. Wait a minute, then click “Connect extension” again."
-  },
   "noToken": {
     "message": "Haul did not hand out a token. Behind a reverse proxy with its own login, let requests to /api/ with an Authorization header through."
+  },
+  "lang": {
+    "message": "en"
   }
 }

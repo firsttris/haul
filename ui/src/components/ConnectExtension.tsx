@@ -1,7 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { type MouseEvent, useState } from 'react';
-import { post } from '../api';
+import { type ApiToken, api, post } from '../api';
 import * as m from '../paraglide/messages';
-import { answered, handOver } from './connect-extension';
+import { answered, handOver, newToken } from './connect-extension';
 import { useAuth } from './Layout';
 
 /** The stores' names, not texts. */
@@ -11,7 +12,24 @@ const STORES = [
   ['Firefox Add-ons', 'https://addons.mozilla.org/en-US/firefox/addon/haul-download-manager/'],
 ] as const;
 
-type State = { kind: 'idle' | 'waiting' | 'opened' | 'busy' | 'failed' | 'missing' } | { kind: 'error'; message: string };
+type State =
+  | { kind: 'idle' | 'waiting' | 'failed' | 'missing' }
+  /** `after`: the newest token's id before the extension asked. */
+  | { kind: 'opened'; after: number }
+  | { kind: 'error'; message: string };
+
+const tokens = () => api<ApiToken[]>('/tokens');
+
+/** The extension's page is open; says so once its token is there (live.ts refetches the list). */
+function Opened({ after }: { after: number }) {
+  const { data } = useQuery({ queryKey: ['settings', 'tokens'], queryFn: tokens });
+  const added = data && newToken(data, after, m.extension_tokenName());
+  return (
+    <div className="notice info" role="status">
+      {added ? m.extension_connected({ name: added.name }) : m.extension_opened()}
+    </div>
+  );
+}
 
 function Stores() {
   return (
@@ -46,17 +64,11 @@ function Missing() {
 
 function Note({ state }: { state: State }) {
   if (state.kind === 'idle' || state.kind === 'waiting') return null;
-  if (state.kind === 'opened') {
-    return (
-      <div className="notice info" role="status">
-        {m.extension_opened()}
-      </div>
-    );
-  }
+  if (state.kind === 'opened') return <Opened after={state.after} />;
   if (state.kind === 'missing') return <Missing />;
   return (
     <div className="notice" role="alert">
-      {state.kind === 'error' ? state.message : state.kind === 'busy' ? m.extension_busy() : m.extension_failed()}
+      {state.kind === 'error' ? state.message : m.extension_failed()}
     </div>
   );
 }
@@ -70,8 +82,9 @@ export function ConnectExtension() {
     if (!answered(e.currentTarget)) return setState({ kind: 'missing' });
     setState({ kind: 'waiting' });
     try {
+      const after = Math.max(0, ...(await tokens()).map((t) => t.id));
       const { code } = await post<{ code: string }>('/extension/codes', { name: m.extension_tokenName() });
-      setState({ kind: await handOver(code) });
+      setState((await handOver(code)) === 'opened' ? { kind: 'opened', after } : { kind: 'failed' });
     } catch (err) {
       setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
     }

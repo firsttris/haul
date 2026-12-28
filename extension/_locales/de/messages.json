@@ -153,10 +153,10 @@
     "message": "Mit Haul unter $1 verbinden?"
   },
   "connectIntro": {
-    "message": "Sag nur Ja, wenn du gerade in deinem eigenen Haul auf „Erweiterung verbinden“ geklickt hast und das seine Adresse ist. Gesendete Links, auch per Click'n'Load, gehen dann dorthin."
+    "message": "Klicke nur auf „Verbinden“, wenn du gerade in deinem eigenen Haul auf „Erweiterung verbinden“ geklickt hast und das seine Adresse ist. Gesendete Links, auch per Click'n'Load, gehen dann dorthin. Die Erweiterung bekommt ein API-Token, mit denselben Rechten in Haul wie jedes API-Token."
   },
   "connectSame": {
-    "message": "Die Erweiterung hat diese Adresse schon. Beim Verbinden bekommt sie ein neues Token."
+    "message": "Die Erweiterung hat diese Adresse schon. Beim Verbinden bekommt sie ein neues Token; das alte bleibt in Haul unter API-Tokens, bis du es dort entfernst."
   },
   "connectSwitch": {
     "message": "Zurzeit ist die Erweiterung mit $1 verbunden. Beim Verbinden tritt $2 an diese Stelle."
@@ -176,10 +176,10 @@
   "codeRejected": {
     "message": "Haul hat die Anfrage nicht angenommen: Sie ist abgelaufen oder schon benutzt. Klicke in Haul noch einmal auf „Erweiterung verbinden“."
   },
-  "tooManyCodes": {
-    "message": "Haul hatte zu viele falsche Versuche. Warte eine Minute und klicke dann noch einmal auf „Erweiterung verbinden“."
-  },
   "noToken": {
     "message": "Haul hat kein Token ausgegeben. Hinter einem Reverse Proxy mit eigener Anmeldung müssen Anfragen an /api/ mit Authorization-Header durchgelassen werden."
+  },
+  "lang": {
+    "message": "de"
   }
 }
