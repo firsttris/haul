@@ -440,7 +440,8 @@ a {
   background: var(--active);
   color: var(--text-strong);
 }
-.icon-btn:disabled {
+.icon-btn:disabled,
+.icon-btn[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
   background: transparent;
@@ -1081,6 +1082,12 @@ a {
     flex: 1 1 0;
   }
 }
+ol.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .list-row {
   display: flex;
   align-items: center;
@@ -1095,6 +1102,15 @@ a {
 /* Alone in its .vrow (VirtualRows), but not the list's first */
 .list > .vrow:not(:first-child) > .list-row {
   border-top: 1px solid var(--line-soft);
+}
+/* The arrows stay beside the name; a long one breaks instead */
+.list-row.order-row {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.list-row.order-row .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .list-row .grow {
   flex-grow: 1;

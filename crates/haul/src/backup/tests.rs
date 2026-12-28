@@ -105,6 +105,11 @@ impl Haul {
         assert_eq!(status, StatusCode::OK);
         self.add_account("ddownload", "me", "ACCOUNTPW").await;
         self.add_account("gdrive", "", "COOKIES").await;
+        let order = "UPDATE accounts SET priority = 3 - id";
+        sqlx::query(order)
+            .execute(&self.app.engine.db)
+            .await
+            .unwrap();
     }
 }
 
@@ -158,6 +163,12 @@ async fn everything_arrives_on_another_server() {
         ];
         assert_eq!(new.accounts().await, expected);
     }
+    let order: Vec<Option<i64>> = sqlx::query_scalar("SELECT priority FROM accounts ORDER BY id")
+        .fetch_all(&new.app.engine.db)
+        .await
+        .unwrap();
+    // The account that was not in the backup has no place.
+    assert_eq!(order, [Some(2), None, Some(1)]);
     let e = &new.app.engine;
     let settings = e.settings();
     assert_eq!(settings.max_parallel, 7);

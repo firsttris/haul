@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, patch, post, put};
 use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -93,6 +93,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/stats", get(crate::stats::stats))
         .route("/events", get(events))
         .route("/accounts", get(list_accounts).post(create_account))
+        .route("/accounts/order", put(order_accounts))
         .route(
             "/accounts/{id}",
             patch(update_account).delete(delete_account),
@@ -395,21 +396,47 @@ struct AccountView {
     plugin_name: Option<String>,
     /// Multihosters: the hosters the account downloads from.
     hosts: Vec<String>,
+    /// Multihosters: the account's place in the order they are asked, from 0.
+    multihoster_rank: Option<usize>,
 }
 
 async fn list_accounts(State(app): State<Arc<App>>) -> ApiResult<Json<Vec<AccountView>>> {
-    let rows: Vec<Account> = sqlx::query_as("SELECT * FROM accounts ORDER BY plugin_id, id")
-        .fetch_all(&app.engine.db)
-        .await?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|a| AccountView {
-                plugin_name: app.engine.plugins.get(&a.plugin_id).map(|p| p.name.clone()),
+    let mut rank = 0..;
+    let mut views: Vec<AccountView> = db::accounts_by_priority(&app.engine.db)
+        .await?
+        .into_iter()
+        .map(|a| {
+            let plugin = app.engine.plugins.get(&a.plugin_id);
+            AccountView {
+                multihoster_rank: plugin
+                    .as_ref()
+                    .filter(|p| p.multihoster)
+                    .and_then(|_| rank.next()),
+                plugin_name: plugin.map(|p| p.name.clone()),
                 hosts: a.host_list(),
                 account: a,
-            })
-            .collect(),
-    ))
+            }
+        })
+        .collect();
+    views.sort_by(|a, b| {
+        (&a.account.plugin_id, a.account.id).cmp(&(&b.account.plugin_id, b.account.id))
+    });
+    Ok(Json(views))
+}
+
+#[derive(Deserialize)]
+struct AccountOrder {
+    ids: Vec<i64>,
+}
+
+/// The order in which the multihoster accounts are asked, first one first.
+async fn order_accounts(
+    State(app): State<Arc<App>>,
+    Json(o): Json<AccountOrder>,
+) -> ApiResult<StatusCode> {
+    db::set_account_priority(&app.engine.db, &o.ids).await?;
+    app.engine.events.changed(Topic::Accounts);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

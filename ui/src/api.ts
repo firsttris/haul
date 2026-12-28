@@ -102,6 +102,8 @@ export interface Account {
   checkedAt: number | null;
   /** Multihosters: the hosters the account downloads from. */
   hosts: string[];
+  /** Multihosters: the account's place in the order they are asked, from 0. */
+  multihosterRank: number | null;
 }
 
 interface Plugin {
