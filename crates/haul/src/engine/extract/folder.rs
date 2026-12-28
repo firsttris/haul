@@ -1,11 +1,11 @@
 //! Extracting the archives of one folder, and the downloads that go there.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
 
 use super::file_names;
+use super::nested;
 use super::passwords::Attempts;
 use super::queue::Gone;
 use super::sets::{archive_sets, ArchiveSet, Loading};
@@ -20,28 +20,6 @@ fn came_out(volume: &str, names: &[PathBuf]) -> bool {
     names
         .iter()
         .any(|n| n.to_string_lossy().to_lowercase() == volume)
-}
-
-fn nested_candidates<'a>(
-    files: &'a [PathBuf],
-    volumes: &[String],
-) -> BTreeMap<&'a Path, Vec<String>> {
-    let volumes: Vec<_> = volumes.iter().map(|name| name.to_lowercase()).collect();
-    let mut folders = BTreeMap::<_, Vec<_>>::new();
-    for path in files {
-        let (Some(parent), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
-        else {
-            continue;
-        };
-        // A payload can replace a volume with a file bearing the same name.
-        if parent.as_os_str().is_empty() && volumes.contains(&name.to_lowercase()) {
-            continue;
-        }
-        if super::is_archive(name) {
-            folders.entry(parent).or_default().push(name.to_owned());
-        }
-    }
-    folders
 }
 
 impl Engine {
@@ -71,6 +49,7 @@ impl Engine {
         let n = ready.len().max(1) as u32;
         self.set_extract_progress(rel, package_id, Some(0));
         // One that fails does not keep the others packed; what went wrong is told at the end.
+        let mut held = nested::Held::default();
         for (i, (first, volumes)) in ready.iter().enumerate() {
             let mut report = |p: u8| {
                 self.set_extract_progress(
@@ -81,16 +60,14 @@ impl Engine {
             };
             let run = self.extract_archive(dir, first, package, passwords, attempts, &mut report);
             match run.await {
+                Ok(names) if nested::may_go_on(dir, &names, volumes) => {
+                    held.names.extend(names);
+                    held.sets.push((first, volumes));
+                }
                 Ok(names) => {
+                    let nested = nested::candidates(&names, volumes);
                     match self
-                        .extract_nested(
-                            dir,
-                            nested_candidates(&names, volumes),
-                            package,
-                            passwords,
-                            attempts,
-                            1,
-                        )
+                        .extract_nested(dir, nested, package, passwords, attempts, 1)
                         .await
                     {
                         Ok(()) => {
@@ -111,88 +88,19 @@ impl Engine {
                 break;
             }
         }
+        if !attempts.hopeless {
+            match self
+                .extract_held(dir, held, package, passwords, attempts)
+                .await
+            {
+                Ok(gone) => used.add(gone, &attempts.job),
+                Err(e) => errors.push(format!("{e:#}")),
+            }
+        }
         self.set_extract_progress(rel, package_id, None);
         match errors.is_empty() {
             true => Ok(()),
             false => Err(anyhow!(errors.join("\n"))),
-        }
-    }
-
-    /// Only files produced by this extraction can form nested sets. The caller already
-    /// holds the lock for `dir`; locks for subfolders are acquired from parent to child.
-    async fn extract_nested(
-        &self,
-        dir: &Path,
-        candidates: BTreeMap<&Path, Vec<String>>,
-        package: Option<&db::Package>,
-        passwords: &[String],
-        attempts: &mut Attempts,
-        depth: usize,
-    ) -> Result<()> {
-        const MAX_DEPTH: usize = 8;
-        let mut errors = Vec::new();
-        for (parent, names) in candidates {
-            if depth > MAX_DEPTH {
-                anyhow::bail!(crate::msg!("server_extract_nestedLimit", limit = MAX_DEPTH));
-            }
-            let folder = dir.join(parent);
-            let mut used = if parent.as_os_str().is_empty() {
-                None
-            } else {
-                Some(
-                    attempts
-                        .job
-                        .folder(&folder)
-                        .await
-                        .map_err(|_| anyhow!("cancelled"))?,
-                )
-            };
-            let (sets, incomplete) = self.complete_only(&folder, archive_sets(&names)).await;
-            errors.extend(incomplete);
-            for (first, volumes) in sets {
-                let result = self
-                    .extract_archive(&folder, &first, package, passwords, attempts, &mut |_| {})
-                    .await;
-                match result {
-                    Ok(files) => {
-                        let nested = Box::pin(self.extract_nested(
-                            &folder,
-                            nested_candidates(&files, &volumes),
-                            package,
-                            passwords,
-                            attempts,
-                            depth + 1,
-                        ))
-                        .await;
-                        match nested {
-                            Ok(()) => {
-                                let gone = self
-                                    .remove_volumes(&folder, &volumes, &files, package)
-                                    .await;
-                                if let Some(used) = &mut used {
-                                    used.add(gone, &attempts.job);
-                                }
-                            }
-                            Err(e) => errors.push(format!("{first}: {e:#}")),
-                        }
-                    }
-                    Err(e) => {
-                        errors.push(format!("{first}: {}", e.message));
-                        attempts.hopeless |= e.ends_run;
-                    }
-                }
-                if attempts.hopeless {
-                    break;
-                }
-            }
-            if attempts.hopeless {
-                break;
-            }
-        }
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(anyhow!(errors.join("\n")))
         }
     }
 
@@ -221,7 +129,7 @@ impl Engine {
 
     /// The sets with all their volumes, and what is wrong with the others (JD leaves an
     /// incomplete archive alone and says so).
-    async fn complete_only(
+    pub(super) async fn complete_only(
         &self,
         dir: &Path,
         sets: Vec<ArchiveSet>,
@@ -257,7 +165,7 @@ impl Engine {
     /// so a package of many archives needs less room, and one that fails keeps only its own.
     /// `names` came out of the archive: one of them can have taken the place of a volume. Returns
     /// the volumes that are not there any more.
-    async fn archive_extracted(
+    pub(super) async fn archive_extracted(
         &self,
         dir: &Path,
         volumes: &[String],
@@ -273,7 +181,7 @@ impl Engine {
         gone
     }
 
-    async fn remove_volumes(
+    pub(super) async fn remove_volumes(
         &self,
         dir: &Path,
         volumes: &[String],

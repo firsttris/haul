@@ -8,7 +8,7 @@ use crate::engine::engine_tests::engine_with;
 use crate::engine::{extract, AddLinks, Engine};
 use crate::plugins::PluginManager;
 
-fn seven() -> Option<String> {
+pub(super) fn seven() -> Option<String> {
     extract::available_tools()
         .into_iter()
         .map(|t| t.describe())
@@ -16,7 +16,7 @@ fn seven() -> Option<String> {
 }
 
 /// Adds a package as a program does; its archive (protected with `secret` if so) is there.
-async fn package(
+pub(super) async fn package(
     e: &Arc<Engine>,
     seven: &str,
     dir: &Path,
