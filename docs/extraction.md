@@ -20,7 +20,11 @@ the first episode of a season is extracted while the others still load.
 
 RAR (also RAR5 and multi-part `.partN.rar` or `.rar`/`.r00`), 7z, ZIP and split archives (`.7z.001`,
 `.zip.001`). Each package extracts only the archives it downloaded itself, so packages that share a
-folder do not get in each other's way.
+folder do not get in each other's way. Haul also opens archive sets produced by an extraction,
+including sets in its subfolders, up to eight levels of nesting. If a nested set fails, Haul
+reports the error and keeps its containing archive for retry. The volumes of a nested set may come
+out of several archives. Archives that came out together with a program (`.exe`, `.msi`, `.bat`) stay
+packed: the program may need them.
 
 An archive that fails does not hold up the others of the package: they are extracted, and deleted if
 you want that, and the package names the ones that are left.

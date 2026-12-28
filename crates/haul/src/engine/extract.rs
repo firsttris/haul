@@ -6,6 +6,9 @@ mod contents;
 mod folder;
 mod full_disk;
 mod manual;
+mod nested;
+#[cfg(test)]
+mod nested_tests;
 mod one;
 #[cfg(test)]
 mod package_extraction_tests;

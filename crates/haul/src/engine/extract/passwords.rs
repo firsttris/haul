@@ -1,6 +1,6 @@
 //! The passwords for an archive: the known ones in their order, the question, the saved list.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use anyhow::Result;
@@ -137,7 +137,7 @@ impl Engine {
         package_passwords: &[String],
         attempts: &mut Attempts,
         on_progress: &mut (dyn FnMut(u8) + Send),
-    ) -> Result<Vec<String>, Failed> {
+    ) -> Result<Vec<PathBuf>, Failed> {
         let archive = dir.join(file);
         let contents = attempts.look_into(&archive).await?;
         // What a killed Haul left of this archive would take its room.
@@ -194,7 +194,7 @@ impl Engine {
         Err(failed)
     }
 
-    async fn opened(&self, opened: Opened, attempts: &mut Attempts) -> Vec<String> {
+    async fn opened(&self, opened: Opened, attempts: &mut Attempts) -> Vec<PathBuf> {
         self.remember_archive_password(&opened.password).await;
         if !opened.password.is_empty() {
             attempts.last_success = Some(opened.password);
