@@ -216,6 +216,7 @@ How a program uses them, from the token to the status of a package and the error
 | `POST` | `/desktop/open-folder` | desktop mode: show the download folder in the file manager (`xdg-open`); 404 on a server |
 | `GET` / `POST` | `/tokens` | API tokens of programs: `{ name }` creates one and answers `{ id, token }`, shown once. Creating and removing works only with the login of the web interface, not with an API token |
 | `DELETE` | `/tokens/{id}` | remove one |
+| `POST` | `/extension/codes` | *Connect extension*: `{ name }` answers a one-time `{ code, expiresIn }`. Only with the login of the web interface, not with an API token |
 | `POST` | `/settings/api-token` | a new token for the browser extension and `haul-cnl`, shown once; replaces their old one. Not with an API token |
 | `POST` | `/auth/password` | change the login password; only from the web interface, not with an API token |
 | `GET` | `/captchas` | captchas and questions waiting for the user |
@@ -232,6 +233,7 @@ Without login:
 | `POST` | `/auth/desktop` | desktop mode: `{ token }` from the window's address opens a session; 404 on a server |
 | `POST` | `/captcha/solve` | the userscript sends a solved captcha; the challenge's one-time secret is the proof. 403 with a `reason` if it is not taken: `solved`, `expired`, `invalid` or `unknown` |
 | `GET` | `/captcha/haul-captcha.user.js` | the userscript |
+| `POST` | `/extension/connect` | the extension exchanges the code, sent as `Authorization: Bearer <code>`, with `{ browser }` for an API token of its own: `{ token }`. Once per code; 403 if it is not valid, 429 after too many wrong ones |
 
 The Click'n'Load port `9666` serves `/jdcheck.js`, `/crossdomain.xml`, `/flash`, `/flash/add` and
 `/flash/addcrypted2` without login, as link sites expect.

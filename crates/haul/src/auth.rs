@@ -19,7 +19,7 @@ pub use confirm::{confirm, Person};
 pub use forward::ForwardAuth;
 use hashing::hash_off_thread;
 pub use hashing::hash_permit;
-pub use live::Login;
+pub use live::{session_alive, Login};
 pub use setup::{setup, SetupCode};
 
 use crate::api::{ApiError, ApiResult, App};

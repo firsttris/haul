@@ -7,21 +7,22 @@ description: >-
 
 # Privacy of the browser extension
 
-_Last updated: December 18, 2026_
+_Last updated: December 28, 2026_
 
 This is the privacy policy of the [Haul browser extension](browser-extension.md) for Chrome, Edge
 and Firefox, published by Tristan Teufel.
 
 The extension collects **no data**. There is no tracking, no analytics and no server operated by
-the developer. It talks to one server only: the Haul server whose address you enter, which you run
-yourself.
+the developer. It talks to one server only: the Haul server whose address you enter or confirm, which you
+run yourself.
 
 ## What the extension stores
 
 | Data | Where | Why |
 |---|---|---|
 | The address of your Haul server and its API token | The browser's local extension storage (`storage.local`), on this device only; it is not synced | To send links to your Haul server |
-| Your three switches: Click'n'Load, start right away, captchas | Same | To remember your settings |
+| Your three switches: Click'n'Load, start right away, captchas, and the chosen proxy | Same | To remember your settings |
+| While *Connect extension* waits for your answer: the address asked about and a one-time code of Haul | The browser's session storage, gone when you answer or close the browser, unused after five minutes | To show you the address and connect on your yes |
 
 Removing the extension deletes all of it.
 
@@ -36,6 +37,8 @@ Only to the Haul server you set up, and only for these actions:
   are left alone and not read.
 - **Captchas**: when Haul's *Solve* opened a hoster's page for a captcha, the answer of the captcha
   widget with the task's id and one-time secret.
+- **Connect extension**: when you confirm, the one-time code and the name of your browser and system
+  (such as *Firefox, Windows*) to the address shown, which Haul uses to name the token it answers with.
 - **Status**: the popup and *Test connection* ask your Haul server for the number of active and
   queued downloads.
 
@@ -47,8 +50,8 @@ you visit beyond the above, and uses no cookies.
 
 | Permission | Why |
 |---|---|
-| **Access to all websites** (content scripts on `http://*/*` and `https://*/*`) | Click'n'Load buttons are on any link site and a captcha is on any hoster's page; the extension cannot know these addresses in advance. On these pages it only watches for requests to `127.0.0.1:9666` and for the captcha task Haul put in the address. With both switches off it does neither. |
-| **Access to your Haul server's address** (optional host permission) | To send the links to it; asked when you save the address, for that address only |
+| **Access to all websites** (content scripts on `http://*/*` and `https://*/*`) | Click'n'Load buttons are on any link site and a captcha is on any hoster's page; the extension cannot know these addresses in advance, nor your Haul's before it is set up. On these pages it only watches for requests to `127.0.0.1:9666`, for the captcha task Haul put in the address and for your click on Haul's *Connect extension* button. With both switches off it does only the last. |
+| **Access to your Haul server's address** (optional host permission) | To send the links to it; asked when you save or confirm the address, for that address only |
 | **Context menus** (`contextMenus`) | For *Send to Haul* on links, selections and pages |
 | **Storage** (`storage`) | To save the address, the token and the switches |
 

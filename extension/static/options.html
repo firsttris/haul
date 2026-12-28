@@ -9,6 +9,19 @@
     <main class="page">
       <h1><img src="icons/icon48.png" alt="" /><span data-i18n="optionsTitle"></span></h1>
 
+      <section id="connect" class="card" hidden>
+        <div id="connectAsk" hidden>
+          <h2 id="connectTitle" class="question"></h2>
+          <p data-i18n="connectIntro"></p>
+          <p id="connectSwitch" class="warning" hidden></p>
+          <div class="row">
+            <button id="connectYes" class="primary" type="button" data-i18n="connectConfirm" disabled></button>
+            <button id="connectNo" type="button" data-i18n="connectCancel"></button>
+          </div>
+        </div>
+        <div id="connectStatus" class="status" role="status"></div>
+      </section>
+
       <form id="form" class="card">
         <h2 data-i18n="connection"></h2>
         <label for="server" data-i18n="serverLabel"></label>

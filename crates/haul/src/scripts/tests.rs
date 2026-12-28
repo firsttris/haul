@@ -269,6 +269,7 @@ async fn the_api_enables_and_tests_only_scripts_that_exist() {
             captchas,
             login_limiter: Default::default(),
             setup_code: Default::default(),
+            pairing: Default::default(),
         })),
     );
     let send = |method: Method, uri: &str, body: &str, cookie: Option<&str>| {

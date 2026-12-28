@@ -23,6 +23,7 @@ async fn a_program_labels_its_packages() {
         captchas: Arc::new(crate::captcha::Captchas::new(e.events.clone())),
         login_limiter: Default::default(),
         setup_code: Default::default(),
+        pairing: Default::default(),
     }));
     let call = |method: &'static str, path: &'static str, body: Value| {
         let req = Request::builder()

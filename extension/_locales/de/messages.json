@@ -57,7 +57,7 @@
     "message": "API-Token"
   },
   "tokenHint": {
-    "message": "In Haul unter Einstellungen → Click'n'Load vom Desktop erstellen. haul-cnl nutzt dasselbe Token."
+    "message": "„Erweiterung verbinden“ in Haul unter Einstellungen → Integration trägt beides ein. Von Hand: das Token dort unter Click'n'Load vom Desktop erstellen (haul-cnl nutzt dasselbe)."
   },
   "behaviour": {
     "message": "Verhalten"
@@ -138,7 +138,7 @@
     "message": "Die Antwort geht an den in der Erweiterung eingerichteten Haul-Server: $1"
   },
   "captchaNotSetUp": {
-    "message": "Hauls Erweiterung löst hier noch keine Captchas: Trage in ihren Einstellungen die Adresse von Haul ein (und lass „Haul-Captchas lösen“ an) und drücke dann in Haul noch einmal „Lösen“."
+    "message": "Hauls Erweiterung löst hier noch keine Captchas: Verbinde sie in Haul unter Einstellungen → Integration oder trage Hauls Adresse in ihren Einstellungen ein (und lass „Haul-Captchas lösen“ eingeschaltet), dann drücke in Haul noch einmal „Lösen“."
   },
   "proxyLabel": {
     "message": "Proxy für gesendete Links"
@@ -148,5 +148,38 @@
   },
   "proxyDirect": {
     "message": "Direkt (ohne Proxy)"
+  },
+  "connectTitle": {
+    "message": "Mit Haul unter $1 verbinden?"
+  },
+  "connectIntro": {
+    "message": "Sag nur Ja, wenn du gerade in deinem eigenen Haul auf „Erweiterung verbinden“ geklickt hast und das seine Adresse ist. Gesendete Links, auch per Click'n'Load, gehen dann dorthin."
+  },
+  "connectSame": {
+    "message": "Die Erweiterung hat diese Adresse schon. Beim Verbinden bekommt sie ein neues Token."
+  },
+  "connectSwitch": {
+    "message": "Zurzeit ist die Erweiterung mit $1 verbunden. Beim Verbinden tritt $2 an diese Stelle."
+  },
+  "connectConfirm": {
+    "message": "Verbinden"
+  },
+  "connectCancel": {
+    "message": "Abbrechen"
+  },
+  "connectDone": {
+    "message": "Verbunden. Haul führt diesen Browser unter Einstellungen → Integration → API-Tokens."
+  },
+  "connectNothing": {
+    "message": "Es wartet keine Verbindung. Klicke in Haul auf „Erweiterung verbinden“."
+  },
+  "codeRejected": {
+    "message": "Haul hat die Anfrage nicht angenommen: Sie ist abgelaufen oder schon benutzt. Klicke in Haul noch einmal auf „Erweiterung verbinden“."
+  },
+  "tooManyCodes": {
+    "message": "Haul hatte zu viele falsche Versuche. Warte eine Minute und klicke dann noch einmal auf „Erweiterung verbinden“."
+  },
+  "noToken": {
+    "message": "Haul hat kein Token ausgegeben. Hinter einem Reverse Proxy mit eigener Anmeldung müssen Anfragen an /api/ mit Authorization-Header durchgelassen werden."
   }
 }

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { post, type SettingsView } from '../../api';
 import { ApiTokens } from '../../components/ApiTokens';
+import { ConnectExtension } from '../../components/ConnectExtension';
 import { NotifySettings } from '../../components/NotifySettings';
 import { ScriptSettings } from '../../components/ScriptSettings';
 import * as m from '../../paraglide/messages';
@@ -85,6 +86,16 @@ function ClickAndLoad({ isSet }: { isSet: boolean }) {
   );
 }
 
+function Extension() {
+  return (
+    <section className="card" aria-labelledby="extension-title">
+      <h2 id="extension-title">{m.extension_title()}</h2>
+      <div className="card-sub">{m.extension_intro()}</div>
+      <ConnectExtension />
+    </section>
+  );
+}
+
 function Scripts() {
   const form = useSettingsForm();
   if (!form.s) return null;
@@ -94,6 +105,7 @@ function Scripts() {
 export function IntegrationSection({ data }: { data: SettingsView }) {
   return (
     <>
+      <Extension />
       <ClickAndLoad isSet={data.apiTokenSet} />
       <ApiTokens />
       <NotifySettings />

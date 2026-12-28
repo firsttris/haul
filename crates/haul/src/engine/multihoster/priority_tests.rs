@@ -101,6 +101,7 @@ async fn the_api_saves_the_order_and_ranks_the_multihosters() {
         captchas: Arc::new(Captchas::new(e.events.clone())),
         login_limiter: Default::default(),
         setup_code: Default::default(),
+        pairing: Default::default(),
     });
 
     let order = format!(r#"{{"ids":[{second},{first}]}}"#);

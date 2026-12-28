@@ -1,5 +1,6 @@
 import { HaulError, proxies, stats } from './api';
 import { localize, t } from './i18n';
+import { offerConnect } from './options-connect';
 import { chosenProxy, fillProxySelect } from './proxy-select';
 import { loadSettings, normalizeServer, originPattern, type Settings, saveSettings } from './settings';
 
@@ -103,12 +104,19 @@ $<HTMLButtonElement>('test').addEventListener('click', () => {
   })();
 });
 
-localize();
-void loadSettings().then((s) => {
+async function fill() {
+  const s = await loadSettings();
   server.value = s.server;
   token.value = s.token;
   cnl.checked = s.cnl;
   start.checked = s.start;
   captcha.checked = s.captcha;
-  if (s.server && s.token) void loadProxies(s);
+  if (s.server && s.token) await loadProxies(s);
+}
+
+localize();
+void fill();
+void offerConnect(async () => {
+  await fill();
+  await check(await loadSettings());
 });

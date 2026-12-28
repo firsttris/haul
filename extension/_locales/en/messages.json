@@ -57,7 +57,7 @@
     "message": "API token"
   },
   "tokenHint": {
-    "message": "Create it in Haul under Settings → Click'n'Load from the desktop. haul-cnl uses the same token."
+    "message": "“Connect extension” in Haul under Settings → Integration fills in both. By hand: create the token there under Click'n'Load from the desktop (haul-cnl uses the same one)."
   },
   "behaviour": {
     "message": "Behaviour"
@@ -138,7 +138,7 @@
     "message": "The answer goes to the Haul server set up in the extension: $1"
   },
   "captchaNotSetUp": {
-    "message": "Haul's extension does not solve captchas here yet: enter Haul's address in its settings (and keep “Solve Haul's captchas” on), then press “Solve” in Haul again."
+    "message": "Haul's extension does not solve captchas here yet: connect it in Haul under Settings → Integration, or enter Haul's address in its settings (and keep “Solve Haul's captchas” on), then press “Solve” in Haul again."
   },
   "proxyLabel": {
     "message": "Proxy for sent links"
@@ -148,5 +148,38 @@
   },
   "proxyDirect": {
     "message": "Direct (no proxy)"
+  },
+  "connectTitle": {
+    "message": "Connect with Haul at $1?"
+  },
+  "connectIntro": {
+    "message": "Say yes only if you have just clicked “Connect extension” in your own Haul and this is its address. Links you send, also with Click'n'Load, go there from then on."
+  },
+  "connectSame": {
+    "message": "The extension already has this address. Connecting gives it a new token."
+  },
+  "connectSwitch": {
+    "message": "At the moment the extension is connected to $1. Connecting replaces that with $2."
+  },
+  "connectConfirm": {
+    "message": "Connect"
+  },
+  "connectCancel": {
+    "message": "Cancel"
+  },
+  "connectDone": {
+    "message": "Connected. Haul lists this browser under Settings → Integration → API tokens."
+  },
+  "connectNothing": {
+    "message": "No connection is waiting. Click “Connect extension” in Haul."
+  },
+  "codeRejected": {
+    "message": "Haul did not accept the request: it has expired or was used already. Click “Connect extension” in Haul again."
+  },
+  "tooManyCodes": {
+    "message": "Haul had too many wrong attempts. Wait a minute, then click “Connect extension” again."
+  },
+  "noToken": {
+    "message": "Haul did not hand out a token. Behind a reverse proxy with its own login, let requests to /api/ with an Authorization header through."
   }
 }

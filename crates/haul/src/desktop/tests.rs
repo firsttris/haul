@@ -43,6 +43,7 @@ async fn app(dir: &std::path::Path, desktop_token: Option<&str>) -> Arc<App> {
         captchas,
         login_limiter: Default::default(),
         setup_code: Default::default(),
+        pairing: Default::default(),
     })
 }
 

@@ -57,7 +57,7 @@
     "message": "API 令牌"
   },
   "tokenHint": {
-    "message": "在 Haul 的“设置 → 来自桌面端的 Click'n'Load”中创建。haul-cnl 也使用同一个令牌。"
+    "message": "在 Haul 的“设置 → 集成”中点击“连接扩展”会同时填好两项。手动方式：在那里的“来自桌面端的 Click'n'Load”中创建令牌（haul-cnl 使用同一个）。"
   },
   "behaviour": {
     "message": "行为"
@@ -138,7 +138,7 @@
     "message": "答案将发送到扩展中设置的 Haul 服务器：$1"
   },
   "captchaNotSetUp": {
-    "message": "Haul 扩展尚未在此处理验证码：请在其设置中填写 Haul 的地址（并保持“处理 Haul 的验证码”开启），然后在 Haul 中再次点击“处理验证码”。"
+    "message": "Haul 扩展尚未在此处理验证码：请在 Haul 的“设置 → 集成”中连接扩展，或在扩展设置中填写 Haul 的地址（并保持“处理 Haul 的验证码”开启），然后在 Haul 中再次点击“处理验证码”。"
   },
   "proxyLabel": {
     "message": "已发送链接使用的代理"
@@ -148,5 +148,38 @@
   },
   "proxyDirect": {
     "message": "直连（不使用代理）"
+  },
+  "connectTitle": {
+    "message": "要连接到位于 $1 的 Haul 吗？"
+  },
+  "connectIntro": {
+    "message": "仅当您刚刚在自己的 Haul 中点击了“连接扩展”，并且这就是它的地址时，才选择连接。此后您发送的链接（包括 Click'n'Load）都会发往该地址。"
+  },
+  "connectSame": {
+    "message": "扩展中已经是这个地址。连接后它会获得一个新令牌。"
+  },
+  "connectSwitch": {
+    "message": "扩展目前连接到 $1。连接后将改为 $2。"
+  },
+  "connectConfirm": {
+    "message": "连接"
+  },
+  "connectCancel": {
+    "message": "取消"
+  },
+  "connectDone": {
+    "message": "已连接。Haul 在“设置 → 集成 → API 令牌”中列出此浏览器。"
+  },
+  "connectNothing": {
+    "message": "没有等待中的连接请求。请在 Haul 中点击“连接扩展”。"
+  },
+  "codeRejected": {
+    "message": "Haul 未接受该请求：它已过期或已被使用。请在 Haul 中再次点击“连接扩展”。"
+  },
+  "tooManyCodes": {
+    "message": "Haul 收到的错误尝试过多。请等一分钟，然后再次点击“连接扩展”。"
+  },
+  "noToken": {
+    "message": "Haul 没有发放令牌。如果前面有带独立登录的反向代理，请放行带 Authorization 标头的 /api/ 请求。"
   }
 }

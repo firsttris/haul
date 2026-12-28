@@ -1,6 +1,5 @@
 # `let` declarations from before the check, per file with their count (checks let,
 # firsttris/workflows). The count may only go down; `checks let --clean` lowers it.
-2 extension/src/api.ts let res
 1 extension/src/background.ts let badgeTimer
 1 extension/src/cnl-page.ts let data
 1 extension/src/cnl-page.ts let enabled

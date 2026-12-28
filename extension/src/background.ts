@@ -4,6 +4,7 @@
  * the toolbar icon.
  */
 import { answerCaptcha, forwardCnl, HaulError, sendLinks } from './api';
+import { type ConnectMessage, openConnect } from './connect';
 import { t } from './i18n';
 import { linksInText } from './links';
 import { loadSettings } from './settings';
@@ -91,6 +92,18 @@ chrome.runtime.onMessage.addListener((msg: { type?: string; action?: 'add' | 'ad
     return true; // answers asynchronously
   }
   return undefined;
+});
+
+/** "Connect extension" in Haul (connect-page.ts): only opens the page that asks the user. */
+chrome.runtime.onMessage.addListener((msg: ConnectMessage, sender, reply) => {
+  if (msg?.type !== 'connect') return undefined;
+  void openConnect(msg, sender)
+    .catch((e: unknown) => {
+      console.error(e);
+      return 'failed' as const;
+    })
+    .then((state) => reply({ state }));
+  return true; // answers asynchronously
 });
 
 type CaptchaMessage = { type?: string; id?: unknown; secret?: unknown; token?: unknown };

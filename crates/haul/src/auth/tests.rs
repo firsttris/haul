@@ -53,6 +53,7 @@ pub(crate) async fn app_from(dir: &std::path::Path, change: impl FnOnce(&mut Con
         captchas,
         login_limiter: Default::default(),
         setup_code: Default::default(),
+        pairing: Default::default(),
     });
     crate::auth::ensure_initial_user(&app).await.unwrap();
     app

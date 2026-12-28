@@ -51,20 +51,51 @@ of your own:
 
 ## Set up
 
+[Install](#install) the extension, then:
+
+1. In Haul, open **Settings → Integration** and click **Connect extension**. (While the extension is not
+   set up, **Settings → Captchas** has the button too.)
+2. A page of the extension opens and asks *Connect with Haul at http://…?* Check that this is the address
+   of your Haul, click **Connect** and allow what the browser asks for.
+
+That is all: the extension has the address you opened Haul with and an API token of its own, listed as
+*Browser extension, Brave, Linux* or the like under **Settings → Integration → API tokens**, where you
+remove it to disconnect that browser. Every browser gets its own, and connecting one leaves the others
+alone. Connecting the same browser again adds another token; remove the old one.
+
+*Connected: 0 active, 0 queued* means everything is set. **Settings → Integration → Test Click'n'Load in this
+browser** in Haul now says that the extension handles Click'n'Load.
+
+### By hand
+
+The other way, for a Haul older than the button, and with the [AppImage](installation.md#desktop-appimage),
+whose window does not have your browser's extensions.
+
 1. In Haul, open **Settings → Integration → Click'n'Load from the desktop** and create an API token.
 2. Open the extension's settings (the popup's *Settings* link, or right-click the toolbar icon →
    *Options*) and enter:
    - **Haul address**, as you open it in the browser, e.g. `http://server.local:8080`
    - **API token** from step 1
-   - **Proxy for sent links** (shows up when Haul has proxy profiles, see [Proxies](proxies.md)):
-     *Haul's default*, *Direct* or one profile. The popup can change it for a single send.
 3. Click **Save** and allow what the browser asks for:
    - access to your Haul server, to send the links;
    - in Firefox, if not given on install, access to all websites, for Click'n'Load and captchas
      (Chrome grants it on install). With both turned off, the extension does not ask for it.
 
-*Connected: 0 active, 0 queued* means everything is set. **Settings → Integration → Test Click'n'Load in this
-browser** in Haul now says that the extension handles Click'n'Load.
+When Haul has [proxy profiles](proxies.md), the extension's settings also have **Proxy for sent links**:
+*Haul's default*, *Direct* or one profile. The popup can change it for a single send.
+
+### How connecting is secured
+
+Any website can look like Haul, so the extension believes nothing a page says:
+
+- Its page opens only after a real click on the button, one at a time. A script cannot click it.
+- The address it asks about comes from the browser, not from the page. If the extension is connected to
+  another address already, it shows both. Nothing changes until you click **Connect** there.
+- No token passes through the page. Haul hands the page a one-time code that works once, for five
+  minutes, and ends when you log out; the extension exchanges it for its token after you confirmed.
+
+Behind a [reverse proxy with single sign-on](installation.md#single-sign-on-at-the-proxy) the same rule as
+for the extension's other requests lets the exchange through.
 
 ## How Click'n'Load works here
 
@@ -90,6 +121,8 @@ address, it leaves captchas to the userscript.
 
 ## Troubleshooting
 
+- **Haul says no extension answered**: install or update the extension and reload Haul's page. In
+  Firefox it also needs access to all websites (see below).
 - **Nothing happens on a Click'n'Load button**: reload the page after installing or setting up the
   extension. The extension's badge shows ✓ or ! for a few seconds after each send.
 - **!** on the badge, or an error in the popup: open the settings and click **Test connection**. It

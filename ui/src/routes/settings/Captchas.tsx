@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CaptchaSolverSettings } from '../../components/CaptchaSolver';
+import { ConnectExtension } from '../../components/ConnectExtension';
 import * as m from '../../paraglide/messages';
 
 /** Set by Haul's browser extension on Haul's own pages (extension/src/captcha-page.ts). */
@@ -38,6 +39,7 @@ function Captchas() {
               </a>
             </li>
           </ol>
+          <ConnectExtension />
           <span className="subtitle">{m.captcha_alternative()}</span>
           <ol className="steps">
             <li>{m.captcha_step1()}</li>

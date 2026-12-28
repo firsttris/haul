@@ -3,27 +3,47 @@ import type { Settings } from './settings';
 /** A failure with a key into `_locales` (and details for the log). */
 export class HaulError extends Error {
   constructor(
-    readonly key: 'notConfigured' | 'unauthorized' | 'unreachable' | 'serverError' | 'noLinks' | 'noPermission',
+    readonly key: 'notConfigured' | 'unauthorized' | 'unreachable' | 'serverError' | 'noLinks' | 'noPermission' | 'codeRejected' | 'tooManyCodes' | 'noToken',
     detail?: string,
   ) {
     super(detail ?? key);
   }
 }
 
+/** `fetch`, with Haul not answering as a failure of its own. */
+const reach = (url: string, init: RequestInit): Promise<Response> =>
+  fetch(url, init).catch((e: unknown) => {
+    throw new HaulError('unreachable', String(e));
+  });
+
 async function call(s: Settings, path: string, init: RequestInit = {}): Promise<Response> {
   if (!s.server || !s.token) throw new HaulError('notConfigured');
-  let res: Response;
-  try {
-    res = await fetch(`${s.server}${path}`, {
-      ...init,
-      headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${s.token}` },
-    });
-  } catch (e) {
-    throw new HaulError('unreachable', String(e));
-  }
+  const res = await reach(`${s.server}${path}`, {
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${s.token}` },
+  });
   if (res.status === 401) throw new HaulError('unauthorized');
   if (!res.ok) throw new HaulError('serverError', `HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return res;
+}
+
+/**
+ * Exchanges the code of "Connect extension" for a token of this browser. The code goes as
+ * `Bearer`, which a reverse proxy with single sign-on lets through for the extension anyway.
+ */
+export async function redeemCode(server: string, code: string, browser: string): Promise<string> {
+  const res = await reach(`${server}/api/extension/connect`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${code}` },
+    body: JSON.stringify({ browser }),
+    // The code and the token go to the confirmed address, nowhere it forwards to.
+    redirect: 'error',
+  });
+  if (res.status === 403) throw new HaulError('codeRejected');
+  if (res.status === 429) throw new HaulError('tooManyCodes');
+  const answer = res.ok ? ((await res.json().catch(() => null)) as { token?: unknown } | null) : null;
+  if (typeof answer?.token !== 'string' || !answer.token) throw new HaulError('noToken', `HTTP ${res.status}`);
+  return answer.token;
 }
 
 export interface Stats {
@@ -89,15 +109,10 @@ async function refusal(res: Response): Promise<CaptchaResult> {
  */
 export async function answerCaptcha(s: Pick<Settings, 'server'>, id: string, secret: string, token: string): Promise<CaptchaResult> {
   if (!s.server) throw new HaulError('notConfigured');
-  let res: Response;
-  try {
-    res = await fetch(`${s.server}/api/captcha/solve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, secret, token }),
-    });
-  } catch (e) {
-    throw new HaulError('unreachable', String(e));
-  }
+  const res = await reach(`${s.server}/api/captcha/solve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, secret, token }),
+  });
   return res.status === 204 ? 'taken' : refusal(res);
 }

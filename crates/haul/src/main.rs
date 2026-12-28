@@ -24,6 +24,7 @@ mod login_limit;
 #[cfg(test)]
 mod needed_tools_tests;
 mod notify;
+mod pairing;
 mod plugins;
 mod probe;
 mod proxy;
@@ -144,6 +145,7 @@ async fn serve_until(
         captchas,
         login_limiter: crate::login_limit::LoginLimiter::new(),
         setup_code: Default::default(),
+        pairing: Default::default(),
     });
     auth::ensure_initial_user(&app).await?;
     if cfg.desktop_token.is_some() {

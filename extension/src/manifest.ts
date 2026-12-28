@@ -25,6 +25,8 @@ export const manifest = (browser: string, version: string) => ({
     // in the page itself (fetch, XHR, forms), the relay passes it to the background.
     { matches: pages, js: ['cnl-page.js'], run_at: 'document_start', all_frames: true, world: 'MAIN' },
     { matches: pages, js: ['cnl-relay.js'], run_at: 'document_start', all_frames: true },
+    // "Connect extension" in Haul: a click on its button opens the extension's page that asks.
+    { matches: pages, js: ['connect-page.js'], run_at: 'document_start' },
     // Haul's captchas on the hoster's page (the task is in the URL fragment); top frame only.
     // The widget's script loads in the page's world; before captcha-page.js, which stops the page.
     { matches: pages, js: ['captcha-widget.js'], run_at: 'document_start', world: 'MAIN' },

@@ -145,6 +145,26 @@ button:disabled {
   margin-top: 20px;
 }
 
+h2.question {
+  font-size: 17px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.warning {
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.card .status:empty {
+  display: none;
+}
+#connectAsk[hidden] + .status {
+  margin-top: 0;
+}
+
 /* Popup */
 .popup {
   width: 360px;

@@ -441,7 +441,8 @@ proxy. Logging out and the password are the proxy's business, so the UI shows ne
   those without single sign-on. Haul refuses a request that carries the header twice.
 - **The browser extension, `haul-cnl` and other programs** cannot log in at the proxy. Let `/api/` through
   without single sign-on for requests with an `Authorization: Bearer` header; Haul checks their API
-  token. Captchas solved in the browser are sent to `/api/captcha/solve` without a token (each has a
+  token. *Connect extension* goes the same way: the extension sends its one-time code as such a header
+  to `/api/extension/connect`. Captchas solved in the browser are sent to `/api/captcha/solve` without a token (each has a
   one-time secret), so let that path through too. The header must be dropped on both.
 - Requests that change something are only accepted from Haul's own pages: another website must not use
   your login at the proxy. For this Haul needs the original `Host` or `X-Forwarded-Host` if it is

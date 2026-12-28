@@ -25,6 +25,7 @@ pub struct App {
     pub captchas: Arc<crate::captcha::Captchas>,
     pub login_limiter: crate::login_limit::LoginLimiter,
     pub setup_code: auth::SetupCode,
+    pub pairing: crate::pairing::Codes,
 }
 
 #[derive(Clone, Debug)]
@@ -122,6 +123,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/captchas", get(list_captchas))
         .route("/captchas/{id}/cancel", post(cancel_captcha))
         .merge(crate::api_tokens::routes())
+        .merge(crate::pairing::protected_routes())
         .merge(crate::export::routes())
         .merge(crate::solver::api::routes())
         .merge(crate::notify::routes())
@@ -136,6 +138,15 @@ pub fn router(app: Arc<App>) -> Router {
             auth::require_auth,
         ));
 
+    public_routes()
+        .merge(protected)
+        .fallback(async || ApiError::not_found())
+        .layer(middleware::from_fn(errors::uniform))
+        .with_state(app)
+}
+
+/// What is reached without a login.
+fn public_routes() -> Router<Arc<App>> {
     Router::new()
         .route(
             "/health",
@@ -150,10 +161,7 @@ pub fn router(app: Arc<App>) -> Router {
         // challenge's one-time secret is the proof.
         .route("/captcha/solve", post(solve_captcha))
         .route("/captcha/haul-captcha.user.js", get(captcha_userscript))
-        .merge(protected)
-        .fallback(async || ApiError::not_found())
-        .layer(middleware::from_fn(errors::uniform))
-        .with_state(app)
+        .merge(crate::pairing::public_routes())
 }
 
 /// What changes something runs in a task of its own: a client that hangs up drops the request's
