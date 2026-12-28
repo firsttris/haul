@@ -472,6 +472,19 @@ describe('ddownload', () => {
     });
   });
 
+  it('reports the 2026 daily download limit page as an account error', async () => {
+    const page = `<span style="display:none">Premium account</span>
+      <a href="/?op=my_account" style="display:none">my_account</a>
+      <div class="alert alert-danger">
+        <div class="alert-message">You have reached your daily download limit of 200 GB.</div>
+      </div>`;
+    const ctx = fakeCtx({ 'GET https://ddownload.com/abcdefghijkl': { body: page } }, { id: 1, user: 'bob', secret: 'xfss=SESSION' });
+    const err = await plugin.resolve(LINK, ctx).catch((e) => e);
+    expect(err.haulKind).toBe('account');
+    expect(pickLang(err.message, 'de')).toBe('ddownload: tägliches Download-Limit erreicht (You have reached your daily download limit of 200 GB.)');
+    expect(pickLang(err.message, 'en')).toBe('ddownload: You have reached your daily download limit of 200 GB.');
+  });
+
   it('quotes the site error box when nothing else fits', async () => {
     const ctx = fakeCtx(
       {

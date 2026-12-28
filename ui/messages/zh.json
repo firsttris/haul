@@ -636,6 +636,7 @@
   "server_download_networkError": "网络错误：{error}",
   "server_download_afterAttempts": "（已尝试 {attempts} 次）",
   "server_download_noAccount": "没有可用于 {plugin} 的有效账号",
+  "server_download_noTraffic": "{plugin}：账号剩余流量不足",
   "server_download_webPage": "服务器返回的是网页，而不是文件：{text}",
   "server_download_internalError": "内部错误：{error}",
   "server_download_incomplete": "下载不完整：已写入 {written} 字节，共 {total} 字节",

@@ -265,6 +265,12 @@ pub struct AccountCreds {
     /// What the last check said; not for the plugin.
     #[serde(skip)]
     pub premium: Option<bool>,
+    /// Remaining traffic in bytes from the last check, if known.
+    #[serde(skip)]
+    pub traffic_left: Option<i64>,
+    /// Timestamp (ms) of the last check.
+    #[serde(skip)]
+    pub checked_at: Option<i64>,
 }
 
 impl AccountCreds {
@@ -274,6 +280,8 @@ impl AccountCreds {
             user: a.user.clone(),
             secret,
             premium: a.premium,
+            traffic_left: a.traffic_left,
+            checked_at: a.checked_at,
         }
     }
 }
@@ -1168,6 +1176,8 @@ mod cookie_login_tests {
             user: String::new(),
             secret: "COOKIES".into(),
             premium: None,
+            traffic_left: None,
+            checked_at: None,
         };
         let password = crate::captcha::Password::new(None);
         let job = Job {

@@ -9,7 +9,7 @@
  * plus pyLoad's DdownloadCom plugins. JD sends the User-Agent "JDownloader2" to ddownload
  * (requested by their admin) and gets no login captcha; see HAUL_USER_AGENT.
  */
-import { definePlugin, parseSize } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, match, parseSize } from '@haul/plugin-sdk';
 import { createXfsPlugin } from '@haul/plugin-sdk/xfs';
 
 export default definePlugin(
@@ -57,6 +57,16 @@ export default definePlugin(
       // Older layout: <span>Traffic available</span><div class="price"><sup>GB</sup>187</div>
       const old = /<span>Traffic available<\/span>\s*<div class="price"><sup>([^<>]+)<\/sup>(-?\d+)<\/div>/i.exec(html);
       return old ? Math.max(0, parseSize(`${old[2]} ${old[1]}`) ?? 0) : undefined;
+    },
+    checkErrors(html) {
+      // 2026 layout: <div class="alert alert-danger"><div class="alert-message">You have reached your daily download limit of 200 GB.</div>
+      const dailyLimit = match(html, /(You have reached (?:your|the) daily download limit[^<>]*)/i);
+      if (dailyLimit) {
+        throw new AccountError({
+          de: `ddownload: tägliches Download-Limit erreicht (${dailyLimit})`,
+          en: `ddownload: ${dailyLimit}`,
+        });
+      }
     },
   }),
 );

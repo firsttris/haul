@@ -143,3 +143,55 @@ describe('XFS web account parsing', () => {
     expect(await plugin.checkAccount!(fCtx)).toMatchObject({ valid: true, premium: undefined, validUntil: undefined });
   });
 });
+
+describe('XFS premium last resort checks', () => {
+  const LINK = 'https://x.example/abcdefghijkl';
+
+  it('runs checkErrors on the premium path when no download form is present', async () => {
+    const plugin = createXfsPlugin({
+      id: 'x',
+      name: 'X',
+      version: 1,
+      domains: ['x.example'],
+      checkErrors(html) {
+        if (/custom quota exhausted/i.test(html)) {
+          throw new Error('custom quota error');
+        }
+      },
+    });
+    const ctx = fakeCtx(
+      { [`GET ${LINK}`]: { body: '<a href="/?op=logout">Logout</a><p>Custom quota exhausted</p>' } },
+      { id: 1, user: 'bob', secret: 'xfss=SESSION' },
+    );
+    await expect(plugin.resolve(LINK, ctx)).rejects.toThrow('custom quota error');
+  });
+
+  it('matches daily download limit and nested alert-danger errors in lastResort', async () => {
+    const plugin = createXfsPlugin({ id: 'x', name: 'X', version: 1, domains: ['x.example'] });
+    const limitCtx = fakeCtx(
+      {
+        [`GET ${LINK}`]: {
+          body: '<a href="/?op=my_account">Account</a><div class="alert alert-danger"><div class="alert-message">You have reached your daily download limit of 200 GB.</div></div>',
+        },
+      },
+      { id: 1, user: 'bob', secret: 'xfss=SESSION' },
+    );
+    await expect(plugin.resolve(LINK, limitCtx)).rejects.toMatchObject({
+      haulKind: 'account',
+      message: 'X: You have reached your daily download limit of 200 GB.',
+    });
+
+    const nestedCtx = fakeCtx(
+      {
+        [`GET ${LINK}`]: {
+          body: '<a href="/?op=my_account">Account</a><div class="alert alert-danger"><div class="alert-message">Temporary block</div></div>',
+        },
+      },
+      { id: 1, user: 'bob', secret: 'xfss=SESSION' },
+    );
+    await expect(plugin.resolve(LINK, nestedCtx)).rejects.toMatchObject({
+      haulKind: 'temporary',
+      message: expect.stringContaining('Temporary block'),
+    });
+  });
+});

@@ -1,5 +1,7 @@
 //! Accounts for the plugins: picking one, its session, checking it.
 
+use std::sync::Arc;
+
 use anyhow::Result;
 
 use super::{multihoster, Engine};
@@ -9,23 +11,82 @@ use crate::plugins::{AccountCreds, ErrorKind, PluginError};
 use crate::proxy::ProxyProfile;
 use crate::util::now_ms;
 
+/// Multihoster host lists and accounts without a finite traffic quota are rechecked every 12h.
+pub(super) const REFRESH_MS: i64 = 12 * 3600 * 1000;
+/// Accounts with a finite traffic quota are rechecked every 30m (matching pyLoad's LOGIN_TIMEOUT).
+pub(super) const TRAFFIC_REFRESH_MS: i64 = 30 * 60 * 1000;
+
+pub(super) fn refresh_interval(traffic_left: Option<i64>) -> i64 {
+    if traffic_left.is_some() {
+        TRAFFIC_REFRESH_MS
+    } else {
+        REFRESH_MS
+    }
+}
+
 impl Engine {
     pub async fn pick_account(
-        &self,
+        self: &Arc<Self>,
         plugin_id: &str,
         proxy: Option<&ProxyProfile>,
     ) -> Result<Option<AccountCreds>> {
-        let acc: Option<db::Account> = sqlx::query_as(
+        let rows: Vec<db::Account> = sqlx::query_as(
             "SELECT * FROM accounts WHERE plugin_id = ? AND enabled = 1 AND status != 'invalid'
-             ORDER BY traffic_left IS NULL, traffic_left DESC, id LIMIT 1",
+             ORDER BY (traffic_left IS NOT NULL AND traffic_left <= 0),
+                      traffic_left IS NULL,
+                      traffic_left DESC,
+                      id",
         )
         .bind(plugin_id)
-        .fetch_optional(&self.db)
+        .fetch_all(&self.db)
         .await?;
-        match acc {
-            Some(a) => Ok(Some(self.account_creds(&a, proxy).await?)),
+        if self
+            .plugins
+            .get(plugin_id)
+            .is_some_and(|p| p.has_check_account)
+        {
+            let now = now_ms();
+            for a in rows.iter().filter(|a| a.checked_at.is_some()) {
+                self.refresh_if_stale(a, now);
+            }
+        }
+        match rows.first() {
+            Some(a) => Ok(Some(self.account_creds(a, proxy).await?)),
             None => Ok(None),
         }
+    }
+
+    /// Rechecks an account in the background when its cached state is stale: every 30 minutes
+    /// for accounts with finite `traffic_left`, and every 12 hours otherwise (e.g. multihoster
+    /// host lists, matching pyLoad).
+    pub(super) fn refresh_if_stale(self: &Arc<Self>, a: &db::Account, now: i64) {
+        let interval = refresh_interval(a.traffic_left);
+        let stale = a.checked_at.is_none_or(|t| now - t > interval);
+        if !stale || a.status == "checking" {
+            return;
+        }
+        let (this, id) = (self.clone(), a.id);
+        tokio::spawn(async move {
+            // Downloads that start together all see the stale account: the first one to mark
+            // it `checking` checks it, the others leave it.
+            let claimed = sqlx::query(
+                "UPDATE accounts SET status = 'checking' WHERE id = ? AND status != 'checking'
+                 AND (checked_at IS NULL OR checked_at < ?)",
+            )
+            .bind(id)
+            .bind(now - interval)
+            .execute(&this.db)
+            .await
+            .map(|r| r.rows_affected() == 1);
+            let result = match claimed {
+                Ok(true) => this.check_account(id).await,
+                Ok(false) => Ok(()),
+                Err(e) => Err(e.into()),
+            };
+            if let Err(e) = result {
+                tracing::warn!(account = id, "account check: {e:#}");
+            }
+        });
     }
 
     /// Decrypts an account for a plugin call and brings back its saved session, so a login
@@ -171,3 +232,7 @@ impl Engine {
 
     // ---- operations used by the API ------------------------------------------------
 }
+
+#[cfg(test)]
+#[path = "accounts_tests.rs"]
+mod tests;
