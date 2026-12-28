@@ -25,19 +25,17 @@ pub(super) fn refuses_permissions(dir: &Path) -> bool {
 }
 
 /// Validates the staging tree and merges it into the destination folder; what is new there.
-pub(super) fn validate_and_merge(from: &Path, to: &Path) -> std::io::Result<Vec<String>> {
-    validate_tree(from, from)?;
-    let names = std::fs::read_dir(from)?
-        .map(|e| Ok(e?.file_name().to_string_lossy().to_string()))
-        .collect::<std::io::Result<_>>()?;
+pub(super) fn validate_and_merge(from: &Path, to: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    validate_tree(from, from, &mut files)?;
     merge_into(from, to)?;
-    Ok(names)
+    Ok(files)
 }
 
 /// Rejects entries an archive must never put into the done folder: symlinks, special files and
 /// anything that is neither a regular file nor a directory. Runs on the staging tree before it
 /// is merged, so a symlink planted by an archive does not end up in the user's folders.
-fn validate_tree(root: &Path, dir: &Path) -> std::io::Result<()> {
+fn validate_tree(root: &Path, dir: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
@@ -54,7 +52,9 @@ fn validate_tree(root: &Path, dir: &Path) -> std::io::Result<()> {
             )));
         }
         if kind.is_dir() {
-            validate_tree(root, &path)?;
+            validate_tree(root, &path, files)?;
+        } else {
+            files.push(path.strip_prefix(root).unwrap_or(&path).to_path_buf());
         }
     }
     Ok(())
@@ -137,9 +137,9 @@ mod tests {
         std::fs::write(root.join("ok.txt"), "ok").unwrap();
         std::fs::create_dir(root.join("sub")).unwrap();
         std::fs::write(root.join("sub/ok.txt"), "ok").unwrap();
-        assert!(validate_tree(root, root).is_ok());
+        assert!(validate_tree(root, root, &mut Vec::new()).is_ok());
         std::os::unix::fs::symlink("/etc", root.join("sub/escape")).unwrap();
-        assert!(validate_tree(root, root).is_err());
+        assert!(validate_tree(root, root, &mut Vec::new()).is_err());
     }
 
     #[test]

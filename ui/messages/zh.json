@@ -667,6 +667,7 @@
   "server_extract_stalled": "解压程序 {minutes} 分钟内没有任何进展，已被停止",
   "server_extract_damaged": "压缩包已损坏或不完整",
   "server_extract_failedHint": "解压失败：{hint}。{detail}",
+  "server_extract_nestedLimit": "嵌套压缩包超过 {limit} 层的限制。",
   "server_extract_failed": "解压失败：{detail}",
   "server_extract_notDownloaded": "{archive}：压缩包不完整，尚未下载：{names}",
   "server_extract_partsMissing": "{archive}：压缩包不完整，缺少：{missing}",

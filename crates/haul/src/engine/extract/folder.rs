@@ -1,10 +1,11 @@
 //! Extracting the archives of one folder, and the downloads that go there.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Result};
 
 use super::file_names;
+use super::nested;
 use super::passwords::Attempts;
 use super::queue::Gone;
 use super::sets::{archive_sets, ArchiveSet, Loading};
@@ -14,9 +15,11 @@ use crate::engine::Engine;
 
 /// Whether an archive held a file called like its volume. On a file system that ignores case that file
 /// has taken the volume's place also when only the case differs.
-fn came_out(volume: &str, names: &[String]) -> bool {
+fn came_out(volume: &str, names: &[PathBuf]) -> bool {
     let volume = volume.to_lowercase();
-    names.iter().any(|n| n.to_lowercase() == volume)
+    names
+        .iter()
+        .any(|n| n.to_string_lossy().to_lowercase() == volume)
 }
 
 impl Engine {
@@ -46,6 +49,7 @@ impl Engine {
         let n = ready.len().max(1) as u32;
         self.set_extract_progress(rel, package_id, Some(0));
         // One that fails does not keep the others packed; what went wrong is told at the end.
+        let mut held = nested::Held::default();
         for (i, (first, volumes)) in ready.iter().enumerate() {
             let mut report = |p: u8| {
                 self.set_extract_progress(
@@ -56,17 +60,41 @@ impl Engine {
             };
             let run = self.extract_archive(dir, first, package, passwords, attempts, &mut report);
             match run.await {
+                Ok(names) if nested::may_go_on(dir, &names, volumes) => {
+                    held.names.extend(names);
+                    held.sets.push((first, volumes));
+                }
                 Ok(names) => {
-                    let gone = self.archive_extracted(dir, volumes, &names, package).await;
-                    used.add(gone, &attempts.job);
+                    let nested = nested::candidates(&names, volumes);
+                    match self
+                        .extract_nested(dir, nested, package, passwords, attempts, 1)
+                        .await
+                    {
+                        Ok(()) => {
+                            let gone = self.archive_extracted(dir, volumes, &names, package).await;
+                            used.add(gone, &attempts.job);
+                        }
+                        Err(e) => errors.push(format!("{first}: {e:#}")),
+                    }
                 }
                 Err(e) => {
                     errors.push(format!("{first}: {}", e.message));
                     if e.ends_run {
                         attempts.hopeless = true;
-                        break;
                     }
                 }
+            }
+            if attempts.hopeless {
+                break;
+            }
+        }
+        if !attempts.hopeless {
+            match self
+                .extract_held(dir, held, package, passwords, attempts)
+                .await
+            {
+                Ok(gone) => used.add(gone, &attempts.job),
+                Err(e) => errors.push(format!("{e:#}")),
             }
         }
         self.set_extract_progress(rel, package_id, None);
@@ -101,7 +129,7 @@ impl Engine {
 
     /// The sets with all their volumes, and what is wrong with the others (JD leaves an
     /// incomplete archive alone and says so).
-    async fn complete_only(
+    pub(super) async fn complete_only(
         &self,
         dir: &Path,
         sets: Vec<ArchiveSet>,
@@ -137,30 +165,39 @@ impl Engine {
     /// so a package of many archives needs less room, and one that fails keeps only its own.
     /// `names` came out of the archive: one of them can have taken the place of a volume. Returns
     /// the volumes that are not there any more.
-    async fn archive_extracted(
+    pub(super) async fn archive_extracted(
         &self,
         dir: &Path,
         volumes: &[String],
-        names: &[String],
+        names: &[PathBuf],
         package: Option<&db::Package>,
     ) -> Gone {
         self.note_extracted(package.map(|p| p.id)).await;
-        let settings = self.extraction_settings(package);
+        let gone = self.remove_volumes(dir, volumes, names, package).await;
+        // Only the directly downloaded archive can remove entries from the download list.
+        if self.extraction_settings(package).remove_archive_downloads {
+            self.remove_finished(dir, volumes).await;
+        }
+        gone
+    }
+
+    pub(super) async fn remove_volumes(
+        &self,
+        dir: &Path,
+        volumes: &[String],
+        names: &[PathBuf],
+        package: Option<&db::Package>,
+    ) -> Gone {
         let mut gone: Gone = volumes
             .iter()
             .filter(|v| came_out(v, names))
             .map(|v| (v.clone(), true))
             .collect();
-        if settings.delete_archives {
+        if self.extraction_settings(package).delete_archives {
             for name in volumes.iter().filter(|v| !came_out(v, names)) {
                 let _ = tokio::fs::remove_file(dir.join(name)).await;
                 gone.insert(name.clone(), false);
             }
-        }
-        // JD `isDeleteArchiveDownloadlinksAfterExtraction`: the extracted volumes' entries go
-        // from the list (an emptied package with them); the package's other files stay.
-        if settings.remove_archive_downloads {
-            self.remove_finished(dir, volumes).await;
         }
         gone
     }

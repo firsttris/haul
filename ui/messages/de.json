@@ -699,6 +699,7 @@
   "server_extract_stalled": "der Entpacker kam {minutes} Minuten lang nicht voran und wurde beendet",
   "server_extract_damaged": "Archiv beschädigt oder unvollständig",
   "server_extract_failedHint": "Entpacken fehlgeschlagen: {hint}. {detail}",
+  "server_extract_nestedLimit": "Verschachtelte Archive überschreiten die Grenze von {limit} Ebenen.",
   "server_extract_failed": "Entpacken fehlgeschlagen: {detail}",
   "server_extract_notDownloaded": "{archive}: Archiv unvollständig, noch nicht heruntergeladen: {names}",
   "server_extract_partsMissing": "{archive}: Archiv unvollständig, es fehlt: {missing}",
