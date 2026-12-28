@@ -120,3 +120,21 @@ async fn the_api_saves_the_order_and_ranks_the_multihosters() {
     );
     e.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_left_out_of_a_new_order_loses_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path(), "http://127.0.0.1:1").await;
+    let first = add_account(&e, "mh", "first").await;
+    let second = add_account(&e, "mh", "second").await;
+    db::set_account_priority(&e.db, &[first, second])
+        .await
+        .unwrap();
+    db::set_account_priority(&e.db, &[second]).await.unwrap();
+    let places: Vec<Option<i64>> = sqlx::query_scalar("SELECT priority FROM accounts ORDER BY id")
+        .fetch_all(&e.db)
+        .await
+        .unwrap();
+    assert_eq!(places, [None, Some(1)]);
+    e.shutdown().await;
+}
