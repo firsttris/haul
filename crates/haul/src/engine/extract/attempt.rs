@@ -1,6 +1,6 @@
 //! Extracting one archive, with the passwords and extractors there are.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
 
@@ -48,7 +48,7 @@ pub(super) struct Opened {
     /// The one that opened it (`""`: none).
     pub(super) password: String,
     /// What came out of it, as named in the folder.
-    pub(super) names: Vec<String>,
+    pub(super) names: Vec<PathBuf>,
 }
 
 /// Off the async runtime: removing a large extraction takes a while.
@@ -58,7 +58,7 @@ pub(super) async fn remove(dir: &Path) {
 }
 
 /// Moves what was extracted into the folder; its names there.
-pub(super) async fn move_out(staging: &Path, dest: &Path) -> Result<Vec<String>, Failed> {
+pub(super) async fn move_out(staging: &Path, dest: &Path) -> Result<Vec<PathBuf>, Failed> {
     let (from, to) = (staging.to_path_buf(), dest.to_path_buf());
     let moved = tokio::task::spawn_blocking(move || validate_and_merge(&from, &to)).await;
     let moved = moved.map_err(std::io::Error::other).and_then(|r| r);

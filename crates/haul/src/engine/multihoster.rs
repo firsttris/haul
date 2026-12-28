@@ -75,7 +75,8 @@ pub fn covering(hosts: &[String], domains: &[String]) -> Option<String> {
 }
 
 impl Engine {
-    /// Enabled multihoster accounts whose list covers the link, most traffic first; without
+    /// Enabled multihoster accounts whose list covers the link, in the user's order
+    /// (`accounts_by_priority`); without
     /// those that said "not now" for this hoster (`skip_multihoster`).
     pub async fn multihoster_accounts(
         self: &Arc<Self>,
@@ -87,15 +88,13 @@ impl Engine {
         if domains.is_empty() {
             return Ok(Candidates::default());
         }
-        let rows: Vec<db::Account> = sqlx::query_as(
-            "SELECT * FROM accounts WHERE enabled = 1 AND status != 'invalid'
-             ORDER BY traffic_left IS NULL, traffic_left DESC, id",
-        )
-        .fetch_all(&self.db)
-        .await?;
+        let rows = db::accounts_by_priority(&self.db).await?;
         let now = now_ms();
         let mut out = Candidates::default();
-        for a in rows {
+        for a in rows
+            .into_iter()
+            .filter(|a| a.enabled && a.status != "invalid")
+        {
             let Some(plugin) = self.plugins.get(&a.plugin_id).filter(|p| p.multihoster) else {
                 continue;
             };
@@ -175,6 +174,8 @@ impl Engine {
 
 #[cfg(test)]
 mod limit_tests;
+#[cfg(test)]
+mod priority_tests;
 
 #[cfg(test)]
 mod tests {
