@@ -445,9 +445,11 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
    * site's own error box, quoted so the user sees what the hoster said. */
   function lastResort(res: HttpResponse, steps: string[], redirects: string[]): never {
     const html = visible(res.body);
+    // JD handlePremium runs checkErrors before checkErrorsLastResort.
+    cfg.checkErrors?.(html, res);
     const limit =
       match(html, />\s*(You have reached the maximum limit \d+ files in \d+ hours)/i) ??
-      match(html, /((?:You have reached the download[- ]limit|You have to wait)[^<>]+)/i);
+      match(html, /((?:You have reached (?:the download[- ]limit|your daily download limit)|You have to wait)[^<>]+)/i);
     if (limit) throw new AccountError(`${cfg.name}: ${limit}`);
     if (/premium only|only premium|available for Premium Users only|upgrade your account/i.test(html)) {
       throw new AccountError({
@@ -455,7 +457,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
         en: `${cfg.name}: the account is not premium`,
       });
     }
-    const siteError = match(html, /class=["'][^"']*(?:\berr\b|alert-danger)[^"']*["'][^>]*>\s*([^<]{3,})</i);
+    const siteError = match(html, /class=["'][^"']*(?:\berr\b|alert-danger)[^"']*["'][^>]*>\s*(?:<[^>]+>\s*)*([^<]{3,})</i);
     const path = steps.join(' → ');
     const hops = redirects.map(pagePath).join(' → ');
     throw new TemporaryError({
