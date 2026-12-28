@@ -35,7 +35,6 @@ impl Engine {
         Ok(())
     }
 
-
     /// After its profile is deleted: new packages go out directly.
     pub async fn forget_default_proxy(&self, id: i64) -> Result<()> {
         let _change = self.settings_change.lock().await;
