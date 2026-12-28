@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { redeemCode } from '../src/api';
+import { answerCaptcha, forwardCnl, redeemCode, sendLinks, stats } from '../src/api';
 import { browserName } from '../src/browser-name';
 import { askedFor, forgetPending, onReplaced, openConnect, pendingConnect } from '../src/connect';
 import { manifest } from '../src/manifest';
@@ -25,8 +25,11 @@ function browser(local: Record<string, unknown> = {}) {
     shown.push((session.connect as { base: string }).base);
     return { id: create.mock.calls.length };
   });
-  const sendMessage = vi.fn(async ({ id }: { id: string }) => {
+  /** The window that has the focus, and whether the user is on the question page right now. */
+  const screen = { window: 1, onQuestion: false };
+  const sendMessage = vi.fn(async ({ type, id }: { type: string; id: string }) => {
     if (!pages.has(id)) throw new Error('Could not establish connection');
+    if (type === 'connectLooking') return { looking: screen.onQuestion };
     shown.push((session.connect as { base: string }).base);
     return { shown: true };
   });
@@ -35,13 +38,15 @@ function browser(local: Record<string, unknown> = {}) {
   vi.stubGlobal('chrome', {
     storage: { session: area(session), local: local_, onChanged: { addListener: (fn: (typeof changed)[number]) => void changed.push(fn) } },
     tabs: { create },
+    windows: { get: async (id: number) => ({ focused: id === screen.window }) },
     runtime: { getURL: (path: string) => `chrome-extension://id/${path}`, sendMessage },
     i18n: { getMessage: (key: string, subs: string[]) => [key, ...subs].join(' ') },
   });
-  return { local, session, create, changed, pages, shown, setLocal: local_.set };
+  return { local, session, create, changed, pages, shown, screen, setLocal: local_.set };
 }
 
-const sender = (url = `${HAUL}/einstellungen/integration`, frameId = 0) => ({ url, frameId, tab: { id: 9 } }) as chrome.runtime.MessageSender;
+const sender = (url = `${HAUL}/einstellungen/integration`, frameId = 0, tab: object = {}) =>
+  ({ url, frameId, tab: { id: 9, active: true, windowId: 1, ...tab } }) as chrome.runtime.MessageSender;
 const ask = (code = CODE, from = sender()) => openConnect({ type: 'connect', code }, from);
 
 afterEach(() => {
@@ -96,6 +101,40 @@ describe('opening the page that asks', () => {
     expect(b.shown.at(-1)).toBe(HAUL);
     // The new question says which one it took the place of.
     expect(await pendingConnect()).toMatchObject({ base: HAUL, code: 'd'.repeat(64), replaces: 'http://evil.example' });
+  });
+
+  // A click arms a page for a while: it can keep its code and send it once the user is elsewhere.
+  const evil = (tab: object) => ask('e'.repeat(64), sender('http://evil.example/', 0, tab));
+
+  it('takes no request of a page in the background', async () => {
+    const b = browser();
+    expect(await ask()).toBe('opened');
+    expect(await evil({ active: false })).toBe('failed');
+    expect(b.create).toHaveBeenCalledTimes(1);
+    expect((await pendingConnect())?.base).toBe(HAUL);
+  });
+
+  it('takes no request of a window without the focus, such as a popup of a page', async () => {
+    const b = browser();
+    await ask();
+    expect(await evil({ active: true, windowId: 2 })).toBe('failed');
+    expect(b.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no request while the user is on the question page', async () => {
+    const b = browser();
+    await ask();
+    b.screen.onQuestion = true;
+    expect(await evil({})).toBe('failed');
+    expect(b.create).toHaveBeenCalledTimes(1);
+    expect((await pendingConnect())?.base).toBe(HAUL);
+  });
+
+  it('lets the own Haul in front replace a question left behind by another site', async () => {
+    const b = browser();
+    await evil({});
+    expect(await ask()).toBe('opened');
+    expect(b.shown.at(-1)).toBe(HAUL);
   });
 
   it('a website cannot write into the address with its path', async () => {
@@ -203,6 +242,23 @@ describe('after the user said yes', () => {
       vi.stubGlobal('fetch', fetch);
       await expect(redeemCode(HAUL, CODE, 'x')).rejects.toMatchObject({ key: 'noToken' });
     }
+  });
+
+  // Single sign-on answers with its login page, also after a redirect: that is not Haul.
+  it("takes a web page for no answer of Haul, for links, Click'n'Load, the status and captchas", async () => {
+    const page = () => new Response('<!doctype html><form>Sign in</form>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    vi.stubGlobal('fetch', async () => page());
+    const s = { server: HAUL, token: 't', start: false, proxy: null } as never;
+    for (const call of [
+      () => stats(s),
+      () => sendLinks(s, ['http://example.com/a']),
+      () => forwardCnl(s, 'add', 'urls=x', 'http://example.com/'),
+      () => answerCaptcha(s, 'id', 'secret', 'answer'),
+    ]) {
+      await expect(call()).rejects.toMatchObject({ key: 'loginPage' });
+    }
+    vi.stubGlobal('fetch', async () => new Response('success\r\n', { headers: { 'Content-Type': 'text/plain' } }));
+    await expect(forwardCnl(s, 'add', 'urls=x', 'http://example.com/')).resolves.toBeUndefined();
   });
 
   it('says when another address is replaced, with both', () => {

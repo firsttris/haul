@@ -7,6 +7,8 @@
  * - A click for another address replaces it: the older page closes itself (`onReplaced`), and the
  *   new one says which question it took the place of. So a click in Haul never ends on another
  *   site's question.
+ * - A request counts only from the page the user is on, and none while they are on the question: a
+ *   page can keep the code of an old click and send it later, to swap what the user is reading.
  */
 import type { ConnectState } from './connect-relay';
 
@@ -46,6 +48,21 @@ export function onReplaced(id: string, replaced: () => void): void {
   });
 }
 
+/** Whether the user is on the question page of this request; it knows that best. */
+const userOnQuestion = (id: string): Promise<boolean> =>
+  chrome.runtime.sendMessage({ type: 'connectLooking', id }).then(
+    (r: { looking?: boolean } | undefined) => r?.looking === true,
+    () => false,
+  );
+
+/** Whether the sender is the tab in front of the window with the focus, as the browser says now. */
+async function inFront(sender: chrome.runtime.MessageSender): Promise<boolean> {
+  if (!sender.tab?.active) return false;
+  // Firefox for Android has no windows, and only one of them.
+  if (!chrome.windows || sender.tab.windowId === undefined) return true;
+  return (await chrome.windows.get(sender.tab.windowId)).focused;
+}
+
 /** Asks the page of this request to come forward; false when none is there (closed, or done). */
 const showQuestion = (id: string): Promise<boolean> =>
   chrome.runtime.sendMessage({ type: 'connectShow', id }).then(
@@ -68,15 +85,18 @@ export function askedFor(sender: chrome.runtime.MessageSender): string | null {
   }
 }
 
-async function open(base: string, code: string): Promise<void> {
+async function open(base: string, code: string, sender: chrome.runtime.MessageSender): Promise<ConnectState> {
+  if (!(await inFront(sender))) return 'failed';
   const waiting = await pendingConnect();
-  if (waiting?.base === base && (await showQuestion(waiting.id))) return;
+  if (waiting && (await userOnQuestion(waiting.id))) return 'failed';
+  if (waiting?.base === base && (await showQuestion(waiting.id))) return 'opened';
   const id = crypto.randomUUID();
   const replaces = waiting && waiting.base !== base ? waiting.base : undefined;
   const pending: PendingConnect = { id, base, code, expiresAt: Date.now() + PENDING_MS, replaces };
   // Before the page opens, which reads it.
   await chrome.storage.session.set({ [KEY]: pending });
   await chrome.tabs.create({ url: chrome.runtime.getURL(`options.html#connect=${id}`) });
+  return 'opened';
 }
 
 /** Requests are opened in the order they arrive, so that the last click is the one that stays. */
@@ -86,10 +106,7 @@ export function openConnect(msg: ConnectMessage, sender: chrome.runtime.MessageS
   const base = askedFor(sender);
   const code = msg.code;
   if (!base || typeof code !== 'string' || !/^[0-9a-f]{64}$/.test(code)) return Promise.resolve('failed');
-  const opened = queue.last.then(async () => {
-    await open(base, code);
-    return 'opened' as const;
-  });
+  const opened = queue.last.then(() => open(base, code, sender));
   queue.last = opened.catch(() => {});
   return opened;
 }

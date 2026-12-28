@@ -90,7 +90,8 @@ Any website can look like Haul, so the extension believes nothing a page says:
 
 - Its page opens only after a real click on the button. A script cannot click it. Only one question is open
   at a time: a click for the same address brings it forward, one for another address replaces it, and the
-  new page says so.
+  new page says so. A request counts only from the tab in front of the window you are using, and none
+  while you are on the question itself, so that a page cannot swap it later behind your back.
 - The address it asks about is the one the browser reports for the page, without any path. If the extension
   is connected to another address already, it shows both. Nothing changes until you click **Connect** there.
   The button waits a moment, longer while you keep clicking or hold a key, and then needs a click, tap or

@@ -184,5 +184,8 @@
   },
   "connectReplaced": {
     "message": "A question about $1 was open. This one has taken its place: check the address."
+  },
+  "loginPage": {
+    "message": "Haul's answer was a web page: a reverse proxy with a login of its own is probably in the way (or the address is not Haul's). Let requests to /api/ with an Authorization header through."
   }
 }

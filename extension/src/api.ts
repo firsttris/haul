@@ -3,7 +3,7 @@ import type { Settings } from './settings';
 /** A failure with a key into `_locales` (and details for the log). */
 export class HaulError extends Error {
   constructor(
-    readonly key: 'notConfigured' | 'unauthorized' | 'unreachable' | 'serverError' | 'noLinks' | 'noPermission' | 'codeRejected' | 'noToken',
+    readonly key: 'notConfigured' | 'unauthorized' | 'unreachable' | 'serverError' | 'noLinks' | 'noPermission' | 'codeRejected' | 'noToken' | 'loginPage',
     detail?: string,
   ) {
     super(detail ?? key);
@@ -16,6 +16,15 @@ const reach = (url: string, init: RequestInit): Promise<Response> =>
     throw new HaulError('unreachable', String(e));
   });
 
+/**
+ * Refuses a web page as an answer: Haul's API gives none to what the extension asks. A login page
+ * of a proxy is one, often after a redirect that `fetch` followed, and would count as success.
+ */
+function fromApi(res: Response): Response {
+  if (res.ok && res.headers.get('content-type')?.startsWith('text/html')) throw new HaulError('loginPage');
+  return res;
+}
+
 async function call(s: Settings, path: string, init: RequestInit = {}): Promise<Response> {
   if (!s.server || !s.token) throw new HaulError('notConfigured');
   const res = await reach(`${s.server}${path}`, {
@@ -24,7 +33,7 @@ async function call(s: Settings, path: string, init: RequestInit = {}): Promise<
   });
   if (res.status === 401) throw new HaulError('unauthorized');
   if (!res.ok) throw new HaulError('serverError', `HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  return res;
+  return fromApi(res);
 }
 
 /**
@@ -114,5 +123,5 @@ export async function answerCaptcha(s: Pick<Settings, 'server'>, id: string, sec
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id, secret, token }),
   });
-  return res.status === 204 ? 'taken' : refusal(res);
+  return fromApi(res).status === 204 ? 'taken' : refusal(res);
 }

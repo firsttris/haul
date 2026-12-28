@@ -29,16 +29,25 @@ interface Setup {
   local?: Record<string, unknown>;
   answer?: () => Promise<unknown>;
   permission?: boolean;
+  replacedWhileLoading?: boolean;
 }
 
 const WAITING = { id: 'q1', base: HAUL, code: 'c' };
 
 /** The options page opened for the request `q1`, the extension set up for `OLD`. */
-async function open({ hash = '#connect=q1', waiting = WAITING, local = { server: OLD, token: 'old' }, answer, permission = false }: Setup = {}) {
+async function open({
+  hash = '#connect=q1',
+  waiting = WAITING,
+  local = { server: OLD, token: 'old' },
+  answer,
+  permission = false,
+  replacedWhileLoading = false,
+}: Setup = {}) {
   const elements = new Map<string, ReturnType<typeof element>>();
   const $ = (id: string) => elements.get(id) ?? elements.set(id, element()).get(id)!;
   const win = element();
   const doc = element();
+  const screen = { visible: true, focused: true };
   const session: Record<string, unknown> = waiting ? { connect: { expiresAt: Date.now() + 60_000, ...waiting } } : {};
   const request = vi.fn(async () => permission);
   const fetch = vi.fn(answer ?? (async () => new Response('{"token":"attacker"}')));
@@ -46,13 +55,27 @@ async function open({ hash = '#connect=q1', waiting = WAITING, local = { server:
   const update = vi.fn(async () => {});
   const remove = vi.fn(async () => {});
   vi.stubGlobal('location', { hash });
-  vi.stubGlobal('document', { ...doc, getElementById: $ });
+  vi.stubGlobal('document', {
+    ...doc,
+    getElementById: $,
+    hasFocus: () => screen.focused,
+    get visibilityState() {
+      return screen.visible ? 'visible' : 'hidden';
+    },
+  });
   vi.stubGlobal('window', win);
   vi.stubGlobal('navigator', { userAgent: 'Firefox/140.0' });
   vi.stubGlobal('fetch', fetch);
   vi.stubGlobal('chrome', {
     storage: {
-      local: { get: async () => ({ ...local }), set: async (v: object) => void Object.assign(local, v) },
+      local: {
+        get: async () => {
+          // Another click in the meantime, before the page listens for it
+          if (replacedWhileLoading) session.connect = { ...WAITING, id: 'q2', expiresAt: Date.now() + 60_000 };
+          return { ...local };
+        },
+        set: async (v: object) => void Object.assign(local, v),
+      },
       session: { get: async () => ({ ...session }), remove: async () => void delete session.connect },
       onChanged: { addListener: () => {} },
     },
@@ -88,7 +111,7 @@ async function open({ hash = '#connect=q1', waiting = WAITING, local = { server:
     for (const fn of messages) fn(msg, {}, reply);
     return reply;
   };
-  return { $, yes, local, session, request, fetch, press, key, ask, update, focus: () => win.fire('focus') };
+  return { $, yes, local, session, screen, request, fetch, press, key, ask, update, removed: remove, focus: () => win.fire('focus') };
 }
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -208,6 +231,23 @@ describe('the question of the extension', () => {
     await wait(0);
     expect(page.update).toHaveBeenCalledExactlyOnceWith(7, { active: true });
     expect(reply).toHaveBeenCalledWith({ shown: true });
+  });
+
+  it('tells the background whether the user is on it', async () => {
+    const page = await open();
+    const looking = () => page.ask({ type: 'connectLooking', id: 'q1' }).mock.calls[0]?.[0];
+    expect(looking()).toEqual({ looking: true });
+    page.screen.focused = false;
+    expect(looking()).toEqual({ looking: false });
+    page.screen.focused = true;
+    page.screen.visible = false;
+    expect(looking()).toEqual({ looking: false });
+  });
+
+  it('closes when a newer request came while it was still loading', async () => {
+    const page = await open({ replacedWhileLoading: true });
+    await wait(0);
+    expect(page.removed).toHaveBeenCalledExactlyOnceWith(7);
   });
 
   it('is over once Haul refused the code: the next click in Haul asks anew', async () => {

@@ -4,7 +4,7 @@
  * a one-time code and hands it over, and the extension opens its own page to ask the user.
  */
 
-/** Set by the extension on a clicked `data-haul-connect` button, with its version. */
+/** Set by the extension on a clicked `data-haul-connect` button. */
 const READY = 'data-haul-connect-ready';
 
 export type HandOver = 'opened' | 'failed';

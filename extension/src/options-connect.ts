@@ -85,10 +85,15 @@ const closeTab = async () => {
   if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
 };
 
-/** Lets the background bring this question forward for as long as it is still open. */
-function comeForward(id: string, asking: () => boolean) {
+/**
+ * Answers the background for as long as this question is open: whether the user is on it, and
+ * comes forward when asked to.
+ */
+function answerBackground(id: string, asking: () => boolean) {
   chrome.runtime.onMessage.addListener((msg: { type?: string; id?: string }, _sender, reply) => {
-    if (msg?.type !== 'connectShow' || msg.id !== id || !asking()) return undefined;
+    if (msg?.id !== id || !asking()) return undefined;
+    if (msg.type === 'connectLooking') reply({ looking: document.visibilityState === 'visible' && document.hasFocus() });
+    if (msg.type !== 'connectShow') return undefined;
     void chrome.tabs.getCurrent().then(async (tab) => {
       if (tab?.id !== undefined) await chrome.tabs.update(tab.id, { active: true });
       reply({ shown: true });
@@ -116,7 +121,11 @@ function ask(pending: PendingConnect, current: string, connected: () => Promise<
   onReplaced(pending.id, () => {
     if (!state.running) void closeTab();
   });
-  comeForward(pending.id, () => !state.over);
+  answerBackground(pending.id, () => !state.over);
+  // A newer request may have come before this page listened for it.
+  void pendingConnect().then((now) => {
+    if (now && now.id !== pending.id) void closeTab();
+  });
   yes.addEventListener('click', (e) => {
     if (!e.isTrusted || state.running || !pressed()) return;
     const allowed = chrome.permissions.request({ origins: [originPattern(pending.base)] });

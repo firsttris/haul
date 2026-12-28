@@ -184,5 +184,8 @@
   },
   "connectReplaced": {
     "message": "此前打开着一个关于 $1 的确认页面，现已被本页面取代：请核对地址。"
+  },
+  "loginPage": {
+    "message": "返回的是一个网页而不是 Haul 的应答：前面可能有带独立登录的反向代理（或该地址不是 Haul）。请放行带 Authorization 标头的 /api/ 请求。"
   }
 }

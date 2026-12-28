@@ -184,5 +184,8 @@
   },
   "connectReplaced": {
     "message": "Es war eine Frage zu $1 offen. Diese ist an ihre Stelle getreten: Prüfe die Adresse."
+  },
+  "loginPage": {
+    "message": "Statt Hauls Antwort kam eine Webseite: Vermutlich steht ein Reverse Proxy mit eigener Anmeldung davor (oder die Adresse ist nicht die von Haul). Lass Anfragen an /api/ mit Authorization-Header durch."
   }
 }
