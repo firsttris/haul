@@ -11,8 +11,9 @@ import { loadSettings, originPattern, saveSettings } from './settings';
 
 /**
  * The button waits this long after the tab comes up, and again after every press or key while it
- * waits, and then takes only a press that began on it: a page that opened the question with a
- * click must not get the clicks, taps or held keys that simply go on.
+ * waits, and then takes a press that began on it: a page that opened the question with a click
+ * must not get the clicks, taps or held keys that simply go on. A click with neither pointer nor
+ * key, as screen readers and voice control may send, counts once nothing was pressed for as long.
  */
 export const SETTLE_MS = 1000;
 
@@ -34,10 +35,12 @@ export function switchNote(current: string, asked: string): string {
   return current === asked ? t('connectSame') : t('connectSwitch', current, asked);
 }
 
-/** Holds `button` back as above; returns whether the last press on it was one of its own. */
+/** Holds `button` back as above; returns whether a click on it may count now. */
 function holdBack(button: HTMLButtonElement, working: () => boolean): () => boolean {
   const timer: { id?: ReturnType<typeof setTimeout> } = {};
   const press = { own: false };
+  /** When a pointer or key was last used, anywhere on the page. */
+  const input = { at: 0 };
   const settle = () => {
     if (working()) return;
     press.own = false;
@@ -49,12 +52,18 @@ function holdBack(button: HTMLButtonElement, working: () => boolean): () => bool
   };
   window.addEventListener('focus', settle);
   document.addEventListener('visibilitychange', settle);
+  const used = () => {
+    input.at = Date.now();
+  };
   // A disabled button gets no press (style.css lets it through to the page).
   const again = () => {
+    used();
     if (button.disabled) settle();
   };
   window.addEventListener('pointerdown', again, true);
   window.addEventListener('keydown', again, true);
+  window.addEventListener('pointerup', used, true);
+  window.addEventListener('keyup', used, true);
   const began = () => {
     press.own = !button.disabled;
   };
@@ -65,7 +74,7 @@ function holdBack(button: HTMLButtonElement, working: () => boolean): () => bool
     else began();
   });
   settle();
-  return () => press.own;
+  return () => press.own || (!button.disabled && Date.now() - input.at >= SETTLE_MS);
 }
 
 function say(ok: boolean, text: string) {
@@ -96,6 +105,8 @@ function answerBackground(id: string, asking: () => boolean) {
     if (msg.type !== 'connectShow') return undefined;
     void chrome.tabs.getCurrent().then(async (tab) => {
       if (tab?.id !== undefined) await chrome.tabs.update(tab.id, { active: true });
+      // It may be in another window; Firefox for Android has none.
+      if (tab?.windowId !== undefined) await chrome.windows?.update(tab.windowId, { focused: true });
       reply({ shown: true });
     });
     return true; // answers asynchronously

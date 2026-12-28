@@ -53,6 +53,7 @@ async function open({
   const fetch = vi.fn(answer ?? (async () => new Response('{"token":"attacker"}')));
   const messages: ((msg: object, sender: object, reply: (r: object) => void) => unknown)[] = [];
   const update = vi.fn(async () => {});
+  const focusWindow = vi.fn(async () => {});
   const remove = vi.fn(async () => {});
   vi.stubGlobal('location', { hash });
   vi.stubGlobal('document', {
@@ -81,7 +82,8 @@ async function open({
     },
     permissions: { request },
     runtime: { onMessage: { addListener: (fn: (typeof messages)[number]) => void messages.push(fn) } },
-    tabs: { getCurrent: async () => ({ id: 7 }), update, remove },
+    tabs: { getCurrent: async () => ({ id: 7, windowId: 3 }), update, remove },
+    windows: { update: focusWindow },
     i18n: { getMessage: (key: string, subs: string[]) => [key, ...subs].join(' ') },
   });
   await offerConnect(async () => {});
@@ -111,7 +113,7 @@ async function open({
     for (const fn of messages) fn(msg, {}, reply);
     return reply;
   };
-  return { $, yes, local, session, screen, request, fetch, press, key, ask, update, removed: remove, focus: () => win.fire('focus') };
+  return { $, yes, local, session, screen, request, fetch, press, key, ask, update, focusWindow, win, removed: remove, focus: () => win.fire('focus') };
 }
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -158,20 +160,37 @@ describe('the question of the extension', () => {
     expect(page.$('connectStatus').textContent).toBe('noPermission');
   });
 
-  it('needs a press that began on the button after it became live', async () => {
+  it('takes no click that comes with a press from elsewhere or from before', async () => {
     const page = await open();
-    // Pressed before, released after: a click without a press of its own
-    page.yes().fire('pointerdown');
     await wait(SETTLE_MS);
-    page.yes().fire('click');
-    expect(page.request).not.toHaveBeenCalled();
-    // A press from before the tab lost and got the focus does not count either.
+    // Pressed or released somewhere else a moment ago: the click has no press of its own.
+    for (const type of ['pointerdown', 'pointerup', 'keydown', 'keyup']) {
+      page.win.fire(type);
+      await wait(SETTLE_MS - 1);
+      page.yes().fire('click');
+      expect(page.request, type).not.toHaveBeenCalled();
+    }
+    // A press on the button from before the tab lost and got the focus does not count either.
+    page.win.fire('pointerdown');
     page.yes().fire('pointerdown');
     page.focus();
     await wait(SETTLE_MS);
+    page.win.fire('pointerup');
     page.yes().fire('click');
     expect(page.request).not.toHaveBeenCalled();
     page.key();
+    expect(page.request).toHaveBeenCalledTimes(1);
+  });
+
+  // A screen reader or voice control may click without any pointer or key.
+  it('takes a bare click once it is live and nothing has been pressed for a second', async () => {
+    const page = await open();
+    page.yes().fire('click');
+    expect(page.request).not.toHaveBeenCalled();
+    await wait(SETTLE_MS);
+    page.yes().fire('click', { isTrusted: false });
+    expect(page.request).not.toHaveBeenCalled();
+    page.yes().fire('click');
     expect(page.request).toHaveBeenCalledTimes(1);
   });
 
@@ -194,6 +213,7 @@ describe('the question of the extension', () => {
     }
     await wait(SETTLE_MS);
     // Held on: a repeat on the live button is no press.
+    page.win.fire('keydown', { repeat: true });
     page.yes().fire('keydown', { repeat: true });
     page.yes().fire('click');
     expect(page.request).not.toHaveBeenCalled();
@@ -231,6 +251,8 @@ describe('the question of the extension', () => {
     await wait(0);
     expect(page.update).toHaveBeenCalledExactlyOnceWith(7, { active: true });
     expect(reply).toHaveBeenCalledWith({ shown: true });
+    // Also when it is in another window.
+    expect(page.focusWindow).toHaveBeenCalledExactlyOnceWith(3, { focused: true });
   });
 
   it('tells the background whether the user is on it', async () => {

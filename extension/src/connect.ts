@@ -48,11 +48,14 @@ export function onReplaced(id: string, replaced: () => void): void {
   });
 }
 
-/** Whether the user is on the question page of this request; it knows that best. */
-const userOnQuestion = (id: string): Promise<boolean> =>
+/**
+ * Whether the user is on the question page of this request, which knows that best; undefined when
+ * no such question is open (closed, or done).
+ */
+const userOnQuestion = (id: string): Promise<boolean | undefined> =>
   chrome.runtime.sendMessage({ type: 'connectLooking', id }).then(
-    (r: { looking?: boolean } | undefined) => r?.looking === true,
-    () => false,
+    (r: { looking?: boolean } | undefined) => r?.looking,
+    () => undefined,
   );
 
 /** Whether the sender is the tab in front of the window with the focus, as the browser says now. */
@@ -88,10 +91,11 @@ export function askedFor(sender: chrome.runtime.MessageSender): string | null {
 async function open(base: string, code: string, sender: chrome.runtime.MessageSender): Promise<ConnectState> {
   if (!(await inFront(sender))) return 'failed';
   const waiting = await pendingConnect();
-  if (waiting && (await userOnQuestion(waiting.id))) return 'failed';
+  const looking = waiting && (await userOnQuestion(waiting.id));
+  if (looking) return 'failed';
   if (waiting?.base === base && (await showQuestion(waiting.id))) return 'opened';
   const id = crypto.randomUUID();
-  const replaces = waiting && waiting.base !== base ? waiting.base : undefined;
+  const replaces = looking !== undefined && waiting?.base !== base ? waiting?.base : undefined;
   const pending: PendingConnect = { id, base, code, expiresAt: Date.now() + PENDING_MS, replaces };
   // Before the page opens, which reads it.
   await chrome.storage.session.set({ [KEY]: pending });

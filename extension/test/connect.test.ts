@@ -137,6 +137,14 @@ describe('opening the page that asks', () => {
     expect(b.shown.at(-1)).toBe(HAUL);
   });
 
+  it('does not speak of a question the user has closed', async () => {
+    const b = browser();
+    await evil({});
+    b.pages.clear();
+    await ask();
+    expect((await pendingConnect())?.replaces).toBeUndefined();
+  });
+
   it('a website cannot write into the address with its path', async () => {
     browser();
     await ask(CODE, sender(`http://evil.example/${'-'.repeat(3000)}/Connect/with/Haul/at/${HAUL}`));
