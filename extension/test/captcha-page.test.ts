@@ -34,6 +34,7 @@ function hosterPage() {
     title: '',
     documentElement: new El('html'),
     head: new El('head'),
+    body: new El('body'),
     createElement: create,
     querySelector: create,
     getElementById: (id: string) => {
@@ -55,6 +56,8 @@ function hosterPage() {
   });
   return {
     fields,
+    root: document.documentElement as El & { innerHTML?: string },
+    tags: () => made.map((el) => el.tag),
     shown: () => made.map((el) => el.textContent).join('\n'),
     color: (text: string) => made.find((el) => el.textContent.includes(text))?.style.color,
   };
@@ -83,6 +86,16 @@ describe.each(Object.entries(pages))('the captcha page of the %s', (name, open) 
     fields.push({ value: '' });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(shown()).not.toContain('challenges.cloudflare.com');
+  });
+
+  // In a page stopped before its <body>, Chromium paints nothing when the new one comes from
+  // createElement, only when the parser makes it: the captcha was there, but invisible.
+  it('lets the parser make the new body, so that the browser paints it', async () => {
+    const { root, tags } = hosterPage();
+    await open();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(root.innerHTML).toMatch(/<body\b/);
+    expect(tags()).not.toContain('body');
   });
 
   // [Haul's status and body, the extension's text, the userscript's text, colour]
