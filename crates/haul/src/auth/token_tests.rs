@@ -150,3 +150,32 @@ async fn the_live_events_end_with_their_login() {
     assert!(!end(&mut person).await, "another session");
     app.engine.shutdown().await;
 }
+
+/// A browser holds Haul's login and the extension's token at once: once the token is removed it
+/// must fail, not go on through the session. What is no token of Haul's, as a reverse proxy may add
+/// to every request, stays out of it.
+#[tokio::test]
+async fn a_token_of_hauls_decides_alone_also_beside_a_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, app) = haul(dir.path(), None).await;
+    let get = |bearer: String, cookie: bool| {
+        let r = r.clone();
+        async move {
+            let mut req = Request::get("/packages").header("authorization", bearer);
+            if cookie {
+                req = req.header(PERSON.0, PERSON.1);
+            }
+            r.oneshot(req.body(Body::empty()).unwrap())
+                .await
+                .unwrap()
+                .status()
+        }
+    };
+    let removed = format!("Bearer {}", crate::crypto::random_token());
+    assert_eq!(get(removed.clone(), true).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(get(removed, false).await, StatusCode::UNAUTHORIZED);
+    for foreign in ["Bearer eyJhbGciOi.eyJzdWIi.c2ln", "Basic dXNlcjpwdw=="] {
+        assert_eq!(get(foreign.into(), true).await, StatusCode::OK);
+    }
+    app.engine.shutdown().await;
+}

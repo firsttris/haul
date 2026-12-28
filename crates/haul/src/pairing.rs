@@ -10,7 +10,7 @@
 use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
@@ -129,12 +129,8 @@ async fn connect(
     headers: HeaderMap,
     Json(input): Json<ConnectInput>,
 ) -> ApiResult<Json<Connected>> {
-    let code = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .unwrap_or_default();
-    let Some(pending) = app.pairing.take(code.trim(), now_ms()) else {
+    let code = auth::bearer(&headers).unwrap_or_default();
+    let Some(pending) = app.pairing.take(&code, now_ms()) else {
         return Err(invalid());
     };
     if let Some(session) = &pending.session {

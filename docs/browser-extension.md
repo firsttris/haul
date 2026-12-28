@@ -89,10 +89,12 @@ When Haul has [proxy profiles](proxies.md), the extension's settings also have *
 Any website can look like Haul, so the extension believes nothing a page says:
 
 - Its page opens only after a real click on the button. A script cannot click it. Only one question is open
-  at a time: a newer click replaces it.
+  at a time: a click for the same address brings it forward, one for another address replaces it, and the
+  new page says so.
 - The address it asks about is the one the browser reports for the page, without any path. If the extension
   is connected to another address already, it shows both. Nothing changes until you click **Connect** there.
-  The button waits a moment, longer while you keep clicking.
+  The button waits a moment, longer while you keep clicking or hold a key, and then needs a click, tap or
+  key press of its own.
 - No token passes through the page. Haul hands the page a one-time code that works once, for five
   minutes, and ends when you log out; the extension exchanges it for its token after you confirmed.
 

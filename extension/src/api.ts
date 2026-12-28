@@ -10,12 +10,9 @@ export class HaulError extends Error {
   }
 }
 
-/**
- * `fetch`, with Haul not answering as a failure of its own. Without cookies: the token is the
- * proof, and a removed one must not go on working through the login of Haul's web interface.
- */
+/** `fetch`, with Haul not answering as a failure of its own. */
 const reach = (url: string, init: RequestInit): Promise<Response> =>
-  fetch(url, { ...init, credentials: 'omit' }).catch((e: unknown) => {
+  fetch(url, init).catch((e: unknown) => {
     throw new HaulError('unreachable', String(e));
   });
 

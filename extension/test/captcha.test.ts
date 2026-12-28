@@ -68,7 +68,6 @@ describe('answerCaptcha', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: 'abc123', secret: 's3cret', token: 'TOKEN' }),
-      credentials: 'omit',
     });
   });
 

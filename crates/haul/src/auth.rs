@@ -23,7 +23,9 @@ pub use live::{session_alive, Login};
 pub use setup::{setup, SetupCode};
 
 use crate::api::{ApiError, ApiResult, App};
-use crate::crypto::{constant_time_eq, hash_password, random_token, sha256_hex, verify_password};
+use crate::crypto::{
+    constant_time_eq, hash_password, is_token, random_token, sha256_hex, verify_password,
+};
 use crate::db;
 use crate::events::Topic;
 use crate::util::now_ms;
@@ -102,6 +104,12 @@ pub async fn token_valid(app: &App, token: &str) -> bool {
     }
 }
 
+/// The token or code of `Authorization: Bearer`.
+pub fn bearer(headers: &HeaderMap) -> Option<String> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    Some(value.strip_prefix("Bearer ")?.trim().to_string())
+}
+
 /// Accepts a session cookie (browser), `Authorization: Bearer <api token>` (haul-cnl, scripts) or
 /// the user a trusted reverse proxy has logged in (`auth/forward.rs`).
 pub async fn require_auth(
@@ -110,7 +118,11 @@ pub async fn require_auth(
     mut req: Request,
     next: Next,
 ) -> Response {
-    if let Some(c) = jar.get(SESSION_COOKIE) {
+    let bearer = bearer(req.headers());
+    // A token of Haul's decides alone: a removed one must not go on working through a login the
+    // browser holds too. Another `Authorization`, such as a reverse proxy adds, is not looked at.
+    let named = bearer.as_deref().is_some_and(is_token);
+    if let Some(c) = jar.get(SESSION_COOKIE).filter(|_| !named) {
         if let Some(end) = session_end(&app, c.value()).await {
             let renewed = renewed(&app, req.headers(), c.value(), end).await;
             req.extensions_mut()
@@ -122,20 +134,13 @@ pub async fn require_auth(
             };
         }
     }
-    let bearer = req
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .map(str::to_string);
     if let Some(token) = bearer {
-        if token_valid(&app, token.trim()).await {
-            req.extensions_mut()
-                .insert(Login::Token(token.trim().into()));
+        if token_valid(&app, &token).await {
+            req.extensions_mut().insert(Login::Token(token));
             return next.run(req).await;
         }
     }
-    if forward::proxy_user(&app, req.headers(), req.extensions()).is_some() {
+    if !named && forward::proxy_user(&app, req.headers(), req.extensions()).is_some() {
         if forward::from_own_page(&req) {
             req.extensions_mut().insert(Login::Proxy);
             return next.run(req).await;

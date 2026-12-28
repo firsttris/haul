@@ -69,6 +69,11 @@ pub fn random_token() -> String {
     hex::encode(buf)
 }
 
+/// Whether `s` has the form of `random_token`, as every token of Haul has.
+pub fn is_token(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 pub fn sha256_hex(s: &str) -> String {
     hex::encode(Sha256::digest(s.as_bytes()))
 }

@@ -4,48 +4,97 @@ import { offerConnect, SETTLE_MS } from '../src/options-connect';
 const HAUL = 'http://evil.example';
 const OLD = 'http://raspberrypi:8080';
 
+type Listener = (...args: never[]) => unknown;
+
 /** The elements of options.html as far as the question uses them. */
 function element() {
-  const listeners = new Map<string, (e: unknown) => void>();
+  const listeners = new Map<string, Listener[]>();
   return {
     hidden: true,
-    focus: () => {},
     disabled: true,
     textContent: '',
     className: '',
-    listeners,
-    addEventListener: (type: string, fn: (e: unknown) => void) => void listeners.set(type, fn),
+    focus: () => {},
+    fire: (type: string, e: object = {}) => {
+      for (const fn of listeners.get(type) ?? []) (fn as (e: object) => void)({ isTrusted: true, preventDefault: () => {}, ...e });
+    },
+    listens: () => listeners.size > 0,
+    addEventListener: (type: string, fn: Listener) => void listeners.set(type, [...(listeners.get(type) ?? []), fn]),
   };
 }
 
-/** The options page opened as `#connect`, with a request waiting and the extension set up for `OLD`. */
-async function open(hash = '#connect', waiting = true) {
+interface Setup {
+  hash?: string;
+  waiting?: object | null;
+  local?: Record<string, unknown>;
+  answer?: () => Promise<unknown>;
+  permission?: boolean;
+}
+
+const WAITING = { id: 'q1', base: HAUL, code: 'c' };
+
+/** The options page opened for the request `q1`, the extension set up for `OLD`. */
+async function open({ hash = '#connect=q1', waiting = WAITING, local = { server: OLD, token: 'old' }, answer, permission = false }: Setup = {}) {
   const elements = new Map<string, ReturnType<typeof element>>();
   const $ = (id: string) => elements.get(id) ?? elements.set(id, element()).get(id)!;
-  const windowEvents = element();
-  const local: Record<string, unknown> = { server: OLD, token: 'old' };
-  const session = waiting ? { connect: { base: HAUL, code: 'c', expiresAt: Date.now() + 60_000 } } : {};
-  const request = vi.fn(async () => false);
-  const fetch = vi.fn();
+  const win = element();
+  const doc = element();
+  const session: Record<string, unknown> = waiting ? { connect: { expiresAt: Date.now() + 60_000, ...waiting } } : {};
+  const request = vi.fn(async () => permission);
+  const fetch = vi.fn(answer ?? (async () => new Response('{"token":"attacker"}')));
+  const messages: ((msg: object, sender: object, reply: (r: object) => void) => unknown)[] = [];
+  const update = vi.fn(async () => {});
+  const remove = vi.fn(async () => {});
   vi.stubGlobal('location', { hash });
-  vi.stubGlobal('document', { getElementById: $, addEventListener: windowEvents.addEventListener });
-  vi.stubGlobal('window', windowEvents);
+  vi.stubGlobal('document', { ...doc, getElementById: $ });
+  vi.stubGlobal('window', win);
+  vi.stubGlobal('navigator', { userAgent: 'Firefox/140.0' });
   vi.stubGlobal('fetch', fetch);
   vi.stubGlobal('chrome', {
     storage: {
-      local: { get: async () => ({ ...local }), set: vi.fn(async (v: object) => void Object.assign(local, v)) },
-      session: { get: async () => session, remove: async () => {} },
+      local: { get: async () => ({ ...local }), set: async (v: object) => void Object.assign(local, v) },
+      session: { get: async () => ({ ...session }), remove: async () => void delete session.connect },
       onChanged: { addListener: () => {} },
     },
     permissions: { request },
+    runtime: { onMessage: { addListener: (fn: (typeof messages)[number]) => void messages.push(fn) } },
+    tabs: { getCurrent: async () => ({ id: 7 }), update, remove },
     i18n: { getMessage: (key: string, subs: string[]) => [key, ...subs].join(' ') },
   });
   await offerConnect(async () => {});
-  const click = (isTrusted = true) => $('connectYes').listeners.get('click')?.({ isTrusted });
-  return { $, local, request, fetch, click, focus: () => windowEvents.listeners.get('focus')?.({}) };
+  const yes = () => $('connectYes');
+  /** A press of mouse or finger as the browser delivers it: a disabled button gets no click. */
+  const press = () => {
+    win.fire('pointerdown');
+    if (yes().disabled) return;
+    yes().fire('pointerdown');
+    yes().fire('click');
+  };
+  const key = (repeat = false) => {
+    win.fire('keydown', { key: 'Enter', repeat });
+    if (yes().disabled) return;
+    const e = { key: 'Enter', repeat, prevented: false };
+    yes().fire('keydown', {
+      ...e,
+      preventDefault: () => {
+        e.prevented = true;
+      },
+    });
+    // Enter clicks the focused button unless the key press was called off.
+    if (!e.prevented) yes().fire('click');
+  };
+  const ask = (msg: object) => {
+    const reply = vi.fn();
+    for (const fn of messages) fn(msg, {}, reply);
+    return reply;
+  };
+  return { $, yes, local, session, request, fetch, press, key, ask, update, focus: () => win.fire('focus') };
 }
 
-beforeEach(() => vi.useFakeTimers());
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const unchanged = { server: OLD, token: 'old' };
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -57,46 +106,130 @@ describe('the question of the extension', () => {
     expect(page.$('connectAsk').hidden).toBe(false);
     expect(page.$('connectTitle').textContent).toBe(`connectTitle ${HAUL}`);
     expect(page.$('connectSwitch').textContent).toBe(`connectSwitch ${OLD} ${HAUL}`);
-    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.$('connectReplaced').hidden).toBe(true);
+    await wait(30_000);
     expect(page.request).not.toHaveBeenCalled();
     expect(page.fetch).not.toHaveBeenCalled();
-    expect(page.local).toEqual({ server: OLD, token: 'old' });
+    expect(page.local).toEqual(unchanged);
   });
 
-  it('takes a click of the user only, and asks for this address only', async () => {
+  it('says so when it took the place of a question about another address', async () => {
+    const page = await open({ waiting: { ...WAITING, replaces: OLD } });
+    expect(page.$('connectReplaced').hidden).toBe(false);
+    expect(page.$('connectReplaced').textContent).toBe(`connectReplaced ${OLD}`);
+  });
+
+  it('takes a press of the user only, and asks for this address only', async () => {
     const page = await open();
-    page.click(false);
+    await wait(SETTLE_MS);
+    page.yes().fire('pointerdown');
+    page.yes().fire('click', { isTrusted: false });
     expect(page.request).not.toHaveBeenCalled();
-    page.click();
+    page.press();
     // In the click itself: Firefox allows it nowhere else.
     expect(page.request).toHaveBeenCalledExactlyOnceWith({ origins: ['http://evil.example/*'] });
-    await vi.advanceTimersByTimeAsync(0);
+    await wait(0);
     // Refused by the user: nothing is sent or stored.
     expect(page.fetch).not.toHaveBeenCalled();
-    expect(page.local).toEqual({ server: OLD, token: 'old' });
+    expect(page.local).toEqual(unchanged);
     expect(page.$('connectStatus').textContent).toBe('noPermission');
+  });
+
+  it('needs a press that began on the button after it became live', async () => {
+    const page = await open();
+    // Pressed before, released after: a click without a press of its own
+    page.yes().fire('pointerdown');
+    await wait(SETTLE_MS);
+    page.yes().fire('click');
+    expect(page.request).not.toHaveBeenCalled();
+    // A press from before the tab lost and got the focus does not count either.
+    page.yes().fire('pointerdown');
+    page.focus();
+    await wait(SETTLE_MS);
+    page.yes().fire('click');
+    expect(page.request).not.toHaveBeenCalled();
+    page.key();
+    expect(page.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('clicks that simply go on after the page opened never connect', async () => {
+    const page = await open({ permission: true });
+    for (const _ of Array(20)) {
+      page.press();
+      await wait(150);
+    }
+    expect(page.fetch).not.toHaveBeenCalled();
+    expect(page.local).toEqual(unchanged);
+  });
+
+  it('a held Enter or Space never connects', async () => {
+    const page = await open({ permission: true });
+    // Held from before: the repeats keep the button waiting.
+    for (const _ of Array(40)) {
+      page.key(true);
+      await wait(50);
+    }
+    await wait(SETTLE_MS);
+    // Held on: a repeat on the live button is no press.
+    page.yes().fire('keydown', { repeat: true });
+    page.yes().fire('click');
+    expect(page.request).not.toHaveBeenCalled();
   });
 
   it('holds the button back for a moment, again whenever the tab comes back', async () => {
     const page = await open();
-    const yes = page.$('connectYes');
-    expect(yes.disabled).toBe(true);
-    await vi.advanceTimersByTimeAsync(SETTLE_MS - 1);
-    expect(yes.disabled).toBe(true);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(yes.disabled).toBe(false);
+    expect(page.yes().disabled).toBe(true);
+    await wait(SETTLE_MS - 1);
+    expect(page.yes().disabled).toBe(true);
+    await wait(1);
+    expect(page.yes().disabled).toBe(false);
     page.focus();
-    expect(yes.disabled).toBe(true);
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    expect(yes.disabled).toBe(false);
+    expect(page.yes().disabled).toBe(true);
+    await wait(SETTLE_MS);
+    expect(page.yes().disabled).toBe(false);
   });
 
-  it('asks nothing without a waiting request, and not on the settings page', async () => {
-    const nothing = await open('#connect', false);
-    expect(nothing.$('connectAsk').hidden).toBe(true);
-    expect(nothing.$('connectStatus').textContent).toBe('connectNothing');
-    const settings = await open('');
+  it('exchanges a code once, though the window gets the focus back meanwhile', async () => {
+    const slow = () => new Promise((resolve) => setTimeout(() => resolve(new Response('{"token":"t"}')), 5000));
+    const page = await open({ local: { server: '', token: '' }, answer: slow, permission: true });
+    await wait(SETTLE_MS);
+    page.press();
+    page.focus();
+    await wait(SETTLE_MS);
+    expect(page.yes().disabled).toBe(true);
+    page.press();
+    expect(page.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('comes forward for its own request only, while it still asks', async () => {
+    const page = await open();
+    expect(page.ask({ type: 'connectShow', id: 'other' })).not.toHaveBeenCalled();
+    const reply = page.ask({ type: 'connectShow', id: 'q1' });
+    await wait(0);
+    expect(page.update).toHaveBeenCalledExactlyOnceWith(7, { active: true });
+    expect(reply).toHaveBeenCalledWith({ shown: true });
+  });
+
+  it('is over once Haul refused the code: the next click in Haul asks anew', async () => {
+    const refused = async () => Response.json({ error: 'expired' }, { status: 403 });
+    const page = await open({ answer: refused, permission: true });
+    await wait(SETTLE_MS);
+    page.press();
+    await wait(0);
+    expect(page.$('connectStatus').textContent).toBe('codeRejected');
+    expect(page.session).toEqual({});
+    expect(page.ask({ type: 'connectShow', id: 'q1' })).not.toHaveBeenCalled();
+    expect(page.local).toEqual(unchanged);
+  });
+
+  it('asks nothing for a request that is not this tab’s, and nothing on the settings page', async () => {
+    for (const setup of [{ waiting: null }, { waiting: { ...WAITING, id: 'newer' } }]) {
+      const page = await open(setup);
+      expect(page.$('connectAsk').hidden).toBe(true);
+      expect(page.$('connectStatus').textContent).toBe('connectNothing');
+    }
+    const settings = await open({ hash: '' });
     expect(settings.$('connect').hidden).toBe(true);
-    expect(settings.$('connect').listeners.size).toBe(0);
+    expect(settings.$('connect').listens()).toBe(false);
   });
 });

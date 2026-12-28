@@ -44,7 +44,9 @@ Only to the Haul server you set up, and only for these actions:
 
 Nothing is sent to the developer, to the extension stores or to any third party. The extension loads
 no remote code. It does not record your browsing history, does not read the content of the pages
-you visit beyond the above, and uses no cookies.
+you visit beyond the above, and reads and sets no
+cookies. As with any request, the browser may send along the cookies it holds for your Haul's address,
+such as the login of a reverse proxy in front of it.
 
 ## Permissions
 

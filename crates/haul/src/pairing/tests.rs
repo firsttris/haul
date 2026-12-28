@@ -244,6 +244,11 @@ async fn works_with_the_login_of_a_reverse_proxy() {
     let (status, answer) = redeem(&r, answer["code"].as_str().unwrap(), "Edge").await;
     assert_eq!(status, 200, "{answer}");
     assert!(works(&r, answer["token"].as_str().unwrap()).await);
+    // A removed token does not go on through the proxy's login, which the browser holds too.
+    let removed = bearer(&crate::crypto::random_token());
+    let user = (header::HeaderName::from_static("x-auth-user"), "me".into());
+    let (status, _) = call(&r, Method::GET, "/packages", &[removed, user], Value::Null).await;
+    assert_eq!(status, 401);
     app.engine.shutdown().await;
 }
 

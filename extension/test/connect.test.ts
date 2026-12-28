@@ -16,18 +16,29 @@ function browser(local: Record<string, unknown> = {}) {
     set: vi.fn(async (values: object) => void Object.assign(data, values)),
     remove: vi.fn(async (key: string) => void delete data[key]),
   });
-  const create = vi.fn(async (_: { url: string }) => {
+  /** The question pages that are open, by the id in their address. */
+  const pages = new Set<string>();
+  /** The addresses asked about, in the order the user saw them come up. */
+  const shown: string[] = [];
+  const create = vi.fn(async ({ url }: { url: string }) => {
+    pages.add(url.split('=')[1]!);
+    shown.push((session.connect as { base: string }).base);
     return { id: create.mock.calls.length };
+  });
+  const sendMessage = vi.fn(async ({ id }: { id: string }) => {
+    if (!pages.has(id)) throw new Error('Could not establish connection');
+    shown.push((session.connect as { base: string }).base);
+    return { shown: true };
   });
   const local_ = area(local);
   const changed: ((changes: object, area: string) => void)[] = [];
   vi.stubGlobal('chrome', {
     storage: { session: area(session), local: local_, onChanged: { addListener: (fn: (typeof changed)[number]) => void changed.push(fn) } },
     tabs: { create },
-    runtime: { getURL: (path: string) => `chrome-extension://id/${path}` },
+    runtime: { getURL: (path: string) => `chrome-extension://id/${path}`, sendMessage },
     i18n: { getMessage: (key: string, subs: string[]) => [key, ...subs].join(' ') },
   });
-  return { local, session, create, changed, setLocal: local_.set };
+  return { local, session, create, changed, pages, shown, setLocal: local_.set };
 }
 
 const sender = (url = `${HAUL}/einstellungen/integration`, frameId = 0) => ({ url, frameId, tab: { id: 9 } }) as chrome.runtime.MessageSender;
@@ -51,38 +62,73 @@ describe('the address asked about', () => {
 describe('opening the page that asks', () => {
   beforeEach(() => vi.useFakeTimers());
 
-  it('opens the options page and stores nothing but the request', async () => {
+  it('opens the options page for this request and stores nothing else', async () => {
     const b = browser();
     expect(await ask()).toBe('opened');
-    expect(b.create).toHaveBeenCalledExactlyOnceWith({ url: 'chrome-extension://id/options.html#connect' });
-    expect(await pendingConnect()).toMatchObject({ base: HAUL, code: CODE });
+    const pending = await pendingConnect();
+    expect(pending).toMatchObject({ base: HAUL, code: CODE, replaces: undefined });
+    // The tab is bound to the request it was opened for.
+    expect(b.create).toHaveBeenCalledExactlyOnceWith({ url: `chrome-extension://id/options.html#connect=${pending!.id}` });
     expect(b.setLocal).not.toHaveBeenCalled();
+  });
+
+  it('brings the open question forward for the same address, keeping its request', async () => {
+    const b = browser();
+    await ask();
+    const first = await pendingConnect();
+    expect(await ask('b'.repeat(64))).toBe('opened');
+    expect(b.create).toHaveBeenCalledTimes(1);
+    expect(await pendingConnect()).toEqual(first);
+    // Closed, or used for another page: a new one
+    b.pages.clear();
+    await ask('c'.repeat(64));
+    expect(b.create).toHaveBeenCalledTimes(2);
+    expect((await pendingConnect())?.code).toBe('c'.repeat(64));
+  });
+
+  it('a click in the own Haul never shows the question of another site', async () => {
+    const b = browser();
+    const evil = sender('http://evil.example/');
+    await Promise.all([ask(CODE, evil), ask('b'.repeat(64))]);
+    expect(b.shown.at(-1)).toBe(HAUL);
+    await ask(CODE, evil);
+    await ask('d'.repeat(64));
+    expect(b.shown.at(-1)).toBe(HAUL);
+    // The new question says which one it took the place of.
+    expect(await pendingConnect()).toMatchObject({ base: HAUL, code: 'd'.repeat(64), replaces: 'http://evil.example' });
+  });
+
+  it('a website cannot write into the address with its path', async () => {
+    browser();
+    await ask(CODE, sender(`http://evil.example/${'-'.repeat(3000)}/Connect/with/Haul/at/${HAUL}`));
+    expect((await pendingConnect())?.base).toBe('http://evil.example');
   });
 
   it('tells the page of an older request that a newer one took its place', () => {
     const b = browser();
     const replaced = vi.fn();
-    onReplaced(CODE, replaced);
-    const change = (code: string | undefined, area = 'session') => {
-      for (const fn of b.changed) fn({ connect: code ? { newValue: { code } } : { oldValue: { code: CODE } } }, area);
+    onReplaced('one', replaced);
+    const change = (id: string | undefined, area = 'session') => {
+      for (const fn of b.changed) fn({ connect: id ? { newValue: { id } } : { oldValue: { id: 'one' } } }, area);
     };
-    change(CODE);
+    change('one');
     change(undefined);
-    change('b'.repeat(64), 'local');
+    change('two', 'local');
     expect(replaced).not.toHaveBeenCalled();
-    change('b'.repeat(64));
+    change('two');
     expect(replaced).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses what is no code, and forgets a request with its own code only', async () => {
+  it('refuses what is no code, and forgets its own request only', async () => {
     const b = browser();
     expect(await openConnect({ code: 'x" onload="' }, sender())).toBe('failed');
     expect(await openConnect({}, sender())).toBe('failed');
     expect(b.create).not.toHaveBeenCalled();
     await ask();
-    await forgetPending('b'.repeat(64));
-    expect(await pendingConnect()).toBeDefined();
-    await forgetPending(CODE);
+    await forgetPending('another');
+    const pending = await pendingConnect();
+    expect(pending).toBeDefined();
+    await forgetPending(pending!.id);
     expect(await pendingConnect()).toBeUndefined();
     await ask();
     vi.advanceTimersByTime(5 * 60_000 + 1);
@@ -91,7 +137,7 @@ describe('opening the page that asks', () => {
 });
 
 describe('after the user said yes', () => {
-  const pending = { base: HAUL, code: CODE, expiresAt: Date.now() + 1000 };
+  const pending = { id: 'q1', base: HAUL, code: CODE, expiresAt: Date.now() + 1000 };
   const answers = (response: Response) => {
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => response);
     vi.stubGlobal('fetch', fetch);
@@ -108,7 +154,6 @@ describe('after the user said yes', () => {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CODE}` },
       body: JSON.stringify({ browser: 'Brave, Linux' }),
       redirect: 'manual',
-      credentials: 'omit',
     });
     // Another Haul: its proxy profiles are others.
     expect(b.local).toEqual({ server: HAUL, token: 'fresh', proxy: null });
@@ -146,6 +191,18 @@ describe('after the user said yes', () => {
       throw new TypeError('Failed to fetch');
     });
     await expect(redeemCode(HAUL, CODE, 'x')).rejects.toMatchObject({ key: 'unreachable' });
+  });
+
+  it('a login page of a proxy is no "Haul is not reachable", its refusal no expired code', async () => {
+    // A browser throws on a redirect with `redirect: 'error'`, and hides it with `'manual'`.
+    const redirected = async (_url: string, init: RequestInit) => {
+      if (init.redirect !== 'manual') throw new TypeError('Failed to fetch');
+      return { ok: false, status: 0, json: async () => JSON.parse('') };
+    };
+    for (const fetch of [redirected, async () => new Response('<h1>Forbidden</h1>', { status: 403 })]) {
+      vi.stubGlobal('fetch', fetch);
+      await expect(redeemCode(HAUL, CODE, 'x')).rejects.toMatchObject({ key: 'noToken' });
+    }
   });
 
   it('says when another address is replaced, with both', () => {

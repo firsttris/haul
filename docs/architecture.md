@@ -429,7 +429,9 @@ Everything lives in `/config/haul.db`:
   404, and in the desktop mode `/api/auth/setup` refuses.
 - **API tokens** are shown once: one for the browser extension and `haul-cnl`, and one per program under
   **Settings → Integration → API tokens**. Only their hash is stored. They are sent
-  as `Authorization: Bearer <token>`.
+  as `Authorization: Bearer <token>`, and then decide alone: a removed one is refused also from a
+  browser that is logged in to Haul or the proxy. An `Authorization` header that is no token of Haul's
+  is left to whoever set it.
 - **Connect extension** (`pairing.rs`, `extension/src/connect*.ts`): a person gets a one-time code
   (five minutes, single use, hashed in memory, ending with their session; wrong ones lock nothing, as
   256 random bits are not guessed). Haul's page hands it to the extension's content script after a real click; the extension

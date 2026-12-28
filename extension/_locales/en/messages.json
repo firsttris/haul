@@ -181,5 +181,8 @@
   },
   "lang": {
     "message": "en"
+  },
+  "connectReplaced": {
+    "message": "A question about $1 was open. This one has taken its place: check the address."
   }
 }

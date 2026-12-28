@@ -181,5 +181,8 @@
   },
   "lang": {
     "message": "de"
+  },
+  "connectReplaced": {
+    "message": "Es war eine Frage zu $1 offen. Diese ist an ihre Stelle getreten: Prüfe die Adresse."
   }
 }
