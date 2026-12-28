@@ -38,7 +38,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'clicknupload',
     name: 'ClicknUpload',
-    version: 2,
+    version: 3,
     domains: [...UPLOAD.map((tld) => `clicknupload.${tld}`), ...DOWNLOAD.map((tld) => `clickndownload.${tld}`)],
     accountRequired: false,
     free: true,

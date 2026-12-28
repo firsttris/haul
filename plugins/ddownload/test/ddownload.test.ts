@@ -486,6 +486,24 @@ describe('ddownload', () => {
     });
   });
 
+  it('reports a used up account when the file page has no download form', async () => {
+    const answer = (traffic: number) =>
+      fakeCtx(
+        {
+          'GET https://ddownload.com/abcdefghijkl': { body: '<a href="/?op=logout">x</a>' },
+          'GET https://ddownload.com/?op=my_account': { body: `${ACCOUNT_PAGE}<div data-traffic="${traffic}"></div>` },
+        },
+        { id: 1, user: 'bob', secret: 'xfss=SESSION' },
+      );
+    for (const traffic of [0, -5]) {
+      await expect(plugin.resolve(LINK, answer(traffic))).rejects.toMatchObject({
+        haulKind: 'account',
+        message: expect.stringContaining('Traffic'),
+      });
+    }
+    await expect(plugin.resolve(LINK, answer(5000))).rejects.toMatchObject({ haulKind: 'temporary' });
+  });
+
   it('does not need an account for free downloads', async () => {
     const ctx = fakeCtx({
       'GET https://ddownload.com/abcdefghijkl': { body: FILE_PAGE },

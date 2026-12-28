@@ -67,7 +67,7 @@ const xfs = definePlugin(
   createXfsPlugin({
     id: 'send',
     name: 'Send',
-    version: 11,
+    version: 12,
     // JD: getPluginDomains; usersfiles.com is dead (getDeadDomains), kept for old links.
     domains: DOMAINS,
     fileIdLength: 12,

@@ -12,6 +12,7 @@ use crate::plugins::{AccountCreds, Plugin};
 use crate::proxy::ProxyProfile;
 use crate::util::now_ms;
 
+/// The list of hosters changes now and then (pyLoad reloads it every 12 hours).
 const REFRESH_MS: i64 = 12 * 3600 * 1000;
 
 /// The multihoster accounts for a link: those that can take it now, and the earliest end of a
@@ -100,7 +101,7 @@ impl Engine {
             };
             // Also when the old list lacks the hoster, or the first check gave none.
             if plugin.has_check_account {
-                self.refresh_if_stale(&a, now);
+                self.refresh_if_stale(&a, now, REFRESH_MS);
             }
             let Some(domain) = covering(&a.host_list(), &domains) else {
                 continue;
@@ -128,37 +129,6 @@ impl Engine {
             }
         }
         Ok(out)
-    }
-
-    /// The list of hosters changes now and then (pyLoad reloads it every 12 hours): an account
-    /// last checked longer ago is checked again in the background.
-    fn refresh_if_stale(self: &Arc<Self>, a: &db::Account, now: i64) {
-        let stale = a.checked_at.is_none_or(|t| now - t > REFRESH_MS);
-        if !stale || a.status == "checking" {
-            return;
-        }
-        let (this, id) = (self.clone(), a.id);
-        tokio::spawn(async move {
-            // Downloads that start together all see the stale account: the first one to mark
-            // it `checking` checks it, the others leave it.
-            let claimed = sqlx::query(
-                "UPDATE accounts SET status = 'checking' WHERE id = ? AND status != 'checking'
-                 AND (checked_at IS NULL OR checked_at < ?)",
-            )
-            .bind(id)
-            .bind(now - REFRESH_MS)
-            .execute(&this.db)
-            .await
-            .map(|r| r.rows_affected() == 1);
-            let result = match claimed {
-                Ok(true) => this.check_account(id).await,
-                Ok(false) => Ok(()),
-                Err(e) => Err(e.into()),
-            };
-            if let Err(e) = result {
-                tracing::warn!(account = id, "multihoster account check: {e:#}");
-            }
-        });
     }
 
     /// The account cannot take links of this hoster for a while (a daily limit for the hoster,

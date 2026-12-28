@@ -168,7 +168,16 @@ async fn paid(
             }
             // The hoster itself says the file is gone: no multihoster will find it.
             Err(e) if e.kind == ErrorKind::Offline => return Ok(Outcome::Failed(e.into())),
-            Err(e) => own_error = Some(e),
+            Err(e) => {
+                // Otherwise nothing says why a multihoster or the free download took over.
+                tracing::warn!(
+                    download = d.id,
+                    account = acc.id,
+                    "own account: {}",
+                    e.message
+                );
+                own_error = Some(e);
+            }
         }
     }
     let missed =

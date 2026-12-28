@@ -16,7 +16,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'ddownload',
     name: 'ddownload',
-    version: 18,
+    version: 19,
     domains: ['ddownload.com', 'ddl.to', 'ddl.ch'],
     fileIdLength: 12,
     apiBase: 'https://api-v2.ddownload.com/api',

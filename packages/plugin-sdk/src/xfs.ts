@@ -617,6 +617,18 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     return mode(acc.user, acc.secret);
   }
 
+  /**
+   * A premium account without traffic gets a page without a download form and without a word
+   * about why, so the account page decides (JD: enoughTrafficFor, pyLoad: out_of_traffic). The
+   * core checks the account again on an `AccountError` and shows the 0 left.
+   */
+  async function assertTrafficLeft(ctx: Ctx, m: Mode) {
+    // Not reading the account page must not hide what went wrong with the download.
+    const page = await accountPage(ctx, m).catch(() => null);
+    if (!page || accountInfo(page.body).trafficLeft !== 0) return;
+    throw new AccountError({ de: `${cfg.name}: Traffic des Accounts aufgebraucht`, en: `${cfg.name}: the account is out of traffic` });
+  }
+
   // ---- free mode (JD: doFree) --------------------------------------------------------
 
   /** JD's checkErrors for free downloads: limits with their wait, premium-only, site states. */
@@ -1050,6 +1062,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
         steps.push(fields.op ?? '?');
         res = await http.post(resolveUrl(res.url || url, form.action || res.url || url), fields, { followRedirects: false });
       }
+      await assertTrafficLeft(ctx, m);
       lastResort(res, steps, redirects);
     },
 

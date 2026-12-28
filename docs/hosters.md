@@ -103,7 +103,7 @@ Add accounts under **Accounts & plugins**. Each plugin says there what it expect
 
 Passwords are stored encrypted with `APP_SECRET`. The page shows the account type, expiry date and
 remaining traffic where the hoster tells them. With several accounts for a hoster, Haul takes the one
-with the most traffic left; accounts the hoster rejected are skipped. If the hoster rejects an
+with the most traffic left and reads it again when it is over an hour old; accounts the hoster rejected are skipped. If the hoster rejects an
 account during a download, Haul checks the account again; when the login fails there too, it is
 marked invalid and the next try takes another account. **Check** brings it back once it works again.
 

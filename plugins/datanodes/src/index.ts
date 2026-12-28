@@ -35,7 +35,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'datanodes',
     name: 'Datanodes',
-    version: 13,
+    version: 14,
     domains: ['datanodes.to'],
     fileIdLength: 12,
     accountRequired: false,

@@ -1,5 +1,7 @@
 //! Accounts for the plugins: picking one, its session, checking it.
 
+use std::sync::Arc;
+
 use anyhow::Result;
 
 use super::{multihoster, Engine};
@@ -9,9 +11,14 @@ use crate::plugins::{AccountCreds, ErrorKind, PluginError};
 use crate::proxy::ProxyProfile;
 use crate::util::now_ms;
 
+/// Traffic is used up while downloading: a hoster account is checked again after this long.
+const TRAFFIC_REFRESH_MS: i64 = 3600 * 1000;
+
 impl Engine {
+    /// The account for a link of the plugin's hoster. One not checked for a while is checked
+    /// again in the background, so the traffic left does not stay as it was when it was added.
     pub async fn pick_account(
-        &self,
+        self: &Arc<Self>,
         plugin_id: &str,
         proxy: Option<&ProxyProfile>,
     ) -> Result<Option<AccountCreds>> {
@@ -22,10 +29,47 @@ impl Engine {
         .bind(plugin_id)
         .fetch_optional(&self.db)
         .await?;
-        match acc {
-            Some(a) => Ok(Some(self.account_creds(&a, proxy).await?)),
-            None => Ok(None),
+        let Some(a) = acc else {
+            return Ok(None);
+        };
+        if self
+            .plugins
+            .get(plugin_id)
+            .is_some_and(|p| p.has_check_account)
+        {
+            self.refresh_if_stale(&a, now_ms(), TRAFFIC_REFRESH_MS);
         }
+        Ok(Some(self.account_creds(&a, proxy).await?))
+    }
+
+    /// Checks an account again in the background when its last check is older than `max_age`.
+    pub(super) fn refresh_if_stale(self: &Arc<Self>, a: &db::Account, now: i64, max_age: i64) {
+        let stale = a.checked_at.is_none_or(|t| now - t > max_age);
+        if !stale || a.status == "checking" {
+            return;
+        }
+        let (this, id) = (self.clone(), a.id);
+        tokio::spawn(async move {
+            // Downloads that start together all see the stale account: the first one to mark
+            // it `checking` checks it, the others leave it.
+            let claimed = sqlx::query(
+                "UPDATE accounts SET status = 'checking' WHERE id = ? AND status != 'checking'
+                 AND (checked_at IS NULL OR checked_at < ?)",
+            )
+            .bind(id)
+            .bind(now - max_age)
+            .execute(&this.db)
+            .await
+            .map(|r| r.rows_affected() == 1);
+            let result = match claimed {
+                Ok(true) => this.check_account(id).await,
+                Ok(false) => Ok(()),
+                Err(e) => Err(e.into()),
+            };
+            if let Err(e) = result {
+                tracing::warn!(account = id, "account check: {e:#}");
+            }
+        });
     }
 
     /// Decrypts an account for a plugin call and brings back its saved session, so a login
