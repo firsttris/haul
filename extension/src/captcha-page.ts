@@ -51,9 +51,10 @@ function stop() {
 /** Replaces the page with Haul's: a heading, the hoster's name, and `note` below. */
 function page(note: string) {
   const html = document.documentElement;
-  html.replaceChildren();
-  const head = html.appendChild(document.createElement('head'));
-  const body = html.appendChild(document.createElement('body'));
+  // Through the parser: in a page stopped before its <body>, Chromium paints nothing when the new
+  // one comes from createElement. The captcha would be there, but invisible.
+  html.innerHTML = '<head></head><body></body>';
+  const { head, body } = document;
   const meta = head.appendChild(document.createElement('meta'));
   meta.setAttribute('charset', 'utf-8');
   document.title = t('captchaTitle');
