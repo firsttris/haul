@@ -16,7 +16,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'ddownload',
     name: 'ddownload',
-    version: 18,
+    version: 19,
     domains: ['ddownload.com', 'ddl.to', 'ddl.ch'],
     fileIdLength: 12,
     apiBase: 'https://api-v2.ddownload.com/api',
@@ -41,8 +41,12 @@ export default definePlugin(
       /\[<font[^>]*>(\d+[^<>"]+)<\/font>\]/i,
       /class=["'][^"']*\bfilesize["'][^>]*>\s*([^<]+?)\s*</i,
     ],
-    premiumPattern: /ma-ultimate-pill[^>]*>\s*Ultimate\s*</i,
-    validUntilPatterns: [/>\s*Active until\s+([^<]+?)\s*</i],
+    premiumPattern: /ma-(?:ultimate|ultra)-pill[^>]*>\s*(?:Ultimate|Ultra)\s*</i,
+    validUntilPatterns: [
+      // pyLoad DdownloadCom: date may be wrapped in inline tags (e.g. <strong>4 February 2028</strong>).
+      /Active until:?(?:\s|&nbsp;)*(?:<[^>]+>(?:\s|&nbsp;)*)*(\d{1,2}\.?\s+[A-Za-z]+\.?,?\s+\d{4}|\d{4}-\d{2}-\d{2})/i,
+      /Active until:?(?:\s|&nbsp;)*(?:<[^>]+>(?:\s|&nbsp;)*)*([^<]+)/i,
+    ],
     trafficLeft: (html) => {
       // JD 2026-03: <div data-traffic="187000"> in MB (decimal); can be negative.
       const data = /data-traffic=["'](-?\d+)["']/i.exec(html);
