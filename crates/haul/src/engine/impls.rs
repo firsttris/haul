@@ -35,24 +35,6 @@ impl Engine {
         Ok(())
     }
 
-    pub(crate) async fn check_ip_loop(self: Arc<Self>) {
-        let mut interval = tokio::time::interval(std::time::Duration::from_secs(5 * 60));
-        let client = reqwest::Client::new();
-        loop {
-            interval.tick().await;
-            if let Ok(resp) = client.get("https://api.ipify.org").send().await {
-                if let Ok(ip) = resp.text().await {
-                    let mut last_ip = self.last_known_ip.lock().unwrap();
-                    if last_ip.is_some() && last_ip.as_ref().unwrap() != &ip {
-                        if let Err(e) = self.flush_retry_state().await {
-                            tracing::error!("failed to flush retry state: {e:#}");
-                        }
-                    }
-                    *last_ip = Some(ip);
-                }
-            }
-        }
-    }
 
     /// After its profile is deleted: new packages go out directly.
     pub async fn forget_default_proxy(&self, id: i64) -> Result<()> {

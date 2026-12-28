@@ -102,10 +102,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::Config;
 use crate::crypto::SecretBox;
-use crate::db::{self, status, Db, Download, Settings};
-use crate::events::{Events, Topic};
+use crate::db::{self, status, Db, Settings};
+use crate::events::Events;
 use crate::plugins::PluginManager;
-use crate::util;
 
 pub use limiter::Limiter;
 pub use links::{guess_package_name, parse_links, AddLinks};
@@ -191,8 +190,6 @@ pub struct Engine {
     active: Mutex<HashMap<i64, Active>>,
     /// Bytes per second of the running downloads, from the last progress tick.
     speeds: Mutex<HashMap<i64, u64>>,
-    /// The external IP address detected last.
-    last_known_ip: Mutex<Option<String>>,
     wake: Arc<Notify>,
     limiter: Limiter,
     pub newer: crate::release::Newer,
@@ -318,7 +315,6 @@ impl Engine {
         let this = self.clone();
         tokio::spawn(async move { this.resume_pending_extractions().await });
         tokio::spawn(self.clone().resume_crawls());
-        tokio::spawn(self.clone().check_ip_loop());
         let ytdlp = self.ytdlp.clone();
         tokio::spawn(async move { ytdlp.keep_current().await });
         loop {
