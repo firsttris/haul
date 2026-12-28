@@ -222,3 +222,45 @@ async fn a_package_started_in_parts_keeps_its_options() {
     );
     e.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn package_extracts_nested_archives_without_scanning_existing_files() {
+    let _path = extract::PATH_LOCK.lock().await;
+    let Some(seven) = seven() else {
+        eprintln!("skipped: 7-Zip is not installed");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let options = r#"{"autoExtract": true, "deleteArchives": true}"#;
+    let id = package(&e, &seven, dir.path(), "Nested", false, options).await;
+    let done = e.cfg.done_dir.join("Nested");
+    let source = dir.path();
+    std::fs::create_dir(source.join("sub")).unwrap();
+    let pack = |archive: &Path, input: &str| {
+        assert!(std::process::Command::new(&seven)
+            .current_dir(source)
+            .arg("a")
+            .arg(archive)
+            .arg(input)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success());
+    };
+    pack(&source.join("sub/inner.7z"), "film.txt");
+    pack(&done.join("Nested.7z"), "sub/inner.7z");
+    std::fs::create_dir(done.join("sub")).unwrap();
+    pack(&done.join("sub/unrelated.7z"), "film.txt");
+
+    e.clone().on_download_finished(id).await;
+
+    assert_eq!(
+        std::fs::read_to_string(done.join("sub/film.txt")).unwrap(),
+        "film"
+    );
+    assert!(!done.join("sub/inner.7z").exists());
+    assert!(!done.join("Nested.7z").exists());
+    assert!(done.join("sub/unrelated.7z").exists());
+    e.shutdown().await;
+}
