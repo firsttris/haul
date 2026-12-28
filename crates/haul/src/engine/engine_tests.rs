@@ -2,6 +2,8 @@
 
 use std::sync::atomic::Ordering;
 
+use crate::db::Download;
+
 use axum::body::Body;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;

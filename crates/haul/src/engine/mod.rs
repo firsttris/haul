@@ -102,7 +102,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::config::Config;
 use crate::crypto::SecretBox;
-use crate::db::{self, status, Db, Settings};
+use crate::db::{status, Db, Settings};
 use crate::events::Events;
 use crate::plugins::PluginManager;
 

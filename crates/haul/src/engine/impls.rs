@@ -1,7 +1,5 @@
-use std::path::PathBuf;
-use std::sync::Arc;
-
 use anyhow::Result;
+use std::path::PathBuf;
 
 use crate::db::{self, Download, Settings};
 use crate::engine::Engine;
@@ -22,17 +20,6 @@ impl Engine {
         self.events.changed(Topic::Settings);
         self.wake.notify_one();
         Ok(s)
-    }
-
-    pub(crate) async fn flush_retry_state(&self) -> Result<()> {
-        tracing::info!("IP changed, flushing retry_at and hoster_waits");
-        self.hoster_waits.lock().unwrap().clear();
-        sqlx::query("UPDATE downloads SET retry_at = NULL WHERE retry_at IS NOT NULL")
-            .execute(&self.db)
-            .await?;
-        self.events.changed(Topic::Downloads);
-        self.wake.notify_one();
-        Ok(())
     }
 
     /// After its profile is deleted: new packages go out directly.
