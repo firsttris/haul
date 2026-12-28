@@ -193,6 +193,7 @@ How a program uses them, from the token to the status of a package and the error
 | `GET` / `POST` | `/accounts` | list / add |
 | `PATCH` / `DELETE` | `/accounts/{id}` | change / delete |
 | `POST` | `/accounts/{id}/check` | log in and refresh premium state and traffic |
+| `PUT` | `/accounts/order` | `{ ids }`: the multihoster accounts in the order they are asked |
 | `GET` | `/files`, `/files/folders` | the done folder; every folder in it as move targets |
 | `POST` | `/files/delete\|delete-archives\|extract\|move\|mkdir` | Done view actions, paths relative to the done folder |
 | `GET` / `POST` | `/plugins`, `/plugins/reload` | |

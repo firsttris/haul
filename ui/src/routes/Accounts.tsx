@@ -1,8 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
+import { accountName } from '../account-name';
 import { type Account, api, type PluginList, post } from '../api';
 import { IconRefresh, IconTrash } from '../components/icons';
 import { PageHeader } from '../components/Layout';
+import { MultihosterOrder } from '../components/MultihosterOrder';
 import { PluginSection } from '../components/PluginSection';
 import { Select } from '../components/Select';
 import { bytes, date, dateTime } from '../format';
@@ -184,7 +186,7 @@ export function AccountsPage() {
           <div className="list">
             {accounts.data?.map((a) => {
               const s = { label: pickMsg(msgGroup.accounts_status, a.status), color: statusColor[a.status] };
-              const name = `${a.pluginName ?? a.pluginId} · ${a.user || m.accounts_sessionCookie()}`;
+              const name = accountName(a);
               return (
                 <div className="list-row" key={a.id}>
                   <div className="grow">
@@ -258,6 +260,8 @@ export function AccountsPage() {
             </div>
           )}
         </section>
+
+        <MultihosterOrder accounts={accounts.data ?? []} />
 
         <AddAccount plugins={plugins.data?.plugins ?? []} />
 

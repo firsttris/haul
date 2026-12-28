@@ -222,3 +222,48 @@ async fn a_login_in_an_old_proxy_address_moves_into_the_fields() {
     let proxy = e.proxy_profile(Some(id)).await.unwrap().unwrap();
     assert_eq!(proxy.password.as_deref(), Some("SECRET"));
 }
+
+async fn order(haul: &Haul, ids: &[i64]) {
+    db::set_account_priority(&haul.app.engine.db, ids)
+        .await
+        .unwrap();
+}
+
+async fn asked(haul: &Haul) -> Vec<String> {
+    let accounts = db::accounts_by_priority(&haul.app.engine.db).await;
+    accounts.unwrap().into_iter().map(|a| a.user).collect()
+}
+
+/// `c` joined after the order was set: in the backup it is asked last.
+#[tokio::test]
+async fn a_restore_brings_back_the_order_of_the_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let haul = Haul::start(dir.path(), "one", PASSWORD).await;
+    for user in ["a", "b"] {
+        haul.add_account("debridlink", user, user).await;
+    }
+    order(&haul, &[1, 2]).await;
+    haul.add_account("debridlink", "c", "c").await;
+    assert_eq!(asked(&haul).await, ["a", "b", "c"]);
+    let saved = save(&haul).await;
+
+    order(&haul, &[3, 1, 2]).await;
+    restore(&haul, &saved).await;
+
+    assert_eq!(asked(&haul).await, ["a", "b", "c"]);
+}
+
+#[tokio::test]
+async fn a_backup_without_an_order_keeps_the_one_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let haul = Haul::start(dir.path(), "one", PASSWORD).await;
+    for user in ["a", "b"] {
+        haul.add_account("debridlink", user, user).await;
+    }
+    let saved = save(&haul).await;
+
+    order(&haul, &[2, 1]).await;
+    restore(&haul, &saved).await;
+
+    assert_eq!(asked(&haul).await, ["b", "a"]);
+}

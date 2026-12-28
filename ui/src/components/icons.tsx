@@ -82,6 +82,11 @@ export const IconChevron = ({ open, ...p }: P & { open?: boolean }) => (
     <path d="M6 9l6 6 6-6" />
   </Svg>
 );
+export const IconChevronUp = (p: P) => (
+  <Svg {...p}>
+    <path d="M6 15l6-6 6 6" />
+  </Svg>
+);
 export const IconCheck = (p: P) => (
   <Svg {...p}>
     <path d="M20 6 9 17l-5-5" />

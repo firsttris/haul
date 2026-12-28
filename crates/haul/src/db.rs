@@ -9,6 +9,8 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, S
 use sqlx::{FromRow, SqlitePool};
 
 pub use mirror::Mirror;
+mod priority;
+pub use priority::{accounts_by_priority, set_account_priority};
 
 mod upgrade;
 

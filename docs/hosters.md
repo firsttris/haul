@@ -129,7 +129,9 @@ Which way a link takes:
 
 1. A premium account of the hoster itself comes first.
 2. Otherwise, or when that account fails, a multihoster account that lists the hoster. Several of
-   them: the one with the most traffic left first.
+   them are asked one after the other, in the order under **Accounts & plugins → Multihoster order**
+   (move an account with its arrows). Until you set an order, the one with the most traffic left
+   comes first; an account added after that joins at the end.
 3. Otherwise the hoster's plugin without premium: free, or with a free account. Hosters that need an
    account wait for one.
 
