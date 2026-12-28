@@ -177,7 +177,8 @@ A multihoster plugin (`multihoster: true`, e.g. Debrid-Link) has no URL patterns
 
 1. the hoster plugin with a premium account of the hoster (premium unknown counts as premium),
 2. the multihoster accounts whose list covers the link's host or one of the hoster plugin's
-   `domains`, most traffic left first,
+   `domains`, in the user's order (`accounts.priority`, `PUT /api/accounts/order`), then, for those
+   without a place in it, most traffic left first,
 3. the hoster plugin without premium, or the link itself when no plugin knows it.
 
 A multihoster that fails hands the link on; a wait it names (`TemporaryError` with seconds) leaves

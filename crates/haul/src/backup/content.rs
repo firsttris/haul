@@ -45,6 +45,9 @@ struct Account {
     user: String,
     secret: String,
     enabled: bool,
+    /// Missing in backups of older versions.
+    #[serde(default)]
+    priority: Option<i64>,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -57,10 +60,11 @@ impl Content {
     /// With the names of the logins that cannot be read and are left out.
     pub async fn collect(e: &Engine) -> Result<(Self, Vec<String>)> {
         let mut unreadable = Vec::new();
-        let mut accounts: Vec<Account> =
-            sqlx::query_as("SELECT plugin_id, user, secret, enabled FROM accounts ORDER BY id")
-                .fetch_all(&e.db)
-                .await?;
+        let mut accounts: Vec<Account> = sqlx::query_as(
+            "SELECT plugin_id, user, secret, enabled, priority FROM accounts ORDER BY id",
+        )
+        .fetch_all(&e.db)
+        .await?;
         accounts.retain_mut(|a| match e.secrets.decrypt(&a.secret) {
             Ok(secret) => {
                 a.secret = secret;
@@ -233,23 +237,28 @@ impl Account {
         let secret = e.secrets.encrypt(&self.secret)?;
         let Some(id) = id else {
             let id = sqlx::query_scalar(
-                "INSERT INTO accounts(plugin_id, user, secret, enabled, created_at)
-                 VALUES(?, ?, ?, ?, ?) RETURNING id",
+                "INSERT INTO accounts(plugin_id, user, secret, enabled, priority, created_at)
+                 VALUES(?, ?, ?, ?, ?, ?) RETURNING id",
             )
             .bind(&self.plugin_id)
             .bind(&self.user)
             .bind(secret)
             .bind(self.enabled)
+            .bind(self.priority)
             .bind(now_ms());
             return Ok(id.fetch_one(tx).await?);
         };
         // The old sessions belong to the old login.
-        sqlx::query("UPDATE accounts SET secret = ?, enabled = ?, session = NULL WHERE id = ?")
-            .bind(secret)
-            .bind(self.enabled)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE accounts SET secret = ?, enabled = ?, priority = COALESCE(?, priority),
+             session = NULL WHERE id = ?",
+        )
+        .bind(secret)
+        .bind(self.enabled)
+        .bind(self.priority)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("DELETE FROM account_sessions WHERE account_id = ?")
             .bind(id)
             .execute(tx)
