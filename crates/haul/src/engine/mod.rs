@@ -190,6 +190,8 @@ pub struct Engine {
     active: Mutex<HashMap<i64, Active>>,
     /// Bytes per second of the running downloads, from the last progress tick.
     speeds: Mutex<HashMap<i64, u64>>,
+    /// The external IP address detected last.
+    last_known_ip: Mutex<Option<String>>,
     wake: Arc<Notify>,
     limiter: Limiter,
     pub newer: crate::release::Newer,
@@ -324,6 +326,36 @@ impl Engine {
         Ok(s)
     }
 
+    pub(crate) async fn flush_retry_state(&self) -> Result<()> {
+        tracing::info!("IP changed, flushing retry_at and hoster_waits");
+        self.hoster_waits.lock().unwrap().clear();
+        sqlx::query("UPDATE downloads SET retry_at = NULL WHERE retry_at IS NOT NULL")
+            .execute(&self.db)
+            .await?;
+        self.events.changed(Topic::Downloads);
+        self.wake.notify_one();
+        Ok(())
+    }
+
+    async fn check_ip_loop(self: Arc<Self>) {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(5 * 60));
+        let client = reqwest::Client::new();
+        loop {
+            interval.tick().await;
+            if let Ok(resp) = client.get("https://api.ipify.org").send().await {
+                if let Ok(ip) = resp.text().await {
+                    let mut last_ip = self.last_known_ip.lock().unwrap();
+                    if last_ip.is_some() && last_ip.as_ref().unwrap() != &ip {
+                        if let Err(e) = self.flush_retry_state().await {
+                            tracing::error!("failed to flush retry state: {e:#}");
+                        }
+                    }
+                    *last_ip = Some(ip);
+                }
+            }
+        }
+    }
+
     /// After its profile is deleted: new packages go out directly.
     pub async fn forget_default_proxy(&self, id: i64) -> Result<()> {
         let _change = self.settings_change.lock().await;
@@ -383,6 +415,7 @@ impl Engine {
         let this = self.clone();
         tokio::spawn(async move { this.resume_pending_extractions().await });
         tokio::spawn(self.clone().resume_crawls());
+        tokio::spawn(self.clone().check_ip_loop());
         let ytdlp = self.ytdlp.clone();
         tokio::spawn(async move { ytdlp.keep_current().await });
         loop {

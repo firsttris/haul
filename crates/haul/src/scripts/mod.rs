@@ -65,11 +65,13 @@ pub enum Event {
     PackageFinished,
     /// Nothing is loading, waiting or paused any more, and no extraction is running.
     QueueFinished,
+    /// All downloads are blocked due to a download limit by the hoster, and no downloads are active.
+    HosterLimitReached,
 }
 
 impl Event {
     /// In the order of a package's life; the settings page lists them like this.
-    pub const ALL: [Event; 10] = [
+    pub const ALL: [Event; 11] = [
         Event::QueueStarted,
         Event::PackageStarted,
         Event::DownloadStarted,
@@ -80,6 +82,7 @@ impl Event {
         Event::ExtractFailed,
         Event::PackageFinished,
         Event::QueueFinished,
+        Event::HosterLimitReached,
     ];
 
     pub fn name(self) -> &'static str {
@@ -94,6 +97,7 @@ impl Event {
             Self::ExtractFailed => "extract.failed",
             Self::PackageFinished => "package.finished",
             Self::QueueFinished => "queue.finished",
+            Self::HosterLimitReached => "hoster.limit",
         }
     }
 

@@ -61,6 +61,7 @@ folders a script writes to, such as your media library, into the container.
 | `extract.started` | The extraction of a package starts, once per package also if its archives are extracted while the rest still loads |
 | `extract.failed` | Extracting a package failed |
 | `package.finished` | All files of a package are done, **after** the extraction if it runs. For most uses this is the one |
+| `hoster.limit` | All downloads are blocked due to a download limit, and no downloads are active |
 | `queue.finished` | Nothing is loading, waiting for its turn or paused any more, and no extraction runs. The one for "shut the machine down" or "scan the library once" |
 
 Details:

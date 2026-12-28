@@ -305,6 +305,10 @@ A failed attempt ends in one of these outcomes:
 | Offline | file deleted | failed, marked offline |
 | Fail | wrong password, account needed | failed, needs you |
 
+If Haul detects a change in the external IP address (checked every 5 minutes via `api.ipify.org`),
+it automatically flushes all `retry_at` fields in the database and clears hoster-wide waits,
+forcing immediate retries for all affected downloads.
+
 The error text stays with the download, so the UI shows why it waits or failed.
 
 ## After the download
@@ -344,6 +348,7 @@ The events come from where the state is saved, not from `events.rs` (those are f
 | `download.failed` | `record_failure` in `engine/worker.rs`, when the outcome is `failed` (not a retry or a wait) |
 | `captcha.waiting` | `request_answer` in `captcha.rs`, when the solving service has no answer; the engine sets the callback (`on_waiting`) and finds the file by its link (`captcha_script_event`) |
 | `extract.started`, `extract.failed` | `extract_sets` in `engine/extract.rs`, after the claim (or `extract_early` in `engine/early.rs`, with the first archive), and after the error is stored on the package |
+| `hoster.limit` | `set_hoster_wait` in `engine/scheduler.rs`: when a hoster limit is set and no downloads are active |
 | `package.finished` | `complete_package` in `engine/extract.rs`: after `extract_sets` returned (`Extraction::Nothing` or `Done`, not `Busy`, which also stands for one that was stopped), or at once with automatic extraction off |
 | `queue.finished` | `check_queue_end`, called where a worker ends, a package's completion ends and an extraction ends: no worker, no package being completed, no extraction and no download queued, loading or paused |
 
