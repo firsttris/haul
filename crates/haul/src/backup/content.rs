@@ -137,6 +137,12 @@ impl Content {
             sqlx::query_as("SELECT id, plugin_id, user, secret FROM accounts")
                 .fetch_all(&mut *tx)
                 .await?;
+        // The backup's order replaces the one here; an older backup has none.
+        if self.accounts.iter().any(|a| a.priority.is_some()) {
+            sqlx::query("UPDATE accounts SET priority = NULL")
+                .execute(&mut *tx)
+                .await?;
+        }
         let mut ids = Vec::new();
         for (account, id) in self.accounts.iter().zip(self.find(e, &mut known)) {
             ids.push(account.restore(e, &mut tx, id).await?);
