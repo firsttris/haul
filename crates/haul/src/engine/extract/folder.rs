@@ -22,15 +22,23 @@ fn came_out(volume: &str, names: &[PathBuf]) -> bool {
         .any(|n| n.to_string_lossy().to_lowercase() == volume)
 }
 
-fn nested_candidates(files: &[PathBuf]) -> BTreeMap<&Path, Vec<String>> {
+fn nested_candidates<'a>(
+    files: &'a [PathBuf],
+    volumes: &[String],
+) -> BTreeMap<&'a Path, Vec<String>> {
+    let volumes: Vec<_> = volumes.iter().map(|name| name.to_lowercase()).collect();
     let mut folders = BTreeMap::<_, Vec<_>>::new();
     for path in files {
-        if let (Some(parent), Some(name)) =
-            (path.parent(), path.file_name().and_then(|n| n.to_str()))
-        {
-            if super::is_archive(name) {
-                folders.entry(parent).or_default().push(name.to_owned());
-            }
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str()))
+        else {
+            continue;
+        };
+        // A payload can replace a volume with a file bearing the same name.
+        if parent.as_os_str().is_empty() && volumes.contains(&name.to_lowercase()) {
+            continue;
+        }
+        if super::is_archive(name) {
+            folders.entry(parent).or_default().push(name.to_owned());
         }
     }
     folders
@@ -75,7 +83,14 @@ impl Engine {
             match run.await {
                 Ok(names) => {
                     match self
-                        .extract_nested(dir, &names, package, passwords, attempts, 1)
+                        .extract_nested(
+                            dir,
+                            nested_candidates(&names, volumes),
+                            package,
+                            passwords,
+                            attempts,
+                            1,
+                        )
                         .await
                     {
                         Ok(()) => {
@@ -108,7 +123,7 @@ impl Engine {
     async fn extract_nested(
         &self,
         dir: &Path,
-        files: &[PathBuf],
+        candidates: BTreeMap<&Path, Vec<String>>,
         package: Option<&db::Package>,
         passwords: &[String],
         attempts: &mut Attempts,
@@ -116,7 +131,7 @@ impl Engine {
     ) -> Result<()> {
         const MAX_DEPTH: usize = 8;
         let mut errors = Vec::new();
-        for (parent, names) in nested_candidates(files) {
+        for (parent, names) in candidates {
             if depth > MAX_DEPTH {
                 anyhow::bail!(crate::msg!("server_extract_nestedLimit", limit = MAX_DEPTH));
             }
@@ -142,7 +157,7 @@ impl Engine {
                     Ok(files) => {
                         let nested = Box::pin(self.extract_nested(
                             &folder,
-                            &files,
+                            nested_candidates(&files, &volumes),
                             package,
                             passwords,
                             attempts,
