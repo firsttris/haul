@@ -440,7 +440,8 @@ a {
   background: var(--active);
   color: var(--text-strong);
 }
-.icon-btn:disabled {
+.icon-btn:disabled,
+.icon-btn[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
   background: transparent;

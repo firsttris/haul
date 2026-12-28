@@ -684,6 +684,7 @@
   "accounts_order": "聚合下载服务顺序",
   "accounts_orderHelp": "当多个聚合下载服务都支持某个链接的网盘时，Haul 会从上到下依次尝试，一个失败就换下一个。",
   "accounts_orderOff": "未启用",
+  "accounts_orderMoved": "{name} 现在排在第 {place} 位（共 {count} 个）",
   "accounts_orderUpAria": "提前尝试 {name}",
   "accounts_orderDownAria": "推后尝试 {name}",
   "accounts_confirmDelete": "确定删除账号 {name} 吗？保存的登录凭据也会被删除。",

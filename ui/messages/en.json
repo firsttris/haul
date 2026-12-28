@@ -716,6 +716,7 @@
   "accounts_order": "Multihoster order",
   "accounts_orderHelp": "When several multihosters have the hoster of a link, Haul asks them from top to bottom and takes the next one if one fails.",
   "accounts_orderOff": "Inactive",
+  "accounts_orderMoved": "{name} is now number {place} of {count}",
   "accounts_orderUpAria": "Ask {name} earlier",
   "accounts_orderDownAria": "Ask {name} later",
   "accounts_confirmDelete": "Delete the account {name}? Its saved login is removed.",

@@ -716,6 +716,7 @@
   "accounts_order": "Reihenfolge der Multihoster",
   "accounts_orderHelp": "Haben mehrere Multihoster den Hoster eines Links, fragt Haul sie von oben nach unten und nimmt den nächsten, wenn einer scheitert.",
   "accounts_orderOff": "Inaktiv",
+  "accounts_orderMoved": "{name} steht jetzt auf Platz {place} von {count}",
   "accounts_orderUpAria": "{name} früher fragen",
   "accounts_orderDownAria": "{name} später fragen",
   "accounts_confirmDelete": "Den Account {name} löschen? Die gespeicherten Zugangsdaten werden entfernt.",
