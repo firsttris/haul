@@ -491,7 +491,7 @@
   "settings_cnlIntroC": "sie weiter. Empfangene Links landen im Linksammler.",
   "settings_tokenOnce": "Token nur jetzt sichtbar. Kopieren und in die Browser-Erweiterung oder haul-cnl eintragen:",
   "settings_tokenSet": "Ein Token ist gesetzt. Ein neues ersetzt das alte.",
-  "settings_tokenNone": "Noch kein Token erstellt.",
+  "settings_tokenNone": "Hier ist kein Token erstellt. Eine verbundene Erweiterung braucht keins, sie hat ihr eigenes. Dieses ist für haul-cnl und zum Einrichten von Hand.",
   "settings_sshComment": "# Zum Testen ohne haul-cnl:",
   "settings_cnlTest": "Click'n'Load im Browser testen",
   "settings_newToken": "Neues Token erstellen",

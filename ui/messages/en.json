@@ -491,7 +491,7 @@
   "settings_cnlIntroC": "forwards them. Received links land in the link grabber.",
   "settings_tokenOnce": "The token is shown only now. Copy it into the browser extension or haul-cnl:",
   "settings_tokenSet": "A token is set. A new one replaces it.",
-  "settings_tokenNone": "No token created yet.",
+  "settings_tokenNone": "No token created here. A connected extension needs none, it has its own. This one is for haul-cnl and for setting up by hand.",
   "settings_sshComment": "# For testing without haul-cnl:",
   "settings_cnlTest": "Test Click'n'Load in this browser",
   "settings_newToken": "Create new token",

@@ -459,7 +459,7 @@
   "settings_cnlIntroC": "负责转发。收到的链接会进入链接收集器。",
   "settings_tokenOnce": "令牌只会显示这一次。请复制并填入浏览器扩展或 haul-cnl：",
   "settings_tokenSet": "已设置令牌。创建新令牌后，旧令牌将被替换。",
-  "settings_tokenNone": "尚未创建令牌。",
+  "settings_tokenNone": "此处未创建令牌。已连接的扩展不需要它，扩展有自己的令牌。此令牌用于 haul-cnl 和手动设置。",
   "settings_sshComment": "# 不使用 haul-cnl 时的测试命令：",
   "settings_cnlTest": "在此浏览器中测试 Click'n'Load",
   "settings_newToken": "创建新令牌",
