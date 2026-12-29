@@ -369,3 +369,18 @@ async fn a_premium_only_file_waits_for_the_traffic() {
     e.shutdown().await;
     assert_eq!(d.status, status::QUEUED, "{:?}", d.error);
 }
+
+/// The premium time ended: a free account's 0 is no traffic to wait for, the retry comes soon.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_expired_premium_account_does_not_wait_for_traffic() {
+    let dir = tempfile::tempdir().unwrap();
+    let check = "return { valid: true, premium: false, trafficLeft: 0 };";
+    let (e, _) = setup(dir.path(), "http://127.0.0.1:9", OUT, check).await;
+    let acc = add_account(&e, "h", "me").await;
+    checked(&e, acc, true, Some(500), 0).await;
+    let id = add(&e, "https://h.test/f/1").await;
+    let d = until_error(&e, id).await;
+    e.shutdown().await;
+    let wait = d.retry_at.map(|t| t - now_ms());
+    assert!(wait.is_some_and(|w| w < 60_000), "{wait:?} {:?}", d.error);
+}

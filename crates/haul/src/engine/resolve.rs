@@ -211,9 +211,10 @@ async fn paid(
 }
 
 /// When an account without traffic left is worth a try again; `None`: now.
+/// A free account has no traffic to wait for.
 fn no_traffic_until(acc: &AccountCreds) -> Option<i64> {
     acc.traffic_left
-        .filter(|&t| t <= 0)
+        .filter(|&t| t <= 0 && acc.premium != Some(false))
         .and(acc.checked_at)
         .map(|t| t + super::accounts::TRAFFIC_REFRESH_MS)
         .filter(|&u| u > crate::util::now_ms())
