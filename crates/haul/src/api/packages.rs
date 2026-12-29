@@ -194,6 +194,23 @@ mod tests {
         assert!(ids("&source=nobody").await.is_empty());
 
         // One package reads as it does in the list, in the link grabber too
+        // (once every link is checked: the check's error could come between the two reads)
+        let checked = async || {
+            let (_, list) = get("/packages?view=collector").await;
+            let mut packages = list.as_array().unwrap().iter();
+            packages.all(|p| {
+                let mut downloads = p["downloads"].as_array().unwrap().iter();
+                downloads.all(|d| d["error"].is_string())
+            })
+        };
+        let wait = async {
+            while !checked().await {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), wait)
+            .await
+            .expect("the links are checked");
         let (_, list) = get("/packages?view=collector").await;
         assert_eq!(get("/packages/3").await, (200, list[2].clone()));
         let (status, error) = get("/packages/99").await;
