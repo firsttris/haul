@@ -64,6 +64,14 @@ describe('the file whose state the package shows', () => {
     expect(label('downloading', [...files, file(4, 'downloading', 1000)], asks)).toBe(m.status_downloading());
   });
 
+  it('is the folder link that waits for the user', () => {
+    const folder = at(file(1, 'crawling', null), null);
+    const asks = new Map<string, Waiting>([['https://h.example/1', 'password']]);
+    expect(label('crawling', [folder])).toBe(m.status_crawling());
+    expect(label('crawling', [folder], asks)).toBe(m.status_password());
+    expect(label('downloading', [folder, resolving(2)], asks)).toBe(m.status_password());
+  });
+
   it('is the one tried next, when all that is left waits for another try', () => {
     const files = [at(file(1, 'queued', 1000), NOW + 600_000), at(file(2, 'queued', 1000), NOW + 60_000), file(3, 'finished', 1000)];
     expect(label('queued', files)).toBe(m.status_retryIn({ time: '1:00' }));

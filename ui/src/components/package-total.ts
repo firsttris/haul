@@ -33,13 +33,13 @@ export function packageTotal(pkg: Pick<Package, 'status' | 'downloads'>, live: M
 }
 
 /** The file whose state says more than the package's: while nothing loads, the one that connects or
- *  waits for a captcha; when all queued ones wait, for room on the disk or for the next try, the one
+ *  waits for a captcha or password; when all queued ones wait, for room on the disk or for the next try, the one
  *  without room or the one tried first. */
 export function speaker(pkg: Pick<Package, 'status' | 'downloads'>, waiting: Map<string, Waiting>, now = Date.now()): Download | undefined {
   const having = (status: Download['status']) => pkg.downloads.filter((d) => d.status === status);
-  if (pkg.status === 'downloading' && having('downloading').length === 0) {
+  if ((pkg.status === 'downloading' || pkg.status === 'crawling') && having('downloading').length === 0) {
     const resolving = having('resolving');
-    const asks = resolving.filter((d) => waiting.has(d.url));
+    const asks = [...resolving, ...having('crawling')].filter((d) => waiting.has(d.url));
     return asks.find((d) => waiting.get(d.url) !== 'solver') ?? asks[0] ?? resolving[0];
   }
   if (pkg.status !== 'queued') return undefined;
