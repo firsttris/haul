@@ -102,7 +102,7 @@ test('downloads', async ({ page, browser }) => {
   await shot('screenshot-done.png');
 
   await page.goto('/accounts');
-  await expect(page.locator('option[value="rapidgator"]')).toBeAttached();
+  await expect(page.getByRole('option', { name: 'Rapidgator', includeHidden: true })).toBeAttached();
   await page.waitForTimeout(1_000);
   await page.mouse.move(0, 0);
   await shot('screenshot-accounts.png');
