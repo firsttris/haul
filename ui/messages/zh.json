@@ -56,6 +56,7 @@
   "status_free": "无高级账号下载 · {reason}",
   "status_resolving": "正在连接…",
   "status_paused": "已暂停",
+  "status_extracting": "正在解压",
   "status_crawling": "正在读取文件夹…",
   "status_captcha": "等待验证码",
   "status_password": "等待输入密码",

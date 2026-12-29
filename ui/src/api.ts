@@ -60,7 +60,7 @@ export interface Package {
   /** Something was extracted already, also if `extract` is `failed`. */
   extracted: boolean;
   createdAt: number;
-  /** The package as a whole, for programs that use the API; the UI shows the downloads. */
+  /** The package as a whole, also for programs that use the API. */
   status: 'collected' | 'crawling' | 'queued' | 'downloading' | 'paused' | 'extracting' | 'finished' | 'failed';
   /** The package folder on the server. */
   folder: string;

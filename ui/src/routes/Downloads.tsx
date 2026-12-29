@@ -14,7 +14,8 @@ import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
 import { NOT_YET, PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
 import { MirrorBadge } from '../components/MirrorBadge';
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
-import { COLUMNS, PackageRow, progressOf } from '../components/PackageRow';
+import { COLUMNS, PackageRow } from '../components/PackageRow';
+import { progressOf } from '../components/package-total';
 import { Select } from '../components/Select';
 import { SpeedTotal, useSpeedSwitch } from '../components/SpeedTotal';
 import { StatCards } from '../components/StatCards';
@@ -354,6 +355,7 @@ export function DownloadsPage() {
                       pkg={row.original.pkg}
                       rowIndex={index + 2}
                       live={live.items}
+                      waiting={captchaLinks}
                       place={wholeQueue ? { first: row.original.pkg === packages[0], last: row.original.pkg === packages.at(-1) } : undefined}
                       open={row.getIsExpanded()}
                       onToggle={() => row.original.kind === 'pkg' && setCollapsed(toggled(collapsed, row.original.pkg.id))}
