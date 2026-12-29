@@ -1,5 +1,5 @@
 //! A package as a whole, for programs that use the API (`GET /api/packages`): one status, its
-//! folder on disk, its speed and the time left. The UI shows the single downloads instead.
+//! folder on disk, its speed and the time left. The UI takes the status and adds up the rest live.
 
 use serde::Serialize;
 

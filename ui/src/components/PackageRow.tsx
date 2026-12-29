@@ -1,5 +1,5 @@
-import type { Download, Package } from '../api';
-import { bytes, clockIn, duration, percent } from '../format';
+import type { Package } from '../api';
+import { bytes, clockIn, duration, speed } from '../format';
 import { localize } from '../i18n';
 import { type LiveProgress, useLive } from '../live';
 import * as m from '../paraglide/messages';
@@ -8,17 +8,11 @@ import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconTrash } 
 import { Menu, type MenuItem } from './Menu';
 import { originLabel } from './origin';
 import { useProxyName } from './ProxyPicker';
-import { isActive } from './status';
+import { describePackage, packageTotal } from './package-total';
+import { isActive, toneColor } from './status';
 
 /** Name, hoster, size, progress, speed, ETA, status, actions: what a row across the table spans */
 export const COLUMNS = 8;
-
-export function progressOf(d: Download, live: Map<number, LiveProgress>) {
-  const l = live.get(d.id);
-  const done = l?.bytesDone ?? d.bytesDone;
-  const size = l?.size ?? d.size;
-  return { done, size, speed: l?.speed ?? 0 };
-}
 
 /** The moves in the queue that change something. */
 function queueMoves(place: { first: boolean; last: boolean } | undefined, move: (to: 'first' | 'up' | 'down') => void): MenuItem[] {
@@ -54,8 +48,8 @@ export function PackageRow({
   onAddLinks: () => void;
   onDelete: () => void;
 }) {
-  const total = pkg.downloads.reduce((n, d) => n + (progressOf(d, live).size ?? 0), 0);
-  const done = pkg.downloads.reduce((n, d) => n + (d.status === 'finished' ? (d.size ?? 0) : progressOf(d, live).done), 0);
+  const total = packageTotal(pkg, live);
+  const state = describePackage(pkg.status);
   const running = pkg.downloads.some((d) => isActive(d) || d.status === 'queued');
   const resumable = pkg.downloads.some((d) => d.status === 'paused' || d.status === 'failed');
   const extractPercent = useLive().extract.get(pkg.id);
@@ -65,6 +59,11 @@ export function PackageRow({
   // An archive can be extracted while the rest still loads; the package is not `running` then.
   const extracting = pkg.extract === 'running' || extractPercent !== undefined;
   const failed = pkg.extract === 'failed' && !extracting;
+  // Once every file is there the bar goes on with the extraction.
+  const bar =
+    extracting && pkg.status === 'extracting'
+      ? { pct: extractPercent ?? 0, label: m.pkg_beingExtracted({ name: pkg.name }) }
+      : { pct: total.pct, label: m.downloads_progressOf({ name: pkg.name }) };
   const extract = extracting
     ? extractPercent !== undefined
       ? m.pkg_extractingPct({ pct: extractPercent })
@@ -77,47 +76,62 @@ export function PackageRow({
   const n = pkg.downloads.length;
   return (
     <>
-      <div className="pkg-row" role="row" aria-rowindex={rowIndex}>
-        <div className="pkg-cell" role="cell" aria-colspan={COLUMNS}>
+      <div className="trow pkg-row" role="row" aria-rowindex={rowIndex}>
+        {/* A package has no hoster of its own: its name takes that column too. */}
+        <div className="col-name" role="cell" aria-colspan={2}>
           <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
             <IconChevron size={14} strokeWidth={2.5} open={open} />
           </button>
-          <IconFolder size={16} style={{ color: 'var(--accent)' }} />
-          <div className="name" title={pkg.name}>
-            {pkg.name}
-          </div>
-          <div className="meta">
-            {from && `${from} · `}
-            {m.common_files({ n })} · {bytes(total)} · {percent(done, total)} %{proxyName && ` · ${m.proxy_via({ name: proxyName })}`}
-            {eta !== null && (
-              <span title={m.pkg_etaTitle({ clock: clockIn(eta) })}>
-                {' '}
-                · {m.pkg_eta({ time: duration(eta) })}
-                <span className="sr-only"> ({m.pkg_etaTitle({ clock: clockIn(eta) })})</span>
-              </span>
-            )}
-            {extract && (
-              <span style={{ color: failed ? 'var(--err)' : undefined }} title={failed ? (localize(pkg.extractError) ?? undefined) : undefined}>
-                {' '}
-                · {extract}
-              </span>
-            )}
-          </div>
-          <div className="grow" />
-          {pkg.extract === 'running' && (
-            <div
-              className="extract-bar"
-              role="progressbar"
-              aria-label={m.pkg_beingExtracted({ name: pkg.name })}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={extractPercent ?? 0}
-            >
-              <div className="bar">
-                <div style={{ width: `${extractPercent ?? 0}%`, background: 'var(--accent)' }} />
-              </div>
+          <IconFolder size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <div className="title">
+            <div className="name" title={pkg.name}>
+              {pkg.name}
             </div>
-          )}
+            <div className="meta">
+              {from && `${from} · `}
+              {m.common_files({ n })}
+              {/* On a narrow window, where the columns for size and time left give way */}
+              <span className="narrow">
+                {total.size !== null && ` · ${bytes(total.size)}`}
+                {eta !== null && ` · ${m.pkg_eta({ time: duration(eta) })}`}
+              </span>
+              {proxyName && ` · ${m.proxy_via({ name: proxyName })}`}
+              {extract && pkg.status !== 'extracting' && (
+                <span style={{ color: failed ? 'var(--err)' : undefined }} title={failed ? (localize(pkg.extractError) ?? undefined) : undefined}>
+                  {' '}
+                  · {extract}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="col-size" role="cell">
+          <span className="cell-mono">{bytes(total.size)}</span>
+        </div>
+        <div className="col-progress" role="cell">
+          <div className="progress" role="progressbar" aria-valuenow={bar.pct} aria-valuemin={0} aria-valuemax={100} aria-label={bar.label}>
+            <div className="bar">
+              <div style={{ width: `${bar.pct}%`, background: toneColor[state.tone].bar }} />
+            </div>
+            <span className="pct">{bar.pct} %</span>
+          </div>
+        </div>
+        <div className="col-speed" role="cell">
+          <span className="cell-mono strong">{speed(total.speed)}</span>
+        </div>
+        <div className="col-eta" role="cell">
+          <span className="cell-mono" title={eta === null ? undefined : m.pkg_etaTitle({ clock: clockIn(eta) })}>
+            {duration(eta)}
+            {eta !== null && <span className="sr-only"> ({m.pkg_etaTitle({ clock: clockIn(eta) })})</span>}
+          </span>
+        </div>
+        <div className="col-status" role="cell">
+          <div className="status" style={{ color: toneColor[state.tone].color }} title={state.label}>
+            <span className="dot" style={{ background: toneColor[state.tone].color }} />
+            <span>{state.label}</span>
+          </div>
+        </div>
+        <div className="col-actions" role="cell">
           {/* Same group and spacing as a file row's actions, so pause/play and delete line up. */}
           <div className="actions">
             <button

@@ -56,6 +56,7 @@
   "status_free": "Lädt ohne Premium · {reason}",
   "status_resolving": "Verbinde …",
   "status_paused": "Pausiert",
+  "status_extracting": "Wird entpackt",
   "status_crawling": "Ordner wird gelesen …",
   "status_captcha": "Wartet auf Captcha",
   "status_password": "Wartet auf Passwort",
