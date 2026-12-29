@@ -21,7 +21,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'fileq',
     name: 'FileQ',
-    version: 6,
+    version: 7,
     domains: ['fileq.net'],
     fileIdLength: 12,
     accountRequired: false,

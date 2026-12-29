@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PluginError } from './index';
 import { fakeCtx } from './testing';
 import { createXfsPlugin, parseDate } from './xfs';
 
@@ -164,6 +165,21 @@ describe('XFS premium last resort checks', () => {
       { id: 1, user: 'bob', secret: 'xfss=SESSION' },
     );
     await expect(plugin.resolve(LINK, ctx)).rejects.toThrow('custom quota error');
+  });
+
+  it('keeps "premium only" an account error when checkErrors makes it final for free downloads', async () => {
+    const plugin = createXfsPlugin({
+      id: 'x',
+      name: 'X',
+      version: 1,
+      domains: ['x.example'],
+      checkErrors(html) {
+        if (/This file is available for Premium/i.test(html)) throw new PluginError('fatal', 'premium only');
+      },
+    });
+    const body = '<a href="/?op=logout">Logout</a><p>This file is available for Premium Users only</p>';
+    const ctx = fakeCtx({ [`GET ${LINK}`]: { body } }, { id: 1, user: 'bob', secret: 'xfss=SESSION' });
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'account' });
   });
 
   it('matches daily download limit and nested alert-danger errors in lastResort', async () => {

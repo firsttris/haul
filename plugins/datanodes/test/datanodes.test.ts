@@ -68,6 +68,18 @@ describe('datanodes', () => {
     await expect(plugin.resolve(LINK, limited('Buy premium'))).rejects.toMatchObject({ haulKind: 'fatal' });
   });
 
+  it('does not call a file premium only for a premium account', async () => {
+    const page = (text: string) =>
+      fakeCtx(
+        { 'GET https://datanodes.to/abcdefghijkl': { body: `<a href="/?op=logout">Logout</a><a href="/premium">Premium</a><div>${text}</div>` } },
+        { id: 1, user: 'bob', secret: 'xfss=SESSION' },
+      );
+    // Every page has the premium link: without a form the download is tried again.
+    await expect(plugin.resolve(LINK, page('Please try again'))).rejects.toMatchObject({ haulKind: 'temporary' });
+    // The limit of the account, not one of the hoster that holds every download.
+    await expect(plugin.resolve(LINK, page('You have reached the download-limit: 50 GB'))).rejects.toMatchObject({ haulKind: 'account' });
+  });
+
   it('sends a countdown longer than a plugin call back to the queue', async () => {
     const ctx = fakeCtx({
       'GET https://datanodes.to/abcdefghijkl': { body: PAGE1 },

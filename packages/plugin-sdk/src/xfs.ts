@@ -80,8 +80,9 @@ export interface XfsConfig {
   free?: boolean;
   /** Connections per file for free downloads (JD: getMaxChunks without account; default 1). */
   freeMaxConnections?: number;
-  /** Site-specific errors on the way (JD: a plugin's own checkErrors); throw to stop. */
-  checkErrors?: (html: string, res: HttpResponse) => void;
+  /** Site-specific errors on the way (JD: a plugin's own checkErrors); throw to stop.
+   * `premium`: the page came with a premium account and no download form. */
+  checkErrors?: (html: string, res: HttpResponse, premium: boolean) => void;
   /** Headers for every request to the site, e.g. a Referer against simple hotlink protection. */
   headers?: Record<string, string>;
   /** Where a site's free pages differ from the XFS default (JD: overridden find* methods). */
@@ -445,13 +446,15 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
    * site's own error box, quoted so the user sees what the hoster said. */
   function lastResort(res: HttpResponse, steps: string[], redirects: string[]): never {
     const html = visible(res.body);
-    // JD handlePremium runs checkErrors before checkErrorsLastResort.
-    cfg.checkErrors?.(html, res);
     const limit =
       match(html, />\s*(You have reached the maximum limit \d+ files in \d+ hours)/i) ??
       match(html, /((?:You have reached (?:the download[- ]limit|your daily download limit)|You have to wait)[^<>]+)/i);
+    const premiumOnly = /premium only|only premium|available for Premium Users only|upgrade your account/i.test(html);
+    // JD handlePremium runs checkErrors before checkErrorsLastResort. "Premium only" is left out:
+    // plugins make it final for free downloads, here the account has to be checked again.
+    if (limit || !premiumOnly) cfg.checkErrors?.(html, res, true);
     if (limit) throw new AccountError(`${cfg.name}: ${limit}`);
-    if (/premium only|only premium|available for Premium Users only|upgrade your account/i.test(html)) {
+    if (premiumOnly) {
       throw new AccountError({
         de: `${cfg.name}: Account ist nicht Premium`,
         en: `${cfg.name}: the account is not premium`,
@@ -625,7 +628,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
   /** JD's checkErrors for free downloads: limits with their wait, premium-only, site states. */
   function freeErrors(res: HttpResponse) {
     const html = visible(res.body);
-    cfg.checkErrors?.(html, res);
+    cfg.checkErrors?.(html, res, false);
     const n = cfg.name;
     if (/>\s*Wrong password/i.test(html)) {
       throw new PluginError('fatal', { de: `${n}: falsches Datei-Passwort`, en: `${n}: wrong file password` });
