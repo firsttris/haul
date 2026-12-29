@@ -250,3 +250,122 @@ async fn waiting_for_traffic_uses_up_no_attempts() {
     e.shutdown().await;
     assert_eq!(log.last().unwrap().0, status::QUEUED, "{log:#?}");
 }
+
+const OUT: &str = r#"const e = new Error("daily limit"); e.haulKind = "account"; throw e;"#;
+
+/// The first account runs dry during a download: the second one with traffic takes the link.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_account_with_traffic_takes_over() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let base = file_server(seen.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = setup(
+        dir.path(),
+        &base,
+        &format!(r#"if (acc && acc.user === "dry") {{ {OUT} }}"#),
+        r#"return { valid: true, premium: true, trafficLeft: user === "dry" ? 0 : 500 };"#,
+    )
+    .await;
+    let dry = add_account(&e, "h", "dry").await;
+    let full = add_account(&e, "h", "full").await;
+    checked(&e, dry, true, Some(1000), 0).await;
+    checked(&e, full, true, Some(500), 0).await;
+    let id = add(&e, "https://h.test/f/1").await;
+    // A retry comes after ten seconds.
+    tokio::time::sleep(Duration::from_secs(14)).await;
+    let d = db::get_download(&e.db, id).await.unwrap().unwrap();
+    e.shutdown().await;
+    let wait = d.retry_at.map(|t| (t - now_ms()) / 60_000);
+    assert_eq!(
+        d.status,
+        status::FINISHED,
+        "waits {wait:?} min: {:?}",
+        d.error
+    );
+    assert_eq!(*seen.lock().unwrap(), ["h-full"]);
+}
+
+/// The same when the dry account's 0 is over 30 minutes old and the second one has no limit.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unlimited_account_is_reached_past_an_exhausted_one() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let base = file_server(seen.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = setup(
+        dir.path(),
+        &base,
+        &format!(r#"if (acc && acc.user === "dry") {{ {OUT} }}"#),
+        r#"return { valid: true, premium: true, trafficLeft: user === "dry" ? 0 : undefined };"#,
+    )
+    .await;
+    let dry = add_account(&e, "h", "dry").await;
+    let full = add_account(&e, "h", "unlimited").await;
+    checked(&e, full, true, None, 0).await;
+    checked(&e, dry, true, Some(0), 31 * 60 * 1000).await;
+    let id = add(&e, "https://h.test/f/1").await;
+    // A retry comes after ten seconds.
+    tokio::time::sleep(Duration::from_secs(14)).await;
+    let d = db::get_download(&e.db, id).await.unwrap().unwrap();
+    e.shutdown().await;
+    let wait = d.retry_at.map(|t| (t - now_ms()) / 60_000);
+    assert_eq!(
+        d.status,
+        status::FINISHED,
+        "waits {wait:?} min: {:?}",
+        d.error
+    );
+    assert_eq!(*seen.lock().unwrap(), ["h-unlimited"]);
+}
+
+/// Yesterday's 0 is not made fresh by a check that could not tell.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_check_does_not_renew_an_old_zero() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let base = file_server(seen.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = setup(
+        dir.path(),
+        &base,
+        "",
+        r#"await ctx.captcha.solve({ kind: "turnstile", siteKey: "KEY", pageUrl: "https://h.test/login.html" });"#,
+    )
+    .await;
+    let mut s = e.settings();
+    s.disable_free_downloads = true;
+    e.update_settings(s).await.unwrap();
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts(plugin_id, user, secret, created_at) VALUES('h', 'me', ?, 0) RETURNING id",
+    )
+    .bind(e.secrets.encrypt("pw").unwrap())
+    .fetch_one(&e.db)
+    .await
+    .unwrap();
+    checked(&e, id, true, Some(0), DAY).await;
+    download(&e, "https://h.test/f/1", status::FINISHED).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let next = add(&e, "https://h.test/f/2").await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let d = db::get_download(&e.db, next).await.unwrap().unwrap();
+    e.shutdown().await;
+    assert_eq!((d.status.as_str(), d.error), (status::FINISHED, None));
+}
+
+/// The guest try of an exhausted account fails for good ("premium only"): the account still
+/// covers the file and has traffic again tomorrow.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_premium_only_file_waits_for_the_traffic() {
+    let base = file_server(Arc::default()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (e, _) = setup(
+        dir.path(),
+        &base,
+        r#"const e = new Error("premium only"); e.haulKind = "fatal"; throw e;"#,
+        "return { valid: true, premium: true, trafficLeft: 0 };",
+    )
+    .await;
+    add_account(&e, "h", "premium").await;
+    let id = add(&e, "https://h.test/f/1").await;
+    let d = until_error(&e, id).await;
+    e.shutdown().await;
+    assert_eq!(d.status, status::QUEUED, "{:?}", d.error);
+}

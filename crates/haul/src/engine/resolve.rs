@@ -181,7 +181,9 @@ async fn paid(
     if let Some((p, acc)) = premium.filter(|_| out_of_traffic.is_some() && job.free_fallback) {
         match own_account(engine, p, d, url, acc, proxy, job, cancel).await? {
             Ok(outcome) => return Ok(outcome),
-            Err(f) => refused = Some(f),
+            // Its own wait counts; any other failure leaves the wait for the traffic.
+            Err(f @ (Failure::Wait(..) | Failure::HosterWait(..))) => refused = Some(f),
+            Err(_) => {}
         }
     }
     if let Some(f) = refused {
@@ -246,10 +248,10 @@ async fn own_account(
     let message = crate::i18n::plain(&e.message);
     tracing::info!(id = d.id, hoster = %p.id, "account failed: {message}");
     if e.kind == ErrorKind::Account {
-        // `call` checked it again: without traffic left the link waits, which costs no attempt.
-        let now = crate::db::get_account(&engine.db, acc.id).await?;
-        let checked = now.map(|a| AccountCreds::from_account(&a, String::new()));
-        if let Some(until) = checked.as_ref().and_then(no_traffic_until) {
+        // `call` checked it again. When no other account has traffic either, the link waits,
+        // which costs no attempt; else the retry takes the other one.
+        let next = engine.pick_account(&p.id, proxy).await?;
+        if let Some(until) = next.as_ref().and_then(no_traffic_until) {
             return Ok(Err(wait_for_pause(until, e.message)));
         }
     }

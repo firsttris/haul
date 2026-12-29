@@ -229,8 +229,9 @@ impl Engine {
                     }
                     None => ("error", Some(e.message)),
                 };
-                let known = (acc.premium, acc.traffic_left, acc.valid_until);
-                (status, known.0, known.1, known.2, error)
+                // Except an old 0: with the new `checked_at` it would count as just read.
+                let traffic = acc.traffic_left.filter(|&t| t > 0);
+                (status, acc.premium, traffic, acc.valid_until, error)
             }
         };
         sqlx::query(
