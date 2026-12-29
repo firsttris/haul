@@ -22,7 +22,7 @@ const randomUpTo = (max: number) => String(Math.floor(Math.random() * max) + 1);
 const base = createXfsPlugin({
   id: 'mdiaload',
   name: 'MdiaLoad',
-  version: 3,
+  version: 4,
   domains: ['down.mdiaload.com'],
   accountRequired: false,
   free: true,

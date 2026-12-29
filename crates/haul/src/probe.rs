@@ -550,6 +550,8 @@ impl Probe<'_> {
             user: a.user.clone(),
             secret: a.secret.clone(),
             premium: None,
+            traffic_left: None,
+            checked_at: None,
         });
         let password = crate::captcha::Password::new(case.password.clone());
         let job = Job {
@@ -561,7 +563,7 @@ impl Probe<'_> {
 
         if let (Some(acc), true) = (&account, plugin.has_check_account) {
             let t = Instant::now();
-            let r = self.plugins.check_account(plugin, acc).await;
+            let r = self.plugins.check_account(plugin, acc, true).await;
             let info = self.call("account", plugin, "", t, r).await?;
             if !info.valid {
                 let why = info

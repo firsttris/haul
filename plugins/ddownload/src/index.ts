@@ -9,14 +9,14 @@
  * plus pyLoad's DdownloadCom plugins. JD sends the User-Agent "JDownloader2" to ddownload
  * (requested by their admin) and gets no login captcha; see HAUL_USER_AGENT.
  */
-import { definePlugin, parseSize } from '@haul/plugin-sdk';
+import { AccountError, definePlugin, match, parseSize } from '@haul/plugin-sdk';
 import { createXfsPlugin } from '@haul/plugin-sdk/xfs';
 
 export default definePlugin(
   createXfsPlugin({
     id: 'ddownload',
     name: 'ddownload',
-    version: 18,
+    version: 20,
     domains: ['ddownload.com', 'ddl.to', 'ddl.ch'],
     fileIdLength: 12,
     apiBase: 'https://api-v2.ddownload.com/api',
@@ -41,8 +41,12 @@ export default definePlugin(
       /\[<font[^>]*>(\d+[^<>"]+)<\/font>\]/i,
       /class=["'][^"']*\bfilesize["'][^>]*>\s*([^<]+?)\s*</i,
     ],
-    premiumPattern: /ma-ultimate-pill[^>]*>\s*Ultimate\s*</i,
-    validUntilPatterns: [/>\s*Active until\s+([^<]+?)\s*</i],
+    premiumPattern: /ma-(?:ultimate|ultra)-pill[^>]*>\s*(?:Ultimate|Ultra)\s*</i,
+    validUntilPatterns: [
+      // pyLoad DdownloadCom: date may be wrapped in inline tags (e.g. <strong>4 February 2028</strong>).
+      /Active until:?(?:\s|&nbsp;)*(?:<[^>]+>(?:\s|&nbsp;)*)*(\d{1,2}\.?\s+[A-Za-z]+\.?,?\s+\d{4}|\d{4}-\d{2}-\d{2})/i,
+      /Active until:?(?:\s|&nbsp;)*(?:<[^>]+>(?:\s|&nbsp;)*)*([^<]+)/i,
+    ],
     trafficLeft: (html) => {
       // JD 2026-03: <div data-traffic="187000"> in MB (decimal); can be negative.
       const data = /data-traffic=["'](-?\d+)["']/i.exec(html);
@@ -53,6 +57,16 @@ export default definePlugin(
       // Older layout: <span>Traffic available</span><div class="price"><sup>GB</sup>187</div>
       const old = /<span>Traffic available<\/span>\s*<div class="price"><sup>([^<>]+)<\/sup>(-?\d+)<\/div>/i.exec(html);
       return old ? Math.max(0, parseSize(`${old[2]} ${old[1]}`) ?? 0) : undefined;
+    },
+    checkErrors(html) {
+      // 2026 layout: <div class="alert alert-danger"><div class="alert-message">You have reached your daily download limit of 200 GB.</div>
+      const dailyLimit = match(html, /(You have reached (?:your|the) daily download limit[^<>]*)/i);
+      if (dailyLimit) {
+        throw new AccountError({
+          de: `ddownload: tägliches Download-Limit erreicht (${dailyLimit})`,
+          en: `ddownload: ${dailyLimit}`,
+        });
+      }
     },
   }),
 );

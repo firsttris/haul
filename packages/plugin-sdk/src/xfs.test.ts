@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PluginError } from './index';
 import { fakeCtx } from './testing';
 import { createXfsPlugin, parseDate } from './xfs';
 
@@ -127,5 +128,93 @@ describe('XFS pages that are no answer', () => {
   it('does not call a short link dead because of too many requests', async () => {
     const link = 'https://x.example/d/abcd';
     await expect(plugin.check!(link, fakeCtx({ [`GET ${link}`]: { status: 429 } }))).rejects.toMatchObject({ haulKind: 'temporary', haulScope: 'hoster' });
+  });
+});
+
+describe('XFS web account parsing', () => {
+  const plugin = createXfsPlugin({ id: 'x', name: 'X', version: 1, domains: ['x.example'] });
+
+  it('reads tag-wrapped Active until dates and ignores commented-out ones', async () => {
+    const premium = `<a href="/?op=logout">Logout</a><div>Active until <strong>18 August 2099</strong></div>`;
+    const pCtx = fakeCtx({ 'GET https://x.example/?op=my_account': { body: premium } }, { id: 1, user: 'bob', secret: 'pw' });
+    expect(await plugin.checkAccount!(pCtx)).toMatchObject({ valid: true, premium: true, validUntil: Date.UTC(2099, 7, 18) });
+
+    const free = `<a href="/?op=logout">Logout</a><!-- Active until 18 August 2099 -->`;
+    const fCtx = fakeCtx({ 'GET https://x.example/?op=my_account': { body: free } }, { id: 1, user: 'bob', secret: 'pw' });
+    expect(await plugin.checkAccount!(fCtx)).toMatchObject({ valid: true, premium: undefined, validUntil: undefined });
+  });
+});
+
+describe('XFS premium last resort checks', () => {
+  const LINK = 'https://x.example/abcdefghijkl';
+
+  it('runs checkErrors on the premium path when no download form is present', async () => {
+    const plugin = createXfsPlugin({
+      id: 'x',
+      name: 'X',
+      version: 1,
+      domains: ['x.example'],
+      checkErrors(html) {
+        if (/custom quota exhausted/i.test(html)) {
+          throw new Error('custom quota error');
+        }
+      },
+    });
+    const ctx = fakeCtx(
+      { [`GET ${LINK}`]: { body: '<a href="/?op=logout">Logout</a><p>Custom quota exhausted</p>' } },
+      { id: 1, user: 'bob', secret: 'xfss=SESSION' },
+    );
+    await expect(plugin.resolve(LINK, ctx)).rejects.toThrow('custom quota error');
+  });
+
+  it('quotes no text from outside an empty error box', async () => {
+    const plugin = createXfsPlugin({ id: 'x', name: 'X', version: 1, domains: ['x.example'] });
+    const body = '<a href="/?op=logout">Logout</a><div class="alert alert-danger" style="display:none"></div><h1>Holiday.rar</h1>';
+    const ctx = fakeCtx({ [`GET ${LINK}`]: { body } }, { id: 1, user: 'bob', secret: 'xfss=SESSION' });
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ message: expect.not.stringContaining('Holiday.rar') });
+  });
+
+  it('keeps "premium only" an account error when checkErrors makes it final for free downloads', async () => {
+    const plugin = createXfsPlugin({
+      id: 'x',
+      name: 'X',
+      version: 1,
+      domains: ['x.example'],
+      checkErrors(html) {
+        if (/This file is available for Premium/i.test(html)) throw new PluginError('fatal', 'premium only');
+      },
+    });
+    const body = '<a href="/?op=logout">Logout</a><p>This file is available for Premium Users only</p>';
+    const ctx = fakeCtx({ [`GET ${LINK}`]: { body } }, { id: 1, user: 'bob', secret: 'xfss=SESSION' });
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ haulKind: 'account' });
+  });
+
+  it('matches daily download limit and nested alert-danger errors in lastResort', async () => {
+    const plugin = createXfsPlugin({ id: 'x', name: 'X', version: 1, domains: ['x.example'] });
+    const limitCtx = fakeCtx(
+      {
+        [`GET ${LINK}`]: {
+          body: '<a href="/?op=my_account">Account</a><div class="alert alert-danger"><div class="alert-message">You have reached your daily download limit of 200 GB.</div></div>',
+        },
+      },
+      { id: 1, user: 'bob', secret: 'xfss=SESSION' },
+    );
+    await expect(plugin.resolve(LINK, limitCtx)).rejects.toMatchObject({
+      haulKind: 'account',
+      message: 'X: You have reached your daily download limit of 200 GB.',
+    });
+
+    const nestedCtx = fakeCtx(
+      {
+        [`GET ${LINK}`]: {
+          body: '<a href="/?op=my_account">Account</a><div class="alert alert-danger"><div class="alert-message">Temporary block</div></div>',
+        },
+      },
+      { id: 1, user: 'bob', secret: 'xfss=SESSION' },
+    );
+    await expect(plugin.resolve(LINK, nestedCtx)).rejects.toMatchObject({
+      haulKind: 'temporary',
+      message: expect.stringContaining('Temporary block'),
+    });
   });
 });

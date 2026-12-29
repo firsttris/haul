@@ -12,7 +12,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'rapidrar',
     name: 'RapidRAR',
-    version: 2,
+    version: 3,
     domains: ['rapidrar.com', 'rapidrar.cloud'],
     accountRequired: false,
     free: true,

@@ -1,5 +1,7 @@
 //! Accounts for the plugins: picking one, its session, checking it.
 
+use std::sync::Arc;
+
 use anyhow::Result;
 
 use super::{multihoster, Engine};
@@ -9,23 +11,85 @@ use crate::plugins::{AccountCreds, ErrorKind, PluginError};
 use crate::proxy::ProxyProfile;
 use crate::util::now_ms;
 
+/// Multihoster host lists and accounts without a finite traffic quota are rechecked every 12h.
+pub(super) const REFRESH_MS: i64 = 12 * 3600 * 1000;
+/// Accounts with a finite traffic quota are rechecked every 30m (matching pyLoad's LOGIN_TIMEOUT).
+pub(super) const TRAFFIC_REFRESH_MS: i64 = 30 * 60 * 1000;
+
+pub(super) fn refresh_interval(traffic_left: Option<i64>) -> i64 {
+    if traffic_left.is_some() {
+        TRAFFIC_REFRESH_MS
+    } else {
+        REFRESH_MS
+    }
+}
+
 impl Engine {
+    /// The account for a link of the plugin's hoster: free accounts last, before them the ones
+    /// known to be out of traffic (a 0 from an old check says nothing any more).
     pub async fn pick_account(
-        &self,
+        self: &Arc<Self>,
         plugin_id: &str,
         proxy: Option<&ProxyProfile>,
     ) -> Result<Option<AccountCreds>> {
+        let now = now_ms();
         let acc: Option<db::Account> = sqlx::query_as(
             "SELECT * FROM accounts WHERE plugin_id = ? AND enabled = 1 AND status != 'invalid'
-             ORDER BY traffic_left IS NULL, traffic_left DESC, id LIMIT 1",
+             ORDER BY premium IS NOT NULL AND premium = 0,
+                      traffic_left IS NOT NULL AND traffic_left <= 0
+                        AND checked_at IS NOT NULL AND checked_at > ?,
+                      traffic_left IS NULL,
+                      traffic_left DESC,
+                      id
+             LIMIT 1",
         )
         .bind(plugin_id)
+        .bind(now - TRAFFIC_REFRESH_MS)
         .fetch_optional(&self.db)
         .await?;
-        match acc {
-            Some(a) => Ok(Some(self.account_creds(&a, proxy).await?)),
-            None => Ok(None),
+        let Some(a) = acc else {
+            return Ok(None);
+        };
+        let plugin = self.plugins.get(plugin_id);
+        if a.checked_at.is_some() && plugin.is_some_and(|p| p.has_check_account) {
+            // Only the one that is used: the others say nothing about this link.
+            self.refresh_if_stale(&a, now);
         }
+        Ok(Some(self.account_creds(&a, proxy).await?))
+    }
+
+    /// Rechecks an account in the background when its cached state is stale: every 30 minutes
+    /// for accounts with finite `traffic_left`, and every 12 hours otherwise (e.g. multihoster
+    /// host lists, matching pyLoad).
+    pub(super) fn refresh_if_stale(self: &Arc<Self>, a: &db::Account, now: i64) {
+        let interval = refresh_interval(a.traffic_left);
+        let stale = a.checked_at.is_none_or(|t| now - t > interval);
+        if !stale || a.status == "checking" {
+            return;
+        }
+        let (this, before) = (self.clone(), a.clone());
+        let id = a.id;
+        tokio::spawn(async move {
+            // Downloads that start together all see the stale account: the first one to mark
+            // it `checking` checks it, the others leave it.
+            let claimed = sqlx::query(
+                "UPDATE accounts SET status = 'checking' WHERE id = ? AND status != 'checking'
+                 AND (checked_at IS NULL OR checked_at < ?)",
+            )
+            .bind(id)
+            .bind(now - interval)
+            .execute(&this.db)
+            .await
+            .map(|r| r.rows_affected() == 1);
+            let result = match claimed {
+                Ok(true) => this.run_check(id, Some(&before)).await,
+                Ok(false) => Ok(()),
+                Err(e) => Err(e.into()),
+            };
+            if let Err(e) = result {
+                tracing::warn!(account = id, "account check: {e:#}");
+            }
+        });
     }
 
     /// Decrypts an account for a plugin call and brings back its saved session, so a login
@@ -104,6 +168,12 @@ impl Engine {
 
     /// Logs in with an account through its plugin and stores what the hoster says about it.
     pub async fn check_account(&self, id: i64) -> Result<()> {
+        self.run_check(id, None).await
+    }
+
+    /// `background`: the account as it was before a check nobody asked for. That one asks no
+    /// person for a captcha, and when it cannot tell, the account stays as it was.
+    async fn run_check(&self, id: i64, background: Option<&db::Account>) -> Result<()> {
         let db = &self.db;
         let Some(acc) = db::get_account(db, id).await? else {
             return Ok(());
@@ -123,7 +193,8 @@ impl Engine {
             .await?;
         self.events.changed(Topic::Accounts);
         let creds = self.account_creds(&acc, None).await?;
-        let result = self.plugins.check_account(&plugin, &creds).await;
+        let ask = background.is_none();
+        let result = self.plugins.check_account(&plugin, &creds, ask).await;
         self.save_session(&plugin.id, acc.id, None).await;
         // A multihoster's list of hosters, kept as it was when the check says nothing about it.
         let hosts = match &result {
@@ -149,7 +220,19 @@ impl Engine {
             Err(e) if e.kind == ErrorKind::Account => {
                 ("invalid", None, None, None, Some(e.message))
             }
-            Err(e) => ("error", None, None, None, Some(e.message)),
+            // What is known stays: an outage does not make a free account "unknown".
+            Err(e) => {
+                let (status, error) = match background {
+                    Some(before) => {
+                        tracing::info!(account = id, "background check: {}", e.message);
+                        (before.status.as_str(), before.error.clone())
+                    }
+                    None => ("error", Some(e.message)),
+                };
+                // Except an old 0: with the new `checked_at` it would count as just read.
+                let traffic = acc.traffic_left.filter(|&t| t > 0);
+                (status, acc.premium, traffic, acc.valid_until, error)
+            }
         };
         sqlx::query(
             "UPDATE accounts SET status = ?, premium = ?, traffic_left = ?, valid_until = ?, error = ?, checked_at = ?,
@@ -171,3 +254,7 @@ impl Engine {
 
     // ---- operations used by the API ------------------------------------------------
 }
+
+#[cfg(test)]
+#[path = "accounts_tests.rs"]
+mod tests;

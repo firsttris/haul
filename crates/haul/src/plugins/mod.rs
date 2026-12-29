@@ -265,6 +265,12 @@ pub struct AccountCreds {
     /// What the last check said; not for the plugin.
     #[serde(skip)]
     pub premium: Option<bool>,
+    /// Remaining traffic in bytes from the last check, if known.
+    #[serde(skip)]
+    pub traffic_left: Option<i64>,
+    /// Timestamp (ms) of the last check.
+    #[serde(skip)]
+    pub checked_at: Option<i64>,
 }
 
 impl AccountCreds {
@@ -274,6 +280,8 @@ impl AccountCreds {
             user: a.user.clone(),
             secret,
             premium: a.premium,
+            traffic_left: a.traffic_left,
+            checked_at: a.checked_at,
         }
     }
 }
@@ -643,6 +651,22 @@ impl PluginManager {
         proxy: Option<&ProxyProfile>,
         job: Option<&Job<'_>>,
     ) -> std::result::Result<T, PluginError> {
+        self.call_with(plugin, method, args, account, proxy, job, true)
+            .await
+    }
+
+    /// `ask`: whether the call may ask a person or the solving service for a captcha.
+    #[expect(clippy::too_many_arguments, reason = "the call and what it runs with")]
+    async fn call_with<T: serde::de::DeserializeOwned>(
+        &self,
+        plugin: &Plugin,
+        method: &str,
+        args: serde_json::Value,
+        account: Option<&AccountCreds>,
+        proxy: Option<&ProxyProfile>,
+        job: Option<&Job<'_>>,
+        ask: bool,
+    ) -> std::result::Result<T, PluginError> {
         let env = serde_json::json!({
             "pluginId": plugin.id,
             "account": account,
@@ -662,7 +686,8 @@ impl PluginManager {
             Some(turns) => Some(turns.take(slot).await),
             None => None,
         };
-        let asker = self.captchas.get().map(|c| crate::captcha::Asker {
+        let captchas = self.captchas.get().filter(|_| ask);
+        let asker = captchas.map(|c| crate::captcha::Asker {
             captchas: c.clone(),
             plugin_id: plugin.id.clone(),
             plugin_name: plugin.name.clone(),
@@ -783,14 +808,16 @@ impl PluginManager {
         &self,
         plugin: &Plugin,
         account: &AccountCreds,
+        ask: bool,
     ) -> std::result::Result<AccountInfo, PluginError> {
-        self.call(
+        self.call_with(
             plugin,
             "checkAccount",
             serde_json::json!([]),
             Some(account),
             None,
             None,
+            ask,
         )
         .await
     }
@@ -1168,6 +1195,8 @@ mod cookie_login_tests {
             user: String::new(),
             secret: "COOKIES".into(),
             premium: None,
+            traffic_left: None,
+            checked_at: None,
         };
         let password = crate::captcha::Password::new(None);
         let job = Job {

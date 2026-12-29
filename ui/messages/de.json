@@ -668,6 +668,7 @@
   "server_download_networkError": "Netzwerkfehler: {error}",
   "server_download_afterAttempts": "(nach {attempts} Versuchen)",
   "server_download_noAccount": "Kein aktiver Account für {plugin}",
+  "server_download_noTraffic": "{plugin}: kein Traffic mehr auf dem Account",
   "server_download_webPage": "Server lieferte eine Webseite statt der Datei: {text}",
   "server_download_internalError": "interner Fehler: {error}",
   "server_download_incomplete": "unvollständig: {written} von {total} Bytes",

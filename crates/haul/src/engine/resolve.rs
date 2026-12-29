@@ -14,6 +14,8 @@
 
 mod link;
 mod multihosters;
+#[cfg(test)]
+mod out_of_traffic_tests;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -153,22 +155,21 @@ async fn paid(
         None => None,
     };
     // Unknown (never checked, or the plugin cannot tell) counts as premium, as before.
-    let own_premium = own.as_ref().filter(|a| a.premium != Some(false));
-    let mut own_error = None;
-    if let (Some(p), Some(acc)) = (&hoster, own_premium) {
-        match call(engine, p, d, url, Some(acc), proxy, job, cancel).await? {
-            Ok(r) => {
-                return Ok(Outcome::Route(Box::new(route(
-                    engine,
-                    p,
-                    Some(acc),
-                    proxy,
-                    r,
-                ))));
+    let premium = hoster
+        .as_ref()
+        .zip(own.as_ref().filter(|a| a.premium != Some(false)));
+    let out_of_traffic = premium.and_then(|(_, acc)| no_traffic_until(acc));
+    let mut refused = None;
+    if let Some((p, acc)) = premium {
+        if let Some(until) = out_of_traffic {
+            tracing::info!(id = d.id, hoster = %p.id, "skipping account with no traffic left");
+            let message = crate::msg!("server_download_noTraffic", plugin = p.name);
+            refused = Some(wait_for_pause(until, message));
+        } else {
+            match own_account(engine, p, d, url, acc, proxy, job, cancel).await? {
+                Ok(outcome) => return Ok(outcome),
+                Err(f) => refused = Some(f),
             }
-            // The hoster itself says the file is gone: no multihoster will find it.
-            Err(e) if e.kind == ErrorKind::Offline => return Ok(Outcome::Failed(e.into())),
-            Err(e) => own_error = Some(e),
         }
     }
     let missed =
@@ -176,8 +177,17 @@ async fn paid(
             Ok(route) => return Ok(Outcome::Route(Box::new(route))),
             Err(missed) => missed,
         };
-    if let Some(e) = own_error {
-        return Ok(Outcome::Refused(e.into()));
+    // The plugin may load as a guest instead (RapidGator): only it knows.
+    if let Some((p, acc)) = premium.filter(|_| out_of_traffic.is_some() && job.free_fallback) {
+        match own_account(engine, p, d, url, acc, proxy, job, cancel).await? {
+            Ok(outcome) => return Ok(outcome),
+            // Its own wait counts; any other failure leaves the wait for the traffic.
+            Err(f @ (Failure::Wait(..) | Failure::HosterWait(..))) => refused = Some(f),
+            Err(_) => {}
+        }
+    }
+    if let Some(f) = refused {
+        return Ok(Outcome::Refused(f));
     }
     Ok(match &hoster {
         Some(p) if p.account_required && own.is_none() => match missed.any() {
@@ -198,6 +208,55 @@ async fn paid(
             missed,
         }),
     })
+}
+
+/// When an account without traffic left is worth a try again; `None`: now.
+/// A free account has no traffic to wait for.
+fn no_traffic_until(acc: &AccountCreds) -> Option<i64> {
+    acc.traffic_left
+        .filter(|&t| t <= 0 && acc.premium != Some(false))
+        .and(acc.checked_at)
+        .map(|t| t + super::accounts::TRAFFIC_REFRESH_MS)
+        .filter(|&u| u > crate::util::now_ms())
+}
+
+/// Tries the hoster's own premium account; `Err`: why it does not take the link now.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the link, its hoster account and the try"
+)]
+async fn own_account(
+    engine: &Arc<Engine>,
+    p: &Plugin,
+    d: &Download,
+    url: &str,
+    acc: &AccountCreds,
+    proxy: Option<&ProxyProfile>,
+    job: &Job<'_>,
+    cancel: &CancellationToken,
+) -> Result<Result<Outcome, Failure>, Failure> {
+    let e = match call(engine, p, d, url, Some(acc), proxy, job, cancel).await? {
+        Ok(r) => {
+            let route = route(engine, p, Some(acc), proxy, r);
+            return Ok(Ok(Outcome::Route(Box::new(route))));
+        }
+        Err(e) => e,
+    };
+    // The hoster itself says the file is gone: no multihoster will find it.
+    if e.kind == ErrorKind::Offline {
+        return Ok(Ok(Outcome::Failed(e.into())));
+    }
+    let message = crate::i18n::plain(&e.message);
+    tracing::info!(id = d.id, hoster = %p.id, "account failed: {message}");
+    if e.kind == ErrorKind::Account {
+        // `call` checked it again. When no other account has traffic either, the link waits,
+        // which costs no attempt; else the retry takes the other one.
+        let next = engine.pick_account(&p.id, proxy).await?;
+        if let Some(until) = next.as_ref().and_then(no_traffic_until) {
+            return Ok(Err(wait_for_pause(until, e.message)));
+        }
+    }
+    Ok(Err(e.into()))
 }
 
 /// The free download or the direct URL of a link that has no paid route.

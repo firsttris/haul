@@ -35,7 +35,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'datanodes',
     name: 'Datanodes',
-    version: 13,
+    version: 14,
     domains: ['datanodes.to'],
     fileIdLength: 12,
     accountRequired: false,
@@ -53,7 +53,7 @@ export default definePlugin(
       /<h1[^>]*class=["'][^"']*file[^"']*["'][^>]*>([^<]+)</i,
       /<title>\s*Download\s+([^<]+?)\s*<\/title>/i,
     ],
-    checkErrors(html) {
+    checkErrors(html, _res, premium) {
       if (/Free downloads are only available through your web browser/i.test(html)) {
         throw new PluginError('fatal', {
           de: 'Datanodes: Free-Downloads nur im Browser („only available through your web browser“)',
@@ -66,6 +66,8 @@ export default definePlugin(
           en: 'Datanodes: “Not allowed from domain you’re coming from”',
         });
       }
+      // With a premium account neither fits: the premium link is on every page.
+      if (premium) return;
       // JD isPremiumOnly: a /premium link and no download form at all. Limit pages look the
       // same (the premium link is on every page), so they are told apart first: JD checks
       // premium-only after the limits.

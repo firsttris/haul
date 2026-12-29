@@ -80,8 +80,9 @@ export interface XfsConfig {
   free?: boolean;
   /** Connections per file for free downloads (JD: getMaxChunks without account; default 1). */
   freeMaxConnections?: number;
-  /** Site-specific errors on the way (JD: a plugin's own checkErrors); throw to stop. */
-  checkErrors?: (html: string, res: HttpResponse) => void;
+  /** Site-specific errors on the way (JD: a plugin's own checkErrors); throw to stop.
+   * `premium`: the page came with a premium account and no download form. */
+  checkErrors?: (html: string, res: HttpResponse, premium: boolean) => void;
   /** Headers for every request to the site, e.g. a Referer against simple hotlink protection. */
   headers?: Record<string, string>;
   /** Where a site's free pages differ from the XFS default (JD: overridden find* methods). */
@@ -227,7 +228,7 @@ function directPatterns(hosts: string[]): RegExp[] {
 const DEFAULT_VALID_UNTIL = [
   /Premium(?:[- ]Account)?\s*expires?:?\s*(?:<[^>]+>\s*)*([^<]+)/i,
   /Premium until:?\s*(?:<[^>]+>\s*)*([^<]+)/i,
-  />\s*Active until\s+([^<]+?)\s*</i,
+  /Active until:?(?:\s|&nbsp;)*(?:<[^>]+>(?:\s|&nbsp;)*)*([^<]+)/i,
 ];
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -447,15 +448,19 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     const html = visible(res.body);
     const limit =
       match(html, />\s*(You have reached the maximum limit \d+ files in \d+ hours)/i) ??
-      match(html, /((?:You have reached the download[- ]limit|You have to wait)[^<>]+)/i);
+      match(html, /((?:You have reached (?:the download[- ]limit|your daily download limit)|You have to wait)[^<>]+)/i);
+    const premiumOnly = /premium only|only premium|available for Premium Users only|upgrade your account/i.test(html);
+    // JD handlePremium runs checkErrors before checkErrorsLastResort. "Premium only" is left out:
+    // plugins make it final for free downloads, here the account has to be checked again.
+    if (limit || !premiumOnly) cfg.checkErrors?.(html, res, true);
     if (limit) throw new AccountError(`${cfg.name}: ${limit}`);
-    if (/premium only|only premium|available for Premium Users only|upgrade your account/i.test(html)) {
+    if (premiumOnly) {
       throw new AccountError({
         de: `${cfg.name}: Account ist nicht Premium`,
         en: `${cfg.name}: the account is not premium`,
       });
     }
-    const siteError = match(html, /class=["'][^"']*(?:\berr\b|alert-danger)[^"']*["'][^>]*>\s*([^<]{3,})</i);
+    const siteError = match(html, /class=["'][^"']*(?:\berr\b|alert-danger)[^"']*["'][^>]*>\s*(?:<[^/][^>]*>\s*)*([^<]{3,})</i);
     const path = steps.join(' → ');
     const hops = redirects.map(pagePath).join(' → ');
     throw new TemporaryError({
@@ -586,17 +591,18 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
   }
 
   function accountInfo(html: string): AccountInfo {
-    const validUntil = parseDate(match(html, ...(cfg.validUntilPatterns ?? DEFAULT_VALID_UNTIL)));
+    const vis = visible(html);
+    const validUntil = parseDate(match(vis, ...(cfg.validUntilPatterns ?? DEFAULT_VALID_UNTIL)));
     let trafficLeft: number | undefined;
     if (cfg.trafficLeft) {
       trafficLeft = cfg.trafficLeft(html);
     } else {
-      const t = match(html, /Traffic available(?: today)?:?\s*(?:<[^>]+>\s*)*([^<]+)/i);
+      const t = match(vis, /Traffic available(?: today)?:?\s*(?:<[^>]+>\s*)*([^<]+)/i);
       trafficLeft = t && !/unlimited/i.test(t) ? parseSize(t) : undefined;
     }
     // A future expiry date is proof enough; the badge pattern breaks with every redesign.
     const byDate = validUntil !== undefined ? validUntil > Date.now() : undefined;
-    const premium = cfg.premiumPattern ? cfg.premiumPattern.test(html) || byDate === true : byDate;
+    const premium = cfg.premiumPattern ? cfg.premiumPattern.test(vis) || byDate === true : byDate;
     return {
       valid: true,
       premium,
@@ -622,7 +628,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
   /** JD's checkErrors for free downloads: limits with their wait, premium-only, site states. */
   function freeErrors(res: HttpResponse) {
     const html = visible(res.body);
-    cfg.checkErrors?.(html, res);
+    cfg.checkErrors?.(html, res, false);
     const n = cfg.name;
     if (/>\s*Wrong password/i.test(html)) {
       throw new PluginError('fatal', { de: `${n}: falsches Datei-Passwort`, en: `${n}: wrong file password` });
