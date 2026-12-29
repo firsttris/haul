@@ -1,6 +1,8 @@
 //! Queue manager: decides which downloads run, keeps live progress and exposes the
 //! operations the API needs (add, pause, resume, delete, online check).
 
+#[cfg(test)]
+mod account_tests;
 mod accounts;
 #[cfg(test)]
 mod archive_tests;
