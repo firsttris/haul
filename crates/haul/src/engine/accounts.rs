@@ -25,35 +25,37 @@ pub(super) fn refresh_interval(traffic_left: Option<i64>) -> i64 {
 }
 
 impl Engine {
+    /// The account for a link of the plugin's hoster: free accounts last, before them the ones
+    /// known to be out of traffic (a 0 from an old check says nothing any more).
     pub async fn pick_account(
         self: &Arc<Self>,
         plugin_id: &str,
         proxy: Option<&ProxyProfile>,
     ) -> Result<Option<AccountCreds>> {
-        let rows: Vec<db::Account> = sqlx::query_as(
+        let now = now_ms();
+        let acc: Option<db::Account> = sqlx::query_as(
             "SELECT * FROM accounts WHERE plugin_id = ? AND enabled = 1 AND status != 'invalid'
-             ORDER BY (traffic_left IS NOT NULL AND traffic_left <= 0),
+             ORDER BY premium IS NOT NULL AND premium = 0,
+                      traffic_left IS NOT NULL AND traffic_left <= 0
+                        AND checked_at IS NOT NULL AND checked_at > ?,
                       traffic_left IS NULL,
                       traffic_left DESC,
-                      id",
+                      id
+             LIMIT 1",
         )
         .bind(plugin_id)
-        .fetch_all(&self.db)
+        .bind(now - TRAFFIC_REFRESH_MS)
+        .fetch_optional(&self.db)
         .await?;
-        if self
-            .plugins
-            .get(plugin_id)
-            .is_some_and(|p| p.has_check_account)
-        {
-            let now = now_ms();
-            for a in rows.iter().filter(|a| a.checked_at.is_some()) {
-                self.refresh_if_stale(a, now);
-            }
+        let Some(a) = acc else {
+            return Ok(None);
+        };
+        let plugin = self.plugins.get(plugin_id);
+        if a.checked_at.is_some() && plugin.is_some_and(|p| p.has_check_account) {
+            // Only the one that is used: the others say nothing about this link.
+            self.refresh_if_stale(&a, now);
         }
-        match rows.first() {
-            Some(a) => Ok(Some(self.account_creds(a, proxy).await?)),
-            None => Ok(None),
-        }
+        Ok(Some(self.account_creds(&a, proxy).await?))
     }
 
     /// Rechecks an account in the background when its cached state is stale: every 30 minutes
@@ -65,7 +67,8 @@ impl Engine {
         if !stale || a.status == "checking" {
             return;
         }
-        let (this, id) = (self.clone(), a.id);
+        let (this, before) = (self.clone(), a.clone());
+        let id = a.id;
         tokio::spawn(async move {
             // Downloads that start together all see the stale account: the first one to mark
             // it `checking` checks it, the others leave it.
@@ -79,7 +82,7 @@ impl Engine {
             .await
             .map(|r| r.rows_affected() == 1);
             let result = match claimed {
-                Ok(true) => this.check_account(id).await,
+                Ok(true) => this.run_check(id, Some(&before)).await,
                 Ok(false) => Ok(()),
                 Err(e) => Err(e.into()),
             };
@@ -165,6 +168,12 @@ impl Engine {
 
     /// Logs in with an account through its plugin and stores what the hoster says about it.
     pub async fn check_account(&self, id: i64) -> Result<()> {
+        self.run_check(id, None).await
+    }
+
+    /// `background`: the account as it was before a check nobody asked for. That one asks no
+    /// person for a captcha, and when it cannot tell, the account stays as it was.
+    async fn run_check(&self, id: i64, background: Option<&db::Account>) -> Result<()> {
         let db = &self.db;
         let Some(acc) = db::get_account(db, id).await? else {
             return Ok(());
@@ -184,7 +193,8 @@ impl Engine {
             .await?;
         self.events.changed(Topic::Accounts);
         let creds = self.account_creds(&acc, None).await?;
-        let result = self.plugins.check_account(&plugin, &creds).await;
+        let ask = background.is_none();
+        let result = self.plugins.check_account(&plugin, &creds, ask).await;
         self.save_session(&plugin.id, acc.id, None).await;
         // A multihoster's list of hosters, kept as it was when the check says nothing about it.
         let hosts = match &result {
@@ -210,7 +220,18 @@ impl Engine {
             Err(e) if e.kind == ErrorKind::Account => {
                 ("invalid", None, None, None, Some(e.message))
             }
-            Err(e) => ("error", None, None, None, Some(e.message)),
+            // What is known stays: an outage does not make a free account "unknown".
+            Err(e) => {
+                let (status, error) = match background {
+                    Some(before) => {
+                        tracing::info!(account = id, "background check: {}", e.message);
+                        (before.status.as_str(), before.error.clone())
+                    }
+                    None => ("error", Some(e.message)),
+                };
+                let known = (acc.premium, acc.traffic_left, acc.valid_until);
+                (status, known.0, known.1, known.2, error)
+            }
         };
         sqlx::query(
             "UPDATE accounts SET status = ?, premium = ?, traffic_left = ?, valid_until = ?, error = ?, checked_at = ?,

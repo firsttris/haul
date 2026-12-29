@@ -254,6 +254,10 @@ async fn freshly_exhausted_account_without_multihoster_waits_with_no_traffic() {
         &format!("{ctrl}/resolve"),
     )
     .await;
+    // With free downloads the plugin is asked: it may load as a guest.
+    let mut settings = e.settings();
+    settings.disable_free_downloads = true;
+    e.update_settings(settings).await.unwrap();
     let own = add_account(&e, "h", "me").await;
     set_account_state(&e, own, Some(0), now_ms()).await;
 

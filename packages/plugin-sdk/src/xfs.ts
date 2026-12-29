@@ -460,7 +460,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
         en: `${cfg.name}: the account is not premium`,
       });
     }
-    const siteError = match(html, /class=["'][^"']*(?:\berr\b|alert-danger)[^"']*["'][^>]*>\s*(?:<[^>]+>\s*)*([^<]{3,})</i);
+    const siteError = match(html, /class=["'][^"']*(?:\berr\b|alert-danger)[^"']*["'][^>]*>\s*(?:<[^/][^>]*>\s*)*([^<]{3,})</i);
     const path = steps.join(' → ');
     const hops = redirects.map(pagePath).join(' → ');
     throw new TemporaryError({

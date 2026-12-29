@@ -563,7 +563,7 @@ impl Probe<'_> {
 
         if let (Some(acc), true) = (&account, plugin.has_check_account) {
             let t = Instant::now();
-            let r = self.plugins.check_account(plugin, acc).await;
+            let r = self.plugins.check_account(plugin, acc, true).await;
             let info = self.call("account", plugin, "", t, r).await?;
             if !info.valid {
                 let why = info

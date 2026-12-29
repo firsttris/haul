@@ -106,9 +106,10 @@ remaining traffic where the hoster tells them. With several accounts for a hoste
 one with the most traffic left; accounts the hoster rejected are skipped. An account with a traffic
 limit is checked again when a link uses it and the last check is over 30 minutes old, others after
 12 hours. One without traffic left is left out until the next check: a multihoster takes the link,
-or it waits. If the hoster rejects an account during a download, Haul checks the account again; when
-the login fails there too, it is marked invalid and the next try takes another account. **Check**
-brings it back once it works again.
+else it waits, unless free downloads are allowed and the hoster's plugin can load it as a guest.
+These checks never ask for a captcha. If the hoster rejects an account during a download, Haul
+checks the account again; when the login fails there too, it is marked invalid and the next try
+takes another account. **Check** brings it back once it works again.
 
 **XFileSharing sites with a login captcha** (ddownload's login has Turnstile): solve it in the
 browser with the [userscript](captchas.md), or log in once in your browser and enter its `xfss` cookie

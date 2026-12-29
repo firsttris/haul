@@ -167,6 +167,13 @@ describe('XFS premium last resort checks', () => {
     await expect(plugin.resolve(LINK, ctx)).rejects.toThrow('custom quota error');
   });
 
+  it('quotes no text from outside an empty error box', async () => {
+    const plugin = createXfsPlugin({ id: 'x', name: 'X', version: 1, domains: ['x.example'] });
+    const body = '<a href="/?op=logout">Logout</a><div class="alert alert-danger" style="display:none"></div><h1>Holiday.rar</h1>';
+    const ctx = fakeCtx({ [`GET ${LINK}`]: { body } }, { id: 1, user: 'bob', secret: 'xfss=SESSION' });
+    await expect(plugin.resolve(LINK, ctx)).rejects.toMatchObject({ message: expect.not.stringContaining('Holiday.rar') });
+  });
+
   it('keeps "premium only" an account error when checkErrors makes it final for free downloads', async () => {
     const plugin = createXfsPlugin({
       id: 'x',
