@@ -40,8 +40,6 @@ mod order;
 #[cfg(test)]
 mod order_tests;
 #[cfg(test)]
-mod out_of_traffic_tests;
-#[cfg(test)]
 mod package_label_tests;
 pub mod package_state;
 #[cfg(test)]

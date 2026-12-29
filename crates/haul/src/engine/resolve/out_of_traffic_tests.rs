@@ -3,11 +3,11 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use super::engine_tests::engine_with;
-use super::multihoster_tests::{add_account, download, file_server, until_error};
-use super::{AddLinks, Engine};
 use crate::captcha::Captchas;
 use crate::db::{self, status};
+use crate::engine::engine_tests::engine_with;
+use crate::engine::multihoster_tests::{add_account, download, file_server, until_error};
+use crate::engine::{AddLinks, Engine};
 use crate::events::Events;
 use crate::plugins::PluginManager;
 use crate::util::now_ms;

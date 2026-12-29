@@ -14,6 +14,8 @@
 
 mod link;
 mod multihosters;
+#[cfg(test)]
+mod out_of_traffic_tests;
 
 use std::collections::HashSet;
 use std::sync::Arc;
