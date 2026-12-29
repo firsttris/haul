@@ -795,11 +795,11 @@ a {
 /* The download list's rows: at least as wide as the file row's columns, 7 gaps and its padding
    (50px + 20px), so no column spills over the row's edge and all rows end at the same place. */
 .table-scroll {
-  --dl-row-min: calc(200px + 90px + 72px + 110px + 80px + 66px + 178px + 92px + 7 * 16px + 70px);
+  --dl-row-min: calc(200px + 90px + 72px + 110px + 80px + 66px + 182px + 92px + 7 * 16px + 70px);
 }
 .trow {
   display: grid;
-  grid-template-columns: minmax(200px, 3fr) 90px 72px minmax(110px, 1fr) 80px 66px minmax(178px, 1fr) 92px;
+  grid-template-columns: minmax(200px, 3fr) 90px 72px minmax(110px, 1fr) 80px 66px minmax(182px, 1fr) 92px;
   gap: 16px;
   align-items: center;
   padding: 0 20px 0 50px;
@@ -841,7 +841,7 @@ a {
   min-width: 0;
   margin-right: 80px;
 }
-/* The ARIA table's row groups and the one cell of a package row add no box of their own */
+/* The ARIA table's row groups and the one cell of a package's error row add no box of their own */
 .rowgroup,
 .pkg-cell {
   display: contents;
@@ -853,15 +853,26 @@ a {
 }
 .pkg-row .name {
   font-weight: 600;
+  line-height: 1.35;
   min-width: 0;
+}
+/* Less room than for a file's: what does not fit takes a second line. */
+.pkg-row .name,
+.pkg-row .status span:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+/* With the time of the next try */
+.pkg-row .status span:last-child {
+  -webkit-line-clamp: 3;
+  line-height: 1.25;
 }
 .pkg-row .meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .pkg-row .narrow {
   display: none;
@@ -1814,12 +1825,17 @@ pre.code {
   .pkg-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 8px;
+    gap: 0 8px;
     padding: 4px 12px 10px 0;
   }
   .pkg-row .col-name,
   .pkg-row .title {
     display: contents;
+  }
+  /* The folder and what cannot be pressed now give their room to the name */
+  .pkg-row .col-name > svg,
+  .pkg-row .icon-btn:disabled {
+    display: none;
   }
   .pkg-row .name {
     flex: 1 1 0;
@@ -1831,7 +1847,6 @@ pre.code {
     order: 1;
     flex-basis: 100%;
     padding-left: 44px;
-    white-space: normal;
   }
   .pkg-row .narrow {
     display: inline;
@@ -1843,6 +1858,7 @@ pre.code {
   }
   .pkg-row .col-speed {
     order: 3;
+    margin: 0 4px;
   }
   .pkg-row .col-status {
     order: 4;
