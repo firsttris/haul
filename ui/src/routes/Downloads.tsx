@@ -355,6 +355,7 @@ export function DownloadsPage() {
                       pkg={row.original.pkg}
                       rowIndex={index + 2}
                       live={live.items}
+                      waiting={captchaLinks}
                       place={wholeQueue ? { first: row.original.pkg === packages[0], last: row.original.pkg === packages.at(-1) } : undefined}
                       open={row.getIsExpanded()}
                       onToggle={() => row.original.kind === 'pkg' && setCollapsed(toggled(collapsed, row.original.pkg.id))}

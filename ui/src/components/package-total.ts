@@ -2,7 +2,7 @@ import type { Download, Package } from '../api';
 import { percent } from '../format';
 import type { LiveProgress } from '../live';
 import * as m from '../paraglide/messages';
-import { isActive, type Tone } from './status';
+import { countsDown, diskFull, isActive, type Tone, type Waiting } from './status';
 
 /** A download's bytes and speed, live where the stream has them. */
 export function progressOf(d: Download, live: Map<number, LiveProgress>) {
@@ -12,18 +12,41 @@ export function progressOf(d: Download, live: Map<number, LiveProgress>) {
   return { done, size, speed: l?.speed ?? 0 };
 }
 
-/** What a package's files come to together: size, percent and speed. A file of unknown size counts
- *  only for the speed; `size` is null while none is known. */
+/** What a package's files come to together: size, percent and speed. `size` is null while none is
+ *  known. In the percent a file of unknown size is as large as the others on average, and empty until
+ *  it is finished: the bar is not full while it still loads. */
 export function packageTotal(pkg: Pick<Package, 'status' | 'downloads'>, live: Map<number, LiveProgress>) {
   const files = pkg.downloads.map((d) => ({ d, ...progressOf(d, live) }));
   const known = files.filter((f) => f.size !== null);
   const size = known.reduce((n, f) => n + (f.size ?? 0), 0);
-  const done = known.reduce((n, f) => n + (f.d.status === 'finished' ? (f.size ?? 0) : f.done), 0);
+  const average = size / known.length || 1;
+  const loaded = (f: (typeof files)[number]) => {
+    if (f.d.status === 'finished') return f.size ?? average;
+    return f.size === null ? 0 : f.done;
+  };
+  const done = files.reduce((n, f) => n + loaded(f), 0);
   return {
     size: known.length > 0 ? size : null,
-    pct: pkg.status === 'finished' ? 100 : percent(done, size),
+    pct: pkg.status === 'finished' ? 100 : percent(done, size + (files.length - known.length) * average),
     speed: files.reduce((n, f) => n + (isActive(f.d) ? f.speed : 0), 0),
   };
+}
+
+/** The file whose state says more than the package's: while nothing loads, the one that connects or
+ *  waits for a captcha; when all queued ones wait, for room on the disk or for the next try, the one
+ *  without room or the one tried first. */
+export function speaker(pkg: Pick<Package, 'status' | 'downloads'>, waiting: Map<string, Waiting>, now = Date.now()): Download | undefined {
+  const having = (status: Download['status']) => pkg.downloads.filter((d) => d.status === status);
+  if (pkg.status === 'downloading' && having('downloading').length === 0) {
+    const resolving = having('resolving');
+    const asks = resolving.filter((d) => waiting.has(d.url));
+    return asks.find((d) => waiting.get(d.url) !== 'solver') ?? asks[0] ?? resolving[0];
+  }
+  if (pkg.status !== 'queued') return undefined;
+  const queued = having('queued');
+  const noRoom = (d: Download) => diskFull([d]) !== null;
+  if (!queued.every((d) => noRoom(d) || countsDown(d, now))) return undefined;
+  return queued.find(noRoom) ?? [...queued].sort((a, b) => (a.retryAt ?? 0) - (b.retryAt ?? 0))[0];
 }
 
 /** The package's state in the status column, as the server sees the package as a whole. */

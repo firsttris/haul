@@ -8,8 +8,9 @@ import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconTrash } 
 import { Menu, type MenuItem } from './Menu';
 import { originLabel } from './origin';
 import { useProxyName } from './ProxyPicker';
-import { describePackage, packageTotal } from './package-total';
-import { isActive, toneColor } from './status';
+import { describePackage, packageTotal, speaker } from './package-total';
+import { StatusCell } from './StatusCell';
+import { describe, isActive, toneColor, type Waiting } from './status';
 
 /** Name, hoster, size, progress, speed, ETA, status, actions: what a row across the table spans */
 export const COLUMNS = 8;
@@ -23,10 +24,29 @@ function queueMoves(place: { first: boolean; last: boolean } | undefined, move: 
   ];
 }
 
+/** A name such as `Show.S01.German-GROUP` has no spaces: a new line may start after its dots and dashes. */
+function Breakable({ name }: { name: string }) {
+  const parts = name.split(/(?<=[._-])(?=[^._-])/);
+  // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one name, always drawn together
+  return parts.map((part, i) => [i > 0 && <wbr key={i} />, part]);
+}
+
+/** The time left, with the time of day it ends at. */
+function TimeLeft({ eta, text }: { eta: number; text: string }) {
+  const end = m.pkg_etaTitle({ clock: clockIn(eta) });
+  return (
+    <span title={end}>
+      {text}
+      <span className="sr-only"> ({end})</span>
+    </span>
+  );
+}
+
 export function PackageRow({
   pkg,
   rowIndex,
   live,
+  waiting,
   place,
   open,
   onToggle,
@@ -39,6 +59,8 @@ export function PackageRow({
   /** Its place in the whole table, for screen readers. */
   rowIndex: number;
   live: Map<number, LiveProgress>;
+  /** Links that wait for a captcha. */
+  waiting: Map<string, Waiting>;
   /** Where it is in the queue; none while only a part of the queue is shown. */
   place?: { first: boolean; last: boolean };
   open: boolean;
@@ -49,7 +71,8 @@ export function PackageRow({
   onDelete: () => void;
 }) {
   const total = packageTotal(pkg, live);
-  const state = describePackage(pkg.status);
+  const file = speaker(pkg, waiting);
+  const state = file ? describe(file, waiting, live.get(file.id)) : describePackage(pkg.status);
   const running = pkg.downloads.some((d) => isActive(d) || d.status === 'queued');
   const resumable = pkg.downloads.some((d) => d.status === 'paused' || d.status === 'failed');
   const extractPercent = useLive().extract.get(pkg.id);
@@ -59,10 +82,10 @@ export function PackageRow({
   // An archive can be extracted while the rest still loads; the package is not `running` then.
   const extracting = pkg.extract === 'running' || extractPercent !== undefined;
   const failed = pkg.extract === 'failed' && !extracting;
-  // Once every file is there the bar goes on with the extraction.
+  // Once every file is there the bar goes on with the extraction; no percent until that tells one.
   const bar =
-    extracting && pkg.status === 'extracting'
-      ? { pct: extractPercent ?? 0, label: m.pkg_beingExtracted({ name: pkg.name }) }
+    pkg.status === 'extracting'
+      ? { pct: extractPercent, label: m.pkg_beingExtracted({ name: pkg.name }) }
       : { pct: total.pct, label: m.downloads_progressOf({ name: pkg.name }) };
   const extract = extracting
     ? extractPercent !== undefined
@@ -85,7 +108,7 @@ export function PackageRow({
           <IconFolder size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
           <div className="title">
             <div className="name" title={pkg.name}>
-              {pkg.name}
+              <Breakable name={pkg.name} />
             </div>
             <div className="meta">
               {from && `${from} · `}
@@ -93,7 +116,12 @@ export function PackageRow({
               {/* On a narrow window, where the columns for size and time left give way */}
               <span className="narrow">
                 {total.size !== null && ` · ${bytes(total.size)}`}
-                {eta !== null && ` · ${m.pkg_eta({ time: duration(eta) })}`}
+                {eta !== null && (
+                  <>
+                    {' · '}
+                    <TimeLeft eta={eta} text={m.pkg_eta({ time: duration(eta) })} />
+                  </>
+                )}
               </span>
               {proxyName && ` · ${m.proxy_via({ name: proxyName })}`}
               {extract && pkg.status !== 'extracting' && (
@@ -111,25 +139,26 @@ export function PackageRow({
         <div className="col-progress" role="cell">
           <div className="progress" role="progressbar" aria-valuenow={bar.pct} aria-valuemin={0} aria-valuemax={100} aria-label={bar.label}>
             <div className="bar">
-              <div style={{ width: `${bar.pct}%`, background: toneColor[state.tone].bar }} />
+              <div style={{ width: `${bar.pct ?? 0}%`, background: toneColor[state.tone].bar }} />
             </div>
-            <span className="pct">{bar.pct} %</span>
+            <span className="pct">{bar.pct === undefined ? '…' : `${bar.pct} %`}</span>
           </div>
         </div>
         <div className="col-speed" role="cell">
           <span className="cell-mono strong">{speed(total.speed)}</span>
         </div>
         <div className="col-eta" role="cell">
-          <span className="cell-mono" title={eta === null ? undefined : m.pkg_etaTitle({ clock: clockIn(eta) })}>
-            {duration(eta)}
-            {eta !== null && <span className="sr-only"> ({m.pkg_etaTitle({ clock: clockIn(eta) })})</span>}
-          </span>
+          <span className="cell-mono">{eta === null ? duration(eta) : <TimeLeft eta={eta} text={duration(eta)} />}</span>
         </div>
         <div className="col-status" role="cell">
-          <div className="status" style={{ color: toneColor[state.tone].color }} title={state.label}>
-            <span className="dot" style={{ background: toneColor[state.tone].color }} />
-            <span>{state.label}</span>
-          </div>
+          {file ? (
+            <StatusCell d={file} waiting={waiting} live={live.get(file.id)} />
+          ) : (
+            <div className="status" style={{ color: toneColor[state.tone].color }} title={state.label}>
+              <span className="dot" style={{ background: toneColor[state.tone].color }} />
+              <span>{state.label}</span>
+            </div>
+          )}
         </div>
         <div className="col-actions" role="cell">
           {/* Same group and spacing as a file row's actions, so pause/play and delete line up. */}
