@@ -5,17 +5,11 @@ description: >-
 
 # Development
 
-- [Setup](#setup)
-- [Checks](#checks)
-- [Architecture](#architecture)
-- [Repository layout](#repository-layout)
-- [API](#api)
-- [Releases](#releases)
-
 ## Setup
 
-Requirements: Rust (stable), [Bun](https://bun.sh/) (the version in `packageManager` of package.json), and for extraction `7zip` and `unrar`
-(Debian/Ubuntu: `sudo apt install 7zip unrar`, unrar is in `non-free`/`multiverse`).
+You need Rust (stable), [Bun](https://bun.sh/) (the version in `packageManager` of package.json) and, for
+extraction, `7zip` and `unrar` (Debian/Ubuntu: `sudo apt install 7zip unrar`; unrar is in
+`non-free`/`multiverse`).
 
 ```bash
 git clone https://github.com/firsttris/haul
@@ -24,24 +18,25 @@ bun install
 bun run dev
 ```
 
-`bun run dev` creates `.env` from [`.env.example`](https://github.com/firsttris/haul/blob/main/.env.example) on the first run, builds the plugins
-and starts the server (`:8080`) and the UI with hot reload (`:5173`). Open http://localhost:5173 and log
-in with `admin` / `adminadmin`. Data goes to `./.data`.
-The first part is [`scripts/dev-prepare.ts`](https://github.com/firsttris/haul/blob/main/scripts/dev-prepare.ts); then
-`bun run --parallel dev:server dev:ui` runs `cargo run -p haul` and `bun run --cwd ui dev` side by
-side, each line prefixed with its script's name, and stops the other when one of them exits with an
-error. Ctrl+C, Ctrl+Z and closing the terminal reach both, as the terminal signals the whole
-foreground process group; `fg` resumes them after Ctrl+Z.
-`--parallel` pipes both scripts' output for the prefix and gives them no input, so in a terminal
-`dev` sets `FORCE_COLOR` and `CARGO_TERM_COLOR` to keep their colours; Vite's keyboard shortcuts
-(`h`, `r`, `o`, `q`) need a terminal on its input and are there only with `bun run dev:ui` on its own.
-A signal sent to the `bun run dev` process alone (`kill <pid>`, an IDE's stop without a terminal)
-stops it but leaves both servers running: send the signal to its process group instead
-(`kill -- -$(ps -o pgid= -p <pid>)`) or run the IDE's configuration in a terminal.
+Open http://localhost:5173 and log in with `admin` / `adminadmin`. Data goes to `./.data`.
 
-The server reads `.env` itself, so `cargo run -p haul` works on its own too. Variables set in the
-environment take precedence. As long as no UI is built into the binary, `HAUL_DEV_UI`
-(`http://localhost:5173` in `.env.example`) makes `:8080` redirect to the Vite dev server.
+On the first run, `bun run dev` creates `.env` from
+[`.env.example`](https://github.com/firsttris/haul/blob/main/.env.example), builds the plugins
+([`scripts/dev-prepare.ts`](https://github.com/firsttris/haul/blob/main/scripts/dev-prepare.ts)) and starts
+the server (`:8080`) and the UI with hot reload (`:5173`). `cargo run -p haul` reads `.env` on its own too;
+variables set in the environment take precedence. While no UI is built into the binary, `HAUL_DEV_UI` makes
+`:8080` redirect to the Vite dev server.
+
+<details>
+<summary>Stopping it, and Vite's shortcuts</summary>
+
+- Ctrl+C, Ctrl+Z (`fg` resumes) and closing the terminal reach both servers. If one exits with an error,
+  the other stops.
+- `kill <pid>` or an IDE's stop without a terminal leaves both servers running. Signal the process group
+  (`kill -- -$(ps -o pgid= -p <pid>)`) or run the IDE's configuration in a terminal.
+- Vite's keyboard shortcuts (`h`, `r`, `o`, `q`) work only with `bun run dev:ui` on its own.
+
+</details>
 
 ## Checks
 
@@ -49,49 +44,40 @@ environment take precedence. As long as no UI is built into the binary, `HAUL_DE
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
-bun run test       # bun run dev's prepare step, SDK helpers and hoster plugins against a fake context
+bun run test       # scripts, UI, SDK, plugins (fake context), extension
 bun run typecheck
-bun run lint       # Biome (lint, format, imports, function length), then file size, import rings, texts in the code, `let`, then Knip
+bun run lint       # Biome, then `checks` (see below), then Knip
 ```
 
-`bun run lint` runs [Biome](https://biomejs.dev/) (`biome.jsonc`: linter, formatter and sorted
-imports; `bun run format` fixes what it can), the rule checks of
-[`@firsttris/checks`](https://github.com/firsttris/workflows#checks), set up in `checks.json`, and
+`bun run format` fixes what [Biome](https://biomejs.dev/) (`biome.jsonc`) can. The other rules come from
+[`@firsttris/checks`](https://github.com/firsttris/workflows#checks) (`checks.json`) and
 [Knip](https://knip.dev/) (`knip.json`):
 
 | Check | Fails when |
 |---|---|
 | `checks file-size` | a TypeScript or Rust source file has more than 400 lines |
 | `checks cycles` | modules import each other in a ring: a plugin, a package, the extension, a folder of `ui/src` |
-| `checks i18n` | a text a person reads stands in the UI's code instead of `ui/messages`, or a message is unused or lacks a language |
-| `checks let` | a `let` outside tests: extract a function that returns the value, or `const` with expressions, map/filter/reduce; a loop with a cursor that reads clearer takes `// let: <reason>` on the line above |
-| `knip` | a file nobody imports, an export nobody uses, a dependency no code needs |
+| `checks i18n` | a text a person reads is in the UI's code instead of `ui/messages`, or a message is unused or lacks a language |
+| `checks let` | a `let` outside tests. Use a function that returns the value, `const` or map/filter/reduce; a clearer loop cursor takes `// let: <reason>` on the line above |
+| `knip` | an unused file, export or dependency. New entry points (extension or workflow scripts) go into `entry` in `knip.json` |
 | Biome `noExcessiveLinesPerFunction` | a function outside tests has more than 80 lines |
+| clippy `too_many_lines` | the same for Rust (`clippy.toml`, `[workspace.lints]` in `Cargo.toml`) |
 
-What was there before the checks is listed in `.checks/` (`large-files.txt`, `texts.txt`,
-`let.txt`): those files may still grow, but are split in a pull request of their own, and a file's
-count of `let` may only go down. `bun checks file-size --clean` (or `let --clean`) drops the ones
-that are fixed. The functions that were longer than 80 lines before the check carry
-`// biome-ignore lint/complexity/noExcessiveLinesPerFunction` until they are split; Biome reports
-the comment once it is no longer needed. A new entry point (an extension script, a script a
-workflow runs) goes into `knip.json`'s `entry`. On a pull request the CI prints `bun checks pr` as
-hints that never fail: a function new or grown past 80 lines, code without docs, a fix without a test.
+Exceptions from before the checks:
 
-In Rust the same limit is clippy's `too_many_lines` (`clippy.toml`, `[workspace.lints]` in
-`Cargo.toml`), and there it fails. Tests are exempt; the functions that were longer before the
-check carry `#[expect(clippy::too_many_lines)]` until they are split, and clippy reports the
-attribute once it is no longer needed.
+- `.checks/` (`large-files.txt`, `texts.txt`, `let.txt`): those files may still grow but are split in a
+  pull request of their own; a file's `let` count may only go down.
+  `bun checks file-size --clean` (or `let --clean`) drops fixed entries.
+- Long functions carry `// biome-ignore lint/complexity/noExcessiveLinesPerFunction` or
+  `#[expect(clippy::too_many_lines)]` until split; the tools report it once it is no longer needed.
 
-CI runs all of them on every pull request, and weekly on main. It builds the image only when the
-image's own files change (`docker/`, `Cargo.lock`, the package manifests), by hand and on the
-weekly run, then starts it and every program in it; the image's build cooks the Rust dependencies in a layer of their own with
-cargo-chef, so a code change compiles only the workspace crates. Its build cache lives in the
-registry (`ghcr.io/firsttris/haul-buildcache:linux-amd64`) and is shared with the release's amd64
-build, so either reuses what the other compiled.
+On a pull request, CI also prints `bun checks pr` hints that never fail.
 
-The documentation in `docs/` is published to https://firsttris.github.io/haul/ by
-[`docs.yml`](https://github.com/firsttris/haul/blob/main/.github/workflows/docs.yml) on every push to
-`main` that touches it. To preview it locally:
+CI runs on pull requests (not drafts), on pushes to `main` and weekly, but not for changes to documentation
+alone. It builds and starts the Docker image only when the image's own files change, by hand and weekly.
+
+[`docs.yml`](https://github.com/firsttris/haul/blob/main/.github/workflows/docs.yml) publishes `docs/` to
+https://firsttris.github.io/haul/ on every push to `main` that touches it. To preview:
 
 ```bash
 cd website
@@ -101,37 +87,31 @@ bun run dev         # http://localhost:4321/haul/
 
 ### Screenshots
 
-The pictures in the README and on the documentation's home page (`docs/screenshot*.png`: queue,
-queue on a phone, link grabber, Done view, accounts) and the repository's social media image
-(`docs/social-preview.png`, 1280 × 640, uploaded under *Settings → Social preview*, rendered
-from `scripts/social-preview/social-preview.html`) come from `bun run screenshots`. It starts a
-fresh haul with its own data directory (`scripts/screenshots/serve.ts`) whose `HTTP_PROXY`
-points at a stand-in for the internet: the linked files are served there with their real sizes,
-each at its own speed, so progress, speed and ETA are real. No hoster accounts and no internet
-are needed. It needs `bun run build`, `bun run build:extension`, `cargo build --release -p haul` and 7-Zip; unrar keeps the
-"unrar is missing" note out of the picture.
-Playwright's test runner runs on Bun (`bun --bun playwright test`), so Node is not needed;
-the root `package.json` is `"type": "module"`, since under Bun a CommonJS spec reaches Bun's
-parser with its TypeScript types still in it and fails to load.
+After a change to the look, run **Actions → Update screenshots → Run workflow**: it takes them in the
+official Playwright image and commits the changed ones. Locally:
 
 ```bash
 bun run screenshots
 ```
 
-The same run makes the pictures of the browser extension's store listings
-(`extension/store/images`, `scripts/screenshots/store.spec.ts`): the built extension
-(`bun run build:extension`) runs in Chromium against that haul; its popup, its settings and the
-link grabber with the links it sent are placed into the templates in `scripts/store-images` at the
-sizes the stores ask for (screenshots 1280 × 800, promo tiles 440 × 280 and 1400 × 560, Edge's
-logo 300 × 300). They are uploaded to the stores by hand.
+It needs `bun run build`, `bun run build:extension`, `cargo build --release -p haul` and 7-Zip; with unrar
+the "unrar is missing" note stays out of the picture. No hoster accounts or internet are needed
+(`scripts/screenshots/serve.ts`).
 
-After a change to the look, run **Actions → Update screenshots → Run workflow**: it takes them
-in the official Playwright image and commits the ones that changed.
+It writes:
+
+- the pictures of the README and the docs home page (`docs/screenshot*.png`);
+- the social preview `docs/social-preview.png` (1280 × 640, upload under *Settings → Social preview*), from
+  `scripts/social-preview/social-preview.html`;
+- the extension's store pictures in `extension/store/images`, from the templates in `scripts/store-images`
+  (screenshots 1280 × 800, promo tiles 440 × 280 and 1400 × 560, Edge logo 300 × 300), uploaded by hand.
+
+Playwright runs on Bun, so Node is not needed; keep `"type": "module"` in the root `package.json`, or the
+specs fail to load.
 
 ## Architecture
 
-How the server, the queue, the plugins and the downloads fit together is described in
-[Architecture](architecture.md). In short:
+See [Architecture](architecture.md) for how server, queue, plugins and downloads fit together.
 
 | Part | Choice |
 |---|---|
@@ -140,24 +120,23 @@ How the server, the queue, the plugins and the downloads fit together is describ
 | Database | SQLite via sqlx, migrations in `crates/haul/migrations` |
 | Live updates | Server-Sent Events (`/api/events`) |
 | Plugins | TypeScript bundled with esbuild, run with rquickjs inside the server |
-| Frontend | Vite, React with the TanStack Redact runtime (imports stay `react`, the Vite plugin swaps them), TanStack Router, Query and Table; embedded in the binary with rust-embed |
+| Frontend | Vite, React with the TanStack Redact runtime (imports stay `react`, the Vite plugin swaps them), TanStack Router, Query and Table; embedded with rust-embed |
 
 ### Texts
 
-All texts of the UI and the server live in `ui/messages/{de,en,zh}.json`
-([Paraglide JS](https://inlang.com/m/gerre34r/library-inlang-paraglideJs)); keys follow
-`area_group_name` (`settings_title`, `server_extract_noSpace`). `bun run --filter @haul/ui i18n` compiles
-them to `ui/src/paraglide` (dev, build, typecheck and test do that on their own). Components call them
-directly: `m.settings_title()`, `m.done_confirmDeleteOne({ name, dir: String(dir) })`; a key chosen at
-runtime goes through `pickMsg(msgGroup.disks, id)`. Placeholders are `{name}`, a literal brace is `\{`.
+UI and server texts live in `ui/messages/{de,en,zh}.json`
+([Paraglide JS](https://inlang.com/m/gerre34r/library-inlang-paraglideJs)), keys as `area_group_name`
+(`settings_title`, `server_extract_noSpace`). Placeholders are `{name}`, a literal brace is `\{`.
 
-The server does not render texts: `crate::msg!("server_files_notFoundAt", path = rel)` sends the key
-and its inputs, and the UI renders them with `localize()` in the viewer's language, also for errors
-stored long ago. Logs show messages as `key {inputs}` (`i18n::plain`). Plugins still write both texts
-side by side (`bilingual()` from the plugin SDK), and the browser extension keeps its own `_locales`.
+- **Components** call `m.settings_title()` or `m.done_confirmDeleteOne({ name, dir: String(dir) })`; a key
+  chosen at runtime goes through `pickMsg(msgGroup.disks, id)`.
+- **Server**: it renders no texts. `crate::msg!("server_files_notFoundAt", path = rel)` sends key and
+  inputs, and the UI renders them with `localize()`, also for old stored errors. Logs show `key {inputs}`.
+- **Plugins** write both texts side by side (`bilingual()`); the extension keeps its own `_locales`.
 
-`ui/src/i18n.test.ts` checks that all languages have the same keys and placeholders, that every
-message is used (UI and server) and every used key exists; `cargo test` checks the server's keys too.
+`bun run --filter @haul/ui i18n` compiles to `ui/src/paraglide` (dev, build, typecheck and test do that
+themselves). `ui/src/i18n.test.ts` checks that all languages have the same keys and placeholders, and that
+every message is used and every used key exists; `cargo test` checks the server's keys too.
 
 ## Repository layout
 
@@ -178,66 +157,69 @@ scripts              dev-prepare.ts (bun run dev), build-plugins.ts, screenshots
 
 ## API
 
-All endpoints are under `/api` and speak JSON. Authentication with the session cookie (web UI) or
+All endpoints are under `/api` and speak JSON. Authenticate with the session cookie (web UI) or
 `Authorization: Bearer <API token>`, created under **Settings → Integration → API tokens**, one per program.
-
-How a program uses them, from the token to the status of a package and the errors, is in
-[API for programs](api.md).
+Tokens, package status and errors are explained in [API for programs](api.md).
 
 | Method | Path | |
 |---|---|---|
-| `POST` | `/links` | `{ links, packageName?, targetDir?, password?, start? }`; `links` is text with one link per line; `start` defaults to `false` (link grabber); `password` is the download and first archive password, or separately `downloadPassword?`, `passwords?`; also `source?`, `category?`, `externalId?` ([packages of a program](api.md#packages-of-a-program)), `sourcePage?`; `autoExtract?`, `deleteArchives?`, `removeArchiveDownloads?`, `askArchivePassword?` replace the setting of the same name for this package alone. Answers `{ packageId }`. |
-| `GET` | `/packages?view=queue\|collector` | packages with their downloads; per package also [`status`, `folder`, `speed` and `eta`](api.md#follow-a-package). `source` and `externalId` give only the packages of a program |
-| `GET` | `/packages/{id}` | one package, in the queue or the link grabber |
-| `PATCH` / `DELETE` | `/packages/{id}` | `{ name?, targetDir?, passwords?, proxy? }`; with a new folder the finished files move along, unless something of the package is already extracted or a file of that name is there (`400`) / delete |
-| `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those; the rest stays in the link grabber |
-| `POST` | `/packages/{id}/move` | `{ to: "first" \| "up" \| "down" }`: its place in the queue |
-| `POST` | `/speed` | `{ slow }`: download slowly or not from now on, until the times in the settings change it |
+| `POST` | `/links` | `{ links, … }`, answers `{ packageId }`; fields in [Add links](api.md#add-links), plus `sourcePage?`; see also [packages of a program](api.md#packages-of-a-program) |
+| `GET` | `/packages?view=queue\|collector` | packages with their downloads ([fields](api.md#follow-a-package)); `source`, `externalId` filter a program's packages |
+| `GET` | `/packages/{id}` | one package, queue or link grabber |
+| `PATCH` / `DELETE` | `/packages/{id}` | `{ name?, targetDir?, passwords?, proxy? }` / delete. A new folder moves finished files along, unless something is already extracted or a file of that name is there (`400`) |
+| `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those |
+| `POST` | `/packages/{id}/move` | `{ to: "first" \| "up" \| "down" }`: place in the queue |
+| `POST` | `/speed` | `{ slow }`: slow or not, until the times in the settings change it |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
-| `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | `clear-finished` takes `{ downloadIds }` to clear only the finished ones of those; without it, all |
-| `GET` | `/events` | SSE: `changed` (`topic`, for `downloads` also `view` if only that list changed) and `progress`; the stream ends when its token is removed or its session is over |
-| `GET` | `/stats?utcOffset=60` | slots, queue, links per list (`queueLinks` unfinished, `collectorLinks`), disk space, premium traffic; `utcOffset` (minutes ahead of UTC, 0 without it) decides which day counts as today |
+| `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | `clear-finished` takes `{ downloadIds }` to clear only those; without it, all |
+| `GET` | `/events` | SSE, see [Live events](api.md#live-events) |
+| `GET` | `/stats?utcOffset=60` | slots, queue, links per list (`queueLinks` unfinished, `collectorLinks`), disk space, premium traffic; `utcOffset` (minutes ahead of UTC, default 0) decides what is today |
 | `GET` / `POST` | `/accounts` | list / add |
 | `PATCH` / `DELETE` | `/accounts/{id}` | change / delete |
-| `POST` | `/accounts/{id}/check` | log in and refresh premium state and traffic |
-| `PUT` | `/accounts/order` | `{ ids }`: the multihoster accounts in the order they are asked |
-| `GET` | `/files`, `/files/folders` | the done folder; every folder in it as move targets |
+| `POST` | `/accounts/{id}/check` | log in, refresh premium state and traffic |
+| `PUT` | `/accounts/order` | `{ ids }`: order in which multihoster accounts are asked |
+| `GET` | `/files`, `/files/folders` | done folder; all its folders as move targets |
 | `POST` | `/files/delete\|delete-archives\|extract\|move\|mkdir` | Done view actions, paths relative to the done folder |
 | `GET` / `POST` | `/plugins`, `/plugins/reload` | |
-| `GET` | `/plugins/export` | The plugins' code for clients that run them themselves, see [plugins.md](plugins.md#running-plugins-outside-haul) |
-| `GET` / `PUT` | `/settings` | `PUT` takes the settings to change; the ones left out stay as they are. An API token can change neither `defaultProxy` nor the address in `cloudflareSolver` |
-| `GET` / `PUT` | `/settings/archive-passwords` | the archive password list |
-| `GET` / `PUT` | `/settings/notifications` | ntfy and Telegram; `POST` `/settings/notifications/test` sends a test message. `PUT` not with an API token |
-| `GET` / `PUT` | `/settings/captcha-solver` | the solving service; `POST` `…/balance` asks for the balance, `POST` `…/resume` ends its pause. `PUT` not with an API token |
+| `GET` | `/plugins/export` | [plugin code for other clients](plugins.md#running-plugins-outside-haul) |
+| `GET` / `PUT` | `/settings` | `PUT` changes only what you send. A token can change neither `defaultProxy` nor the address in `cloudflareSolver` |
+| `GET` / `PUT` | `/settings/archive-passwords` | archive password list |
+| `GET` / `PUT` | `/settings/notifications` | ntfy and Telegram; `POST` `…/test` sends a test. `PUT` not with a token |
+| `GET` / `PUT` | `/settings/captcha-solver` | solving service; `POST` `…/balance`, `POST` `…/resume` (end its pause). `PUT` not with a token |
 | `POST` | `/settings/cloudflare-test` | `{ address }`: whether a Cloudflare solver answers there |
-| `GET` / `POST` | `/proxies` | proxy profiles: list / add `{ name, url, username?, password? }`, see [proxies.md](proxies.md#api); `POST` not with an API token |
-| `PATCH` / `DELETE` | `/proxies/{id}` | change / delete; not with an API token |
-| `GET` | `/scripts` | the scripts in `/config/scripts` with their last runs |
-| `PUT` / `POST` | `/scripts/{name}`, `/scripts/{name}/test` | `{ enabled, events }`; a run with a made-up event |
-| `GET` / `POST` | `/ytdlp`, `/ytdlp/update` | yt-dlp's version; update it now |
-| `POST` | `/backup`, `/backup/restore` | save and restore the [backup](installation.md#backup); only from the web interface, not with an API token |
-| `PUT` | `/desktop/autostart` | desktop mode: `{ enabled }`, start at login on or off; 404 on a server |
-| `PUT` | `/desktop/clipboard` | desktop mode: `{ enabled }`, take copied hoster links into the link grabber; 404 on a server |
-| `POST` | `/desktop/quit` | desktop mode: quit Haul; 404 on a server |
-| `PUT` | `/desktop/download-folder` | desktop mode: `{ path }` (null: the default), the folder finished downloads go to from now on; refused while `HAUL_DONE_DIR` is set or an extraction runs; not with an API token; 404 on a server |
-| `POST` | `/desktop/open-folder` | desktop mode: show the download folder in the file manager (`xdg-open`); 404 on a server |
-| `GET` / `POST` | `/tokens` | API tokens of programs: `{ name }` creates one and answers `{ id, token }`, shown once. Creating and removing works only with the login of the web interface, not with an API token |
+| `GET` / `POST` | `/proxies` | list / add `{ name, url, username?, password? }` ([proxies](proxies.md#api)); `POST` not with a token |
+| `PATCH` / `DELETE` | `/proxies/{id}` | change / delete; not with a token |
+| `GET` | `/scripts` | scripts in `/config/scripts` with their last runs |
+| `PUT` / `POST` | `/scripts/{name}`, `/scripts/{name}/test` | `{ enabled, events }`; run with a made-up event |
+| `GET` / `POST` | `/ytdlp`, `/ytdlp/update` | yt-dlp's version; update now |
+| `POST` | `/backup`, `/backup/restore` | [backup](installation.md#backup); web interface only, not with a token |
+| `GET` / `POST` | `/tokens` | `{ name }` creates an API token, answers `{ id, token }`, shown once. Creating and removing needs the web login, not a token |
 | `DELETE` | `/tokens/{id}` | remove one |
-| `POST` | `/settings/api-token` | a new token for the browser extension and `haul-cnl`, shown once; replaces their old one. Not with an API token |
-| `POST` | `/auth/password` | change the login password; only from the web interface, not with an API token |
-| `GET` | `/captchas` | captchas and questions waiting for the user |
+| `POST` | `/settings/api-token` | new token for the browser extension and `haul-cnl`, shown once, replaces the old one. Not with a token |
+| `POST` | `/auth/password` | change the login password; web interface only, not with a token |
+| `GET` | `/captchas` | waiting captchas and questions |
 | `POST` | `/captchas/{id}/cancel` | cancel one |
 | `POST` | `/cnl/flash/add\|addcrypted2` | Click'n'Load through `haul-cnl` |
+
+Desktop mode only (404 on a server):
+
+| Method | Path | |
+|---|---|---|
+| `PUT` | `/desktop/autostart` | `{ enabled }`: start at login |
+| `PUT` | `/desktop/clipboard` | `{ enabled }`: copied hoster links go to the link grabber |
+| `POST` | `/desktop/quit` | quit Haul |
+| `PUT` | `/desktop/download-folder` | `{ path }` (`null`: default) for finished downloads; refused while `HAUL_DONE_DIR` is set or an extraction runs; not with a token |
+| `POST` | `/desktop/open-folder` | show the download folder (`xdg-open`) |
 
 Without login:
 
 | Method | Path | |
 |---|---|---|
-| `GET` | `/health` | `{"status":"ok"}`, used by the Docker health check |
-| `GET` | `/auth/state` | whether a user exists, and whether the session or the reverse proxy's login is valid |
+| `GET` | `/health` | `{"status":"ok"}`, for the Docker health check |
+| `GET` | `/auth/state` | whether a user exists, and whether the session or reverse proxy login is valid |
 | `POST` | `/auth/setup\|login\|logout` | create the first user (with the setup `code` from the log), log in, log out |
 | `POST` | `/auth/desktop` | desktop mode: `{ token }` from the window's address opens a session; 404 on a server |
-| `POST` | `/captcha/solve` | the userscript sends a solved captcha; the challenge's one-time secret is the proof. 403 with a `reason` if it is not taken: `solved`, `expired`, `invalid` or `unknown` |
+| `POST` | `/captcha/solve` | the userscript sends a solved captcha; the one-time secret is the proof. 403 `reason`: `solved`, `expired`, `invalid` or `unknown` |
 | `GET` | `/captcha/haul-captcha.user.js` | the userscript |
 
 The Click'n'Load port `9666` serves `/jdcheck.js`, `/crossdomain.xml`, `/flash`, `/flash/add` and
@@ -245,56 +227,48 @@ The Click'n'Load port `9666` serves `/jdcheck.js`, `/crossdomain.xml`, `/flash`,
 
 ## Releases
 
-A version is a tag that matches `version` in `Cargo.toml` (`[workspace.package]`). The simplest way:
-*Actions → Bump version → Run workflow* with patch, minor or major
+A version is a tag that matches `version` in `Cargo.toml` (`[workspace.package]`). Run *Actions → Bump
+version → Run workflow* with patch, minor or major
 ([`bump.yml`](https://github.com/firsttris/haul/blob/main/.github/workflows/bump.yml), the shared
-[`bump-version`](https://github.com/firsttris/workflows#bump-version)). It raises the version in
-`Cargo.toml` and `Cargo.lock`, commits it as `Release vX.Y.Z`, tags it and starts the release. By hand:
-raise the version there, commit, then
+[`bump-version`](https://github.com/firsttris/workflows#bump-version)): it raises the version in
+`Cargo.toml` and `Cargo.lock`, commits `Release vX.Y.Z`, tags it and starts the release. By hand: raise the
+version, commit, then
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-The tag push starts the *Release* workflow (CI and extension here, the rest from the shared
-[`docker-release.yml`](https://github.com/firsttris/workflows) in `firsttris/workflows`):
+The tag starts the *Release* workflow (`release.yml`, image and GitHub release through the shared
+[`docker-release.yml`](https://github.com/firsttris/workflows)):
 
-1. the full CI (skipped when `main`'s CI already passed for the same code, as after *Bump version*),
-   the browser extension build and the static binaries `haul-linux-x86_64` and `haul-linux-aarch64`
-   (musl, UI and plugins embedded) for [`scripts/install.sh`](installation.md#without-docker),
-2. the tag must match the version in `Cargo.toml`,
-3. the image is built for `linux/amd64` and `linux/arm64`, each on its own native runner (Rust under
-   QEMU takes too long), and published to Docker Hub as `tristanteu/haul` with the tags `X.Y.Z`,
-   `X.Y` and `latest`; the README becomes the Docker Hub description; each platform keeps its build
-   cache in `ghcr.io/firsttris/haul-buildcache`, so a release reuses the layers of the one before,
-4. only then the GitHub release with generated notes and the extension ZIPs for Chrome and Firefox;
-   the binaries (`.tar.gz` with a `.sha256`) and the AppImages are added to it right after.
+1. Full CI (skipped if `main`'s CI passed for the same code), the extension build and the static musl
+   binaries `haul-linux-x86_64` and `haul-linux-aarch64` for
+   [`scripts/install.sh`](installation.md#without-docker).
+2. The tag must match the version in `Cargo.toml`.
+3. The image for `linux/amd64` and `linux/arm64` goes to Docker Hub as `tristanteu/haul` with `X.Y.Z`,
+   `X.Y` and `latest`; the README becomes its description.
+4. The GitHub release with generated notes and the extension ZIPs; then the binaries (`.tar.gz` with
+   `.sha256`) and the AppImages join it.
 
-The AppImages (`haul-x86_64.AppImage`, `haul-aarch64.AppImage`, each with `.zsync` for updates and a
-`.sha256`) are built on Ubuntu 22.04, where the [AppImage catalog](https://github.com/AppImage/appimage.github.io)
-tests them, from the static binaries and [`packaging/appimage/`](https://github.com/firsttris/haul/tree/main/packaging/appimage):
-`AppRun` starts `haul desktop`, and `usr/bin` holds the static `7zz` from 7-zip.org and, on x86_64,
-`unrar` from rarlab.com (RARLAB offers no Linux build for ARM). appimagetool, its runtime, 7-Zip and
-unrar have fixed versions with SHA-256 in `release.yml`; renew them by hand. The job checks the
-desktop file (`desktop-file-validate`) and the metadata (`appstreamcli validate-tree --no-net`, as the
-catalog does); both are named after the AppStream id `io.github.firsttris.haul`, else validate-tree warns. To try
-the desktop mode from the checkout: `cargo run -p haul -- desktop`.
+The AppImages (`haul-x86_64.AppImage`, `haul-aarch64.AppImage`, each with `.zsync` and `.sha256`) come from
+the static binaries and [`packaging/appimage/`](https://github.com/firsttris/haul/tree/main/packaging/appimage),
+on Ubuntu 22.04, where the [AppImage catalog](https://github.com/AppImage/appimage.github.io) tests them.
+appimagetool, its runtime, 7-Zip and unrar (x86_64 only) are pinned with SHA-256 in `release.yml`: renew
+them by hand. To try the desktop mode from the checkout: `cargo run -p haul -- desktop`.
 
 ### Browser extension stores
 
-After the GitHub release, a release that changed `extension/` since the release before uploads the
-extension with the shared
+A release that changed `extension/` uploads it to the stores, after the GitHub release, through
 [`browser-extension-stores.yml`](https://github.com/firsttris/workflows#browser-extension-stores):
-to the **Chrome Web Store** as a draft, which is submitted for review in the developer dashboard,
-to **Mozilla Add-ons** with a source archive of the tagged commit for the review, and to
-**Microsoft Edge Add-ons** with the Chrome build. Mozilla and Microsoft publish after their review.
-A release that left the extension alone uploads nothing, since the stores review every version.
 
-The repository variable `EXTENSION_STORES` names the stores a release uploads to, e.g.
-`chrome firefox edge`; without it none. A store joins it once its listing exists: the first
-version is submitted by hand in the store's dashboard, with the texts in
-[`extension/store/`](https://github.com/firsttris/haul/tree/main/extension/store) and the
-[privacy policy](extension-privacy.md), which gives the ids for the secrets below.
+- **Chrome Web Store**: as a draft; submit it for review in the developer dashboard.
+- **Mozilla Add-ons**: with a source archive of the tagged commit; published after review.
+- **Microsoft Edge Add-ons**: the Chrome build; published after review.
+
+The repository variable `EXTENSION_STORES` names the stores to upload to, e.g. `chrome firefox edge`;
+without it none. Add a store once its listing exists: submit the first version by hand in its dashboard,
+with the texts in [`extension/store/`](https://github.com/firsttris/haul/tree/main/extension/store) and the
+[privacy policy](extension-privacy.md). That gives the ids for the secrets:
 
 | Store | Secrets | Where to get them |
 |---|---|---|
@@ -302,7 +276,7 @@ version is submitted by hand in the store's dashboard, with the texts in
 | Mozilla Add-ons | `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` | [API keys](https://addons.mozilla.org/developers/addon/api/key/) |
 | Microsoft Edge Add-ons | `EDGE_PRODUCT_ID`, `EDGE_CLIENT_ID`, `EDGE_API_KEY` | [Publish API](https://partner.microsoft.com/dashboard/microsoftedge/publishapi) |
 
-To publish an existing version again, e.g. to a store that joined later or rejected an upload, run
+To publish an existing version again (a store that joined later or rejected an upload), run
 *Extension stores* on its tag and tick the stores:
 
 ```bash
@@ -311,7 +285,7 @@ gh workflow run extension-stores.yml --ref v0.2.0 -f chrome=false -f edge=false
 
 ### Without a tag
 
-Started by hand on `main` (Actions → *Release* → Run workflow), the workflow runs the same checks and
-publishes the image as `edge`, the binaries and AppImages stay as workflow artifacts; nothing is released.
-On another branch it builds only (checks, binaries, AppImages), without the image. The repository needs the secret `DOCKER_PAT`, a
-Docker Hub access token with write access.
+*Actions → Release → Run workflow* on `main` runs the same checks and publishes the image as `edge`;
+binaries and AppImages stay workflow artifacts, nothing is released. On another branch it only builds
+(checks, binaries, AppImages), without the image. The repository needs the secret `DOCKER_PAT`, a Docker
+Hub access token with write access.
