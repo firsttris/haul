@@ -353,7 +353,7 @@ so stored errors follow the language you pick later. See [Development](developme
 
 ## Build and image
 
-`docker/Dockerfile` has four stages (its comments explain the caching):
+`docker/Dockerfile` builds in four steps (its comments explain the caching):
 
 1. **web** (Bun): plugins and UI.
 2. **server** (Rust, after `chef` and `planner`): `haul` with the UI embedded.

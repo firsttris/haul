@@ -51,7 +51,8 @@ One call makes one package and answers with its id: `{"packageId": 7}`. Only `li
 
 With `packageId`:
 
-- `packageName`, `targetDir`, `password`, the package settings and `start` are ignored.
+- `packageName`, `targetDir`, the package settings and `start` are ignored.
+- `password` counts for the new links, not for the package's archives.
 - Links the package already has are left out.
 - Links of a file already there (same name and size, another hoster) become its mirrors: they load when the
   main link is limited or fails. Haul checks for this in the background, before new links load.

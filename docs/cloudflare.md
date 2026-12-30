@@ -13,7 +13,7 @@ Haul, as Sonarr, Radarr and Prowlarr use it.
 ## Which hosters need it
 
 - **MegaUp**: always, on its download page (`download.megaup.net`).
-- **BuzzHeavier**: always. The link check works; the download fails with FlareSolverr, Byparr is not
+- **BuzzHeavier**: always. With a solver the link check works; the download fails with FlareSolverr, Byparr is not
   tested ([Hosters](hosters.md#hoster-notes)).
 - Others (XFileSharing sites such as Send or ddownload, Keep2Share, KrakenFiles) when Cloudflare turns
   its check on for them.
@@ -56,5 +56,5 @@ none. Later requests to that site, the download included, use the solver's cooki
 
 ## What it does not do
 
-Captchas that a person has to solve (RapidGator, the ddownload login) stay with you: see
+It solves no captchas (RapidGator, the ddownload login): you or a solving service do, see
 [Captchas](captchas.md).

@@ -232,7 +232,7 @@ Ein Heimserver, ein NAS wie Synology oder Unraid, ein VPS oder ein Raspberry Pi,
 [Installation](../installation.md)
 </div>
 <div markdown>
-**🤖 Oder lass einen Agenten einrichten**
+**🤖 Oder lass es einen Agenten einrichten**
 
 Gib Claude Code oder einem anderen Coding-Agenten das Repository und SSH-Zugriff auf deinen Server.
 [Installation](../installation.md)

@@ -213,6 +213,7 @@ The API takes `password`, or `downloadPassword` and `passwords` separately.
 Works with 1fichier, Filer.net, Gofile, Mediafire, the XFileSharing hosters (Send, ddownload,
 ClicknUpload, Datanodes, FileJoker, FileQ, Filekeeper, FreeDlink, Katfile, MdiaLoad, RapidRAR) and
 through AllDebrid and LinkSnappy.
+Real-Debrid and Mega-Debrid get the password entered with the links, but never ask for one.
 
 ## Checksums
 

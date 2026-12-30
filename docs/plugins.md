@@ -94,8 +94,8 @@ QuickJS has no DOM, `URL`, `atob` or crypto, so `@haul/plugin-sdk` exports helpe
 | `base64Decode(s)`, `sha1Hex(text)` | Base64 (also URL-safe) to text; hex SHA-1 |
 | `cookiesFrom(res)` | the cookies a response set |
 | `findCaptcha(html)`, `recaptchaKeyInCode(html)`, `CAPTCHA_FIELD` | reCaptcha, hCaptcha or Turnstile widget and site key; the token's form field |
-| `isCloudflareChallenge(res)`, `checkCloudflare(res, hoster)` | Cloudflare's browser check is still there (no [Cloudflare solver](cloudflare.md), or it failed). `checkCloudflare` throws a temporary error saying how to set one up |
-| `checkAnswered(res, hoster)` | in `check`, after the hoster's "file not found": "offline" for 404/410 (not an outage, `outage404(res)`), else a temporary or hoster-limit error if the page says nothing about the file (Cloudflare, 429, other error status) |
+| `isCloudflareChallenge(res)`, `checkCloudflare(res, hoster)` | Cloudflare's browser check is still there (no [Cloudflare solver](cloudflare.md), it failed, or not a GET: the solver handles only those). `checkCloudflare` throws a temporary error saying how to set one up |
+| `checkAnswered(res, hoster)` | in `check`, after the hoster's "file not found": "offline" for 404/410 (not an outage, `outage404(res)`), else a temporary or hoster-limit error if the page says nothing about the file (Cloudflare, 429, other error status); a link reported `online` or offline is not asked about again |
 | `withPassword(ctx, name, attempt)`, `WRONG_PASSWORD` | three password attempts; `attempt` returns `WRONG_PASSWORD` if rejected |
 | `memo.get(ctx, site, key)`, `memo.set(ctx, site, key, value, maxAgeSeconds?)` | small values kept between calls (in the cookie jar) |
 | `spaceRequests(ctx, site, ms)` | at least `ms` between requests to a site, across calls |
