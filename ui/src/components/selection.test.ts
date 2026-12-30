@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { pruneCollapsed } from './collapsed';
 import { movesOf, removePackages } from './selection';
 
 const queue = [1, 2, 3, 4].map((id) => ({ id }));
@@ -20,6 +21,13 @@ describe('moving the selected packages', () => {
   it('goes only to the top while the list shows a part of the queue', () => {
     expect(moves([2], false)).toEqual(['first']);
     expect(moves([1], false)).toEqual([]);
+  });
+});
+
+describe('a selected package that a filter hides', () => {
+  it('is not selected when it comes back', () => {
+    const hidden = pruneCollapsed(new Set([1, 2]), [{ id: 2 }]);
+    expect(pruneCollapsed(hidden, [{ id: 1 }, { id: 2 }])).toEqual(new Set([2]));
   });
 });
 

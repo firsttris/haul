@@ -6,7 +6,7 @@ import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { AddLinksToPackage } from '../components/AddLinksToPackage';
 import { useCaptchas } from '../components/Captchas';
 import { drawCell } from '../components/cell';
-import { toggled } from '../components/collapsed';
+import { pruneCollapsed, toggled } from '../components/collapsed';
 import { EditPackage } from '../components/EditPackage';
 import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
@@ -223,15 +223,16 @@ export function DownloadsPage() {
 
   const speedSwitch = useSpeedSwitch();
 
-  // Only what the list shows: nothing happens to a package that a filter hides.
-  const picked = rows.filter((r) => selected.has(r.pkg.id)).map((r) => r.pkg);
-  // Removed, or changed so that the filter hides them: they do not come back selected later. The bar
-  // goes with the selection, and with it the button that had the focus.
-  const [bar, setBar] = useState(false);
-  if (bar !== picked.length > 0) {
-    setBar(picked.length > 0);
-    if (picked.length === 0) setSelected(new Set());
-  }
+  // Only what the list shows: nothing happens to a package that a filter hides. Removed, or changed so
+  // that the filter hides it, it does not come back selected later.
+  const kept = pruneCollapsed(
+    selected,
+    rows.map((r) => r.pkg),
+  );
+  if (kept !== selected) setSelected(kept);
+  const picked = rows.filter((r) => kept.has(r.pkg.id)).map((r) => r.pkg);
+  // The bar goes with the selection, and with it the button that had the focus.
+  const bar = picked.length > 0;
   useEffect(() => {
     if (!bar) return;
     return () => {
