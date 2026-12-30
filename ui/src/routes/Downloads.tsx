@@ -6,13 +6,13 @@ import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { AddLinksToPackage } from '../components/AddLinksToPackage';
 import { useCaptchas } from '../components/Captchas';
 import { drawCell } from '../components/cell';
-import { expandedRows, toggled } from '../components/collapsed';
 import { EditPackage } from '../components/EditPackage';
 import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
 import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
 import { NOT_YET, PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
 import { MirrorBadge } from '../components/MirrorBadge';
+import { loadExpand, openRows, toggledRow } from '../components/open-packages';
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
 import { COLUMNS, PackageRow } from '../components/PackageRow';
 import { progressOf } from '../components/package-total';
@@ -30,7 +30,8 @@ import * as m from '../paraglide/messages';
 
 type Filter = 'all' | 'active' | 'waiting' | 'finished' | 'failed';
 
-type Row = { kind: 'pkg'; pkg: Package; children: Row[] } | { kind: 'dl'; d: Download };
+type PackageRows = { kind: 'pkg'; pkg: Package; children: Row[] };
+type Row = PackageRows | { kind: 'dl'; d: Download };
 
 const filters: { id: Filter; test: (d: Download) => boolean }[] = [
   { id: 'all', test: () => true },
@@ -58,8 +59,9 @@ export function DownloadsPage() {
   const [editing, setEditing] = useState<Package | null>(null);
   const [adding, setAdding] = useState<Package | null>(null);
   const list = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
-  const expanded = useMemo(() => expandedRows(packages, collapsed), [packages, collapsed]);
+  const [expand] = useState(loadExpand);
+  // By hand, open or closed
+  const [chosen, setChosen] = useState<Map<number, boolean>>(new Map());
 
   const action = useMutation({ mutationFn: ({ path, body }: { path: string; body?: unknown }) => post(path, body) });
   const remove = useMutation({ mutationFn: (path: string) => api(path, { method: 'DELETE' }) });
@@ -76,7 +78,7 @@ export function DownloadsPage() {
   const counts = Object.fromEntries(filters.map((f) => [f.id, shown.filter(f.test).length])) as Record<Filter, number>;
   const origins = originOptions(packages, origin);
 
-  const rows = useMemo<Row[]>(() => {
+  const rows = useMemo<PackageRows[]>(() => {
     const test = filters.find((f) => f.id === filter)!.test;
     const q = search.trim().toLowerCase();
     return packages
@@ -90,6 +92,7 @@ export function DownloadsPage() {
       }))
       .filter((r) => r.children.length > 0);
   }, [packages, filter, search, origin]);
+  const expanded = useMemo(() => openRows(rows, chosen, expand), [rows, chosen, expand]);
 
   const columns = useMemo(
     // biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
@@ -358,7 +361,7 @@ export function DownloadsPage() {
                       waiting={captchaLinks}
                       place={wholeQueue ? { first: row.original.pkg === packages[0], last: row.original.pkg === packages.at(-1) } : undefined}
                       open={row.getIsExpanded()}
-                      onToggle={() => row.original.kind === 'pkg' && setCollapsed(toggled(collapsed, row.original.pkg.id))}
+                      onToggle={() => row.original.kind === 'pkg' && setChosen(toggledRow(row.original, chosen, expand))}
                       onAction={(path, body) => action.mutate({ path, body })}
                       onEdit={() => row.original.kind === 'pkg' && setEditing(row.original.pkg)}
                       onAddLinks={() => row.original.kind === 'pkg' && setAdding(row.original.pkg)}
