@@ -144,3 +144,48 @@ async fn the_list_is_told_when_only_waiting_ones_are_left() {
     assert_eq!(queue.waits(7), Some(true));
     assert!(told.try_recv().is_ok());
 }
+
+/// The first in line gives up while a turn is free: the next one is woken for it.
+#[tokio::test]
+async fn one_that_gives_up_lets_the_next_one_go() {
+    let queue = Arc::new(Queue::new(Events::new(), 1));
+    let begin = || queue.begin(None, &Default::default());
+    let (a, b, c) = (begin(), begin(), begin());
+    let turn = a.turn().await.unwrap();
+    let mut first = Box::pin(b.turn());
+    assert!(futures::poll!(&mut first).is_pending());
+    let next = tokio::spawn(async move { c.turn().await.is_ok() });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    drop(turn);
+    // It looks, and is not the first.
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    drop(first);
+    let next = tokio::time::timeout(Duration::from_secs(5), next).await;
+    assert!(next.expect("nobody woke it").unwrap());
+}
+
+/// Many threads, some give up, the limit changes all the time: nobody is forgotten.
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn no_wake_up_is_lost() {
+    let turns = Arc::new(super::turns::Turns::new(1));
+    let mut tasks = tokio::task::JoinSet::new();
+    for task in 0..16 {
+        let turns = turns.clone();
+        tasks.spawn(async move {
+            for i in 0..10_000 {
+                if (task + i) % 3 == 0 {
+                    let _ = futures::poll!(Box::pin(turns.next()));
+                } else {
+                    let _turn = turns.next().await;
+                    tokio::task::yield_now().await;
+                }
+                if i % 5 == 0 {
+                    turns.set_limit(i / 5 % 2 + 1);
+                }
+            }
+        });
+    }
+    let all = async { while tasks.join_next().await.is_some() {} };
+    let all = tokio::time::timeout(Duration::from_secs(60), all).await;
+    assert!(all.is_ok(), "one still waits");
+}
