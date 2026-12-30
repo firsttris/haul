@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api, post, type SettingsView } from '../../api';
 import { IconFolder } from '../../components/icons';
+import { loadExpand, saveExpand } from '../../components/open-packages';
 import * as m from '../../paraglide/messages';
 import { Limits } from './Limits';
 
@@ -103,10 +104,34 @@ function ServerFolders({ data }: { data: SettingsView }) {
   );
 }
 
+/** How the Downloads page looks in this browser; holds at once, like the language. */
+function ListView() {
+  const [expand, setExpand] = useState(loadExpand);
+  function change(on: boolean) {
+    saveExpand(on);
+    setExpand(on);
+  }
+  return (
+    <section className="card" aria-labelledby="view-title">
+      <h2 id="view-title">{m.settings_viewTitle()}</h2>
+      <div className="field">
+        <label className="checkbox">
+          <input type="checkbox" checked={expand} aria-describedby="view-help" onChange={(e) => change(e.target.checked)} />
+          {m.settings_viewExpand()}
+        </label>
+        <span className="help" id="view-help">
+          {m.settings_viewExpandHelp()}
+        </span>
+      </div>
+    </section>
+  );
+}
+
 export function DownloadsSection({ data }: { data: SettingsView }) {
   return (
     <>
       <Limits />
+      <ListView />
       {data.downloadFolder ? <DesktopFolder data={data} /> : <ServerFolders data={data} />}
     </>
   );

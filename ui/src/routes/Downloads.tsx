@@ -1,25 +1,28 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { createColumnHelper, createExpandedRowModel, flexRender, rowExpandingFeature, tableFeatures, useTable } from '@tanstack/react-table';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { AddLinksToPackage } from '../components/AddLinksToPackage';
 import { useCaptchas } from '../components/Captchas';
 import { drawCell } from '../components/cell';
-import { expandedRows, toggled } from '../components/collapsed';
+import { pruneCollapsed, toggled } from '../components/collapsed';
 import { EditPackage } from '../components/EditPackage';
 import { queueEta } from '../components/eta';
 import { HashBadge } from '../components/HashBadge';
 import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
 import { NOT_YET, PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
 import { MirrorBadge } from '../components/MirrorBadge';
+import { loadExpand, openRows, toggledRow } from '../components/open-packages';
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
 import { COLUMNS, PackageRow } from '../components/PackageRow';
 import { progressOf } from '../components/package-total';
 import { Select } from '../components/Select';
+import { SelectionBar } from '../components/SelectionBar';
 import { SpeedTotal, useSpeedSwitch } from '../components/SpeedTotal';
 import { StatCards } from '../components/StatCards';
 import { StatusCell } from '../components/StatusCell';
+import { type MoveTo, movesOf, removePackages } from '../components/selection';
 import { describe, diskFull, isActive, isWaiting, toneColor, waitingByLink } from '../components/status';
 import { VirtualRows } from '../components/VirtualRows';
 import { bytes, duration, percent, speed } from '../format';
@@ -30,7 +33,8 @@ import * as m from '../paraglide/messages';
 
 type Filter = 'all' | 'active' | 'waiting' | 'finished' | 'failed';
 
-type Row = { kind: 'pkg'; pkg: Package; children: Row[] } | { kind: 'dl'; d: Download };
+type PackageRows = { kind: 'pkg'; pkg: Package; children: Row[]; asked: boolean };
+type Row = PackageRows | { kind: 'dl'; d: Download };
 
 const filters: { id: Filter; test: (d: Download) => boolean }[] = [
   { id: 'all', test: () => true },
@@ -57,9 +61,11 @@ export function DownloadsPage() {
   const [origin, setOrigin] = useState(ANY_ORIGIN);
   const [editing, setEditing] = useState<Package | null>(null);
   const [adding, setAdding] = useState<Package | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
   const list = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
-  const expanded = useMemo(() => expandedRows(packages, collapsed), [packages, collapsed]);
+  const [expand] = useState(loadExpand);
+  // By hand, open or closed
+  const [chosen, setChosen] = useState<Map<number, boolean>>(new Map());
 
   const action = useMutation({ mutationFn: ({ path, body }: { path: string; body?: unknown }) => post(path, body) });
   const remove = useMutation({ mutationFn: (path: string) => api(path, { method: 'DELETE' }) });
@@ -76,7 +82,7 @@ export function DownloadsPage() {
   const counts = Object.fromEntries(filters.map((f) => [f.id, shown.filter(f.test).length])) as Record<Filter, number>;
   const origins = originOptions(packages, origin);
 
-  const rows = useMemo<Row[]>(() => {
+  const rows = useMemo<PackageRows[]>(() => {
     const test = filters.find((f) => f.id === filter)!.test;
     const q = search.trim().toLowerCase();
     return packages
@@ -87,9 +93,11 @@ export function DownloadsPage() {
         children: pkg.downloads
           .filter((d) => test(d) && (!q || d.name.toLowerCase().includes(q) || pkg.name.toLowerCase().includes(q)))
           .map((d) => ({ kind: 'dl' as const, d })),
+        asked: filter === 'failed' || !pkg.name.toLowerCase().includes(q),
       }))
       .filter((r) => r.children.length > 0);
   }, [packages, filter, search, origin]);
+  const expanded = useMemo(() => openRows(rows, chosen, expand), [rows, chosen, expand]);
 
   const columns = useMemo(
     // biome-ignore lint/complexity/noExcessiveLinesPerFunction: longer before the check, split in a pull request of its own
@@ -215,6 +223,37 @@ export function DownloadsPage() {
 
   const speedSwitch = useSpeedSwitch();
 
+  // Only what the list shows: nothing happens to a package that a filter hides. Removed, or changed so
+  // that the filter hides it, it does not come back selected later.
+  const kept = pruneCollapsed(
+    selected,
+    rows.map((r) => r.pkg),
+  );
+  if (kept !== selected) setSelected(kept);
+  const picked = rows.filter((r) => kept.has(r.pkg.id)).map((r) => r.pkg);
+  // The bar goes with the selection, and with it the button that had the focus.
+  const bar = picked.length > 0;
+  useEffect(() => {
+    if (!bar) return;
+    return () => {
+      if (document.activeElement === document.body) list.current?.focus({ preventScroll: true });
+    };
+  }, [bar]);
+  const allPicked = rows.length > 0 && picked.length === rows.length;
+  const pickAll = () => setSelected(new Set(rows.map((r) => r.pkg.id)));
+  const move = useMutation({ mutationFn: (to: MoveTo) => post('/packages/move', { ids: picked.map((p) => p.id), to }) });
+  const removePicked = useMutation({
+    mutationFn: (pkgs: Package[]) => removePackages(pkgs, (id) => api(`/packages/${id}`, { method: 'DELETE' })),
+  });
+  function confirmRemove() {
+    const files = picked.reduce((n, p) => n + p.downloads.length, 0);
+    const question =
+      picked.length === 1
+        ? m.downloads_confirmRemovePackage({ name: picked[0].name, n: files })
+        : m.downloads_confirmRemovePackages({ packages: picked.length, n: files });
+    if (confirm(question)) removePicked.mutate(picked);
+  }
+
   const table = useTable({
     features,
     data: rows,
@@ -256,7 +295,7 @@ export function DownloadsPage() {
       </PageHeader>
 
       <div className="content">
-        {Object.entries({ action, clear, remove, speedSwitch }).map(
+        {Object.entries({ action, clear, remove, move, removePicked, speedSwitch }).map(
           ([name, { error }]) =>
             error && (
               <div key={name} className="notice" role="alert">
@@ -286,44 +325,54 @@ export function DownloadsPage() {
           counts={isPending ? undefined : { active, queued: waiting, paused: all.filter((d) => d.status === 'paused').length, failed }}
         />
 
-        <div className="toolbar" role="group" aria-label={m.downloads_filterAria()}>
-          {filters.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              className={`chip${filter === f.id ? ' on' : ''}${f.id === 'failed' && counts.failed ? ' err' : ''}`}
-              aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
-            >
-              {pickMsg(msgGroup.downloads_filters, f.id)} {!isPending && counts[f.id]}
-            </button>
-          ))}
-          {origins.length > 0 && (
-            <div className="origin">
-              <span id="origin-label" className="sr-only">
-                {m.downloads_originAria()}
-              </span>
-              <Select value={origin} onChange={setOrigin} options={origins} aria-labelledby="origin-label" />
-            </div>
-          )}
-          <div className="spacer" />
-          {counts.finished > 0 && (
-            <button type="button" className="btn small" disabled={clear.isPending} onClick={() => clear.mutate()}>
-              {m.downloads_clearFinished()}
-            </button>
-          )}
-          <label htmlFor="search" className="subtitle" style={{ fontSize: 13 }}>
-            {m.downloads_search()}
-          </label>
-          <input
-            id="search"
-            type="search"
-            className="input search"
-            placeholder={m.downloads_searchPlaceholder()}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
+        <SelectionBar
+          selected={picked.length}
+          moves={movesOf(packages, new Set(picked.map((p) => p.id)), wholeQueue)}
+          busy={move.isPending || removePicked.isPending}
+          onMove={(to) => move.mutate(to)}
+          onRemove={confirmRemove}
+          onSelectAll={allPicked ? undefined : pickAll}
+          onClear={() => setSelected(new Set())}
+        >
+          <div className="toolbar" role="group" aria-label={m.downloads_filterAria()}>
+            {filters.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`chip${filter === f.id ? ' on' : ''}${f.id === 'failed' && counts.failed ? ' err' : ''}`}
+                aria-pressed={filter === f.id}
+                onClick={() => setFilter(f.id)}
+              >
+                {pickMsg(msgGroup.downloads_filters, f.id)} {!isPending && counts[f.id]}
+              </button>
+            ))}
+            {origins.length > 0 && (
+              <div className="origin">
+                <span id="origin-label" className="sr-only">
+                  {m.downloads_originAria()}
+                </span>
+                <Select value={origin} onChange={setOrigin} options={origins} aria-labelledby="origin-label" />
+              </div>
+            )}
+            <div className="spacer" />
+            {counts.finished > 0 && (
+              <button type="button" className="btn small" disabled={clear.isPending} onClick={() => clear.mutate()}>
+                {m.downloads_clearFinished()}
+              </button>
+            )}
+            <label htmlFor="search" className="subtitle" style={{ fontSize: 13 }}>
+              {m.downloads_search()}
+            </label>
+            <input
+              id="search"
+              type="search"
+              className="input search"
+              placeholder={m.downloads_searchPlaceholder()}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </SelectionBar>
 
         <div className="table">
           <div
@@ -339,6 +388,19 @@ export function DownloadsPage() {
               <div className="trow head" role="row" aria-rowindex={1}>
                 {table.getHeaderGroups()[0].headers.map((h) => (
                   <div key={h.id} role="columnheader" className={`col-${h.column.id}`}>
+                    {h.column.id === 'name' && (
+                      <input
+                        type="checkbox"
+                        className="row-check"
+                        aria-label={m.done_selectAll()}
+                        checked={allPicked}
+                        ref={(el) => {
+                          if (el) el.indeterminate = picked.length > 0 && !allPicked;
+                        }}
+                        onChange={() => (allPicked ? setSelected(new Set()) : pickAll())}
+                        disabled={rows.length === 0}
+                      />
+                    )}
                     {flexRender(h.column.columnDef.header, h.getContext())}
                   </div>
                 ))}
@@ -357,8 +419,10 @@ export function DownloadsPage() {
                       live={live.items}
                       waiting={captchaLinks}
                       place={wholeQueue ? { first: row.original.pkg === packages[0], last: row.original.pkg === packages.at(-1) } : undefined}
+                      selected={selected.has(row.original.pkg.id)}
+                      onSelect={() => row.original.kind === 'pkg' && setSelected(toggled(selected, row.original.pkg.id))}
                       open={row.getIsExpanded()}
-                      onToggle={() => row.original.kind === 'pkg' && setCollapsed(toggled(collapsed, row.original.pkg.id))}
+                      onToggle={() => row.original.kind === 'pkg' && setChosen(toggledRow(row.original, chosen, expand))}
                       onAction={(path, body) => action.mutate({ path, body })}
                       onEdit={() => row.original.kind === 'pkg' && setEditing(row.original.pkg)}
                       onAddLinks={() => row.original.kind === 'pkg' && setAdding(row.original.pkg)}

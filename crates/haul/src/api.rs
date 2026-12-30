@@ -12,12 +12,13 @@ use serde::{Deserialize, Serialize};
 use crate::auth;
 use crate::db::{self, status, Account, Package, Settings};
 use crate::engine::extract::is_archive;
-use crate::engine::{AddLinks, Engine, MoveTo};
+use crate::engine::{AddLinks, Engine};
 use crate::events::Topic;
 use crate::plugins::{LoadError, Plugin};
 use crate::util::now_ms;
 
 mod errors;
+mod order;
 mod packages;
 
 pub struct App {
@@ -73,12 +74,12 @@ pub type ApiResult<T> = Result<T, ApiError>;
 pub fn router(app: Arc<App>) -> Router {
     let protected = Router::new()
         .merge(packages::routes())
+        .merge(order::routes())
         .route(
             "/packages/{id}",
             patch(update_package).delete(delete_package),
         )
         .route("/packages/{id}/start", post(start_package))
-        .route("/packages/{id}/move", post(move_package))
         .route("/packages/{id}/pause", post(pause_package))
         .route("/packages/{id}/resume", post(resume_package))
         .route("/packages/{id}/check", post(check_package))
@@ -243,22 +244,6 @@ async fn delete_package(State(app): State<Arc<App>>, Path(id): Path<i64>) -> Api
         .execute(&app.engine.db)
         .await?;
     app.engine.events.changed(Topic::Downloads);
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Deserialize)]
-struct QueueMove {
-    to: MoveTo,
-}
-
-async fn move_package(
-    State(app): State<Arc<App>>,
-    Path(id): Path<i64>,
-    Json(b): Json<QueueMove>,
-) -> ApiResult<StatusCode> {
-    if !app.engine.move_package(id, b.to).await? {
-        return Err(ApiError::not_found());
-    }
     Ok(StatusCode::NO_CONTENT)
 }
 

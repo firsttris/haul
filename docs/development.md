@@ -169,6 +169,7 @@ Tokens, package status and errors are explained in [API for programs](api.md).
 | `PATCH` / `DELETE` | `/packages/{id}` | `{ name?, targetDir?, passwords?, proxy? }` / delete. A new folder moves finished files along, unless something is already extracted or a file of that name is there (`400`) |
 | `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those |
 | `POST` | `/packages/{id}/move` | `{ to: "first" \| "up" \| "down" }`: place in the queue |
+| `POST` | `/packages/move` | `{ ids, to }`: several at once, keeping their order among themselves; ids not in the queue are ignored |
 | `POST` | `/speed` | `{ slow }`: slow or not, until the times in the settings change it |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
 | `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | `clear-finished` takes `{ downloadIds }` to clear only those; without it, all |

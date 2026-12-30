@@ -103,6 +103,28 @@ async fn every_error_has_a_code_and_a_text() {
     assert_eq!(error, crate::msg!("server_api_notFound"));
 }
 
+/// Some of the packages may have left the queue; none left is an error.
+#[tokio::test]
+async fn several_packages_move_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let link = r#"{"links":"http://127.0.0.1:9/a.bin","start":true}"#;
+    let requests = [
+        ("POST", "/links", link),
+        ("POST", "/links", link),
+        ("POST", "/links", link),
+        ("POST", "/packages/move", r#"{"ids":[3,2,99],"to":"first"}"#),
+        ("GET", "/packages?view=queue", ""),
+        ("POST", "/packages/move", r#"{"ids":[99],"to":"up"}"#),
+        ("POST", "/packages/move", r#"{"ids":[1],"to":"last"}"#),
+    ];
+    let answers = call(dir.path(), &requests).await;
+    assert_eq!(answers[3].0, 204);
+    let list = answers[4].1.as_array().unwrap();
+    let ids: Vec<_> = list.iter().map(|p| p["id"].as_i64()).collect();
+    assert_eq!(ids, [Some(2), Some(3), Some(1)]);
+    assert_eq!((answers[5].0, answers[6].0), (404, 422));
+}
+
 /// The extension reads `reason`; the rest is as with every other error.
 #[tokio::test]
 async fn a_refused_captcha_answer_says_why() {
