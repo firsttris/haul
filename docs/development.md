@@ -185,6 +185,7 @@ How a program uses them, from the token to the status of a package and the error
 | `PATCH` / `DELETE` | `/packages/{id}` | `{ name?, targetDir?, passwords?, proxy? }`; with a new folder the finished files move along, unless something of the package is already extracted or a file of that name is there (`400`) / delete |
 | `POST` | `/packages/{id}/start\|pause\|resume\|check\|extract` | `start` takes `{ downloadIds }` to start only those; the rest stays in the link grabber |
 | `POST` | `/packages/{id}/move` | `{ to: "first" \| "up" \| "down" }`: its place in the queue |
+| `POST` | `/packages/move` | `{ ids, to }`: several packages at once, `to` as above; they keep their order among themselves, and ids that are not in the queue are left out |
 | `POST` | `/speed` | `{ slow }`: download slowly or not from now on, until the times in the settings change it |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
 | `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | `clear-finished` takes `{ downloadIds }` to clear only the finished ones of those; without it, all |

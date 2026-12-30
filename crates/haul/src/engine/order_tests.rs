@@ -116,3 +116,53 @@ async fn the_link_grabber_has_no_part_in_it() {
     assert!(e.move_package(last, MoveTo::Up).await.unwrap());
     assert_eq!(order(&e).await, [a, b, c, last, d]);
 }
+
+#[tokio::test]
+async fn several_move_together_and_keep_their_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, [a, b, c, d]) = queue(dir.path()).await;
+    let steps = [
+        // The order in which they are named does not count.
+        (vec![d, b], MoveTo::First, [b, d, a, c]),
+        (vec![d, c], MoveTo::Up, [d, b, c, a]),
+        (vec![d, b], MoveTo::Down, [c, d, b, a]),
+        // Those at an end stay, also the ones right behind; another one still moves.
+        (vec![c, d], MoveTo::Up, [c, d, b, a]),
+        (vec![c, b], MoveTo::Up, [c, b, d, a]),
+        (vec![d, a], MoveTo::Down, [c, b, d, a]),
+        (vec![b, a], MoveTo::Down, [c, d, b, a]),
+        (vec![a, b, c, d], MoveTo::First, [c, d, b, a]),
+        (vec![a], MoveTo::First, [a, c, d, b]),
+    ];
+    for (ids, to, expected) in steps {
+        assert!(e.move_packages(&ids, to).await.unwrap());
+        assert_eq!(order(&e).await, expected, "{ids:?} {to:?}");
+    }
+}
+
+/// Some may have left the queue since the list was drawn.
+#[tokio::test]
+async fn several_move_without_those_that_are_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, [a, b, c, d]) = queue(dir.path()).await;
+    let collected = add(&e, false).await;
+    let gone = [collected, 4711];
+    assert!(!e.move_packages(&gone, MoveTo::First).await.unwrap());
+    assert!(!e.move_packages(&[], MoveTo::First).await.unwrap());
+    let ids = [4711, c, collected, d];
+    assert!(e.move_packages(&ids, MoveTo::First).await.unwrap());
+    e.start_package(collected).await.unwrap();
+    assert_eq!(order(&e).await, [c, d, a, b, collected]);
+}
+
+#[tokio::test]
+async fn a_move_is_told_to_the_open_lists() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, [_, b, c, _]) = queue(dir.path()).await;
+    let mut events = e.events.subscribe();
+    assert!(e.move_packages(&[b, c], MoveTo::First).await.unwrap());
+    // Not always the first one: the links added before may still be reporting something.
+    let queue = Some(crate::events::View::Queue);
+    let mut told = std::iter::from_fn(|| events.try_recv().ok());
+    assert!(told.any(|e| matches!(e, crate::events::Event::Changed { view, .. } if view == queue)));
+}

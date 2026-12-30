@@ -48,6 +48,8 @@ export function PackageRow({
   live,
   waiting,
   place,
+  selected,
+  onSelect,
   open,
   onToggle,
   onAction,
@@ -63,6 +65,8 @@ export function PackageRow({
   waiting: Map<string, Waiting>;
   /** Where it is in the queue; none while only a part of the queue is shown. */
   place?: { first: boolean; last: boolean };
+  selected: boolean;
+  onSelect: () => void;
   open: boolean;
   onToggle: () => void;
   onAction: (path: string, body?: unknown) => void;
@@ -99,9 +103,12 @@ export function PackageRow({
   const n = pkg.downloads.length;
   return (
     <>
-      <div className="trow pkg-row" role="row" aria-rowindex={rowIndex}>
+      <div className={`trow pkg-row${selected ? ' selected' : ''}`} role="row" aria-rowindex={rowIndex}>
         {/* A package has no hoster of its own: its name takes that column too. */}
         <div className="col-name" role="cell" aria-colspan={2}>
+          <label className="pick">
+            <input type="checkbox" className="row-check" aria-label={m.done_select({ name: pkg.name })} checked={selected} onChange={onSelect} />
+          </label>
           <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
             <IconChevron size={14} strokeWidth={2.5} open={open} />
           </button>
