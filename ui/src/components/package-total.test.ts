@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Download, Package } from '../api';
 import type { LiveProgress } from '../live';
 import * as m from '../paraglide/messages';
-import { describePackage, packageTotal, speaker } from './package-total';
+import { describeExtraction, describePackage, packageTotal, speaker } from './package-total';
 import { describe as describeFile, type Waiting } from './status';
 
 const file = (id: number, status: Download['status'], size: number | null, bytesDone = 0) => ({ id, status, size, bytesDone }) as Download;
@@ -49,6 +49,27 @@ describe('the state of a package', () => {
     expect(describePackage({ status: 'extracting', extractWaiting: true })).toEqual({ label: m.status_extractWaiting(), tone: 'wait' });
     // An archive that waits while other files still load.
     expect(describePackage({ status: 'downloading', extractWaiting: true }).label).toBe(m.status_downloading());
+  });
+});
+
+describe('the extraction of a package', () => {
+  const of = (extract: Package['extract'], extractWaiting: boolean, percent?: number) => describeExtraction({ extract, extractWaiting }, percent);
+
+  it('waits, whatever percent it has got to and also before it counts as running', () => {
+    expect(of('running', true, 40)).toEqual({ text: m.pkg_extractWaiting(), busy: true, failed: false });
+    expect(of('pending', true)).toEqual({ text: m.pkg_extractWaiting(), busy: true, failed: false });
+  });
+
+  it('is no longer the failed one once an archive waits to be extracted again', () => {
+    expect(of('failed', false)).toEqual({ text: m.pkg_extractFailed(), busy: false, failed: true });
+    expect(of('failed', true)).toMatchObject({ busy: true, failed: false });
+    expect(of('failed', false, 10)).toEqual({ text: m.pkg_extractingPct({ pct: 10 }), busy: true, failed: false });
+  });
+
+  it('runs, is done or is none', () => {
+    expect(of('running', false).text).toBe(m.pkg_extracting());
+    expect(of('done', false)).toEqual({ text: m.pkg_extracted(), busy: false, failed: false });
+    expect(of(null, false)).toEqual({ text: null, busy: false, failed: false });
   });
 });
 

@@ -79,23 +79,27 @@ impl Queue {
 
     /// Whether the package has extractions and all of them wait for their turn.
     pub(in crate::engine) fn waits(&self, package: i64) -> bool {
-        let jobs = self.jobs.lock().unwrap();
-        let mut its = jobs.values().filter(|j| j.package == Some(package));
-        its.next().is_some_and(|first| first.waits) && its.all(|j| j.waits)
+        all_wait(&self.jobs.lock().unwrap(), package)
     }
 
     fn set_waits(&self, job: u64, waits: bool) {
-        let package = {
-            let mut jobs = self.jobs.lock().unwrap();
-            jobs.get_mut(&job).and_then(|j| {
-                j.waits = waits;
-                j.package
-            })
+        let mut jobs = self.jobs.lock().unwrap();
+        let Some(package) = jobs.get(&job).map(|j| j.package) else {
+            return;
         };
-        if package.is_some() {
+        let before = package.map(|p| all_wait(&jobs, p));
+        if let Some(job) = jobs.get_mut(&job) {
+            job.waits = waits;
+        }
+        if before != package.map(|p| all_wait(&jobs, p)) {
             self.events.list_changed(View::Queue);
         }
     }
+}
+
+fn all_wait(jobs: &HashMap<u64, Listed>, package: i64) -> bool {
+    let mut its = jobs.values().filter(|j| j.package == Some(package));
+    its.next().is_some_and(|first| first.waits) && its.all(|j| j.waits)
 }
 
 /// The extraction was stopped: its package was deleted or Haul ends.

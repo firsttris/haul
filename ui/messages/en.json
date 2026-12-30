@@ -457,7 +457,7 @@
   "settings_autoExtract": "Extract finished packages automatically",
   "settings_extractEarly": "Extract each archive as soon as its parts are there",
   "settings_extractAtOnce": "Archives extracted at a time",
-  "settings_extractAtOnceHelp": "Over all packages; the others wait for their turn. Two at once need more of the disk and the processor.",
+  "settings_extractAtOnceHelp": "Counts across all packages; the others wait for their turn. With 2, a large archive does not hold up the rest, but the disk and the processor have more to do.",
   "settings_deleteArchives": "Delete archives after successful extraction",
   "settings_removeArchiveDownloads": "Remove the downloads from the list after successful extraction",
   "settings_askArchivePassword": "Ask for the archive password when none fits",

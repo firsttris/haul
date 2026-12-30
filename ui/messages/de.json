@@ -457,7 +457,7 @@
   "settings_autoExtract": "Fertige Pakete automatisch entpacken",
   "settings_extractEarly": "Jedes Archiv entpacken, sobald seine Teile da sind",
   "settings_extractAtOnce": "Gleichzeitig entpackte Archive",
-  "settings_extractAtOnceHelp": "Über alle Pakete; die anderen warten, bis sie dran sind. Zwei gleichzeitig belasten Festplatte und Prozessor stärker.",
+  "settings_extractAtOnceHelp": "Gilt über alle Pakete; die anderen warten, bis sie dran sind. Mit 2 hält ein großes Archiv die übrigen nicht auf, Festplatte und Prozessor haben aber mehr zu tun.",
   "settings_deleteArchives": "Archive nach erfolgreichem Entpacken löschen",
   "settings_removeArchiveDownloads": "Downloads nach erfolgreichem Entpacken aus der Liste entfernen",
   "settings_askArchivePassword": "Beim Entpacken nach dem Passwort fragen, wenn keines passt",

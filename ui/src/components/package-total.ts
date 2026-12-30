@@ -69,3 +69,17 @@ export function describePackage({ status, extractWaiting }: Pick<Package, 'statu
       return { label: m.status_waiting(), tone: 'wait' };
   }
 }
+
+/** The package's extraction, for the line below its name; `percent` while it runs. An archive can be
+ *  extracted while the rest still loads, or again after a failure: `extract` is not `running` then. */
+export function describeExtraction({ extract, extractWaiting }: Pick<Package, 'extract' | 'extractWaiting'>, percent: number | undefined) {
+  const busy = extractWaiting || extract === 'running' || percent !== undefined;
+  const text = () => {
+    if (extractWaiting) return m.pkg_extractWaiting();
+    if (percent !== undefined) return m.pkg_extractingPct({ pct: percent });
+    if (busy) return m.pkg_extracting();
+    if (extract === 'done') return m.pkg_extracted();
+    return extract === 'failed' ? m.pkg_extractFailed() : null;
+  };
+  return { text: text(), busy, failed: extract === 'failed' && !busy };
+}

@@ -62,7 +62,7 @@ export interface Package {
   createdAt: number;
   /** The package as a whole, also for programs that use the API. */
   status: 'collected' | 'crawling' | 'queued' | 'downloading' | 'paused' | 'extracting' | 'finished' | 'failed';
-  /** An extraction of it only waits for its turn; `status` does not tell. */
+  /** An extraction of it has not begun or waits for its turn; `status` does not tell. */
   extractWaiting: boolean;
   /** The package folder on the server. */
   folder: string;

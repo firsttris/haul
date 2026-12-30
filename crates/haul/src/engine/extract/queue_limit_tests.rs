@@ -119,6 +119,37 @@ async fn the_turns_follow_the_limit() {
     assert!(futures::poll!(&mut next).is_pending());
 }
 
+/// A package waits when none of its extractions runs; the list is told when that changes, not more.
+#[tokio::test]
+async fn a_package_with_a_running_extraction_does_not_wait() {
+    let events = Events::new();
+    let mut told = events.subscribe();
+    let queue = Arc::new(Queue::new(events, 1));
+    let begin = || queue.begin(Some(7), &Default::default());
+    let (runs, next) = (begin(), begin());
+    let turn = runs.turn().await.unwrap();
+    {
+        let waiting = next.turn();
+        tokio::pin!(waiting);
+        assert!(futures::poll!(&mut waiting).is_pending());
+        assert!(!queue.waits(7));
+    }
+    assert!(told.try_recv().is_err());
+    drop(turn);
+    drop(runs);
+    let other = queue.begin(None, &Default::default());
+    let _turn = other.turn().await.unwrap();
+    {
+        let waiting = next.turn();
+        tokio::pin!(waiting);
+        assert!(futures::poll!(&mut waiting).is_pending());
+        assert!(queue.waits(7) && !queue.waits(8));
+        assert!(told.try_recv().is_ok() && told.try_recv().is_err());
+    }
+    assert!(!queue.waits(7));
+    assert!(told.try_recv().is_ok());
+}
+
 /// `status` stays `extracting` for the programs that know it; `extractWaiting` tells the rest.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_package_tells_that_it_only_waits() {

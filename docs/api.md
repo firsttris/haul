@@ -92,8 +92,8 @@ Read `status` instead of working it out from the downloads:
 | `finished` | downloaded and, with automatic extraction on, extracted |
 | `failed` | nothing runs any more: a file failed or was offline, or the extraction failed (`extract`, `extractError`) |
 
-`extractWaiting` is `true` while an extraction of the package only waits for its turn, because others are
-extracted first. `status` is `extracting` then too, or `downloading` if an archive is extracted before the
+`extractWaiting` is `true` while an extraction of the package has not begun or only waits for its turn,
+because others are extracted first. `status` is `extracting` then too, or `downloading` if an archive is extracted before the
 other files are there. Versions after 0.2.8 have it.
 
 `folder` is the package folder on the server, `speed` is in bytes per second. `eta` is the seconds until
