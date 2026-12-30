@@ -1,76 +1,92 @@
 //! The turns of the archives: so many at a time, in the order they came. How many can change while
-//! some run.
+//! some run, which a semaphore cannot take back.
 
+use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio::sync::Notify;
 
 pub(super) struct Turns {
-    free: Semaphore,
-    limit: Mutex<Limit>,
+    state: Mutex<State>,
+    changed: Notify,
 }
 
-struct Limit {
-    at_once: usize,
-    /// Turns that run although the limit went below them: they are not free again afterwards.
-    too_many: usize,
+struct State {
+    at_once: u32,
+    running: u32,
+    /// Those that wait, the first one in front.
+    line: VecDeque<u64>,
+    last: u64,
 }
 
 /// The turn of one archive, until it is dropped.
-pub(super) struct Turn<'a> {
+pub(super) struct Turn<'a>(&'a Turns);
+
+/// A place in the line, left when it is dropped: with its turn, or because it gave up.
+struct Place<'a> {
     turns: &'a Turns,
-    /// Only none while it is dropped.
-    permit: Option<SemaphorePermit<'a>>,
+    id: u64,
 }
 
 impl Turns {
     pub(super) fn new(at_once: u32) -> Self {
-        let at_once = at_once as usize;
         Self {
-            free: Semaphore::new(at_once),
-            limit: Mutex::new(Limit {
+            state: Mutex::new(State {
                 at_once,
-                too_many: 0,
+                running: 0,
+                line: VecDeque::new(),
+                last: 0,
             }),
+            changed: Notify::new(),
         }
+    }
+
+    fn change<T>(&self, change: impl FnOnce(&mut State) -> T) -> T {
+        let done = change(&mut self.state.lock().unwrap());
+        self.changed.notify_waiters();
+        done
     }
 
     /// For those that wait too. The ones that run go on.
     pub(super) fn set_limit(&self, at_once: u32) {
-        let mut limit = self.limit.lock().unwrap();
-        let before = std::mem::replace(&mut limit.at_once, at_once as usize);
-        let fewer = before.saturating_sub(limit.at_once);
-        limit.too_many += fewer - self.free.forget_permits(fewer);
-        let more = limit.at_once.saturating_sub(before);
-        let kept = more.min(limit.too_many);
-        limit.too_many -= kept;
-        self.free.add_permits(more - kept);
+        self.change(|s| s.at_once = at_once);
     }
 
     pub(super) async fn next(&self) -> Turn<'_> {
+        let id = self.change(|s| {
+            s.last += 1;
+            s.line.push_back(s.last);
+            s.last
+        });
+        let place = Place { turns: self, id };
         loop {
-            let permit = self.free.acquire().await.expect("never closed");
-            let mut limit = self.limit.lock().unwrap();
-            if limit.too_many == 0 {
-                return Turn {
-                    turns: self,
-                    permit: Some(permit),
-                };
+            // Before looking: a change after that wakes it.
+            let changed = self.changed.notified();
+            if place.has_turn() {
+                return Turn(self);
             }
-            // It was on its way to someone when the limit went down.
-            limit.too_many -= 1;
-            permit.forget();
+            changed.await;
         }
+    }
+}
+
+impl Place<'_> {
+    fn has_turn(&self) -> bool {
+        let mut state = self.turns.state.lock().unwrap();
+        let free = state.running < state.at_once && state.line.front() == Some(&self.id);
+        state.running += u32::from(free);
+        free
+    }
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        self.turns.change(|s| s.line.retain(|id| *id != self.id));
     }
 }
 
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
-        let mut limit = self.turns.limit.lock().unwrap();
-        let permit = self.permit.take();
-        if limit.too_many > 0 {
-            limit.too_many -= 1;
-            permit.into_iter().for_each(SemaphorePermit::forget);
-        }
+        self.0.change(|s| s.running -= 1);
     }
 }

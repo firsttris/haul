@@ -104,3 +104,43 @@ async fn a_free_turn_is_taken_at_once_but_not_by_a_stopped_one() {
     queue.cancel(&[1]);
     assert!(job.turn().await.is_err());
 }
+
+/// The first in line keeps its place when the limit goes down just before its turn.
+#[tokio::test]
+async fn the_first_in_line_stays_first() {
+    let queue = Arc::new(Queue::new(Events::new(), 2));
+    let begin = || queue.begin(None, &Default::default());
+    let (a, b, c, d) = (begin(), begin(), begin(), begin());
+    let (first, second) = (a.turn().await.unwrap(), b.turn().await.unwrap());
+    let (third, fourth) = (c.turn(), d.turn());
+    tokio::pin!(third, fourth);
+    assert!(futures::poll!(&mut third).is_pending());
+    assert!(futures::poll!(&mut fourth).is_pending());
+    drop(first);
+    queue.set_limit(1);
+    assert!(futures::poll!(&mut third).is_pending());
+    drop(second);
+    assert!(futures::poll!(&mut fourth).is_pending(), "third is first");
+    assert!(futures::poll!(&mut third).is_ready());
+}
+
+/// The package's extraction that ran ends; its other one still waits behind another package's.
+#[tokio::test]
+async fn the_list_is_told_when_only_waiting_ones_are_left() {
+    let events = Events::new();
+    let mut told = events.subscribe();
+    let queue = Arc::new(Queue::new(events, 1));
+    let begin = |package| queue.begin(package, &Default::default());
+    let (runs, other, next) = (begin(Some(7)), begin(None), begin(Some(7)));
+    let turn = runs.turn().await.unwrap();
+    let (others, waiting) = (other.turn(), next.turn());
+    tokio::pin!(others, waiting);
+    assert!(futures::poll!(&mut others).is_pending());
+    assert!(futures::poll!(&mut waiting).is_pending());
+    drop(turn);
+    let _others = others.await.unwrap();
+    assert!(told.try_recv().is_err());
+    drop(runs);
+    assert_eq!(queue.waits(7), Some(true));
+    assert!(told.try_recv().is_ok());
+}

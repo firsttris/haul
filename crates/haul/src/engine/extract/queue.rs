@@ -83,15 +83,21 @@ impl Queue {
     }
 
     fn set_waits(&self, job: u64, waits: bool) {
+        self.change(job, |jobs| {
+            if let Some(job) = jobs.get_mut(&job) {
+                job.waits = waits;
+            }
+        });
+    }
+
+    /// Changes the job, and tells the list if its package waits now, or no longer does.
+    fn change(&self, job: u64, change: impl FnOnce(&mut HashMap<u64, Listed>)) {
         let mut jobs = self.jobs.lock().unwrap();
-        let Some(package) = jobs.get(&job).map(|j| j.package) else {
-            return;
-        };
-        let before = package.map(|p| all_wait(&jobs, p));
-        if let Some(job) = jobs.get_mut(&job) {
-            job.waits = waits;
-        }
-        if before != package.map(|p| all_wait(&jobs, p)) {
+        let package = jobs.get(&job).and_then(|j| j.package);
+        let waits = |jobs: &_| package.and_then(|p| all_wait(jobs, p)) == Some(true);
+        let before = waits(&jobs);
+        change(&mut jobs);
+        if before != waits(&jobs) {
             self.events.list_changed(View::Queue);
         }
     }
@@ -226,7 +232,9 @@ impl Drop for Waits<'_> {
 
 impl Drop for Job {
     fn drop(&mut self) {
-        self.queue.jobs.lock().unwrap().remove(&self.id);
+        self.queue.change(self.id, |jobs| {
+            jobs.remove(&self.id);
+        });
     }
 }
 
