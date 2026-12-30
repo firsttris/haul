@@ -94,7 +94,7 @@ impl Setup {
         std::fs::write(self.dir.path().join("go"), "").unwrap();
     }
 
-    async fn state(&self, package: i64) -> Option<String> {
+    pub(super) async fn state(&self, package: i64) -> Option<String> {
         let package = db::get_package(&self.e.db, package).await.unwrap();
         package.unwrap().extract
     }

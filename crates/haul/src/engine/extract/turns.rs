@@ -48,10 +48,18 @@ impl Turns {
     }
 
     pub(super) async fn next(&self) -> Turn<'_> {
-        let permit = self.free.acquire().await;
-        Turn {
-            turns: self,
-            permit: Some(permit.expect("never closed")),
+        loop {
+            let permit = self.free.acquire().await.expect("never closed");
+            let mut limit = self.limit.lock().unwrap();
+            if limit.too_many == 0 {
+                return Turn {
+                    turns: self,
+                    permit: Some(permit),
+                };
+            }
+            // It was on its way to someone when the limit went down.
+            limit.too_many -= 1;
+            permit.forget();
         }
     }
 }

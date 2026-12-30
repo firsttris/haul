@@ -53,8 +53,9 @@ impl Engine {
         let status = package_status(pkg, downloads);
         PackageState {
             status,
-            extract_waiting: pkg.extract.as_deref() == Some("pending")
-                || self.extractions.waits(pkg.id),
+            // `pending` also behind its own archive that is extracted early: that one runs.
+            extract_waiting: (self.extractions.waits(pkg.id))
+                .unwrap_or(pkg.extract.as_deref() == Some("pending")),
             folder: self.package_dir(pkg).display().to_string(),
             speed,
             eta: (status == PackageStatus::Downloading)

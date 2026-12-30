@@ -7,7 +7,7 @@ use super::queue::Queue;
 use super::queue_tests::{settle, Setup};
 use crate::captcha::Captchas;
 use crate::db::{self, status};
-use crate::engine::early_tests::download;
+use crate::engine::early_tests::{download, finish};
 use crate::engine::engine_tests::engine_with;
 use crate::engine::package_state::{PackageState, PackageStatus};
 use crate::engine::script_extract_tests::seven;
@@ -119,6 +119,52 @@ async fn the_turns_follow_the_limit() {
     assert!(futures::poll!(&mut next).is_pending());
 }
 
+/// The limit goes down while a free turn is on its way to one that gives up just then.
+#[tokio::test]
+async fn a_turn_nobody_took_does_not_exceed_the_limit() {
+    let queue = Arc::new(Queue::new(Events::new(), 2));
+    let begin = || queue.begin(None, &Default::default());
+    let (a, b, c, d) = (begin(), begin(), begin(), begin());
+    let (first, second) = (a.turn().await.unwrap(), b.turn().await.unwrap());
+    let mut third = Box::pin(c.turn());
+    let mut fourth = Box::pin(d.turn());
+    assert!(futures::poll!(&mut third).is_pending());
+    assert!(futures::poll!(&mut fourth).is_pending());
+    drop(first);
+    queue.set_limit(1);
+    drop(third);
+    assert!(
+        futures::poll!(&mut fourth).is_pending(),
+        "the second one runs"
+    );
+    drop(second);
+    let next = tokio::time::timeout(Duration::from_secs(5), fourth).await;
+    assert!(next.unwrap().is_ok());
+}
+
+/// Its last file ends while its first archive is extracted early: that one runs, it does not wait.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_package_whose_archive_is_extracted_early_does_not_wait() {
+    let s = Setup::new().await;
+    let mut settings = s.e.settings();
+    settings.extract_early = true;
+    s.e.update_settings(settings).await.unwrap();
+    let p = s.package("Season", "a").await;
+    download(&s.e, p, "b.zip", status::DOWNLOADING).await;
+    s.finish(p);
+    s.started(1).await;
+    assert!(!waits(&s.e, p).await);
+    std::fs::write(s.e.cfg.done_dir.join("Season/b.zip"), "zip").unwrap();
+    let e = s.e.clone();
+    tokio::spawn(async move { finish(&e, p, "b.zip").await });
+    settle().await;
+    assert_eq!(s.state(p).await.as_deref(), Some("pending"));
+    assert!(s.alive() && !waits(&s.e, p).await);
+    s.go();
+    s.done(p).await;
+    s.e.shutdown().await;
+}
+
 /// A package waits when none of its extractions runs; the list is told when that changes, not more.
 #[tokio::test]
 async fn a_package_with_a_running_extraction_does_not_wait() {
@@ -132,7 +178,7 @@ async fn a_package_with_a_running_extraction_does_not_wait() {
         let waiting = next.turn();
         tokio::pin!(waiting);
         assert!(futures::poll!(&mut waiting).is_pending());
-        assert!(!queue.waits(7));
+        assert_eq!(queue.waits(7), Some(false));
     }
     assert!(told.try_recv().is_err());
     drop(turn);
@@ -143,10 +189,10 @@ async fn a_package_with_a_running_extraction_does_not_wait() {
         let waiting = next.turn();
         tokio::pin!(waiting);
         assert!(futures::poll!(&mut waiting).is_pending());
-        assert!(queue.waits(7) && !queue.waits(8));
+        assert!(queue.waits(7) == Some(true) && queue.waits(8).is_none());
         assert!(told.try_recv().is_ok() && told.try_recv().is_err());
     }
-    assert!(!queue.waits(7));
+    assert_eq!(queue.waits(7), Some(false));
     assert!(told.try_recv().is_ok());
 }
 

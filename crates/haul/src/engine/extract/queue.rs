@@ -77,8 +77,8 @@ impl Queue {
         self.turns.set_limit(at_once);
     }
 
-    /// Whether the package has extractions and all of them wait for their turn.
-    pub(in crate::engine) fn waits(&self, package: i64) -> bool {
+    /// Whether all extractions of the package wait for their turn; none if it has no extraction.
+    pub(in crate::engine) fn waits(&self, package: i64) -> Option<bool> {
         all_wait(&self.jobs.lock().unwrap(), package)
     }
 
@@ -97,9 +97,9 @@ impl Queue {
     }
 }
 
-fn all_wait(jobs: &HashMap<u64, Listed>, package: i64) -> bool {
-    let mut its = jobs.values().filter(|j| j.package == Some(package));
-    its.next().is_some_and(|first| first.waits) && its.all(|j| j.waits)
+fn all_wait(jobs: &HashMap<u64, Listed>, package: i64) -> Option<bool> {
+    let its = jobs.values().filter(|j| j.package == Some(package));
+    its.map(|j| j.waits).reduce(|all, waits| all && waits)
 }
 
 /// The extraction was stopped: its package was deleted or Haul ends.
