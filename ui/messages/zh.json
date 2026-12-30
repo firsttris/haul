@@ -681,6 +681,8 @@
   "common_loading": "加载中…",
   "common_newTab": "（在新标签页中打开）",
   "downloads_confirmRemove": "确定从列表中移除“{name}”吗？该下载尚未完成。",
+  "downloads_removeSelected": "移除",
+  "downloads_confirmRemovePackages": "确定从列表中移除 {packages} 个任务包及其共 {n} 个下载任务吗？",
   "downloads_confirmRemovePackage": "确定从列表中移除任务包“{name}”及其 {n} 个下载任务吗？",
   "downloads_listAria": "按任务包分组的下载列表",
   "accounts_order": "聚合下载服务顺序",

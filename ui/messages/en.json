@@ -713,6 +713,8 @@
   "common_loading": "Loading …",
   "common_newTab": "(opens in a new tab)",
   "downloads_confirmRemove": "Remove “{name}” from the list? The download is not finished.",
+  "downloads_removeSelected": "Remove",
+  "downloads_confirmRemovePackages": "Remove {packages} packages with {n} downloads in total from the list?",
   "downloads_confirmRemovePackage": "Remove the package “{name}” and its {n} downloads from the list?",
   "downloads_listAria": "Downloads by package",
   "accounts_order": "Multihoster order",

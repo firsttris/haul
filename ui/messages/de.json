@@ -713,6 +713,8 @@
   "common_loading": "Lädt …",
   "common_newTab": "(öffnet in neuem Tab)",
   "downloads_confirmRemove": "„{name}“ aus der Liste entfernen? Der Download ist noch nicht fertig.",
+  "downloads_removeSelected": "Entfernen",
+  "downloads_confirmRemovePackages": "{packages} Pakete mit zusammen {n} Downloads aus der Liste entfernen?",
   "downloads_confirmRemovePackage": "Das Paket „{name}“ mit seinen {n} Downloads aus der Liste entfernen?",
   "downloads_listAria": "Downloads nach Paket",
   "accounts_order": "Reihenfolge der Multihoster",

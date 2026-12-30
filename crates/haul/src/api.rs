@@ -77,6 +77,7 @@ pub fn router(app: Arc<App>) -> Router {
             "/packages/{id}",
             patch(update_package).delete(delete_package),
         )
+        .route("/packages/move", post(move_packages))
         .route("/packages/{id}/start", post(start_package))
         .route("/packages/{id}/move", post(move_package))
         .route("/packages/{id}/pause", post(pause_package))
@@ -257,6 +258,23 @@ async fn move_package(
     Json(b): Json<QueueMove>,
 ) -> ApiResult<StatusCode> {
     if !app.engine.move_package(id, b.to).await? {
+        return Err(ApiError::not_found());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct QueueMoves {
+    ids: Vec<i64>,
+    to: MoveTo,
+}
+
+/// Several at once, in one step: moved one by one, the next could push the one before back.
+async fn move_packages(
+    State(app): State<Arc<App>>,
+    Json(b): Json<QueueMoves>,
+) -> ApiResult<StatusCode> {
+    if !app.engine.move_packages(&b.ids, b.to).await? {
         return Err(ApiError::not_found());
     }
     Ok(StatusCode::NO_CONTENT)

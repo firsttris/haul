@@ -125,6 +125,25 @@ export const IconShieldAlert = (p: P) => (
     <path d="M12 16.5v.01" />
   </Svg>
 );
+export const IconMoveFirst = (p: P) => (
+  <Svg {...p}>
+    <path d="M5 4h14" />
+    <path d="M12 20V9" />
+    <path d="M7 14l5-5 5 5" />
+  </Svg>
+);
+export const IconMoveUp = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 20V5" />
+    <path d="M6 11l6-6 6 6" />
+  </Svg>
+);
+export const IconMoveDown = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 4v15" />
+    <path d="M6 13l6 6 6-6" />
+  </Svg>
+);
 export const IconTrash = (p: P) => (
   <Svg {...p}>
     <path d="M4 7h16" />
