@@ -31,7 +31,8 @@ One pull request that replaces the docs build and leaves what readers have:
 4. **The documentation gets readable, the start page stays.** The start page keeps its text, pictures and order; it is only translated
    (correct what is false; its front matter stays too, even if the check hints at a long title). **Every other page**, the overview included, is reworked by `docs-review/SKILL.md` next to this file,
    "Is it short?" and "Is it inviting?": as much as needed, as little as possible, no walls of text. Pages for users first, then those for developers.
-   - **The text gets shorter, not only rearranged.** Compare the words per page before and after; a page that grew needs a reason in the pull request.
+   - **The text gets shorter, not only rearranged.** Compare the words per page before and after; a page that grew needs a reason in the pull request
+     (count without the pipes of tables). Internals that a comment in the code already explains may go from pages for developers too.
      On pages for users, internals go that change nothing for what the reader does or decides (how often a value is read, which window state is ignored);
      if a developer needs them, they belong on a developer page or in a comment in the code.
    - Never lost: commands, settings, defaults, limits, requirements, links, what to do when it fails, warnings about security, law or data loss. Compare the code spans, links and
