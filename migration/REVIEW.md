@@ -17,9 +17,10 @@ know who did: judge the diff, not its description. Do not read the author's sess
 
 A finding needs evidence: a failing command, a screenshot, or file and line. Taste is not a finding.
 
-Post one comment on the pull request, in the repository's language, with the findings or that there are none. Fix nothing yourself. Then
-report to the session named in your prompt: the findings, or that it is clean. When you are told that they are fixed, check the
-new commits the same way, look for what the fixes broke, and add the result to the pull request.
+Post one comment on the pull request, in the repository's language, with the findings or that there are none. Fix nothing yourself. Send
+findings with `send_message` to the author's session named in your prompt: what, where, evidence; ask it to fix them, not to merge, and to answer
+**your** session with the new commit once CI is green. Then check the new commits the same way, look for what the fixes broke, and add the
+result to the pull request. At most three rounds; if something is still open then, or you disagree with the author, report it to the coordinating session.
 
 **Merge** (squash, by the repository's rules) only when all of this holds: no finding is open, every check on the last commit is
 green, the branch has no conflict, and you reviewed that very commit. The owner of the repositories asked for exactly this:
