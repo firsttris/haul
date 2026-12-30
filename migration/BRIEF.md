@@ -50,6 +50,20 @@ One pull request that replaces the docs build and leaves what readers have:
    `git grep -i 'mkdocs\|zensical'` finds only what is true (a comparison with another product, a changelog).
    New folders must not break the repository's own lint, type check, knip, package or release contents.
 
+## Lessons from the first project
+
+- Compare the classes in the old stylesheets and the Markdown with those of the package; what the package lacks (cards in three columns, cropped
+  pictures, wrapping install command on phones) goes into a small `website/src/styles/start.css`. A class nobody styles goes.
+- Do not replace `site/` blindly in workflows, it also hits `website/**`. Read the changed workflow line by line: a wrong path filter stays green.
+- "Every served file" means the project's own files, not those of the old theme or generator (`assets/javascripts`, `search.json`).
+- Every page needs a `description:` in its front matter; add missing ones.
+- Headings in the translation carry the ids of the original (`{ #id }`). If the old config used `pymdownx.slugs.slugify`, set `anchors: "unicode"`.
+- Pictures in the translation: `../screenshot.png`, so they also show on GitHub.
+- GitHub Pages serves `/page` for `page.html` by itself; `shortLinks` is only for `/page/`.
+- Builds and packages that copy the checkout (Flatpak, Docker, `.vscodeignore`, add-on zip) must leave out `website/`.
+- `version` in the header only if every release also rebuilds the docs.
+- The start page sends visitors to the language of their browser; this is wanted.
+
 ## Prove it
 
 - Build the old site from the default branch (`pip install -r requirements-docs.txt`) and the new one. With a script outside the
