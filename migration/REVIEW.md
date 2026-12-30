@@ -18,12 +18,9 @@ know who did: judge the diff, not its description. Do not read the author's sess
 A finding needs evidence: a failing command, a screenshot, or file and line. Taste is not a finding.
 
 Post one comment on the pull request, in the repository's language, with the findings or that there are none. Fix nothing yourself. Send
-findings with `send_message` to the author's session named in your prompt: what, where, evidence; ask it to fix them, not to merge, and to answer
+findings with `send_message` to the author's session named in your prompt: what, where, evidence; ask it to fix them, and to answer
 **your** session with the new commit once CI is green. Then check the new commits the same way, look for what the fixes broke, and add the
 result to the pull request. At most three rounds; if something is still open then, or you disagree with the author, report it to the coordinating session.
 
-**Merge** (squash, by the repository's rules) only when all of this holds: no finding is open, every check on the last commit is
-green, the branch has no conflict, and you reviewed that very commit. The owner of the repositories asked for exactly this:
-independent review, then merge when it is green and all findings are fixed. Merge with the reviewed commit's id as `sha`.
-Afterwards wait for the docs deployment on the default branch and look at the published site where the network allows it, else at
-the workflow run. Report the result. If something needs the owner's decision, do not merge, report it.
+**Do not merge.** The permission check refused a merge from a review session, so the coordinating session clears it with the owner. When no finding is
+open, every check on the last commit is green, the branch has no conflict and you reviewed that very commit, report "ready" with the full commit id.
