@@ -29,11 +29,18 @@ One pull request that replaces the docs build and leaves what readers have:
    readers with "du" in German, use the labels the app itself shows in that language, and say once on the overview that the
    linked pages are in the first language.
 4. **The documentation gets readable, the start page stays.** The start page keeps its text, pictures and order; it is only translated
-   (correct what is false). **Every other page**, the overview included, is reworked by `docs-review/SKILL.md` next to this file,
+   (correct what is false; its front matter stays too, even if the check hints at a long title). **Every other page**, the overview included, is reworked by `docs-review/SKILL.md` next to this file,
    "Is it short?" and "Is it inviting?": as much as needed, as little as possible, no walls of text. Pages for users first, then those for developers.
-   - Check a statement against the code before you rephrase it. No fact, number, command, limit, link or warning about security, law or data loss gets lost;
-     what is only true twice goes once. Decision records, licenses, privacy policies and changelogs stay as they are.
-   - Addresses and anchors stay: a renamed heading keeps its old id (`{ #old-id }`), a section that moves to another page goes into `movedAnchors`.
+   - **The text gets shorter, not only rearranged.** Compare the words per page before and after; a page that grew needs a reason in the pull request.
+     On pages for users, internals go that change nothing for what the reader does or decides (how often a value is read, which window state is ignored);
+     if a developer needs them, they belong on a developer page or in a comment in the code.
+   - Never lost: commands, settings, defaults, limits, requirements, links, what to do when it fails, warnings about security, law or data loss. Compare the code spans, links and
+     numbers of old and new with a script and go through each one that is gone.
+   - Check a statement against the code before you rephrase it, and correct what is stale. What is said twice stays once.
+     Decision records, licenses, privacy policies and changelogs stay as they are. The README only where the move touches it.
+   - Addresses and anchors stay. Do not rename headings (GitHub shows `{ #id }` as text), add subheadings instead; a section that moves goes into
+     `movedAnchors` as `page#target-id`.
+   - Boxes as plain `> [!NOTE]`, folding ones as `<details>`: `!!!`, `???` and titles behind `[!NOTE]` show as raw text on GitHub. Change old `!!!` boxes only on pages you rework anyway.
      Split a page only where it holds several topics for different readers.
    - Own commits, apart from the move: first the move, then the text, one commit per page or group of pages, so a reviewer can follow.
    - The Markdown must still read well on GitHub.

@@ -27,16 +27,18 @@ Strike every new or changed sentence as a trial. If no information is missing af
 - announcements ("This page describes …") and summaries that repeat the paragraph;
 - the same statement twice on a page;
 - filler words, and numbers that go stale with every change (line counts, number of tests);
+- internals on a page for users that change nothing for what the reader does or decides;
 - a long paragraph with several cases or steps: make it a list.
 
-Never strike facts, numbers, links, commands, front matter, or warnings about security, law and data loss. In doubt, keep it.
+Never strike commands, settings, defaults, limits, requirements, links, front matter, or warnings about security, law and data
+loss.
 
 ## 3. Is it inviting?
 
 Someone who comes with a question finds the answer by scanning. A wall of text is a finding:
 
 - The page starts with what the reader can do or gets, in one or two sentences, then the most common case. Special cases, background
-  and internals come last, behind a link or in a box that folds out.
+  and internals come last, behind a link or in `<details>`.
 - One thought per paragraph, about three lines on a wide screen. Several things of a kind are a list, options with the same fields a table,
   steps a numbered list with the command below.
 - Headings name what the reader looks for ("Add a password"), every screen of text has one.

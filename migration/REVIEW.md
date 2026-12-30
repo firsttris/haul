@@ -8,8 +8,9 @@ know who did: judge the diff, not its description. Do not read the author's sess
 2. **Look at it** in Chromium: start page and overview in both languages and three other pages, 1440 and 390 px, light and dark.
 3. **Markdown and translation**: the skill `docs-review` on the branch. Both languages say the same; German reads like written by a
    native speaker; statements are true against the code. The start page must keep its text, pictures and order (only translated); every other page
-   must be short and inviting. Go through the text commits page by page against the old version: a fact, number, command, limit or warning that got
-   lost or changed its meaning is a finding, and so is a wall of text that is left.
+   must be short and inviting. Go through the text commits page by page against the old version: a command, setting,
+   default, limit, requirement or warning that got lost, or a statement that changed its meaning, is a finding; so are a wall of text that is left and a page that
+   grew without a reason. Internals dropped from pages for users are none.
 4. **Workflow and safety**: triggers, permissions, pins; only the default branch publishes; no secrets reach pull requests of forks; the
    steps after the build still find their files. Lint, type check, package or release contents of the repository are unharmed.
 5. **Simplest way**: every file and option in `website/` has a use; nothing of the old build is left.
