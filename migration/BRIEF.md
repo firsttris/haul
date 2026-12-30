@@ -28,9 +28,15 @@ One pull request that replaces the docs build and leaves what readers have:
    write a short one: cards that lead to the pages, one line each. Write the translation as a native speaker would, address
    readers with "du" in German, use the labels the app itself shows in that language, and say once on the overview that the
    linked pages are in the first language.
-4. **As much as needed, as little as possible:** tighten the start page and the overview by the rules in `docs-review/SKILL.md`
-   next to this file. Leave the text of other pages alone, apart from what the move makes wrong; list pages worth cutting in
-   your report. The Markdown must still read well on GitHub.
+4. **The documentation gets readable, the start page stays.** The start page keeps its text, pictures and order; it is only translated
+   (correct what is false). **Every other page**, the overview included, is reworked by `docs-review/SKILL.md` next to this file,
+   "Is it short?" and "Is it inviting?": as much as needed, as little as possible, no walls of text. Pages for users first, then those for developers.
+   - Check a statement against the code before you rephrase it. No fact, number, command, limit, link or warning about security, law or data loss gets lost;
+     what is only true twice goes once. Decision records, licenses, privacy policies and changelogs stay as they are.
+   - Addresses and anchors stay: a renamed heading keeps its old id (`{ #old-id }`), a section that moves to another page goes into `movedAnchors`.
+     Split a page only where it holds several topics for different readers.
+   - Own commits, apart from the move: first the move, then the text, one commit per page or group of pages, so a reviewer can follow.
+   - The Markdown must still read well on GitHub.
 5. **The rules move in:** copy `docs-review/SKILL.md` to where the repository keeps its skills (none yet:
    `.agents/skills/docs-review/SKILL.md`, with a relative symlink `.claude/skills` → `../.agents/skills`; an existing
    `.claude/skills` stays as it is and gets a link inside). Add at most four lines to `AGENTS.md` (or `CLAUDE.md`, or a new
