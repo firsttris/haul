@@ -1,3 +1,8 @@
+---
+description: >-
+  Get the links of a Click'n'Load button to your Haul server: with the browser extension or the haul-cnl forwarder on your desktop.
+---
+
 # Click'n'Load
 
 Link sites with a Click'n'Load button send the links to `127.0.0.1:9666` **on the computer with the

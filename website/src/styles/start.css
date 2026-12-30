@@ -1,0 +1,15 @@
+/* What the start page (docs/index.md) needs beyond the styles of @speicherstadt/docs. */
+
+/* Six cards: three columns on the desktop instead of a half-empty second row */
+@media screen and (min-width: 60em) {
+  .sl-markdown-content .showcase-cards--six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* "Runs while you are away" shows the same phone picture as the top of the page there: the text is enough */
+@media screen and (max-width: 47.99em) {
+  .sl-markdown-content .showcase-phone {
+    display: none;
+  }
+}

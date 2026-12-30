@@ -1,3 +1,8 @@
+---
+description: >-
+  Send the downloads of a package through an HTTP proxy, for example a VPN container per exit country.
+---
+
 # Proxies
 
 Haul can send the downloads of a package through an **HTTP proxy**. The typical use is a VPN

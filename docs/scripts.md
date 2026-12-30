@@ -1,3 +1,8 @@
+---
+description: >-
+  Start your own script when a download or a package ends: move files into a media library, rename them or send a message.
+---
+
 # Scripts
 
 After a download or a package ends, Haul can start a script of yours: move the files into a media

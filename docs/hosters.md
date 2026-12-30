@@ -1,3 +1,8 @@
+---
+description: >-
+  The file hosters Haul supports, with and without an account, and how to add accounts, passwords and deal with waits and limits.
+---
+
 # Hosters
 
 Every hoster is a plugin. Direct HTTP(S) links work without a plugin.

@@ -1,3 +1,8 @@
+---
+description: >-
+  Haul extracts RAR, 7z and ZIP after the download: archive passwords, multi-part sets and the Done view.
+---
+
 # Extraction
 
 When all downloads of a package are done, Haul extracts its archives into the package folder with

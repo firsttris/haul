@@ -1,3 +1,8 @@
+---
+description: >-
+  Build Haul from source, run the checks, find your way around the repository, use the REST API and publish a release.
+---
+
 # Development
 
 - [Setup](#setup)
@@ -89,8 +94,9 @@ The documentation in `docs/` is published to https://firsttris.github.io/haul/ b
 `main` that touches it. To preview it locally:
 
 ```bash
-pip install -r requirements-docs.txt
-zensical serve      # http://localhost:8000
+cd website
+bun install
+bun run dev         # http://localhost:4321/haul/
 ```
 
 ### Screenshots
@@ -164,7 +170,8 @@ ui                   web UI
 extension            browser extension for Chrome and Firefox (bun run build:extension)
 docker               Dockerfile, Compose file and Podman Quadlet units
 packaging/appimage   desktop file, AppStream metadata, icon and AppRun of the AppImage
-docs                 this documentation (mkdocs.yml, requirements-docs.txt)
+docs                 this documentation
+website              builds docs/ into the website (Astro Starlight, @speicherstadt/docs)
 scripts              dev-prepare.ts (bun run dev), build-plugins.ts, screenshots/ (bun run screenshots)
 .github/workflows    CI, extension, docs, screenshots, bump and release
 ```

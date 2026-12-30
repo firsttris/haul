@@ -1,3 +1,8 @@
+---
+description: >-
+  Which captchas Haul solves itself, which you type in, and how reCaptcha, hCaptcha and Turnstile are solved in your own browser.
+---
+
 # Captchas
 
 Haul handles four kinds of captchas.

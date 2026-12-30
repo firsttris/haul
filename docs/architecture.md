@@ -1,3 +1,8 @@
+---
+description: >-
+  How Haul is put together: one Rust process with the web UI, the download queue and hoster plugins in an embedded JavaScript engine.
+---
+
 # Architecture
 
 How Haul is put together: one Rust process that serves the web UI, runs the download queue and

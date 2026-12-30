@@ -1,7 +1,7 @@
-# Builds docs/ with Zensical and publishes it to GitHub Pages:
+# Builds docs/ with Astro Starlight (website/) and publishes it to GitHub Pages:
 # https://firsttris.github.io/haul/
-# In pull requests it only builds, so a broken link or a page missing from the navigation shows
-# before the merge.
+# In pull requests it only builds and checks (website/scripts/check-dist.ts), so a broken link or anchor
+# shows before the merge.
 # One-time prerequisite: Settings → Pages → Source "GitHub Actions"
 # (configure-pages with enablement turns that on itself on the first run).
 name: Docs
@@ -11,16 +11,12 @@ on:
     branches: [main]
     paths:
       - 'docs/**'
-      - 'mkdocs.yml'
-      - 'overrides/**'
-      - 'requirements-docs.txt'
+      - 'website/**'
       - '.github/workflows/docs.yml'
   pull_request:
     paths:
       - 'docs/**'
-      - 'mkdocs.yml'
-      - 'overrides/**'
-      - 'requirements-docs.txt'
+      - 'website/**'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
 
@@ -41,32 +37,32 @@ jobs:
       pages: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
         with:
-          python-version: '3.15'
-          cache: pip
-          cache-dependency-path: requirements-docs.txt
+          fetch-depth: 0 # the date under every page comes from the last commit of its file
       # The NAS templates may only use variables that docs/installation.md lists; ci.yml does not run
       # for changes to the docs alone
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
       - run: bun test ./scripts/nas-templates.test.ts
-      - run: pip install -r requirements-docs.txt
+      - run: bun install --frozen-lockfile
+        working-directory: website
       - uses: actions/configure-pages@v6
         if: github.event_name != 'pull_request'
         with:
           enablement: true
-      - run: zensical build --strict
-      # Link previews: Open Graph on every page, structured data on the home page
-      - run: test -z "$(grep -L 'property="og:image"' site/*.html)"
-      - run: grep -q 'application/ld+json' site/index.html
-      # Privacy: fonts come from the site itself (privacy plugin), not from Google Fonts
-      - run: "! grep -rlE '//fonts\\.(googleapis|gstatic)\\.com' site --include='*.html'"
+      - run: bun run build
+        working-directory: website
+      - run: bun run typecheck
+        working-directory: website
+      # Links and anchors, data for search engines, the date under every page, no fonts from
+      # elsewhere (website/scripts/check-dist.ts)
+      - run: bun run check:dist
+        working-directory: website
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
-          path: site
+          path: website/dist
 
   deploy:
     if: github.event_name != 'pull_request'

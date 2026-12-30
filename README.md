@@ -14,7 +14,7 @@ an AI agent writes and repairs.
 [![CI](https://github.com/firsttris/haul/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/haul/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/firsttris/haul?logo=github&label=release)](https://github.com/firsttris/haul/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
-[![Docs](https://img.shields.io/badge/Docs-firsttris.github.io%2Fhaul-4f46e5?logo=materialformkdocs&logoColor=white)](https://firsttris.github.io/haul/)
+[![Docs](https://img.shields.io/badge/Docs-firsttris.github.io%2Fhaul-4f46e5?logo=astro&logoColor=white)](https://firsttris.github.io/haul/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/haul?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/haul)
 
 [Why?](#why-haul) •

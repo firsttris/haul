@@ -1,3 +1,8 @@
+---
+description: >-
+  Name a hoster and Claude Code writes the Haul plugin with its tests, proves it on the real hoster and repairs it later.
+---
+
 # Plugins with Claude Code
 
 The repository comes with a [Claude Code](https://code.claude.com/docs) skill that teaches an AI

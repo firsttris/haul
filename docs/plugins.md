@@ -1,3 +1,8 @@
+---
+description: >-
+  Write a hoster plugin for Haul in TypeScript: definition, helpers, errors, XFileSharing sites, tests and debugging.
+---
+
 # Plugins
 
 A plugin does one thing: **link in, direct URL plus headers out**. Everything that touches the file's

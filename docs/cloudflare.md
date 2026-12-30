@@ -1,3 +1,8 @@
+---
+description: >-
+  Get downloads from hosters behind Cloudflare's browser check: run Byparr or FlareSolverr next to Haul and enter its address.
+---
+
 # Cloudflare check
 
 Some hosters sit behind Cloudflare's browser check: instead of the page comes "Just a moment…",

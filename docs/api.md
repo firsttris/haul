@@ -1,3 +1,8 @@
+---
+description: >-
+  How scripts and other programs add downloads to Haul and follow them over its JSON API: login token, the most used routes and the states of a download.
+---
+
 # API for programs
 
 Scripts and other programs can add downloads to Haul and follow them. Everything is under `/api` on

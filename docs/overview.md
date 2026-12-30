@@ -14,7 +14,7 @@ navigation and in the search.
 
 <div class="grid cards" markdown>
 
-- :material-server-outline:{ .lg .middle } **[Installation](installation.md)**
+- **[Installation](installation.md)**
 
     ---
 
@@ -23,7 +23,7 @@ navigation and in the search.
 
     [Docker Compose](installation.md#docker-compose) · [First start](installation.md#first-start) · [Updating](installation.md#updating)
 
-- :material-nas:{ .lg .middle } **[Haul on a NAS](nas.md)**
+- **[Haul on a NAS](nas.md)**
 
     ---
 
@@ -31,7 +31,7 @@ navigation and in the search.
 
     [Synology](nas.md#synology) · [Unraid](nas.md#unraid) · [TrueNAS](nas.md#truenas)
 
-- :material-cloud-download-outline:{ .lg .middle } **[Hosters](hosters.md)**
+- **[Hosters](hosters.md)**
 
     ---
 
@@ -46,7 +46,7 @@ navigation and in the search.
 
 <div class="grid cards" markdown>
 
-- :material-puzzle-check-outline:{ .lg .middle } **[Captchas](captchas.md)**
+- **[Captchas](captchas.md)**
 
     ---
 
@@ -55,7 +55,7 @@ navigation and in the search.
 
     [Extension or userscript](captchas.md#in-your-browser) · [Cloudflare check](cloudflare.md)
 
-- :material-archive-arrow-down-outline:{ .lg .middle } **[Extraction](extraction.md)**
+- **[Extraction](extraction.md)**
 
     ---
 
@@ -64,7 +64,7 @@ navigation and in the search.
 
     [Archive passwords](extraction.md#archive-passwords) · [The Done view](extraction.md#the-done-view)
 
-- :material-script-text-play-outline:{ .lg .middle } **[Scripts](scripts.md)**
+- **[Scripts](scripts.md)**
 
     ---
 
@@ -73,7 +73,7 @@ navigation and in the search.
 
     [Events](scripts.md#events) · [What a script gets](scripts.md#what-a-script-gets)
 
-- :material-puzzle-outline:{ .lg .middle } **[Browser extension](browser-extension.md)**
+- **[Browser extension](browser-extension.md)**
 
     ---
 
@@ -81,7 +81,7 @@ navigation and in the search.
 
     [Install](browser-extension.md#install) · [Set up](browser-extension.md#set-up)
 
-- :material-link-variant:{ .lg .middle } **[Click'n'Load](click-n-load.md)**
+- **[Click'n'Load](click-n-load.md)**
 
     ---
 
@@ -96,7 +96,7 @@ navigation and in the search.
 
 <div class="grid cards" markdown>
 
-- :material-language-typescript:{ .lg .middle } **[Plugins](plugins.md)**
+- **[Plugins](plugins.md)**
 
     ---
 
@@ -105,20 +105,20 @@ navigation and in the search.
 
     [A minimal plugin](plugins.md#a-minimal-plugin) · [Debugging a hoster](plugins.md#debugging-a-hoster)
 
-- :material-robot-outline:{ .lg .middle } **[Plugins with Claude Code](plugins-with-claude.md)**
+- **[Plugins with Claude Code](plugins-with-claude.md)**
 
     ---
 
     Name a hoster, and an agent writes the plugin and its tests, proves it on the real hoster and repairs it
     when the hoster changes.
 
-- :material-sitemap-outline:{ .lg .middle } **[Architecture](architecture.md)**
+- **[Architecture](architecture.md)**
 
     ---
 
     Components, the life of a download, plugins in QuickJS, segments, retries, data and security.
 
-- :material-hammer-wrench:{ .lg .middle } **[Development](development.md)**
+- **[Development](development.md)**
 
     ---
 

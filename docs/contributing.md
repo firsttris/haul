@@ -1,3 +1,8 @@
+---
+description: >-
+  What a pull request to Haul needs: one topic, a test, the sources, docs, and the checks that run before a merge.
+---
+
 # Contributing
 
 Bug reports, hosters and improvements are welcome, by hand or with an AI agent. How to build and test Haul is in

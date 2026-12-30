@@ -1,3 +1,8 @@
+---
+description: >-
+  Get a message on your phone when a package is finished, something failed or a captcha waits, through ntfy or a Telegram bot.
+---
+
 # Notifications
 
 Haul can tell you on your phone when a package is finished, when something failed and when a captcha

@@ -1,3 +1,8 @@
+---
+description: >-
+  Download from YouTube, Vimeo and the other sites yt-dlp supports: quality, audio, subtitles, SponsorBlock and updates of yt-dlp.
+---
+
 # Videos
 
 Haul downloads from video sites (YouTube, Vimeo and the

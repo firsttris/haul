@@ -1,3 +1,8 @@
+---
+description: >-
+  Install Haul with Docker Compose, Podman Quadlet, docker run or without Docker: volumes, environment variables, updates and reverse proxy.
+---
+
 # Installation
 
 Haul ships as one container image: [`tristanteu/haul`](https://hub.docker.com/r/tristanteu/haul) for

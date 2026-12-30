@@ -1,3 +1,8 @@
+---
+description: >-
+  The Haul extension for Chrome, Edge and Firefox: Click'n'Load buttons and right-click Send to Haul, with your links going to your own server.
+---
+
 # Browser extension
 
 The Haul extension for Chrome, Edge and Firefox connects your browser to your Haul server:
