@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { createColumnHelper, createExpandedRowModel, flexRender, rowExpandingFeature, tableFeatures, useTable } from '@tanstack/react-table';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Download, fetcherOf, type Package, post } from '../api';
 import { AddLinksToPackage } from '../components/AddLinksToPackage';
 import { useCaptchas } from '../components/Captchas';
@@ -33,7 +33,7 @@ import * as m from '../paraglide/messages';
 
 type Filter = 'all' | 'active' | 'waiting' | 'finished' | 'failed';
 
-type PackageRows = { kind: 'pkg'; pkg: Package; children: Row[] };
+type PackageRows = { kind: 'pkg'; pkg: Package; children: Row[]; asked: boolean };
 type Row = PackageRows | { kind: 'dl'; d: Download };
 
 const filters: { id: Filter; test: (d: Download) => boolean }[] = [
@@ -93,6 +93,7 @@ export function DownloadsPage() {
         children: pkg.downloads
           .filter((d) => test(d) && (!q || d.name.toLowerCase().includes(q) || pkg.name.toLowerCase().includes(q)))
           .map((d) => ({ kind: 'dl' as const, d })),
+        asked: filter === 'failed' || !pkg.name.toLowerCase().includes(q),
       }))
       .filter((r) => r.children.length > 0);
   }, [packages, filter, search, origin]);
@@ -222,16 +223,26 @@ export function DownloadsPage() {
 
   const speedSwitch = useSpeedSwitch();
 
-  // The bar goes with the selection, and with it the button that had the focus.
-  const focusList = () => list.current?.focus({ preventScroll: true });
   // Only what the list shows: nothing happens to a package that a filter hides.
   const picked = rows.filter((r) => selected.has(r.pkg.id)).map((r) => r.pkg);
+  // Removed, or changed so that the filter hides them: they do not come back selected later. The bar
+  // goes with the selection, and with it the button that had the focus.
+  const [bar, setBar] = useState(false);
+  if (bar !== picked.length > 0) {
+    setBar(picked.length > 0);
+    if (picked.length === 0) setSelected(new Set());
+  }
+  useEffect(() => {
+    if (!bar) return;
+    return () => {
+      if (document.activeElement === document.body) list.current?.focus({ preventScroll: true });
+    };
+  }, [bar]);
   const allPicked = rows.length > 0 && picked.length === rows.length;
   const pickAll = () => setSelected(new Set(rows.map((r) => r.pkg.id)));
   const move = useMutation({ mutationFn: (to: MoveTo) => post('/packages/move', { ids: picked.map((p) => p.id), to }) });
   const removePicked = useMutation({
     mutationFn: (pkgs: Package[]) => removePackages(pkgs, (id) => api(`/packages/${id}`, { method: 'DELETE' })),
-    onSuccess: focusList,
   });
   function confirmRemove() {
     const files = picked.reduce((n, p) => n + p.downloads.length, 0);
@@ -320,10 +331,7 @@ export function DownloadsPage() {
           onMove={(to) => move.mutate(to)}
           onRemove={confirmRemove}
           onSelectAll={allPicked ? undefined : pickAll}
-          onClear={() => {
-            setSelected(new Set());
-            focusList();
-          }}
+          onClear={() => setSelected(new Set())}
         >
           <div className="toolbar" role="group" aria-label={m.downloads_filterAria()}>
             {filters.map((f) => (

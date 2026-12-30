@@ -154,3 +154,16 @@ async fn several_move_without_those_that_are_gone() {
     e.start_package(collected).await.unwrap();
     assert_eq!(order(&e).await, [c, d, a, b, collected]);
 }
+
+#[tokio::test]
+async fn a_move_is_told_to_the_open_lists() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, [_, b, c, _]) = queue(dir.path()).await;
+    let mut events = e.events.subscribe();
+    assert!(e.move_packages(&[b, c], MoveTo::First).await.unwrap());
+    let queue = Some(crate::events::View::Queue);
+    assert!(matches!(
+        events.try_recv(),
+        Ok(crate::events::Event::Changed { view, .. }) if view == queue
+    ));
+}

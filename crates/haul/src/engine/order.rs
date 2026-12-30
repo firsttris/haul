@@ -42,6 +42,7 @@ fn moved(mut queue: Vec<i64>, ids: &HashSet<i64>, to: MoveTo) -> Vec<i64> {
 
 impl Engine {
     /// Like `move_packages`, for one.
+    #[cfg(test)]
     pub async fn move_package(&self, id: i64, to: MoveTo) -> Result<bool> {
         self.move_packages(&[id], to).await
     }

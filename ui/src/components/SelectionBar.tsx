@@ -26,6 +26,7 @@ export function SelectionBar({
   children: ReactNode;
 }) {
   const picking = selected > 0;
+  // The buttons stay focusable (`aria-disabled`): a disabled one would drop the keyboard focus after each move.
   return (
     <div className={`list-bar${picking ? ' picking' : ''}`}>
       <div className="filters" inert={picking}>
@@ -34,19 +35,19 @@ export function SelectionBar({
       {picking && (
         <div className="toolbar" role="group" aria-label={m.done_actionsAria()}>
           <strong role="status">{m.done_selected({ n: selected })}</strong>
-          <button type="button" className="btn small" disabled={busy || !moves.first} onClick={() => onMove('first')}>
+          <button type="button" className="btn small" aria-disabled={busy || !moves.first} onClick={() => !busy && moves.first && onMove('first')}>
             <IconMoveFirst size={16} />
             {m.pkg_moveFirst()}
           </button>
-          <button type="button" className="btn small" disabled={busy || !moves.up} onClick={() => onMove('up')}>
+          <button type="button" className="btn small" aria-disabled={busy || !moves.up} onClick={() => !busy && moves.up && onMove('up')}>
             <IconMoveUp size={16} />
             {m.pkg_moveUp()}
           </button>
-          <button type="button" className="btn small" disabled={busy || !moves.down} onClick={() => onMove('down')}>
+          <button type="button" className="btn small" aria-disabled={busy || !moves.down} onClick={() => !busy && moves.down && onMove('down')}>
             <IconMoveDown size={16} />
             {m.pkg_moveDown()}
           </button>
-          <button type="button" className="btn small danger" disabled={busy} onClick={onRemove}>
+          <button type="button" className="btn small danger" aria-disabled={busy} onClick={() => !busy && onRemove()}>
             <IconTrash size={16} />
             {m.downloads_removeSelected()}
           </button>

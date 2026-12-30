@@ -413,6 +413,10 @@ a {
   background: var(--accent-fill-hover);
   border-color: var(--accent-fill-hover);
 }
+.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
 .btn.small {
   height: 36px;
   padding: 0 12px;
@@ -781,9 +785,9 @@ a {
   display: grid;
   align-items: end;
 }
-/* Nothing that gets the focus hides below it */
+/* Nothing that gets the focus hides below it, also when it takes two lines */
 html:has(.list-bar.picking) {
-  scroll-padding-top: 60px;
+  scroll-padding-top: 104px;
 }
 .list-bar > * {
   grid-area: 1 / 1;
@@ -1891,6 +1895,13 @@ pre.code {
   }
   .list-bar .narrow {
     display: inline-flex;
+  }
+  /* Several lines high here: it would take too much of the screen */
+  .list-bar.picking {
+    position: static;
+  }
+  .list-bar .btn svg {
+    display: none;
   }
   /* The checkbox goes below the arrow, beside the line under the name: the name needs its room */
   .pkg-row::before {
