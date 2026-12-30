@@ -161,9 +161,8 @@ async fn a_move_is_told_to_the_open_lists() {
     let (e, [_, b, c, _]) = queue(dir.path()).await;
     let mut events = e.events.subscribe();
     assert!(e.move_packages(&[b, c], MoveTo::First).await.unwrap());
+    // Not always the first one: the links added before may still be reporting something.
     let queue = Some(crate::events::View::Queue);
-    assert!(matches!(
-        events.try_recv(),
-        Ok(crate::events::Event::Changed { view, .. }) if view == queue
-    ));
+    let mut told = std::iter::from_fn(|| events.try_recv().ok());
+    assert!(told.any(|e| matches!(e, crate::events::Event::Changed { view, .. } if view == queue)));
 }
