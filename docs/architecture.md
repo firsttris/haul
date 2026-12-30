@@ -323,7 +323,7 @@ The error text stays with the download, so the UI shows why it waits or failed.
   parts are there* on, `engine/early.rs` looks after every file for complete sets and extracts them
   before that; it marks their downloads (`downloads.extracted`), so the extraction at the end leaves
   them out. All extractions go through `engine/extract/queue.rs`: a folder for one of them at a time, a
-  turn per archive, and a token that ends the extractor's process group.
+  turn per archive (one or two at once, `extractAtOnce`), and a token that ends the extractor's process group.
 - **Scripts**: executable files of `/config/scripts` that listen to the end of a file or a package,
   see [Scripts](#scripts).
 - **Done view**: shows the done folder as it is on disk. Every path from the browser is resolved

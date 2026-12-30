@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api, type SettingsView } from '../../api';
+import { Select } from '../../components/Select';
 import * as m from '../../paraglide/messages';
 import { useSettingsForm } from './form';
 import { SaveBar, SettingCheck } from './SaveBar';
@@ -20,6 +21,19 @@ function Extraction({ data }: { data: SettingsView }) {
         <SettingCheck form={form} name="deleteArchives" label={m.settings_deleteArchives()} />
         <SettingCheck form={form} name="removeArchiveDownloads" label={m.settings_removeArchiveDownloads()} />
         <SettingCheck form={form} name="askArchivePassword" label={m.settings_askArchivePassword()} />
+      </div>
+      <div className="field" style={{ maxWidth: 320 }}>
+        <label htmlFor="extract-at-once">{m.settings_extractAtOnce()}</label>
+        <Select
+          id="extract-at-once"
+          aria-describedby="extract-at-once-help"
+          value={form.s?.extractAtOnce ?? 1}
+          onChange={(extractAtOnce) => form.set({ extractAtOnce })}
+          options={[1, 2].map((n) => ({ value: n, label: String(n) }))}
+        />
+        <span className="help" id="extract-at-once-help">
+          {m.settings_extractAtOnceHelp()}
+        </span>
       </div>
       <div className="list">
         <div className="list-row">

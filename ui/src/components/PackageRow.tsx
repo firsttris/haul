@@ -76,7 +76,7 @@ export function PackageRow({
 }) {
   const total = packageTotal(pkg, live);
   const file = speaker(pkg, waiting);
-  const state = file ? describe(file, waiting, live.get(file.id)) : describePackage(pkg.status);
+  const state = file ? describe(file, waiting, live.get(file.id)) : describePackage(pkg);
   const running = pkg.downloads.some((d) => isActive(d) || d.status === 'queued');
   const resumable = pkg.downloads.some((d) => d.status === 'paused' || d.status === 'failed');
   const extractPercent = useLive().extract.get(pkg.id);
@@ -89,17 +89,19 @@ export function PackageRow({
   // Once every file is there the bar goes on with the extraction; no percent until that tells one.
   const bar =
     pkg.status === 'extracting'
-      ? { pct: extractPercent, label: m.pkg_beingExtracted({ name: pkg.name }) }
+      ? { pct: extractPercent, label: pkg.extractWaiting ? state.label : m.pkg_beingExtracted({ name: pkg.name }) }
       : { pct: total.pct, label: m.downloads_progressOf({ name: pkg.name }) };
-  const extract = extracting
-    ? extractPercent !== undefined
-      ? m.pkg_extractingPct({ pct: extractPercent })
-      : m.pkg_extracting()
-    : pkg.extract === 'done'
-      ? m.pkg_extracted()
-      : pkg.extract === 'failed'
-        ? m.pkg_extractFailed()
-        : null;
+  const extract = pkg.extractWaiting
+    ? m.pkg_extractWaiting()
+    : extracting
+      ? extractPercent !== undefined
+        ? m.pkg_extractingPct({ pct: extractPercent })
+        : m.pkg_extracting()
+      : pkg.extract === 'done'
+        ? m.pkg_extracted()
+        : pkg.extract === 'failed'
+          ? m.pkg_extractFailed()
+          : null;
   const n = pkg.downloads.length;
   return (
     <>

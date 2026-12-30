@@ -50,14 +50,14 @@ export function speaker(pkg: Pick<Package, 'status' | 'downloads'>, waiting: Map
 }
 
 /** The package's state in the status column, as the server sees the package as a whole. */
-export function describePackage(status: Package['status']): { label: string; tone: Tone } {
+export function describePackage({ status, extractWaiting }: Pick<Package, 'status' | 'extractWaiting'>): { label: string; tone: Tone } {
   switch (status) {
     case 'downloading':
       return { label: m.status_downloading(), tone: 'run' };
     case 'crawling':
       return { label: m.status_crawling(), tone: 'run' };
     case 'extracting':
-      return { label: m.status_extracting(), tone: 'run' };
+      return extractWaiting ? { label: m.status_extractWaiting(), tone: 'wait' } : { label: m.status_extracting(), tone: 'run' };
     case 'finished':
       return { label: m.status_finished(), tone: 'ok' };
     case 'failed':

@@ -256,6 +256,8 @@ pub struct Settings {
     /// Extract each archive once its volumes are there instead of all at the end of the
     /// package. Only with `auto_extract`.
     pub extract_early: bool,
+    /// Archives extracted at a time over all packages, 1 or 2: more only compete for the disk.
+    pub extract_at_once: u32,
     pub delete_archives: bool,
     /// Remove the downloads of the extracted archive volumes from the list after a successful
     /// extraction (JD ExtractionConfig `isDeleteArchiveDownloadlinksAfterExtraction`, default
@@ -306,6 +308,7 @@ impl Default for Settings {
             disable_free_downloads: false,
             auto_extract: true,
             extract_early: false,
+            extract_at_once: 1,
             delete_archives: false,
             remove_archive_downloads: false,
             remove_finished_days: 0,
@@ -365,6 +368,7 @@ impl Settings {
         self.max_parallel = self.max_parallel.clamp(1, 20);
         self.connections_per_file = self.connections_per_file.clamp(1, 16);
         self.max_retries = self.max_retries.min(50);
+        self.extract_at_once = self.extract_at_once.clamp(1, 2);
         self.remove_finished_days = self.remove_finished_days.min(3650);
         // 0 would be no limit at all.
         self.slow_limit_kib = self.slow_limit_kib.max(1);
@@ -384,17 +388,4 @@ impl Settings {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn one_bad_setting_keeps_the_others() {
-        let s =
-            Settings::parse(r#"{"maxParallel": 7, "maxRetries": "many", "autoExtract": false}"#);
-        assert_eq!(
-            (s.max_parallel, s.max_retries, s.auto_extract),
-            (7, Settings::default().max_retries, false)
-        );
-        assert_eq!(Settings::parse("not json").max_parallel, 3);
-    }
-}
+mod tests;

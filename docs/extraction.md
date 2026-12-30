@@ -44,8 +44,12 @@ incomplete fails, and *Delete archives after successful extraction* keeps the ar
 
 ## The queue
 
-Two archives are extracted at a time, never two in one folder; the others wait for their turn. An archive
-that waits for you to enter its password lets the others pass.
+One archive is extracted at a time, over all packages; the others wait for their turn. Set **Archives
+extracted at a time** to 2 if a large archive should not hold up the rest: two compete for the disk and
+the processor. There are never two in one folder. A change applies at once, and what is being extracted
+goes on. An archive that waits for you to enter its password lets the others pass.
+
+A package that only waits for its turn says *Waiting to extract* under **Downloads**.
 
 - An archive that two packages share is extracted once if it is deleted afterwards: the second package finds
   nothing left to do.
@@ -105,6 +109,7 @@ with the usual order.
 |---|---|
 | Extract finished packages automatically | on |
 | Extract each archive as soon as its parts are there | off |
+| Archives extracted at a time (1 or 2) | 1 |
 | Delete archives after successful extraction | off |
 | Remove the downloads from the list after successful extraction | off |
 | Ask for the archive password when none fits | on |

@@ -88,9 +88,13 @@ Read `status` instead of working it out from the downloads:
 |---|---|
 | `collected`, `crawling` | in the link grabber; a folder link is being expanded |
 | `queued`, `downloading`, `paused` | at least one file still has to load. A failed file does not count while others go on |
-| `extracting` | all files are there, the extraction runs or is about to |
+| `extracting` | all files are there, the extraction runs, waits for its turn or is about to |
 | `finished` | downloaded and, with automatic extraction on, extracted |
 | `failed` | nothing runs any more: a file failed or was offline, or the extraction failed (`extract`, `extractError`) |
+
+`extractWaiting` is `true` while an extraction of the package only waits for its turn, because others are
+extracted first. `status` is `extracting` then too, or `downloading` if an archive is extracted before the
+other files are there. Versions after 0.2.8 have it.
 
 `folder` is the package folder on the server, `speed` is in bytes per second. `eta` is the seconds until
 all files are loaded, without failed and offline ones; it is `null` while nothing loads or a size is
