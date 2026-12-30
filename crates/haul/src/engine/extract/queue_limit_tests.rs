@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::queue::Queue;
 use super::queue_tests::{settle, Setup};
 use crate::captcha::Captchas;
 use crate::db::{self, status};
@@ -87,61 +86,6 @@ async fn fewer_at_a_time_leaves_the_running_ones_alone() {
     s.e.shutdown().await;
 }
 
-#[tokio::test]
-async fn the_turns_follow_the_limit() {
-    let queue = Arc::new(Queue::new(Events::new(), 2));
-    let begin = || queue.begin(None, &Default::default());
-    let (a, b, c, d) = (begin(), begin(), begin(), begin());
-    let (first, second) = (a.turn().await.unwrap(), b.turn().await.unwrap());
-    let (third, fourth) = (c.turn(), d.turn());
-    tokio::pin!(third, fourth);
-    assert!(futures::poll!(&mut third).is_pending());
-    assert!(futures::poll!(&mut fourth).is_pending());
-
-    // Twice, and there and back: the limit is what was set last.
-    for limit in [1, 2, 1, 1] {
-        queue.set_limit(limit);
-    }
-    drop(first);
-    assert!(futures::poll!(&mut third).is_pending(), "one still runs");
-    drop(second);
-    let third = third.await.unwrap();
-    assert!(futures::poll!(&mut fourth).is_pending());
-    queue.set_limit(2);
-    let fourth = fourth.await.unwrap();
-
-    // With free turns.
-    drop((third, fourth));
-    queue.set_limit(1);
-    let _only = a.turn().await.unwrap();
-    let next = b.turn();
-    tokio::pin!(next);
-    assert!(futures::poll!(&mut next).is_pending());
-}
-
-/// The limit goes down while a free turn is on its way to one that gives up just then.
-#[tokio::test]
-async fn a_turn_nobody_took_does_not_exceed_the_limit() {
-    let queue = Arc::new(Queue::new(Events::new(), 2));
-    let begin = || queue.begin(None, &Default::default());
-    let (a, b, c, d) = (begin(), begin(), begin(), begin());
-    let (first, second) = (a.turn().await.unwrap(), b.turn().await.unwrap());
-    let mut third = Box::pin(c.turn());
-    let mut fourth = Box::pin(d.turn());
-    assert!(futures::poll!(&mut third).is_pending());
-    assert!(futures::poll!(&mut fourth).is_pending());
-    drop(first);
-    queue.set_limit(1);
-    drop(third);
-    assert!(
-        futures::poll!(&mut fourth).is_pending(),
-        "the second one runs"
-    );
-    drop(second);
-    let next = tokio::time::timeout(Duration::from_secs(5), fourth).await;
-    assert!(next.unwrap().is_ok());
-}
-
 /// Its last file ends while its first archive is extracted early: that one runs, it does not wait.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_package_whose_archive_is_extracted_early_does_not_wait() {
@@ -163,37 +107,6 @@ async fn a_package_whose_archive_is_extracted_early_does_not_wait() {
     s.go();
     s.done(p).await;
     s.e.shutdown().await;
-}
-
-/// A package waits when none of its extractions runs; the list is told when that changes, not more.
-#[tokio::test]
-async fn a_package_with_a_running_extraction_does_not_wait() {
-    let events = Events::new();
-    let mut told = events.subscribe();
-    let queue = Arc::new(Queue::new(events, 1));
-    let begin = || queue.begin(Some(7), &Default::default());
-    let (runs, next) = (begin(), begin());
-    let turn = runs.turn().await.unwrap();
-    {
-        let waiting = next.turn();
-        tokio::pin!(waiting);
-        assert!(futures::poll!(&mut waiting).is_pending());
-        assert_eq!(queue.waits(7), Some(false));
-    }
-    assert!(told.try_recv().is_err());
-    drop(turn);
-    drop(runs);
-    let other = queue.begin(None, &Default::default());
-    let _turn = other.turn().await.unwrap();
-    {
-        let waiting = next.turn();
-        tokio::pin!(waiting);
-        assert!(futures::poll!(&mut waiting).is_pending());
-        assert!(queue.waits(7) == Some(true) && queue.waits(8).is_none());
-        assert!(told.try_recv().is_ok() && told.try_recv().is_err());
-    }
-    assert_eq!(queue.waits(7), Some(false));
-    assert!(told.try_recv().is_ok());
 }
 
 /// `status` stays `extracting` for the programs that know it; `extractWaiting` tells the rest.
@@ -231,6 +144,60 @@ async fn a_package_tells_that_it_only_waits() {
         s.done(p).await;
         assert!(!waits(&s.e, p).await);
     }
+    s.e.shutdown().await;
+}
+
+async fn restarted(s: &Setup) -> Arc<Engine> {
+    let (db, cfg) = (s.e.db.clone(), s.e.cfg.clone());
+    let started = Engine::new(db, cfg, s.e.plugins.clone(), Events::new()).await;
+    started.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_setting_counts_after_a_restart() {
+    let s = Setup::new().await;
+    s.at_once(2).await;
+    s.e.shutdown().await;
+    let again = restarted(&s).await;
+    for name in ["a", "b", "c"] {
+        let p = s.package(name, name).await;
+        tokio::spawn(again.clone().on_download_finished(p));
+    }
+    s.started(2).await;
+    settle().await;
+    assert_eq!(s.lines("running").len(), 2);
+    s.go();
+    again.shutdown().await;
+}
+
+/// A row edited by hand: with no turn at all nothing would ever be extracted.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stored_zero_still_extracts() {
+    let s = Setup::new().await;
+    s.go();
+    let p = s.package("a", "a").await;
+    db::set_setting(&s.e.db, "settings", r#"{"extractAtOnce": 0}"#)
+        .await
+        .unwrap();
+    s.e.shutdown().await;
+    let again = restarted(&s).await;
+    let run = tokio::time::timeout(Duration::from_secs(10), again.extract_package(p)).await;
+    assert!(run.is_ok(), "waits forever for its turn");
+    again.shutdown().await;
+}
+
+/// Deleted while it waits: never extracted, and the next one has its turn.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_waiting_package_that_is_deleted_is_not_extracted() {
+    let s = Setup::new().await;
+    let [a, b, c] = three(&s).await;
+    let files = s.e.package_ids(b).await.unwrap();
+    s.e.delete(&files).await.unwrap();
+    s.go();
+    s.done(a).await;
+    s.done(c).await;
+    assert_eq!(s.lines("running").len(), 2);
+    assert!(s.e.cfg.done_dir.join("b/b.zip").exists());
     s.e.shutdown().await;
 }
 

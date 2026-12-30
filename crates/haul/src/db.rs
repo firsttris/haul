@@ -327,7 +327,7 @@ impl Default for Settings {
 impl Settings {
     pub async fn load(db: &Db) -> Result<Self> {
         Ok(match get_setting(db, "settings").await? {
-            Some(json) => Self::parse(&json),
+            Some(json) => Self::parse(&json).clamp(),
             None => Self::default(),
         })
     }

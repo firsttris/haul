@@ -31,6 +31,8 @@ mod several_archives_tests;
 mod staging;
 mod tools;
 mod turns;
+#[cfg(test)]
+mod turns_tests;
 mod verify;
 mod volumes;
 
