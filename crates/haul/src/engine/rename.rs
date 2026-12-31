@@ -1,0 +1,235 @@
+//! A name the user gives a file that is not finished yet. It is kept apart from the hoster's, which
+//! the check, the start of the download and yt-dlp set again, and which tells mirrors and the parts of
+//! an archive. While it loads the file is `<id>.part`, so nothing has to stop: the name counts when the
+//! file goes to its folder (`worker::finish_file`), with the ending the hoster's name has then.
+
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Mutex;
+
+use anyhow::{bail, Result};
+
+use super::extract::is_archive;
+use super::place::is_taken;
+use super::Engine;
+use crate::db::{self, status, Download, KIND_VIDEO};
+use crate::events::View;
+use crate::util::sanitize_filename;
+
+/// Bytes, of the 255 most file systems have: a taken name gets a ` (1)`.
+const MAX_BYTES: usize = 240;
+
+/// Files on the way to their folder: their names are settled.
+#[derive(Default)]
+pub(super) struct Names {
+    /// Held while a name changes, or is read for the last time.
+    change: tokio::sync::Mutex<()>,
+    finishing: Mutex<HashSet<i64>>,
+}
+
+/// The download cannot be renamed until this is dropped.
+pub(super) struct Finishing<'a>(&'a Names, i64);
+
+impl Drop for Finishing<'_> {
+    fn drop(&mut self) {
+        self.0.finishing.lock().unwrap().remove(&self.1);
+    }
+}
+
+/// `.mkv` of `Film.mkv`, `.tar.gz` of `Backup.tar.gz`, else empty.
+fn ending(name: &str) -> &str {
+    let last = |name: &str| {
+        let at = name.rfind('.').filter(|at| *at > 0)?;
+        let letters = &name[at + 1..];
+        let fits = (1..=10).contains(&letters.len());
+        (fits && letters.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(at)
+    };
+    let Some(at) = last(name) else { return "" };
+    match last(&name[..at]) {
+        Some(tar) if name[tar..at].eq_ignore_ascii_case(".tar") => &name[tar..],
+        _ => &name[at..],
+    }
+}
+
+/// `custom` with `ending`, which the user may have typed too.
+fn with_ending(custom: &str, ending: &str) -> String {
+    let at = custom.len().saturating_sub(ending.len());
+    let typed = at > 0 && custom.is_char_boundary(at) && custom[at..].eq_ignore_ascii_case(ending);
+    let stem = if typed { &custom[..at] } else { custom };
+    let room = MAX_BYTES - ending.len();
+    let cut = (0..=stem.len().min(room)).rfind(|at| stem.is_char_boundary(*at));
+    let stem = stem[..cut.unwrap_or(0)].trim_end_matches([' ', '.']);
+    format!("{stem}{ending}")
+}
+
+/// What a file called `hosters` is called with the user's name. Archives and their parts keep theirs,
+/// and nothing becomes one: also if the hoster told the real name only after the user's.
+pub(super) fn named(custom: Option<&str>, hosters: &str) -> String {
+    let named = custom.map(|custom| with_ending(custom, ending(hosters)));
+    named
+        .filter(|named| !is_archive(hosters) && !is_archive(named))
+        .unwrap_or_else(|| hosters.to_string())
+}
+
+impl Download {
+    /// A video has a title until yt-dlp is done, no file name: its ending is not known yet.
+    fn is_title(&self) -> bool {
+        self.kind.as_deref() == Some(KIND_VIDEO) && self.status != status::FINISHED
+    }
+
+    fn named(&self, custom: &str) -> String {
+        with_ending(
+            custom,
+            if self.is_title() {
+                ""
+            } else {
+                ending(&self.name)
+            },
+        )
+    }
+
+    /// What the file will be called, as far as that is known.
+    pub fn target_name(&self) -> String {
+        match &self.custom_name {
+            Some(custom) if self.is_title() => self.named(custom),
+            custom => named(custom.as_deref(), &self.name),
+        }
+    }
+
+    /// The same, if the user renamed it.
+    pub fn renamed_to(&self) -> Option<String> {
+        let renamed = self.custom_name.is_some().then(|| self.target_name());
+        renamed.filter(|name| self.is_title() || *name != self.name)
+    }
+}
+
+impl Engine {
+    /// Gives the file another name, without its ending, or with none the hoster's again. `false` if there is no such
+    /// download.
+    pub async fn rename_download(&self, id: i64, name: Option<&str>) -> Result<bool> {
+        let _change = self.names.change.lock().await;
+        let Some(mut d) = db::get_download(&self.db, id).await? else {
+            return Ok(false);
+        };
+        let Some(package) = db::get_package(&self.db, d.package_id).await? else {
+            return Ok(false);
+        };
+        if d.status == status::FINISHED || self.names.finishing.lock().unwrap().contains(&id) {
+            bail!(crate::msg!("server_rename_finished", name = d.name));
+        }
+        if package.collector || d.status == status::CRAWLING {
+            bail!(crate::msg!("server_rename_notStarted", name = d.name));
+        }
+        d.custom_name = match name {
+            Some(name) => self.checked_name(&d, name)?,
+            None => None,
+        };
+        if let Some(name) = d.renamed_to() {
+            let dir = self.download_dir(&package, &d);
+            if is_taken(&dir.join(&name)).await || self.others_have(&d, &name, &dir).await? {
+                bail!(crate::msg!("server_rename_taken", name = name));
+            }
+        }
+        sqlx::query("UPDATE downloads SET custom_name = ? WHERE id = ?")
+            .bind(&d.custom_name)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        self.events.list_changed(View::Queue);
+        Ok(true)
+    }
+
+    /// The name to keep; none if it is the hoster's.
+    fn checked_name(&self, d: &Download, name: &str) -> Result<Option<String>> {
+        if name
+            .trim_matches(|c: char| c.is_whitespace() || c == '.')
+            .is_empty()
+        {
+            bail!(crate::msg!("server_rename_empty"));
+        }
+        if !d.is_title() && is_archive(&d.name) {
+            bail!(crate::msg!("server_rename_archive", name = d.name));
+        }
+        let name = sanitize_filename(name);
+        let whole = d.named(&name);
+        if is_archive(&whole) {
+            bail!(crate::msg!("server_rename_toArchive", name = whole));
+        }
+        Ok((d.is_title() || whole != d.name).then_some(name))
+    }
+
+    /// Whether another file that still loads will have that name in `dir`.
+    async fn others_have(&self, d: &Download, name: &str, dir: &Path) -> Result<bool> {
+        let others: Vec<Download> =
+            sqlx::query_as("SELECT * FROM downloads WHERE id != ? AND status != ?")
+                .bind(d.id)
+                .bind(status::FINISHED)
+                .fetch_all(&self.db)
+                .await?;
+        for other in others.iter().filter(|o| o.target_name() == name) {
+            let package = db::get_package(&self.db, other.package_id).await?;
+            if package.is_some_and(|p| self.download_dir(&p, other) == dir) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The download as it is now, whose name stays until the file is in its folder.
+    pub(super) async fn begin_finishing(
+        &self,
+        id: i64,
+    ) -> Result<Option<(Download, Finishing<'_>)>> {
+        let _change = self.names.change.lock().await;
+        self.names.finishing.lock().unwrap().insert(id);
+        let finishing = Finishing(&self.names, id);
+        Ok(db::get_download(&self.db, id)
+            .await?
+            .map(|d| (d, finishing)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ending_stays() {
+        for (custom, hosters, want) in [
+            ("Holiday", "a8f3.mkv", "Holiday.mkv"),
+            ("Holiday.mkv", "a8f3.mkv", "Holiday.mkv"),
+            ("Holiday.MKV", "a8f3.mkv", "Holiday.mkv"),
+            ("Holiday.mp4", "a8f3.mkv", "Holiday.mp4.mkv"),
+            ("Vol. 2", "a8f3.mkv", "Vol. 2.mkv"),
+            ("Backup", "x.tar.gz", "Backup.tar.gz"),
+            ("Linux", "x.torrent", "Linux.torrent"),
+            ("Notes", "README", "Notes"),
+            ("Notes.txt", "README", "Notes.txt"),
+            ("Dot", ".hidden", "Dot"),
+            (".mkv", "a.mkv", ".mkv.mkv"),
+            ("ü", "a.mkv", "ü.mkv"),
+        ] {
+            assert_eq!(named(Some(custom), hosters), want, "{custom} for {hosters}");
+        }
+        assert_eq!(named(None, "a8f3.mkv"), "a8f3.mkv");
+    }
+
+    #[test]
+    fn archives_keep_their_names_and_nothing_becomes_one() {
+        for hosters in ["a.part1.rar", "a.rar", "a.r00", "a.7z", "a.7z.001", "a.zip"] {
+            assert_eq!(named(Some("Holiday"), hosters), hosters);
+        }
+        assert_eq!(named(Some("a.zip"), "README"), "README");
+        assert_eq!(named(Some("a.7z"), "b.001"), "b.001");
+        assert_eq!(named(Some("a.zip"), "b.mkv"), "a.zip.mkv");
+    }
+
+    #[test]
+    fn a_long_name_fits_into_a_folder() {
+        for letter in ["a", "ü", "🎬"] {
+            let name = named(Some(&letter.repeat(240)), "a.mkv");
+            assert!(name.ends_with(&format!("{letter}.mkv")), "{name}");
+            assert!((235..=MAX_BYTES).contains(&name.len()), "{}", name.len());
+        }
+    }
+}

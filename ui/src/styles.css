@@ -897,6 +897,10 @@ html:has(.list-bar.picking) {
   min-width: 0;
   margin-right: 80px;
 }
+/* A file's three */
+.trow:not(.pkg-row, .head) .col-status {
+  margin-right: 40px;
+}
 /* The ARIA table's row groups and the one cell of a package's error row add no box of their own */
 .rowgroup,
 .pkg-cell {
@@ -1120,8 +1124,22 @@ html:has(.list-bar.picking) {
 }
 .dialog .buttons {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.with-ending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.with-ending .input {
+  flex: 1;
+  min-width: 0;
+}
+.original-name {
+  overflow-wrap: anywhere;
 }
 
 /* ---- tables in cards ---- */
@@ -1940,6 +1958,9 @@ pre.code {
   }
   .pkg-row .col-status {
     order: 4;
+    margin-right: 0;
+  }
+  .trow:not(.pkg-row, .head) .col-status {
     margin-right: 0;
   }
   .pkg-error,

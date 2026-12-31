@@ -56,7 +56,7 @@ Briefly per area; the details are on the linked page of the [documentation](http
 
 | Area | What Haul does |
 |---|---|
-| ⬇️ [Downloads](https://firsttris.github.io/haul/architecture.html) | Parallel queue, segmented downloads over range requests, resume after restarts, retries with backoff, a global bandwidth limit, live progress; several packages moved or removed at once |
+| ⬇️ [Downloads](https://firsttris.github.io/haul/architecture.html) | Parallel queue, segmented downloads over range requests, resume after restarts, retries with backoff, a global bandwidth limit, live progress; several packages moved or removed at once, files renamed while they load |
 | 🗂️ [Hosters](https://firsttris.github.io/haul/hosters.html) | Premium accounts, free downloads with countdowns and waits, folder links resolved into their files, hoster-wide limits respected, checksums verified (MD5, SHA-1, SHA-256, MEGA MAC) |
 | 🧩 [Captchas](https://firsttris.github.io/haul/captchas.html) · [Cloudflare](https://firsttris.github.io/haul/cloudflare.html) | Simple captchas solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and Turnstile in your own browser through Haul's extension (or a userscript), or all of them by an optional solving service (2Captcha, CapSolver, Anti-Captcha); Cloudflare's browser check with Byparr or FlareSolverr |
 | 🔗 Link grabber | Online check, package name, target folder and password before you start; single files picked with checkboxes, to start or remove them; on the desktop, copied hoster links land there by themselves |

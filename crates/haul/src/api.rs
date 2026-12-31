@@ -20,6 +20,7 @@ use crate::util::now_ms;
 mod errors;
 mod order;
 mod packages;
+mod rename;
 
 pub struct App {
     pub engine: Arc<Engine>,
@@ -75,6 +76,7 @@ pub fn router(app: Arc<App>) -> Router {
     let protected = Router::new()
         .merge(packages::routes())
         .merge(order::routes())
+        .merge(rename::routes())
         .route(
             "/packages/{id}",
             patch(update_package).delete(delete_package),
@@ -85,7 +87,6 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/packages/{id}/check", post(check_package))
         .route("/packages/{id}/extract", post(extract_package))
         .route("/links", post(add_links))
-        .route("/downloads/{id}", axum::routing::delete(delete_download))
         .route("/downloads/{id}/pause", post(pause_download))
         .route("/downloads/{id}/resume", post(resume_download))
         .route("/downloads/pause-all", post(pause_all))

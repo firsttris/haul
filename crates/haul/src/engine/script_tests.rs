@@ -266,3 +266,50 @@ async fn a_download_that_failed_for_good_is_an_event_a_retry_is_not() {
     );
     e.shutdown().await;
 }
+
+/// Renamed before it is there: every event has the name the file will have, not only the last.
+#[tokio::test]
+async fn a_renamed_file_has_its_new_name_in_all_events() {
+    let _path = crate::engine::extract::PATH_LOCK.lock().await;
+    let base = range_server(data(), Arc::new(AtomicU64::new(0))).await;
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    script(dir.path(), &out, "record.sh", RECORD);
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    let events = "download.started,download.finished,download.failed";
+    choose(&e, "record.sh", true, events).await;
+    for (link, last) in [("file.bin", "finished"), ("missing.bin", "failed")] {
+        let grabbed = AddLinks {
+            links: format!("{base}/{link}"),
+            package_name: Some("Movies".into()),
+            ..Default::default()
+        };
+        let pkg = e.add_links(grabbed).await.unwrap();
+        let id = e.package_ids(pkg).await.unwrap()[0];
+        // Under Downloads, but not started.
+        sqlx::raw_sql(
+            "UPDATE downloads SET status = 'paused' WHERE status = 'collected';
+             UPDATE packages SET collector = 0",
+        )
+        .execute(&e.db)
+        .await
+        .unwrap();
+        e.rename_download(id, Some("Holiday")).await.unwrap();
+        e.resume(&[id]).await.unwrap();
+        for event in ["started", last] {
+            appears(out.join(format!("download.{event}.done"))).await;
+            let json = appears(out.join(format!("download.{event}.json"))).await;
+            let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert_eq!(json["file"]["name"], "Holiday.bin", "{event}");
+            let path = dir.path().join("done/Movies/Holiday.bin");
+            assert_eq!(json["file"]["path"], path.to_str().unwrap());
+        }
+        for file in std::fs::read_dir(&out).unwrap().flatten() {
+            std::fs::remove_file(file.path()).unwrap();
+        }
+        // The next one gets the same name.
+        let _ = std::fs::remove_file(dir.path().join("done/Movies/Holiday.bin"));
+    }
+    e.shutdown().await;
+}

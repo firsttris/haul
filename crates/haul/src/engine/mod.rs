@@ -51,6 +51,11 @@ mod place;
 mod proxy_tests;
 #[cfg(test)]
 mod queue_tests;
+mod rename;
+#[cfg(test)]
+mod rename_tests;
+#[cfg(test)]
+mod rename_video_tests;
 mod resolve;
 mod room;
 #[cfg(test)]
@@ -198,6 +203,7 @@ pub struct Engine {
     speed: Mutex<speed::Speed>,
     shutdown: CancellationToken,
     folders: folder::Folders,
+    names: rename::Names,
     extractions: Arc<extract::Queue>,
     /// Last extraction error of folders without a package (Fertig view).
     pub(crate) folder_errors: Mutex<HashMap<String, String>>,
@@ -292,6 +298,7 @@ impl Engine {
             speed: Mutex::new(speed),
             shutdown: CancellationToken::new(),
             folders: folder::Folders::default(),
+            names: Default::default(),
             folder_errors: Mutex::new(HashMap::new()),
             hoster_waits: Mutex::new(HashMap::new()),
             multihoster_skips: Mutex::new(HashMap::new()),

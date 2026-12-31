@@ -9,7 +9,10 @@ export interface Download {
   pluginId: string | null;
   status: Status;
   online: 'unknown' | 'online' | 'offline';
+  /** The hoster's until the file is finished, then the one on the disk. */
   name: string;
+  /** What it will be called, if the user renamed it. */
+  newName: string | null;
   size: number | null;
   bytesDone: number;
   error: string | null;

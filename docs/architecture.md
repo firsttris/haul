@@ -107,7 +107,9 @@ stateDiagram-v2
    `engine/room.rs`), plans the segments and streams them into `<tmp>/<id>.part`.
 6. **Finished**: the checksum is verified if there is one, the file moves to `<done>/<package folder>/`
    under a free name, and the package is extracted once all its downloads are done. To another disk the
-   file is copied; a pause ends the copy, and resuming starts it again.
+   file is copied; a pause ends the copy, and resuming starts it again. A name the user gave the file
+   meanwhile (`engine/rename.rs`) counts from here on; until then it is kept apart from the hoster's, which
+   tells mirrors and archive parts.
 
 After a restart, resolving and downloading entries go back to the queue and continue from the saved
 progress. A download with all its bytes does not ask its hoster again. Files of downloads you were
@@ -303,7 +305,7 @@ Everything lives in `/config/haul.db`:
 | Table | Content |
 |---|---|
 | `packages` | name, target folder, passwords, link grabber or queue, extraction state |
-| `downloads` | URL, plugin, status, size, progress, error, attempts, next try, checksum, password |
+| `downloads` | URL, plugin, name, the user's own name, status, size, progress, error, attempts, next try, checksum, password |
 | `download_mirrors` | other links of a download's file |
 | `segments` | byte ranges and how far each got |
 | `deleted_parts` | deleted downloads whose temporary files are not gone yet |
