@@ -19,6 +19,8 @@ mod passwords;
 mod pathless_tests;
 mod queue;
 #[cfg(all(test, target_os = "linux"))]
+mod queue_limit_tests;
+#[cfg(all(test, target_os = "linux"))]
 mod queue_tests;
 mod rar;
 #[cfg(test)]
@@ -28,6 +30,9 @@ mod sets;
 mod several_archives_tests;
 mod staging;
 mod tools;
+mod turns;
+#[cfg(test)]
+mod turns_tests;
 mod verify;
 mod volumes;
 

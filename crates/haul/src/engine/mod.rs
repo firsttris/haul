@@ -69,6 +69,7 @@ mod script_removed_tests;
 #[cfg(test)]
 mod script_tests;
 mod segments;
+mod settings;
 mod slot;
 #[cfg(test)]
 mod slot_hold_tests;
@@ -276,6 +277,10 @@ impl Engine {
             done_dir: RwLock::new(cfg.done_dir.clone()),
             cfg,
             plugins,
+            extractions: Arc::new(extract::Queue::new(
+                events.clone(),
+                settings.extract_at_once,
+            )),
             events,
             settings: RwLock::new(settings),
             settings_change: Default::default(),
@@ -287,7 +292,6 @@ impl Engine {
             speed: Mutex::new(speed),
             shutdown: CancellationToken::new(),
             folders: folder::Folders::default(),
-            extractions: Default::default(),
             folder_errors: Mutex::new(HashMap::new()),
             hoster_waits: Mutex::new(HashMap::new()),
             multihoster_skips: Mutex::new(HashMap::new()),
@@ -307,32 +311,6 @@ impl Engine {
             });
         }
         Ok(engine)
-    }
-
-    pub fn settings(&self) -> Settings {
-        self.settings.read().unwrap().clone()
-    }
-
-    pub async fn update_settings(&self, s: Settings) -> Result<Settings> {
-        let s = s.clamp();
-        s.save(&self.db).await?;
-        crate::cloudflare::configure(&s.cloudflare_solver, self.cfg.cf_solver.as_deref());
-        *self.settings.write().unwrap() = s.clone();
-        self.apply_speed(jiff::Timestamp::now());
-        self.events.changed(Topic::Settings);
-        self.wake.notify_one();
-        Ok(s)
-    }
-
-    /// After its profile is deleted: new packages go out directly.
-    pub async fn forget_default_proxy(&self, id: i64) -> Result<()> {
-        let _change = self.settings_change.lock().await;
-        let mut settings = self.settings();
-        if settings.default_proxy == Some(id) {
-            settings.default_proxy = None;
-            self.update_settings(settings).await?;
-        }
-        Ok(())
     }
 
     pub fn wake(&self) {

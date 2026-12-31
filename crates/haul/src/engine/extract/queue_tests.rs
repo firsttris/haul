@@ -26,8 +26,8 @@ fn waiting_7z(dir: &Path) {
     std::env::set_var("HAUL_7Z", dir.join("7z"));
 }
 
-struct Setup {
-    e: Arc<Engine>,
+pub(super) struct Setup {
+    pub(super) e: Arc<Engine>,
     dir: tempfile::TempDir,
     _path: tokio::sync::MutexGuard<'static, ()>,
 }
@@ -39,7 +39,7 @@ impl Drop for Setup {
 }
 
 impl Setup {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         let _path = extract::PATH_LOCK.lock().await;
         let dir = tempfile::tempdir().unwrap();
         waiting_7z(dir.path());
@@ -47,8 +47,14 @@ impl Setup {
         Self { e, dir, _path }
     }
 
+    pub(super) async fn at_once(&self, archives: u32) {
+        let mut settings = self.e.settings();
+        settings.extract_at_once = archives;
+        self.e.update_settings(settings).await.unwrap();
+    }
+
     /// A finished package in `folder` with `<name>.zip`.
-    async fn package(&self, folder: &str, name: &str) -> i64 {
+    pub(super) async fn package(&self, folder: &str, name: &str) -> i64 {
         let id = sqlx::query(
             "INSERT INTO packages(name, target_dir, collector, created_at) VALUES (?1, ?1, 0, 0)",
         )
@@ -64,17 +70,17 @@ impl Setup {
         id
     }
 
-    fn finish(&self, package: i64) {
+    pub(super) fn finish(&self, package: i64) {
         tokio::spawn(self.e.clone().on_download_finished(package));
     }
 
-    fn lines(&self, file: &str) -> Vec<String> {
+    pub(super) fn lines(&self, file: &str) -> Vec<String> {
         let text = std::fs::read_to_string(self.dir.path().join(file)).unwrap_or_default();
         text.lines().map(str::to_string).collect()
     }
 
     /// Waits until the extractor started `count` times.
-    async fn started(&self, count: usize) {
+    pub(super) async fn started(&self, count: usize) {
         for _ in 0..400 {
             if self.lines("running").len() >= count {
                 return;
@@ -84,16 +90,16 @@ impl Setup {
         panic!("started: {:?}", self.lines("running"));
     }
 
-    fn go(&self) {
+    pub(super) fn go(&self) {
         std::fs::write(self.dir.path().join("go"), "").unwrap();
     }
 
-    async fn state(&self, package: i64) -> Option<String> {
+    pub(super) async fn state(&self, package: i64) -> Option<String> {
         let package = db::get_package(&self.e.db, package).await.unwrap();
         package.unwrap().extract
     }
 
-    async fn done(&self, package: i64) {
+    pub(super) async fn done(&self, package: i64) {
         for _ in 0..400 {
             if self.state(package).await.as_deref() == Some("done") {
                 return;
@@ -104,7 +110,7 @@ impl Setup {
     }
 
     /// Whether an extractor, or something it started, still runs.
-    fn alive(&self) -> bool {
+    pub(super) fn alive(&self) -> bool {
         let lines = self.lines("running");
         let groups: Vec<_> = lines.iter().map(|l| l.rsplit(' ').next()).collect();
         let processes = std::fs::read_dir("/proc").unwrap().flatten();
@@ -124,13 +130,14 @@ impl Setup {
 }
 
 /// Long enough for another extractor to start if one may.
-async fn settle() {
+pub(super) async fn settle() {
     tokio::time::sleep(Duration::from_millis(500)).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn two_are_extracted_at_once_and_the_others_wait() {
     let s = Setup::new().await;
+    s.at_once(2).await;
     let mut packages = Vec::new();
     for name in ["a", "b", "c", "d"] {
         packages.push(s.package(name, name).await);
@@ -219,6 +226,7 @@ async fn deleting_a_package_ends_its_extractor() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stop_ends_the_extractors_and_the_start_goes_on_with_them() {
     let s = Setup::new().await;
+    s.at_once(2).await;
     let mut packages = Vec::new();
     for name in ["a", "b", "c"] {
         packages.push(s.package(name, name).await);
@@ -377,7 +385,7 @@ async fn an_archive_of_two_packages_is_extracted_once() {
 #[tokio::test]
 async fn an_archive_is_used_up_for_those_that_waited() {
     let dir = tempfile::tempdir().unwrap();
-    let queue = Arc::new(super::Queue::default());
+    let queue = Arc::new(super::Queue::new(crate::events::Events::new(), 1));
     let begin = || queue.begin(None, &Default::default());
     let (first, waiting) = (begin(), begin());
     let mut folder = first.folder(dir.path()).await.unwrap();

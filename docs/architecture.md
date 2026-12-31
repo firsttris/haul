@@ -254,7 +254,7 @@ The error text stays with the download.
 - **Extraction** (*Extract finished packages automatically*): see [Extraction](extraction.md). RAR goes
   to `unrar`, the rest and the fallback to `7z` (`HAUL_UNRAR` and `HAUL_7Z` point to other binaries).
   A restart does not lose a pending extraction. *Extract each archive as soon as its parts are there* is
-  `engine/early.rs`; all extractions go through `engine/extract/queue.rs`.
+  `engine/early.rs`; all extractions go through `engine/extract/queue.rs`, one or two at once (`extractAtOnce`).
 - **Scripts**: see [Scripts](#scripts).
 - **Done view**: the done folder as on disk. Paths from the browser that would leave it, also through
   symlinks, are refused.

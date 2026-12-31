@@ -31,7 +31,10 @@ they stay flat in the package folder.
 
 ## The queue
 
-- Two archives at a time, never two in one folder. One waiting for your password lets others pass.
+- One archive at a time over all packages, or two with **Archives extracted at a time**, never two in one
+  folder. A change applies at once, running
+  extractions go on. One waiting for your password lets others pass.
+- A package that only waits for its turn says *Waiting to extract* under **Downloads**.
 - An archive shared by two packages is extracted once if it is deleted afterwards.
 - Deleting a package ends its extraction; *Remove finished* does not.
 - Running and waiting extractions start again after a restart of Haul.
@@ -77,6 +80,7 @@ gets no more passwords.
 |---|---|
 | Extract finished packages automatically | on |
 | Extract each archive as soon as its parts are there | off |
+| Archives extracted at a time (1 or 2) | 1 |
 | Delete archives after successful extraction | off |
 | Remove the downloads from the list after successful extraction | off |
 | Ask for the archive password when none fits | on |

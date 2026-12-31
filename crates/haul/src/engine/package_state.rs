@@ -29,6 +29,10 @@ pub enum PackageStatus {
 #[serde(rename_all = "camelCase")]
 pub struct PackageState {
     pub status: PackageStatus,
+    /// The extraction does not run, it waits for its turn (`extract/queue.rs`). Apart from the
+    /// status, which stays `extracting` for the programs that know it, and also while other files
+    /// still load.
+    pub extract_waiting: bool,
     /// The package folder on the server, as the scripts get it.
     pub folder: String,
     /// Bytes per second over all its downloads.
@@ -49,6 +53,9 @@ impl Engine {
         let status = package_status(pkg, downloads);
         PackageState {
             status,
+            // `pending` also behind its own archive that is extracted early: that one runs.
+            extract_waiting: (self.extractions.waits(pkg.id))
+                .unwrap_or(pkg.extract.as_deref() == Some("pending")),
             folder: self.package_dir(pkg).display().to_string(),
             speed,
             eta: (status == PackageStatus::Downloading)
