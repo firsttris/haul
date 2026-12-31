@@ -32,7 +32,8 @@ they stay flat in the package folder.
 ## The queue
 
 - One archive at a time over all packages, or two with **Archives extracted at a time**, never two in one
-  folder. A change applies at once. One waiting for your password lets others pass.
+  folder. A change applies at once, running
+  extractions go on. One waiting for your password lets others pass.
 - A package that only waits for its turn says *Waiting to extract* under **Downloads**.
 - An archive shared by two packages is extracted once if it is deleted afterwards.
 - Deleting a package ends its extraction; *Remove finished* does not.

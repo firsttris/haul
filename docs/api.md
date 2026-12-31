@@ -102,7 +102,8 @@ Read `status` instead of working it out from the downloads:
 Other fields of a package:
 
 - `extractWaiting` (after 0.2.8): `true` while an extraction of the package has not begun or waits for its turn.
-  `status` is still `extracting`, or `downloading` if other files are not there yet.
+  `status` does not tell: it is `extracting`, that of files still to load, or `finished` or `failed` when an
+  archive is extracted again from **Done**.
 - `folder`: the package folder on the server; `speed`: bytes per second.
 - `eta`: seconds until all files are loaded, without failed and offline ones; `null` while nothing loads or a
   size is unknown.
