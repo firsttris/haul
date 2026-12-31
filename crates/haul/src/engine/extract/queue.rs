@@ -1,31 +1,41 @@
-//! Extractions take turns: a few at once, never two in one folder, and each can be stopped.
+//! Extractions take turns: one or two at once, never two in one folder, and each can be stopped.
 
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::Poll;
 use std::time::Duration;
 
-use tokio::sync::{OwnedMutexGuard, Semaphore, SemaphorePermit};
+use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
+use super::turns::{Turn, Turns};
 use crate::engine::Engine;
+use crate::events::{Events, View};
 
-/// JD extracts one archive at a time. Two, so that a large one does not hold up everything else;
-/// more only compete for the disk.
-const AT_ONCE: usize = 2;
 /// How long the extractors get to end when Haul stops.
 const STOP_TIME: Duration = Duration::from_secs(10);
 
 pub struct Queue {
-    slots: Semaphore,
+    events: Events,
+    /// JD extracts one archive at a time. The user can have two, so that a large one does not hold
+    /// up everything else (`Settings::extract_at_once`).
+    turns: Turns,
     folders: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<Used>>>>,
-    /// Running and waiting ones, with their package.
-    jobs: Mutex<HashMap<u64, (Option<i64>, CancellationToken)>>,
+    /// Running and waiting ones.
+    jobs: Mutex<HashMap<u64, Listed>>,
     last_job: AtomicU64,
     /// Progress per folder (relative to the done folder) and its package.
     pub(in crate::engine) progress: Mutex<HashMap<String, (Option<i64>, u8)>>,
+}
+
+struct Listed {
+    package: Option<i64>,
+    cancel: CancellationToken,
+    /// For its turn or its folder; not for a password.
+    waits: bool,
 }
 
 /// The archives of an extraction that are not there any more: deleted (`false`), or a file out of
@@ -51,16 +61,51 @@ impl Used {
     }
 }
 
-impl Default for Queue {
-    fn default() -> Self {
+impl Queue {
+    pub(in crate::engine) fn new(events: Events, at_once: u32) -> Self {
         Self {
-            slots: Semaphore::new(AT_ONCE),
+            events,
+            turns: Turns::new(at_once),
             folders: Mutex::default(),
             jobs: Mutex::default(),
             last_job: AtomicU64::default(),
             progress: Mutex::default(),
         }
     }
+
+    pub(in crate::engine) fn set_limit(&self, at_once: u32) {
+        self.turns.set_limit(at_once);
+    }
+
+    /// Whether all extractions of the package wait for their turn; none if it has no extraction.
+    pub(in crate::engine) fn waits(&self, package: i64) -> Option<bool> {
+        all_wait(&self.jobs.lock().unwrap(), package)
+    }
+
+    fn set_waits(&self, job: u64, waits: bool) {
+        self.change(job, |jobs| {
+            if let Some(job) = jobs.get_mut(&job) {
+                job.waits = waits;
+            }
+        });
+    }
+
+    /// Changes the job, and tells the list if its package waits now, or no longer does.
+    fn change(&self, job: u64, change: impl FnOnce(&mut HashMap<u64, Listed>)) {
+        let mut jobs = self.jobs.lock().unwrap();
+        let package = jobs.get(&job).and_then(|j| j.package);
+        let waits = |jobs: &_| package.and_then(|p| all_wait(jobs, p)) == Some(true);
+        let before = waits(&jobs);
+        change(&mut jobs);
+        if before != waits(&jobs) {
+            self.events.list_changed(View::Queue);
+        }
+    }
+}
+
+fn all_wait(jobs: &HashMap<u64, Listed>, package: i64) -> Option<bool> {
+    let its = jobs.values().filter(|j| j.package == Some(package));
+    its.map(|j| j.waits).reduce(|all, waits| all && waits)
 }
 
 /// The extraction was stopped: its package was deleted or Haul ends.
@@ -76,10 +121,12 @@ impl Queue {
     ) -> Job {
         let id = self.last_job.fetch_add(1, Ordering::Relaxed);
         let cancel = stop.child_token();
-        self.jobs
-            .lock()
-            .unwrap()
-            .insert(id, (package, cancel.clone()));
+        let listed = Listed {
+            package,
+            cancel: cancel.clone(),
+            waits: false,
+        };
+        self.jobs.lock().unwrap().insert(id, listed);
         Job {
             queue: self.clone(),
             id,
@@ -93,9 +140,9 @@ impl Queue {
 
     /// Stops the extractions of these packages.
     pub(in crate::engine) fn cancel(&self, packages: &[i64]) {
-        for (package, cancel) in self.jobs.lock().unwrap().values() {
-            if package.is_some_and(|p| packages.contains(&p)) {
-                cancel.cancel();
+        for job in self.jobs.lock().unwrap().values() {
+            if job.package.is_some_and(|p| packages.contains(&p)) {
+                job.cancel.cancel();
             }
         }
     }
@@ -134,6 +181,19 @@ impl Job {
         }
     }
 
+    /// Like [`Self::or_cancelled`], for a place that others may have: the package shows that it
+    /// waits, unless the place is free.
+    async fn in_turn<T>(&self, place: impl Future<Output = T>) -> Result<T, Cancelled> {
+        tokio::pin!(place);
+        if !self.cancelled() {
+            if let Poll::Ready(done) = futures::poll!(&mut place) {
+                return Ok(done);
+            }
+        }
+        let _waits = Waits::new(self);
+        self.or_cancelled(place).await
+    }
+
     /// Alone in `dir`: two extractions there would mix up their files.
     pub(super) async fn folder(&self, dir: &Path) -> Result<OwnedMutexGuard<Used>, Cancelled> {
         // The Done view has the real path, a package the one through the done folder's symlink.
@@ -144,20 +204,37 @@ impl Job {
             folders.retain(|_, lock| Arc::strong_count(lock) > 1);
             folders.entry(dir).or_default().clone()
         };
-        self.or_cancelled(lock.lock_owned()).await
+        self.in_turn(lock.lock_owned()).await
     }
 
     /// The turn of one archive. Given back between two archives and while a question for a
     /// password waits, so the others go on.
-    pub(super) async fn turn(&self) -> Result<SemaphorePermit<'_>, Cancelled> {
-        let slot = self.or_cancelled(self.queue.slots.acquire()).await?;
-        slot.map_err(|_| Cancelled)
+    pub(super) async fn turn(&self) -> Result<Turn<'_>, Cancelled> {
+        self.in_turn(self.queue.turns.next()).await
+    }
+}
+
+/// While a job waits for its turn.
+struct Waits<'a>(&'a Job);
+
+impl<'a> Waits<'a> {
+    fn new(job: &'a Job) -> Self {
+        job.queue.set_waits(job.id, true);
+        Self(job)
+    }
+}
+
+impl Drop for Waits<'_> {
+    fn drop(&mut self) {
+        self.0.queue.set_waits(self.0.id, false);
     }
 }
 
 impl Drop for Job {
     fn drop(&mut self) {
-        self.queue.jobs.lock().unwrap().remove(&self.id);
+        self.queue.change(self.id, |jobs| {
+            jobs.remove(&self.id);
+        });
     }
 }
 

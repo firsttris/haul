@@ -112,7 +112,7 @@ async fn group(
             continue;
         }
         // Not one started or paused since the links were read.
-        let taken = sqlx::query("DELETE FROM downloads WHERE id = ? AND status = ? AND hold = ?")
+        let taken = sqlx::query("DELETE FROM downloads WHERE id = ? AND status = ? AND hold = ? AND custom_name IS NULL")
             .bind(d.id)
             .bind(&d.status)
             .bind(d.hold)
@@ -204,7 +204,7 @@ fn mirror_key(d: &Download) -> Option<String> {
         return None;
     }
     let size = d.size?;
-    let name = d.name.trim();
+    let name = d.original_name.as_deref().unwrap_or(&d.name).trim();
     if name.is_empty() {
         return None;
     }
@@ -212,11 +212,13 @@ fn mirror_key(d: &Download) -> Option<String> {
     Some(format!("{subdir}\u{0}{name}\u{0}{size}"))
 }
 
-/// Only links that have not started yet: the ones in the link grabber and the new links of a
-/// started package that wait for this check. Existing downloads are never taken off the list.
+/// Only links that have not started yet and that the user gave no name: the ones in the link grabber
+/// and the new links of a started package that wait for this check. Existing downloads are never
+/// taken off the list.
 fn can_become_mirror(d: &Download, collector: bool) -> bool {
     d.bytes_done == 0
         && d.attempts == 0
+        && d.custom_name.is_none()
         && ((collector && d.status == status::COLLECTED) || (d.hold && d.status == status::QUEUED))
 }
 

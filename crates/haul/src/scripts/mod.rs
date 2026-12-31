@@ -4,7 +4,7 @@
 //! The files are the only place a command comes from. The settings page enables, disables and
 //! assigns scripts that exist on disk; it never creates one and never takes a command line, so
 //! reaching the web UI does not mean running commands on the host. A script runs in the
-//! background (never holding up the queue), directly without a shell, in the package's folder,
+//! background (never holding up the queue), directly without a shell, in the done folder,
 //! with the event as JSON on stdin and `HAUL_*` variables. How it ends is recorded and shown,
 //! and never changes the state of a download.
 

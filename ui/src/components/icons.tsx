@@ -65,6 +65,12 @@ export const IconPlay = (p: P) => (
     <path d="M7 5l12 7-12 7z" />
   </Svg>
 );
+export const IconPencil = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 20l1-4.5L15.5 5l3.5 3.5L8.5 19z" />
+    <path d="M13 7.5l3.5 3.5" />
+  </Svg>
+);
 export const IconPlus = (p: P) => (
   <Svg {...p}>
     <path d="M12 5v14" />
@@ -123,6 +129,25 @@ export const IconShieldAlert = (p: P) => (
     <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z" />
     <path d="M12 8v5" />
     <path d="M12 16.5v.01" />
+  </Svg>
+);
+export const IconMoveFirst = (p: P) => (
+  <Svg {...p}>
+    <path d="M5 4h14" />
+    <path d="M12 20V9" />
+    <path d="M7 14l5-5 5 5" />
+  </Svg>
+);
+export const IconMoveUp = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 20V5" />
+    <path d="M6 11l6-6 6 6" />
+  </Svg>
+);
+export const IconMoveDown = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 4v15" />
+    <path d="M6 13l6 6 6-6" />
   </Svg>
 );
 export const IconTrash = (p: P) => (

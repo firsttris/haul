@@ -1,10 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
-import { api, post, type Settings, type YtdlpState } from '../api';
+import { api, post, type Settings } from '../api';
 import { dateTime } from '../format';
 import { localize } from '../i18n';
 import * as m from '../paraglide/messages';
 import { Select } from './Select';
+
+/** yt-dlp for video sites (`GET /api/ytdlp`). */
+interface YtdlpState {
+  /** The program in use; null: yt-dlp is missing. */
+  path: string | null;
+  version: string | null;
+  /** Whether Haul updates this program (its own copy). */
+  managed: boolean;
+  /** When the last update check succeeded (ms). */
+  checkedAt: number | null;
+  error: string | null;
+  busy: boolean;
+  /** ffmpeg's path; null: missing. */
+  ffmpeg: string | null;
+  /** Deno's path, the JavaScript runtime yt-dlp needs for YouTube; null: missing. */
+  deno: string | null;
+}
 
 const KEY = ['ytdlp'];
 

@@ -11,6 +11,6 @@
       "ignoreDependencies": ["@inlang/plugin-message-format"]
     }
   },
-  "ignore": ["crates/**"],
+  "ignore": ["crates/**", "website/**"],
   "ignoreDependencies": ["@biomejs/biome"]
 }

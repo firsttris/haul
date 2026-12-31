@@ -32,7 +32,10 @@ fn internal_details_are_not_sent() {
 }
 
 /// The API as `main.rs` serves it, for somebody who is logged in.
-async fn call(dir: &std::path::Path, requests: &[(&str, &str, &str)]) -> Vec<(u16, Value)> {
+pub(super) async fn call(
+    dir: &std::path::Path,
+    requests: &[(&str, &str, &str)],
+) -> Vec<(u16, Value)> {
     let app = crate::auth::tests::app_from(dir, |cfg| cfg.initial_user = None).await;
     sqlx::query("INSERT INTO sessions(token_hash, expires_at) VALUES(?, ?)")
         .bind(crate::crypto::sha256_hex("person"))
@@ -101,6 +104,28 @@ async fn every_error_has_a_code_and_a_text() {
     // The UI's own form stays
     let error = answers[0].1["error"].as_str().unwrap();
     assert_eq!(error, crate::msg!("server_api_notFound"));
+}
+
+/// Some of the packages may have left the queue; none left is an error.
+#[tokio::test]
+async fn several_packages_move_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let link = r#"{"links":"http://127.0.0.1:9/a.bin","start":true}"#;
+    let requests = [
+        ("POST", "/links", link),
+        ("POST", "/links", link),
+        ("POST", "/links", link),
+        ("POST", "/packages/move", r#"{"ids":[3,2,99],"to":"first"}"#),
+        ("GET", "/packages?view=queue", ""),
+        ("POST", "/packages/move", r#"{"ids":[99],"to":"up"}"#),
+        ("POST", "/packages/move", r#"{"ids":[1],"to":"last"}"#),
+    ];
+    let answers = call(dir.path(), &requests).await;
+    assert_eq!(answers[3].0, 204);
+    let list = answers[4].1.as_array().unwrap();
+    let ids: Vec<_> = list.iter().map(|p| p["id"].as_i64()).collect();
+    assert_eq!(ids, [Some(2), Some(3), Some(1)]);
+    assert_eq!((answers[5].0, answers[6].0), (404, 422));
 }
 
 /// The extension reads `reason`; the rest is as with every other error.

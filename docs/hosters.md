@@ -1,14 +1,12 @@
+---
+description: >-
+  The file hosters Haul supports, with and without an account, and how to add accounts, passwords and deal with waits and limits.
+---
+
 # Hosters
 
-Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
-
-- [Supported hosters](#supported-hosters)
-- [Accounts](#accounts)
-- [Multihosters](#multihosters)
-- [Hoster notes](#hoster-notes)
-- [Password-protected files](#password-protected-files)
-- [Checksums](#checksums)
-- [Waits and limits](#waits-and-limits)
+Add links, and accounts if you have them. Direct HTTP(S) links work too. Missing a hoster? Write a
+[plugin](plugins.md).
 
 ## Supported hosters
 
@@ -50,7 +48,7 @@ Every hoster is a plugin. Direct HTTP(S) links work without a plugin.
 | Send (send.now, send.cm, tusfiles, userscloud) | ✅ countdown, text captcha | premium login or API key | ✅ |
 | Turbobit | – | Turbo access (e-mail and password), download not tested | – |
 
-The plugins also recognise the other domains of these hosters:
+<details><summary>Other domains these hosters' links can have</summary>
 
 | Hoster | Domains |
 |---|---|
@@ -76,16 +74,18 @@ The plugins also recognise the other domains of these hosters:
 | Send | send.now, send.cm, sendit.cloud, tusfiles.com, tusfiles.net, userscloud.com, usersfiles.com, usercdn.com |
 | Turbobit | turbobit.net, turbo.to, turb.to, turb.cc, trbt.cc, turbobit.cc, turbobit.pw |
 
-Folder links are resolved into their files when you add them, with sub-folders; the package gets the
-folder's name. This happens in the background, so adding, even by Click'n'Load, never waits for it.
+</details>
+
+Folder links become their files, sub-folders included, in a package with the folder's name. This runs
+in the background, so adding (also by Click'n'Load) never waits.
 
 ## Accounts
 
-Add accounts under **Accounts & plugins**. Each plugin says there what it expects:
+Add them under **Accounts & plugins**. Passwords are stored encrypted with `APP_SECRET`.
 
 | Hoster | User | Password field |
 |---|---|---|
-| ddownload, ClicknUpload, Datanodes, FileQ, Filekeeper, Katfile, MdiaLoad, RapidRAR | user name | password, or the `xfss` cookie as `xfss=…` |
+| ddownload, ClicknUpload, Datanodes, FileJoker, FileQ, Filekeeper, Katfile, MdiaLoad, RapidRAR | user name | password, or the `xfss` cookie as `xfss=…` |
 | FreeDlink | – | the `xfss` cookie of frdl.my as `xfss=…` |
 | IronFiles | user name | password |
 | Send | user name, or empty | password, `xfss=…`, or the API key with an empty user |
@@ -101,143 +101,140 @@ Add accounts under **Accounts & plugins**. Each plugin says there what it expect
 | MEGA | e-mail | password (accounts with two-factor login are not supported yet) |
 | Google Drive | – | cookies from the browser, see below |
 
-Passwords are stored encrypted with `APP_SECRET`. The page shows the account type, expiry date and
-remaining traffic where the hoster tells them. With several accounts for a hoster, Haul takes the
-one with the most traffic left; accounts the hoster rejected are skipped. An account with a traffic
-limit is checked again when a link uses it and the last check is over 30 minutes old, others after
-12 hours. One without traffic left is left out until the next check: a multihoster takes the link,
-else it waits, unless free downloads are allowed and the hoster's plugin can load it as a guest.
-These checks never ask for a captcha. If the hoster rejects an account during a download, Haul
-checks the account again; when the login fails there too, it is marked invalid and the next try
-takes another account. **Check** brings it back once it works again.
+**Login with a captcha** (ddownload has Turnstile): solve it with the
+[extension or userscript](captchas.md#in-your-browser), or enter the `xfss` cookie of your logged-in
+browser as the password: `xfss=…`.
 
-**XFileSharing sites with a login captcha** (ddownload's login has Turnstile): solve it in the
-browser with the [userscript](captchas.md), or log in once in your browser and enter its `xfss` cookie
-as the password: `xfss=…`.
-
-**Google Drive** accounts are added with the cookies of a browser that is logged in to
-drive.google.com: export them with an extension such as
-Cookie-Editor (JSON, `cookies.txt` or a `Cookie: …` line) and paste them into the password field. An
+**Google Drive**: export the cookies of a browser logged in to drive.google.com, for example with
+Cookie-Editor (JSON, `cookies.txt` or a `Cookie: …` line), and paste them into the password field. An
 optional line `User-Agent: …` makes Haul use the same browser identity.
+
+### What Haul does with your accounts
+
+- The page shows type, expiry date and remaining traffic, where the hoster tells them.
+- With several accounts for a hoster, the one with the most traffic left is taken.
+- An account without traffic left is skipped until its next check. A multihoster takes the link;
+  without one it waits, or loads as a guest if free downloads are allowed and the plugin can.
+- Accounts with a traffic limit are checked again when a link uses them and the last check is over
+  30 minutes old, others after 12 hours. Checks never ask for a captcha.
+- A rejected account is checked again; if its login fails too, it is marked invalid and the next one is
+  taken. **Check** brings it back once it works.
 
 ## Multihosters
 
-A multihoster (debrid service) downloads links of many hosters through one account. Haul supports
-**Real-Debrid**, **AllDebrid**, **Debrid-Link**, **LinkSnappy** and **Mega-Debrid**. Add your account
-under **Accounts & plugins** to see the hosters it downloads from. Haul asks the service for that
-list when the account is checked, and again every 12 hours. AllDebrid also downloads from video sites such as
-YouTube or Vimeo, always in the best quality it offers; while it prepares a video, Haul waits up to
-3 minutes and otherwise tries again later.
+One account at a debrid service downloads from many hosters: **Real-Debrid**, **AllDebrid**,
+**Debrid-Link**, **LinkSnappy** or **Mega-Debrid**. Add it under **Accounts & plugins** to see its
+hosters (updated every 12 hours).
 
 Which way a link takes:
 
-1. A premium account of the hoster itself comes first.
-2. Otherwise, or when that account fails, a multihoster account that lists the hoster. Several of
-   them are asked one after the other, in the order under **Accounts & plugins → Multihoster order**
-   (move an account with its arrows). Until you set an order, the one with the most traffic left
-   comes first; an account added after that joins at the end.
-3. Otherwise the hoster's plugin without premium: free, or with a free account. Hosters that need an
+1. A premium account of the hoster itself.
+2. Otherwise, or when that fails, a multihoster that lists the hoster. Several are tried in the order
+   under **Accounts & plugins → Multihoster order** (arrows). Until you set one, the most traffic left
+   comes first; accounts added later join at the end.
+3. Otherwise the hoster's plugin without premium: free or with a free account. Hosters that need an
    account wait for one.
 
-Links of hosters Haul has no plugin for go through the multihoster too, when it lists them. If the
-multihoster cannot take a link right now (daily limit for that hoster, hoster down at the service),
-the link goes on to the next step, and that hoster is left out at that multihoster for the time the
-service names. A download without premium then says why in its status. To keep such links premium
-only, switch on **Settings → Downloads → Disable free downloads**: a link a premium account or
-multihoster covers waits for the limit that one named instead of loading for free, and an account
-that cannot download right now keeps its refusal (for example RapidGator's guest fallback instead of
-a captcha). A multihoster that refuses a link without naming a time is not waited for; the refusal
-stands. Links neither a premium account nor a multihoster covers still load free.
+Hosters without a Haul plugin work too, if a multihoster lists them.
 
-When Mega-Debrid cannot generate a download URL or rejects the IP address, Haul skips that
-Mega-Debrid account for the hoster for one minute. With **Disable free downloads** on, the
-link waits if no other paid route succeeds. If the IP address needs approval, approve the public
-IP address of the Haul server or the package's proxy in your Mega-Debrid account.
+> [!NOTE]
+> Debrid services are meant for your own internet connection, such as a home server's. Some refuse
+> data centre servers and VPNs; the download then shows their error.
 
-Debrid services are meant for downloads from your own internet connection, which is where Haul runs
-on a home server. Some refuse requests from servers in data centres or from VPNs; Haul then shows the
-service's error at the download.
+### When a multihoster cannot take a link
+
+If it cannot right now (daily limit, hoster down there), the link goes on to the next step, and that
+hoster is skipped at that multihoster for the time it names. A download without premium says why in
+its status.
+
+To stay premium only, switch on **Settings → Downloads → Disable free downloads**:
+
+- A link that a premium account or multihoster covers waits for the limit it named.
+- An account that cannot download keeps its refusal (for example RapidGator's guest fallback instead
+  of a captcha). So does a multihoster that names no time: it is not waited for.
+- Links that neither covers still load free.
+
+**Mega-Debrid**: when it cannot generate a download URL or rejects the IP address, the account is
+skipped for that hoster for one minute. If the IP needs approval, approve the public IP of the Haul
+server (or of the package's proxy) in your Mega-Debrid account.
+
+**AllDebrid** also downloads from video sites such as YouTube or Vimeo, always in the best quality.
+While it prepares a video, Haul waits up to 3 minutes, else tries again later.
 
 ## Hoster notes
 
-- **Google Drive**: public files and folders (with sub-folders, kept as folders in the package
-  folder, and shortcuts), confirmation of large files, quota and rate limits with waits. Google documents are exported: in the format the title
-  names (`Report.pdf`), otherwise like Drive's own download as Word, Excel or PowerPoint, otherwise
-  PDF/ODF/text, as a last resort as ZIP.
-- **Keep2Share**: free downloads only, one at a time and with one connection at the free speed
-  (about 50 KB/s). Haul asks the API for the link; depending on load and on what your IP downloaded
-  recently it answers at once, after a countdown, or after an image captcha you type in the banner
-  at the top. When the free limit is reached (it lasts about an hour) all Keep2Share downloads
-  wait. Files that are premium only or private fail with a message saying so. Folder links and
-  premium accounts are not supported yet. The sister sites FileBoom, TezFiles and Publish2 work the
-  same way.
-- **BuzzHeavier**: the whole site is behind Cloudflare's browser check, so it needs a
-  [Cloudflare solver](cloudflare.md). The link check works with one. The download failed
-  with FlareSolverr (tested 2026-12-24), Byparr is not tested: Haul then says so, and you download the
-  file in the browser.
-- **MultiUp**: a MultiUp link is one file at several hosters. Haul adds a link for every mirror that
-  is not known to be dead and whose hoster it supports, so the link grabber shows the same file more
-  than once: keep one mirror and remove the others. Quasarr does that by itself.
-- **MdiaLoad**: file pages look the same for dead links, so Haul asks the site's link checker.
-- **MEGA**: the file arrives encrypted and is decrypted while it is saved (AES-CTR per segment, also
-  when a download resumes). If the key is missing from the link, Haul asks for it like for a password.
-  When the free transfer quota is used up, all MEGA downloads wait the time MEGA names.
-- **Mediafire**: name and size come from the API when a link is added.
-- **MegaUp**: its download page is always behind Cloudflare's browser check; Haul passes it with a
-  [Cloudflare solver](cloudflare.md) and waits with a hint without one. The file itself comes from a
-  server of its own (`megadl.…`) without the check, with several connections.
-- **RapidGator**: without an account one file at a time, with a countdown and a Turnstile you solve
-  in the browser ([userscript](captchas.md)); daily and hourly limits and the delay between downloads
-  are waited out. A free download cannot be resumed (RapidGator refuses it): when it breaks off, it
-  starts over. A premium account downloads through RapidGator's API, without countdown or captcha,
-  and with the file's MD5.
-- **Turbobit** and **Hitfile**: downloads need Turbo access. If the login asks for a captcha, solve it in the browser
-  ([userscript](captchas.md)) or turn it off on the site in the account's settings ("Use a captcha
-  to protect my account").
-- **1fichier**: waits between downloads and for free slots are waited out without counting as failed
-  attempts.
-- **Gofile without account**: Haul keeps its requests few and respects the guest rate limit; when it
-  is reached, all Gofile downloads wait.
-- **DepositFiles**: free downloads only, one file at a time and one connection, after a short
-  countdown and a Turnstile you solve in the browser ([userscript](captchas.md)). The download link
-  is tied to your IP address. A reached limit for free downloads is waited out by all DepositFiles
-  downloads. Folder links are not supported yet.
-- **FileJoker**: free downloads show a captcha of pictures. Haul asks in the banner at the top: click every picture
-  that matches the example (colour does not matter) and press OK, then Haul waits out the countdown (two
-  minutes) and downloads. One connection, one free download at a time. Premium accounts are not tested.
-- **ddownload**: free downloads without an account, or web login with a premium account. ddownload
-  has turned off downloads through its API, so API keys no longer work. It is tested against
-  recorded pages, not yet against a real premium account.
+- **Google Drive**: public files and folders (sub-folders and shortcuts kept), large files, waits on
+  quota and rate limits. Google documents are exported in the format the title names (`Report.pdf`),
+  else as Word, Excel or PowerPoint, else PDF/ODF/text, else ZIP.
+- **Keep2Share** (also FileBoom, TezFiles, Publish2): free only, one file and one connection, about
+  50 KB/s. The link comes at once, after a countdown, or after an image captcha you type in the banner
+  at the top. A reached free limit (about an hour) makes all Keep2Share downloads wait. Premium-only
+  and private files fail with a message. No folder links or premium accounts yet.
+- **BuzzHeavier**: behind Cloudflare, needs a [Cloudflare solver](cloudflare.md). The link check
+  works; the download failed with FlareSolverr (tested 2026-12-24), Byparr is not tested. Haul then
+  says so: download the file in your browser.
+- **MultiUp**: one file at several hosters. Haul adds every mirror that is not known dead and that it
+  supports, so the link grabber shows the file more than once: keep one. Quasarr does that itself.
+- **MdiaLoad**: dead links look like live ones, so Haul asks the site's link checker.
+- **MEGA**: decrypted while it is saved, also after a resume. If the link has no key, Haul asks for it
+  like a password. A used-up free quota makes all MEGA downloads wait as long as MEGA says.
+- **MegaUp**: needs a [Cloudflare solver](cloudflare.md), else waits with a hint. The file itself
+  comes without the check, with several connections.
+- **RapidGator** free: one file at a time, countdown and a Turnstile you solve
+  ([extension or userscript](captchas.md#in-your-browser)). Daily, hourly and between-download limits
+  are waited out. A broken free download starts over (RapidGator refuses resuming). Premium uses the
+  API: no countdown or captcha, with MD5.
+- **Turbobit**, **Hitfile**: downloads need Turbo access. If the login asks for a captcha, solve it
+  ([extension or userscript](captchas.md#in-your-browser)) or switch off "Use a captcha to protect my
+  account" in the site's account settings.
+- **1fichier**: waits and full free slots do not count as failed attempts.
+- **Gofile** without account: Haul sends few requests; at the guest rate limit all Gofile downloads
+  wait.
+- **DepositFiles**: free only, one file and one connection, after a countdown and a Turnstile
+  ([extension or userscript](captchas.md#in-your-browser)). The link is tied to your IP. A reached
+  limit makes all DepositFiles downloads wait. No folder links yet.
+- **FileJoker** free: in the banner, click every picture that matches the example (colour does not
+  matter), press OK, then wait two minutes. One file and one connection. Premium is not tested.
+- **ddownload**: free without account, or web login with premium. API keys no longer work (ddownload
+  turned off API downloads). Premium is tested against recorded pages, not a real account.
 
 ## Password-protected files
 
-A download password can be given when adding links (**Password** in the link grabber; folders pass it
-on to their files). If it is missing or wrong, Haul asks in the banner at the top, the same place as
-for captchas. The password is stored with the download and never sent back to the UI. After three
-wrong passwords the download fails; **Cancel** ends it at once; unanswered, Haul asks again after 30
-minutes.
+Enter the password when adding links (**Password** in the link grabber; folders pass it to their files). If it
+is missing or wrong, Haul asks in the banner at the top:
 
-The same password is also tried first when the archive is extracted, since it is usually the same.
+- after three wrong passwords the download fails;
+- **Cancel** ends it at once;
+- unanswered, Haul asks again after 30 minutes.
+
+It is stored with the download, never sent back to the UI, and tried first for extracting the archive.
 The API takes `password`, or `downloadPassword` and `passwords` separately.
 
-Supported for 1fichier, Gofile, Mediafire and the XFileSharing hosters (Send, ddownload, ClicknUpload,
-Datanodes, FileQ, Filekeeper, FreeDlink, Katfile, MdiaLoad, RapidRAR).
+Works with 1fichier, Filer.net, Gofile, Mediafire, the XFileSharing hosters (Send, ddownload,
+ClicknUpload, Datanodes, FileJoker, FileQ, Filekeeper, FreeDlink, Katfile, MdiaLoad, RapidRAR) and
+through AllDebrid and LinkSnappy.
+Real-Debrid and Mega-Debrid get the password entered with the links, but never ask for one.
 
 ## Checksums
 
-Where the hoster publishes a checksum, Haul verifies the file after the download: Google Drive (SHA-256/MD5), Gofile (MD5), Mediafire (MD5, SHA-1 or SHA-256), RapidGator (MD5, with a premium account), Filer.net (MD5), Turbobit and Hitfile (MD5), NitroFlare (MD5), Alfafile (MD5, with a premium account), BuzzHeavier (SHA-256, SHA-1 or MD5), Send (SHA-256) and MEGA (the
-MAC in the key). A match shows "verified" next to the file. A mismatch downloads the file once
-more and then reports "checksum wrong". One check runs at a time; checks can be turned off under
-**Settings → Verify the checksum** (on by default).
+Where the hoster publishes one, Haul verifies the finished file:
+
+| Checksum | Hosters |
+|---|---|
+| SHA-256 or MD5 | Google Drive |
+| MD5, SHA-1 or SHA-256 | Mediafire, BuzzHeavier |
+| SHA-256 | Send |
+| MD5 | Gofile, Keep2Share, Filer.net, Turbobit, Hitfile, NitroFlare, RapidGator and Alfafile (these two with premium) |
+| MAC in the key | MEGA |
+
+A match shows "verified" next to the file. A mismatch loads the file once more, then reports
+"checksum wrong". One check runs at a time. Turn them off under **Settings → Verify the checksum**
+(on by default).
 
 ## Waits and limits
 
-- A wait the hoster asks for (free limit, countdown) is waited out and does not count as a failed
-  attempt.
-- A limit for the whole hoster (IP limit, free slots taken) makes all its downloads wait, instead of
-  each one running into it.
-- Free downloads use one connection per file where hosters refuse more. Premium downloads use up to
+- Waits the hoster asks for (free limit, countdown) do not count as failed attempts.
+- A limit for the whole hoster (IP limit, free slots taken) makes all its downloads wait.
+- Free downloads use one connection where the hoster refuses more, premium up to
   **Settings → Connections per file**.
-- Other errors are retried with a growing pause, up to **Settings → Retries**.
-
-Missing a hoster? Plugins are small TypeScript files, see [Plugins](plugins.md).
+- Other errors are retried with growing pauses, up to **Settings → Retries**.

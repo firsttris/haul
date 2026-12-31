@@ -413,6 +413,10 @@ a {
   background: var(--accent-fill-hover);
   border-color: var(--accent-fill-hover);
 }
+.btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
 .btn.small {
   height: 36px;
   padding: 0 12px;
@@ -775,6 +779,38 @@ a {
   font-size: 13px;
 }
 
+/* The filters, or in their place what to do with the selected packages. Both lie in one cell, as high
+   as the higher one, so the list below keeps its place. */
+.list-bar {
+  display: grid;
+  align-items: end;
+}
+/* Nothing that gets the focus hides below it, also when it takes two lines */
+html:has(.list-bar.picking) {
+  scroll-padding-top: 104px;
+}
+.list-bar > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.list-bar.picking {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: -8px 0;
+  padding: 8px 0;
+  background: var(--bg);
+}
+.list-bar.picking .filters {
+  visibility: hidden;
+}
+.list-bar strong {
+  font-size: 14px;
+}
+.list-bar .narrow {
+  display: none;
+}
+
 /* ---- download table ---- */
 
 .table {
@@ -793,16 +829,16 @@ a {
   position: relative;
 }
 /* The download list's rows: at least as wide as the file row's columns, 7 gaps and its padding
-   (50px + 20px), so no column spills over the row's edge and all rows end at the same place. */
+   (60px + 20px), so no column spills over the row's edge and all rows end at the same place. */
 .table-scroll {
-  --dl-row-min: calc(200px + 90px + 72px + 110px + 80px + 66px + 182px + 92px + 7 * 16px + 70px);
+  --dl-row-min: calc(200px + 90px + 72px + 110px + 80px + 66px + 182px + 92px + 7 * 16px + 80px);
 }
 .trow {
   display: grid;
   grid-template-columns: minmax(200px, 3fr) 90px 72px minmax(110px, 1fr) 80px 66px minmax(182px, 1fr) 92px;
   gap: 16px;
   align-items: center;
-  padding: 0 20px 0 50px;
+  padding: 0 20px 0 60px;
   min-height: 52px;
   border-top: 1px solid var(--line-soft);
   min-width: var(--dl-row-min);
@@ -823,14 +859,34 @@ a {
   border-top-color: var(--line);
   background: var(--pkg-row);
 }
+.trow.head .col-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pkg-row.selected {
+  background: var(--selected);
+}
 .pkg-row .col-name {
   grid-column: span 2;
   display: flex;
   align-items: center;
-  gap: 12px;
   min-width: 0;
-  /* The arrow stands in the padding, left of the files' names */
-  margin-left: -42px;
+  /* The checkbox and the arrow stand in the padding, left of the files' names */
+  margin-left: -50px;
+}
+.pkg-row .col-name > svg {
+  margin: 0 10px 0 2px;
+}
+/* A target as large as the buttons', not only the box */
+.pkg-row .pick {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 44px;
+  margin-right: -6px;
+  cursor: pointer;
 }
 .pkg-row .title {
   min-width: 0;
@@ -840,6 +896,10 @@ a {
 .pkg-row .col-status {
   min-width: 0;
   margin-right: 80px;
+}
+/* A file that can be renamed has three */
+.trow:not(.pkg-row):has(.actions > :nth-child(3)) .col-status {
+  margin-right: 40px;
 }
 /* The ARIA table's row groups and the one cell of a package's error row add no box of their own */
 .rowgroup,
@@ -858,7 +918,7 @@ a {
 }
 /* Less room than for a file's: what does not fit takes a second line. */
 .pkg-row .name,
-.pkg-row .status span:last-child {
+.trow .status span:last-child {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1066,6 +1126,23 @@ a {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.with-ending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.with-ending .input {
+  flex: 1;
+  min-width: 0;
+}
+.original-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
 
 /* ---- tables in cards ---- */
@@ -1837,6 +1914,28 @@ pre.code {
   .pkg-row .icon-btn:disabled {
     display: none;
   }
+  .list-bar .narrow {
+    display: inline-flex;
+  }
+  /* Several lines high here: it would take too much of the screen */
+  .list-bar.picking {
+    position: static;
+  }
+  .list-bar .btn svg {
+    display: none;
+  }
+  /* The checkbox goes below the arrow, beside the line under the name: the name needs its room */
+  .pkg-row::before {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+  .pkg-row .pick {
+    order: 1;
+    width: 44px;
+    height: 32px;
+    margin-right: -8px;
+  }
   .pkg-row .name {
     flex: 1 1 0;
   }
@@ -1845,8 +1944,8 @@ pre.code {
   }
   .pkg-row .meta {
     order: 1;
-    flex-basis: 100%;
-    padding-left: 44px;
+    flex-basis: calc(100% - 44px);
+    align-self: center;
   }
   .pkg-row .narrow {
     display: inline;
@@ -1862,6 +1961,9 @@ pre.code {
   }
   .pkg-row .col-status {
     order: 4;
+    margin-right: 0;
+  }
+  .trow:not(.pkg-row):has(.actions > :nth-child(3)) .col-status {
     margin-right: 0;
   }
   .pkg-error,

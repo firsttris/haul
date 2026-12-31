@@ -50,14 +50,14 @@ export function speaker(pkg: Pick<Package, 'status' | 'downloads'>, waiting: Map
 }
 
 /** The package's state in the status column, as the server sees the package as a whole. */
-export function describePackage(status: Package['status']): { label: string; tone: Tone } {
+export function describePackage({ status, extractWaiting }: Pick<Package, 'status' | 'extractWaiting'>): { label: string; tone: Tone } {
   switch (status) {
     case 'downloading':
       return { label: m.status_downloading(), tone: 'run' };
     case 'crawling':
       return { label: m.status_crawling(), tone: 'run' };
     case 'extracting':
-      return { label: m.status_extracting(), tone: 'run' };
+      return extractWaiting ? { label: m.status_extractWaiting(), tone: 'wait' } : { label: m.status_extracting(), tone: 'run' };
     case 'finished':
       return { label: m.status_finished(), tone: 'ok' };
     case 'failed':
@@ -68,4 +68,18 @@ export function describePackage(status: Package['status']): { label: string; ton
     case 'collected':
       return { label: m.status_waiting(), tone: 'wait' };
   }
+}
+
+/** The package's extraction, for the line below its name; `percent` while it runs. An archive can be
+ *  extracted while the rest still loads, or again after a failure: `extract` is not `running` then. */
+export function describeExtraction({ extract, extractWaiting }: Pick<Package, 'extract' | 'extractWaiting'>, percent: number | undefined) {
+  const busy = extractWaiting || extract === 'running' || percent !== undefined;
+  const text = () => {
+    if (extractWaiting) return m.pkg_extractWaiting();
+    if (percent !== undefined) return m.pkg_extractingPct({ pct: percent });
+    if (busy) return m.pkg_extracting();
+    if (extract === 'done') return m.pkg_extracted();
+    return extract === 'failed' ? m.pkg_extractFailed() : null;
+  };
+  return { text: text(), busy, failed: extract === 'failed' && !busy };
 }

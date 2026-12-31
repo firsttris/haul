@@ -57,7 +57,7 @@
     "message": "API token"
   },
   "tokenHint": {
-    "message": "Create it in Haul under Settings → Click'n'Load from the desktop. haul-cnl uses the same token."
+    "message": "Create it in Haul under Settings → Integration → Click'n'Load from the desktop. haul-cnl uses the same token."
   },
   "behaviour": {
     "message": "Behaviour"

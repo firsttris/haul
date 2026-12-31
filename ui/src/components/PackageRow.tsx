@@ -8,7 +8,7 @@ import { IconArchive, IconChevron, IconFolder, IconPause, IconPlay, IconTrash } 
 import { Menu, type MenuItem } from './Menu';
 import { originLabel } from './origin';
 import { useProxyName } from './ProxyPicker';
-import { describePackage, packageTotal, speaker } from './package-total';
+import { describeExtraction, describePackage, packageTotal, speaker } from './package-total';
 import { StatusCell } from './StatusCell';
 import { describe, isActive, toneColor, type Waiting } from './status';
 
@@ -48,6 +48,8 @@ export function PackageRow({
   live,
   waiting,
   place,
+  selected,
+  onSelect,
   open,
   onToggle,
   onAction,
@@ -63,6 +65,8 @@ export function PackageRow({
   waiting: Map<string, Waiting>;
   /** Where it is in the queue; none while only a part of the queue is shown. */
   place?: { first: boolean; last: boolean };
+  selected: boolean;
+  onSelect: () => void;
   open: boolean;
   onToggle: () => void;
   onAction: (path: string, body?: unknown) => void;
@@ -72,36 +76,28 @@ export function PackageRow({
 }) {
   const total = packageTotal(pkg, live);
   const file = speaker(pkg, waiting);
-  const state = file ? describe(file, waiting, live.get(file.id)) : describePackage(pkg.status);
+  const state = file ? describe(file, waiting, live.get(file.id)) : describePackage(pkg);
   const running = pkg.downloads.some((d) => isActive(d) || d.status === 'queued');
   const resumable = pkg.downloads.some((d) => d.status === 'paused' || d.status === 'failed');
   const extractPercent = useLive().extract.get(pkg.id);
   const proxyName = useProxyName(pkg.proxyId);
   const from = originLabel(pkg);
   const eta = packageEta(pkg.downloads, live);
-  // An archive can be extracted while the rest still loads; the package is not `running` then.
-  const extracting = pkg.extract === 'running' || extractPercent !== undefined;
-  const failed = pkg.extract === 'failed' && !extracting;
+  const { text: extract, busy: extracting, failed } = describeExtraction(pkg, extractPercent);
   // Once every file is there the bar goes on with the extraction; no percent until that tells one.
   const bar =
     pkg.status === 'extracting'
-      ? { pct: extractPercent, label: m.pkg_beingExtracted({ name: pkg.name }) }
+      ? { pct: extractPercent, label: pkg.extractWaiting ? m.downloads_progressOf({ name: pkg.name }) : m.pkg_beingExtracted({ name: pkg.name }) }
       : { pct: total.pct, label: m.downloads_progressOf({ name: pkg.name }) };
-  const extract = extracting
-    ? extractPercent !== undefined
-      ? m.pkg_extractingPct({ pct: extractPercent })
-      : m.pkg_extracting()
-    : pkg.extract === 'done'
-      ? m.pkg_extracted()
-      : pkg.extract === 'failed'
-        ? m.pkg_extractFailed()
-        : null;
   const n = pkg.downloads.length;
   return (
     <>
-      <div className="trow pkg-row" role="row" aria-rowindex={rowIndex}>
+      <div className={`trow pkg-row${selected ? ' selected' : ''}`} role="row" aria-rowindex={rowIndex}>
         {/* A package has no hoster of its own: its name takes that column too. */}
         <div className="col-name" role="cell" aria-colspan={2}>
+          <label className="pick">
+            <input type="checkbox" className="row-check" aria-label={m.done_select({ name: pkg.name })} checked={selected} onChange={onSelect} />
+          </label>
           <button type="button" className="icon-btn toggle" aria-expanded={open} aria-label={m.pkg_toggle({ name: pkg.name })} onClick={onToggle}>
             <IconChevron size={14} strokeWidth={2.5} open={open} />
           </button>

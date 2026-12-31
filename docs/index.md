@@ -21,7 +21,7 @@ hosters. Your server downloads, extracts and sorts, and your browser shows it li
 
 [Install](installation.md){ .md-button .md-button--primary } [All features](overview.md){ .md-button }
 
-<p class="showcase-note" markdown><strong>Beta:</strong> hosters change their pages, and then a plugin breaks. Read the [release notes](https://github.com/firsttris/haul/releases) before you update.</p>
+<p class="showcase-hinweis" markdown><strong>Beta:</strong> hosters change their pages, and then a plugin breaks. Read the [release notes](https://github.com/firsttris/haul/releases) before you update.</p>
 
 </div>
 

@@ -14,7 +14,7 @@ an AI agent writes and repairs.
 [![CI](https://github.com/firsttris/haul/actions/workflows/ci.yml/badge.svg)](https://github.com/firsttris/haul/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/firsttris/haul?logo=github&label=release)](https://github.com/firsttris/haul/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue)](LICENSE)
-[![Docs](https://img.shields.io/badge/Docs-firsttris.github.io%2Fhaul-4f46e5?logo=materialformkdocs&logoColor=white)](https://firsttris.github.io/haul/)
+[![Docs](https://img.shields.io/badge/Docs-firsttris.github.io%2Fhaul-4f46e5?logo=astro&logoColor=white)](https://firsttris.github.io/haul/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/tristanteu/haul?logo=docker&logoColor=white)](https://hub.docker.com/r/tristanteu/haul)
 
 [Why?](#why-haul) •
@@ -56,7 +56,7 @@ Briefly per area; the details are on the linked page of the [documentation](http
 
 | Area | What Haul does |
 |---|---|
-| ⬇️ [Downloads](https://firsttris.github.io/haul/architecture.html) | Parallel queue, segmented downloads over range requests, resume after restarts, retries with backoff, a global bandwidth limit, live progress |
+| ⬇️ [Downloads](https://firsttris.github.io/haul/architecture.html) | Parallel queue, segmented downloads over range requests, resume after restarts, retries with backoff, a global bandwidth limit, live progress; several packages moved or removed at once, files renamed while they load |
 | 🗂️ [Hosters](https://firsttris.github.io/haul/hosters.html) | Premium accounts, free downloads with countdowns and waits, folder links resolved into their files, hoster-wide limits respected, checksums verified (MD5, SHA-1, SHA-256, MEGA MAC) |
 | 🧩 [Captchas](https://firsttris.github.io/haul/captchas.html) · [Cloudflare](https://firsttris.github.io/haul/cloudflare.html) | Simple captchas solved by Haul, image captchas typed in the banner, reCaptcha, hCaptcha and Turnstile in your own browser through Haul's extension (or a userscript), or all of them by an optional solving service (2Captcha, CapSolver, Anti-Captcha); Cloudflare's browser check with Byparr or FlareSolverr |
 | 🔗 Link grabber | Online check, package name, target folder and password before you start; single files picked with checkboxes, to start or remove them; on the desktop, copied hoster links land there by themselves |

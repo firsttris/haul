@@ -41,8 +41,8 @@ The extension needs a Haul server. One for testing:
 docker run --rm -p 8080:8080 -e APP_SECRET="$(openssl rand -hex 32)" tristanteu/haul
 ```
 
-Then open `http://localhost:8080`, create a login, create an API token under *Settings → Click'n'Load from the
-desktop*, and enter `http://localhost:8080` and the token in the extension's settings.
+Then open `http://localhost:8080`, create a login, create an API token under *Settings → Integration →
+Click'n'Load from the desktop*, and enter `http://localhost:8080` and the token in the extension's settings.
 
 To build the packages from the source archive (the whole repository; the extension is in
 `extension/`), with [Bun](https://bun.sh) in the version of `packageManager` in `package.json`:

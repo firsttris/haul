@@ -1,52 +1,46 @@
+---
+description: >-
+  Start your own script when a download or a package ends: move files into a media library, rename them or send a message.
+---
+
 # Scripts
 
-After a download or a package ends, Haul can start a script of yours: move the files into a media
-library, rename them, tell a chat or a media server. A script is an executable file in a folder; the
-web interface only switches it on and chooses its events. For messages to your phone you need no
-script: see [Notifications](notifications.md).
-
-- [Setting it up](#setting-it-up)
-- [Events](#events)
-- [What a script gets](#what-a-script-gets)
-- [How scripts run](#how-scripts-run)
-- [The last runs and Test](#the-last-runs-and-test)
-- [Example: move into a media library](#example-move-into-a-media-library)
-- [Example: call a webhook](#example-call-a-webhook)
-- [Example: Python](#example-python)
-- [What it does not do](#what-it-does-not-do)
+When a download or package ends, Haul can start a script of yours: move files into a media library,
+rename them, tell a chat or media server. For phone messages you need no script, see
+[Notifications](notifications.md).
 
 ## Setting it up
 
-1. Put an executable file into the scripts folder: `/config/scripts` in the image, and the folder
-   `scripts` next to the database on a [server without Docker](installation.md#without-docker) or in the
-   [desktop mode](installation.md#desktop-appimage) (the path is shown under **Settings → Integration → Scripts**).
-   It can be a shell script, Python, or anything else that is in the container or on the host:
+1. Put an executable file into the scripts folder: `/config/scripts` in the image; on a
+   [server without Docker](installation.md#without-docker) and in the
+   [desktop mode](installation.md#desktop-appimage) the folder `scripts` next to the database.
+   **Settings → Integration → Scripts** shows the path.
 
     ```bash
     cp my-script.sh /config/scripts/
     chmod +x /config/scripts/my-script.sh
     ```
 
-2. **Settings → Integration → Scripts**: the file is listed. Tick the events it should listen to and switch it on.
-   A new script is off and listens to nothing.
+2. In **Settings → Integration → Scripts**, tick its events and switch it on (new scripts are off).
 
-The settings never create or edit a script and never take a command line: whoever reaches the web
-interface can not run commands on your host through it. Writing to `/config` already means owning the
-instance, and that is where the trust ends, like for [custom plugins](plugins.md).
+A file that is not executable is listed with a hint and cannot be switched on. Hidden files and folders
+are ignored.
 
-A file without the execute bit is listed with a hint and can not be switched on. Hidden files and
-folders are not scripts.
+> [!WARNING]
+> The web interface never creates or edits scripts and takes no command line, so its users cannot run
+> commands on your host. Whoever can write to `/config` already owns the instance, as with
+> [custom plugins](plugins.md).
 
-Haul starts the file itself, so **any language works** as long as the file begins with a shebang line
-(`#!/bin/sh`, `#!/usr/bin/env python3`, `#!/usr/bin/env node`, ...) and its interpreter is there. Shell,
-Shell, Python, Node and Perl are tried in Haul's tests; the same event arrives in all of them.
+### Languages
 
-What is there depends on where Haul runs. On a server without Docker and in the desktop mode a script sees
-the programs of the host. In the Docker image there are `sh` and `bash`, the usual Debian tools (`mv`,
-`cp`, `find`, ...), `curl`, Perl, `7z`, `unrar`, `ffmpeg` and `deno` (it runs JavaScript and TypeScript, for
-instance `#!/usr/bin/env -S deno run --allow-read --allow-env`), but **no Python and no Node**. For more,
-build your own image on top of Haul's (`FROM tristanteu/haul:latest`, then `apt-get install`), and mount the
-folders a script writes to, such as your media library, into the container.
+**Any language works** if the file starts with a shebang line (`#!/bin/sh`,
+`#!/usr/bin/env python3`, …) and its interpreter is there.
+
+- Without Docker and in desktop mode, a script sees the programs of the host.
+- The Docker image has `sh`, `bash`, the usual Debian tools, `curl`, Perl, `7z`, `unrar`, `ffmpeg` and
+  `deno` (JavaScript and TypeScript), but **no Python and no Node**.
+- For more, build your own image (`FROM tristanteu/haul:latest`, then `apt-get install`).
+- Mount the folders a script writes to, such as your media library, into the container.
 
 ## Events
 
@@ -61,27 +55,28 @@ folders a script writes to, such as your media library, into the container.
 | `extract.started` | The extraction of a package starts, once per package also if its archives are extracted while the rest still loads |
 | `extract.failed` | Extracting a package failed |
 | `package.finished` | All files of a package are done, **after** the extraction if it runs. For most uses this is the one |
-| `queue.finished` | Nothing is loading, waiting for its turn or paused any more, and no extraction runs. The one for "shut the machine down" or "scan the library once" |
+| `queue.finished` | Nothing is loading, waiting or paused, and no extraction runs. The one for "shut the machine down" or "scan the library once" |
 | `hoster.limit` | A hoster limit was reached (e.g., daily download limit on a free account) |
 
-Details:
+**`package.finished`**
 
-- `package.finished`: with *Extract finished packages automatically* off it comes as soon as the last file is
-  done. It does not come when the extraction failed (that is `extract.failed`), and extracting again by hand
-  later does not send it either. It comes once for the files that finished: a file added to the package and
-  finished later brings it again. A package whose archive waits for a part that is still downloading in
-  another package of the same folder does not send it before that is extracted.
-  It also comes when the extraction takes the downloads, and with them the package, off the list.
-- `package.started` comes once per package while Haul runs (and again after a restart, or when the package
-  was finished and gets more files). It is the first `download.started` of the package.
-- `captcha.waiting` comes for every captcha, so again when the hoster rejects an answer and asks anew. Haul
-  waits 10 minutes for the answer. The captcha can also belong to a link in the link grabber, or to the login of
-  an account.
-- `queue.started` and `queue.finished` belong to no package. **Paused downloads keep the queue open**:
-  pausing everything is not the end, so a script that shuts the machine down does not run because of it.
-  Failed and finished downloads do not. **Deleting the last open download** is not the end either: no
-  `queue.finished` comes, unless an extraction still runs or a file is just being completed. A new start after an end is a new `queue.started`.
-- Haul keeps what it needs for `package.started` and the queue in memory, not in the database.
+- With *Extract finished packages automatically* off, it comes when the last file is done.
+- Not after a failed extraction (that is `extract.failed`), nor when you extract by hand later.
+- A file added and finished later brings it again.
+- It waits for an archive part still downloading in another package of the same folder.
+- It also comes when the extraction takes the package off the list.
+
+**Queue and other events**
+
+- `package.started` is the first `download.started` of the package: once per package, again when a
+  finished package gets more files.
+- `queue.*` belong to no package. **Paused downloads keep the queue open**, so pausing everything does
+  not shut your machine down; failed and finished ones do not.
+- **Deleting the last open download** sends no `queue.finished`, unless an extraction runs or a file is
+  just being completed.
+- After a restart of Haul, `package.started` and `queue.started` can come again.
+- `captcha.waiting` comes for every captcha, also after a rejected answer. It can belong to a link in
+  the link grabber or to an account's login. Haul waits 10 minutes for the answer.
 
 ## What a script gets
 
@@ -106,6 +101,7 @@ The event arrives as **JSON on stdin**:
 }
 ```
 
+<<<<<<< HEAD
 - `package` is there for every event but `queue.started` and `queue.finished`, which belong to none, and a
   `captcha.waiting` for an account's login.
 - `file` is there for `download.*` events, and for `captcha.waiting` when it has a `package`; `hoster` is
@@ -118,8 +114,20 @@ The event arrives as **JSON on stdin**:
 - `test` is `true` when the run comes from the **Test** button (see below).
 - `version` grows only when a field changes its meaning; new fields can be added without it, so ignore
   what you do not know.
+=======
+- `package`: every event except `queue.*` and a login's `captcha.waiting`.
+- `file`: `download.*`, and `captcha.waiting` with a `package`. `hoster` is the plugin's id (`null` for
+  a plain link). For `download.failed`, `path` is where the file would have gone.
+- `error` (`download.failed`, `extract.failed`): message key and details, as in Haul's log
+  (`server_download_afterAttempts {attempts: 5}`).
+- `captcha` (`captcha.waiting` only): `{ "kind": "turnstile", "host": "rapidgator.net", "hoster":
+  "rapidgator", "expires": "2026-12-19T18:30:31Z" }`. `kind` is `recaptcha`, `hcaptcha`, `turnstile`,
+  `image` or `grid`; `expires` is when Haul stops waiting.
+- `test`: `true` for a run from the **Test** button.
+- `version` grows only when a field changes its meaning, so ignore fields you do not know.
+>>>>>>> main
 
-There are no passwords and no account data in it.
+There are no passwords or account data in it.
 
 For shell scripts that do not want to parse JSON, the same arrives as environment variables:
 
@@ -132,46 +140,35 @@ For shell scripts that do not want to parse JSON, the same arrives as environmen
 | `HAUL_CAPTCHA_KIND`, `HAUL_CAPTCHA_HOST`, `HAUL_CAPTCHA_EXPIRES` | the captcha (`captcha.waiting` only) |
 | `HAUL_ERROR` | the reason (`download.failed`, `extract.failed`, `hoster.limit`) |
 
-The rest of the environment is Haul's own, **cleaned**: only `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TZ`
-and `TMPDIR` are passed on, so `APP_SECRET` and the other settings of Haul stay with Haul.
+Of Haul's own environment, only `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TZ` and `TMPDIR` are passed
+on, so `APP_SECRET` and Haul's settings stay with Haul.
 
 ## How scripts run
 
-- In the **background**: a script never holds up the queue, and a failing one never changes the state of a
-  download.
-- In the **order the events happened**: `queue.started`, then `package.started`, then `download.started`,
-  and at the end `download.finished`, `package.finished`, `queue.finished`. The scripts of one event
-  (at most **two at a time**) are done before the next event's scripts start, so a script sees the events
-  of a package one after the other, never overlapping. The consequence: a slow script holds up the
-  scripts of the events behind it, for at most the time limit.
-- **Across a restart**: `download.finished`, `download.failed`, `extract.failed` and `package.finished` that
-  still wait when Haul stops run after the next start. A script that was already running is not started
-  again. The other events are not kept: they describe a moment that has passed, and a script that turns
-  the machine off on `queue.finished` would do so right after the start.
-  If Haul is killed (`kill -9`, a power cut, a container that gets no time to stop) in the moment between
-  the end of a download or extraction and the note of its event, that event does not come.
-- With a **time limit**, 5 minutes by default (**Settings → Integration → Scripts**, 1 second to 24 hours). When it is
-  over, the script **and everything it started** (its whole process group) is killed.
-- stdin is closed after the JSON; a script that never reads it is fine. Output after the end of the
-  script is not waited for: a background process that keeps the pipes open does not hold the run up (it
-  keeps running, unless it was killed by the time limit).
-- The exit code, the time it took and the last 200 lines of stdout and stderr are recorded.
+- In the **background**: they never hold up the queue or change a download's state.
+- In the **order of the events**: the scripts of one event (at most **two at a time**) finish before
+  the next event's start. A slow script delays those behind it, at most for the time limit.
+- **Time limit**: 5 minutes by default (**Settings → Integration → Scripts**, 1 second to 24 hours).
+  Then the script **and everything it started** (its process group) is killed.
+- **After a restart**, waiting `download.finished`, `download.failed`, `extract.failed` and
+  `package.finished` still run. Running scripts are not started again, other events are dropped. If Haul
+  is killed (`kill -9`, power cut) right when a download or extraction ends, that event can be lost.
+- stdin is closed after the JSON; you need not read it. A background process holding the output open
+  does not delay the run.
+- Exit code, duration and the last 200 lines of stdout and stderr are recorded.
 
 ## The last runs and Test
 
-**Settings → Integration → Scripts** shows for each script its last ten runs: when, for which event, how it ended
-(success, exit code, stopped at the time limit, could not be started), how long it took and what it
-printed. A run that failed is also in Haul's log, and nothing else happens.
+**Settings → Integration → Scripts** shows each script's last ten runs: time, event, result (success,
+exit code, time limit, could not be started), duration and output. A failed run is also in Haul's log.
 
-**Test** runs the script once with a made-up event (the first one it listens to, or
-`package.finished`), also while it is off, so you can try it before you switch it on. Its JSON has
-`"test": true`, the package is called *Sample package* and nothing of it exists on disk. The run is
-marked as a test in the list.
+**Test** runs the script once with a made-up event (the first it listens to, else `package.finished`),
+also while it is off. Its JSON has `"test": true`; the package *Sample package* does not exist on disk.
 
 ## Example: move into a media library
 
-`/config/scripts/to-library.sh`, switched on for `package.finished`: packages named like a film land in
-the film folder, the rest in the others folder. Mount the library into the container (`- /mnt/media:/media`).
+`/config/scripts/to-library.sh`, for `package.finished`: series (`S01E02` in the name) and films go to
+separate folders. Mount the library into the container (`- /mnt/media:/media`).
 
 ```sh
 #!/bin/sh
@@ -192,8 +189,7 @@ echo "moved $HAUL_PACKAGE_NAME to $target"
 
 ## Example: call a webhook
 
-`/config/scripts/notify.sh`, switched on for `package.finished` and `download.failed`. `curl` is in the
-Docker image and on most hosts.
+`/config/scripts/notify.sh`, for `package.finished` and `download.failed`:
 
 ```sh
 #!/bin/sh
@@ -204,7 +200,7 @@ exec curl --silent --show-error --fail --max-time 30 \
   "https://hooks.example.org/haul"
 ```
 
-`--data-binary @-` sends the JSON from stdin untouched. For a plain notification:
+`--data-binary @-` sends the JSON from stdin unchanged. For a plain notification:
 
 ```sh
 #!/bin/sh
@@ -216,9 +212,8 @@ curl --silent --fail --max-time 30 \
 
 ## Example: captchas on your phone
 
-`/config/scripts/captcha.sh`, switched on for `captcha.waiting`: a push message through
-[ntfy](https://ntfy.sh) that opens Haul when you tap it. Put in your own topic and Haul's address as your phone
-reaches it.
+`/config/scripts/captcha.sh`, for `captcha.waiting`: a push through [ntfy](https://ntfy.sh) that opens
+Haul when you tap it. Put in your topic and Haul's address as your phone reaches it.
 
 ```sh
 #!/bin/sh
@@ -229,9 +224,8 @@ curl --silent --show-error --fail --max-time 30 \
   "https://ntfy.example.org/haul"
 ```
 
-You answer image and picture captchas right in Haul's banner, on the phone as well. reCaptcha, hCaptcha and
-Turnstile need the extension or the userscript in that browser, see
-[Captchas](captchas.md#in-your-browser).
+Image and picture captchas you answer in Haul's banner, on the phone too. reCaptcha, hCaptcha and
+Turnstile need the [extension or userscript](captchas.md#in-your-browser) in that browser.
 
 ## Example: Python
 
@@ -256,6 +250,5 @@ console.log(event.event, event.package.name, Deno.env.get("HAUL_PATH"));
 
 ## What it does not do
 
-Scripts that change what Haul does (veto a download, rename before saving, hooks Haul waits for), events
-for link grabbing, and a built-in webhook target are not part of it. A script is told what
-happened; it does not decide.
+A script is told what happened; it does not decide. There are no vetoes, renaming before saving, hooks
+Haul waits for, link grabber events or a built-in webhook target.

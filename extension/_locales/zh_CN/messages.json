@@ -57,7 +57,7 @@
     "message": "API 令牌"
   },
   "tokenHint": {
-    "message": "在 Haul 的“设置 → 来自桌面端的 Click'n'Load”中创建。haul-cnl 也使用同一个令牌。"
+    "message": "在 Haul 的“设置 → 集成 → 来自桌面端的 Click'n'Load”中创建。haul-cnl 也使用同一个令牌。"
   },
   "behaviour": {
     "message": "行为"
