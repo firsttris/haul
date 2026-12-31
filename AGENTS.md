@@ -29,5 +29,8 @@ The skills are in `.agents/skills` (`.claude/skills` links there); without suppo
   `security-check`, `design-review`, `hoster-plugin`), and post the result as an English comment.
 - Merge only when the maintainer asked for it, the checks are done and CI is green.
 - A bug whose cause is not obvious: `narrow-down-bug`. A new version: `release`, only on the maintainer's OK.
+- The docs are `docs/`, built by `website/` (@speicherstadt/docs): as much as needed, as little as possible. Start
+  page and overview exist in English and German (`docs/de/`), both change in the same pull request. Every change to
+  Markdown gets the `docs-review` skill.
 - Texts the user sees are always German and English (`ui/messages/{de,en}.json`, `bilingual()`
   in plugins).

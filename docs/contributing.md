@@ -1,10 +1,14 @@
+---
+description: >-
+  What a pull request to Haul needs: one topic, a test, the sources, docs, and the checks that run before a merge.
+---
+
 # Contributing
 
 Bug reports, hosters and improvements are welcome, by hand or with an AI agent. How to build and test Haul is in
 [Development](development.md), how to write a hoster in [Hoster plugins](plugins.md).
 
-For anything larger than a fix or a hoster, open an issue first, so that you do not build something Haul will not
-take.
+For anything larger than a fix or a hoster, open an issue first.
 
 ## What belongs in a pull request
 
@@ -27,13 +31,17 @@ take.
 | login, API, Click'n'Load, files and paths, extraction, scripts, plugin sandbox, extension, secrets, dependencies, Docker, workflows | Security: only holes proven by an attack test | `security-check` |
 | the look of the UI | Design and accessibility | `design-review` |
 | a hoster | Compare with JDownloader and pyLoad | `hoster-plugin` |
+| Markdown | True, short, inviting, in one place? | `docs-review` |
 
-The skills are in [`.agents/skills`](https://github.com/firsttris/haul/tree/main/.agents/skills) and can be read by
-people and other agents too. `contribution-check` comes first, the others can run side by side. Reviews are done by
-someone who did not write the code, or by a fresh agent that has not seen how it came about. The results are posted
-as a comment on the pull request. A change to the docs alone needs only `contribution-check`.
+The skills are in [`.agents/skills`](https://github.com/firsttris/haul/tree/main/.agents/skills), readable by people
+and agents:
 
-You need not run them yourself: what is missing is done by the maintainer before the merge.
+- `contribution-check` comes first, the others can run side by side.
+- Reviews are done by someone who did not write the code, or by a fresh agent.
+- The results are posted as a comment on the pull request. A change to the docs alone needs only `contribution-check` and
+`docs-review`.
+
+You need not run them yourself: the maintainer does what is missing before the merge.
 
 ## Merge
 
