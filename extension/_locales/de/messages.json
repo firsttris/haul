@@ -57,7 +57,7 @@
     "message": "API-Token"
   },
   "tokenHint": {
-    "message": "In Haul unter Einstellungen → Click'n'Load vom Desktop erstellen. haul-cnl nutzt dasselbe Token."
+    "message": "In Haul unter Einstellungen → Integration → Click'n'Load vom Desktop erstellen. haul-cnl nutzt dasselbe Token."
   },
   "behaviour": {
     "message": "Verhalten"

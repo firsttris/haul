@@ -2,7 +2,7 @@
 export interface Settings {
   /** Haul's address, e.g. `http://server.local:8080`. */
   server: string;
-  /** The API token from Haul's Settings → Click'n'Load from the desktop. */
+  /** The API token from Haul's Settings → Integration → Click'n'Load from the desktop. */
   token: string;
   /** Take over Click'n'Load buttons on web pages. */
   cnl: boolean;
