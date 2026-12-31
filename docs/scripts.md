@@ -101,31 +101,17 @@ The event arrives as **JSON on stdin**:
 }
 ```
 
-<<<<<<< HEAD
-- `package` is there for every event but `queue.started` and `queue.finished`, which belong to none, and a
-  `captcha.waiting` for an account's login.
-- `file` is there for `download.*` events, and for `captcha.waiting` when it has a `package`; `hoster` is
-  the id of the hoster plugin (`null` for a plain link). For `download.failed`, `path` is where the file would have gone.
-- `error` is there for `download.failed`, `extract.failed` and `hoster.limit`: the reason, as the message key with its
-  details (`server_download_afterAttempts {attempts: 5}`), the same text Haul writes to its log (for `hoster.limit`, `"Hoster limit reached: <hoster> (<reason>)"`).
-- `captcha` is there for `captcha.waiting` only: `{ "kind": "turnstile", "host": "rapidgator.net", "hoster":
-  "rapidgator", "expires": "2026-12-19T18:30:31Z" }`. `kind` is `recaptcha`, `hcaptcha`, `turnstile`, `image`
-  or `grid`; `expires` is when Haul stops waiting.
-- `test` is `true` when the run comes from the **Test** button (see below).
-- `version` grows only when a field changes its meaning; new fields can be added without it, so ignore
-  what you do not know.
-=======
 - `package`: every event except `queue.*` and a login's `captcha.waiting`.
 - `file`: `download.*`, and `captcha.waiting` with a `package`. `hoster` is the plugin's id (`null` for
   a plain link). For `download.failed`, `path` is where the file would have gone.
-- `error` (`download.failed`, `extract.failed`): message key and details, as in Haul's log
-  (`server_download_afterAttempts {attempts: 5}`).
+- `error` (`download.failed`, `extract.failed`, `hoster.limit`): message key and details, as in Haul's log
+  (`server_download_afterAttempts {attempts: 5}`), or `"Hoster limit reached: <hoster> (<reason>)"` for
+  `hoster.limit`.
 - `captcha` (`captcha.waiting` only): `{ "kind": "turnstile", "host": "rapidgator.net", "hoster":
   "rapidgator", "expires": "2026-12-19T18:30:31Z" }`. `kind` is `recaptcha`, `hcaptcha`, `turnstile`,
   `image` or `grid`; `expires` is when Haul stops waiting.
 - `test`: `true` for a run from the **Test** button.
 - `version` grows only when a field changes its meaning, so ignore fields you do not know.
->>>>>>> main
 
 There are no passwords or account data in it.
 
