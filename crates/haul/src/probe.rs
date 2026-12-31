@@ -1,7 +1,7 @@
 //! `haul probe`: runs the plugins against real hosters, the way a download does (QuickJS,
 //! reqwest, cookie jars), to see whether they still work. Each case is a test file of our own
 //! on one hoster; it is crawled, checked, resolved and downloaded, and compared with what we
-//! know about it. Run nightly by the `hoster-probe` workflow; see docs/plugins.md, "Testing on
+//! know about it. Run by hand with the `hoster-probe` workflow; see docs/plugins.md, "Testing on
 //! real hosters".
 //!
 //! The links are private (a GitHub secret), so nothing printed or written to the report names
