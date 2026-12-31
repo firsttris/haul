@@ -9,14 +9,16 @@ import { drawCell } from '../components/cell';
 import { pruneCollapsed, toggled } from '../components/collapsed';
 import { EditPackage } from '../components/EditPackage';
 import { queueEta } from '../components/eta';
+import { fileName, isCalled } from '../components/file-name';
 import { HashBadge } from '../components/HashBadge';
-import { IconPause, IconPlay, IconPlus, IconX } from '../components/icons';
+import { IconPause, IconPencil, IconPlay, IconPlus, IconX } from '../components/icons';
 import { NOT_YET, PageHeader, usePackages, useSettings, useStats } from '../components/Layout';
 import { MirrorBadge } from '../components/MirrorBadge';
 import { loadExpand, openRows, toggledRow } from '../components/open-packages';
 import { ANY_ORIGIN, hasOrigin, originOptions } from '../components/origin';
 import { COLUMNS, PackageRow } from '../components/PackageRow';
 import { progressOf } from '../components/package-total';
+import { RenameFile } from '../components/RenameFile';
 import { Select } from '../components/Select';
 import { SelectionBar } from '../components/SelectionBar';
 import { SpeedTotal, useSpeedSwitch } from '../components/SpeedTotal';
@@ -60,6 +62,7 @@ export function DownloadsPage() {
   const [search, setSearch] = useState('');
   const [origin, setOrigin] = useState(ANY_ORIGIN);
   const [editing, setEditing] = useState<Package | null>(null);
+  const [renaming, setRenaming] = useState<Download | null>(null);
   const [adding, setAdding] = useState<Package | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const list = useRef<HTMLDivElement>(null);
@@ -90,9 +93,7 @@ export function DownloadsPage() {
       .map((pkg) => ({
         kind: 'pkg' as const,
         pkg,
-        children: pkg.downloads
-          .filter((d) => test(d) && (!q || d.name.toLowerCase().includes(q) || pkg.name.toLowerCase().includes(q)))
-          .map((d) => ({ kind: 'dl' as const, d })),
+        children: pkg.downloads.filter((d) => test(d) && (!q || isCalled(d, q) || pkg.name.toLowerCase().includes(q))).map((d) => ({ kind: 'dl' as const, d })),
         asked: filter === 'failed' || !pkg.name.toLowerCase().includes(q),
       }))
       .filter((r) => r.children.length > 0);
@@ -108,9 +109,9 @@ export function DownloadsPage() {
         cell: ({ row }) =>
           row.original.kind === 'dl' && (
             <div className="name-with-badge">
-              <div className="cell-name" title={`${row.original.d.name}\n${row.original.d.url}`}>
+              <div className="cell-name" title={[...new Set([fileName(row.original.d), row.original.d.name]), row.original.d.url].join('\n')}>
                 {row.original.d.subdir && <span className="cell-dir">{row.original.d.subdir}/</span>}
-                {row.original.d.name}
+                {fileName(row.original.d)}
               </div>
               <MirrorBadge d={row.original.d} />
               <HashBadge d={row.original.d} />
@@ -146,7 +147,7 @@ export function DownloadsPage() {
               aria-valuenow={pct}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label={m.downloads_progressOf({ name: d.name })}
+              aria-label={m.downloads_progressOf({ name: fileName(d) })}
             >
               <div className="bar">
                 <div style={{ width: `${pct}%`, background: toneColor[tone].bar }} />
@@ -188,9 +189,21 @@ export function DownloadsPage() {
           const d = row.original.d;
           const running = isActive(d) || d.status === 'queued';
           const canResume = d.status === 'paused' || d.status === 'failed';
-          const toggleLabel = running ? m.common_pause({ name: d.name }) : m.common_resume({ name: d.name });
+          const name = fileName(d);
+          const toggleLabel = running ? m.common_pause({ name }) : m.common_resume({ name });
           return (
             <div className="actions">
+              {d.status !== 'finished' && d.status !== 'crawling' && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={m.downloads_rename({ name })}
+                  title={m.downloads_rename({ name })}
+                  onClick={() => setRenaming(d)}
+                >
+                  <IconPencil size={16} />
+                </button>
+              )}
               <button
                 type="button"
                 className="icon-btn"
@@ -204,11 +217,11 @@ export function DownloadsPage() {
               <button
                 type="button"
                 className="icon-btn"
-                aria-label={m.common_remove({ name: d.name })}
-                title={m.common_remove({ name: d.name })}
+                aria-label={m.common_remove({ name })}
+                title={m.common_remove({ name })}
                 onClick={() => {
                   // A finished download only leaves the list; one that is still loading loses its progress
-                  if (d.status === 'finished' || confirm(m.downloads_confirmRemove({ name: d.name }))) remove.mutate(`/downloads/${d.id}`);
+                  if (d.status === 'finished' || confirm(m.downloads_confirmRemove({ name }))) remove.mutate(`/downloads/${d.id}`);
                 }}
               >
                 <IconX size={16} />
@@ -252,6 +265,12 @@ export function DownloadsPage() {
         ? m.downloads_confirmRemovePackage({ name: picked[0].name, n: files })
         : m.downloads_confirmRemovePackages({ packages: picked.length, n: files });
     if (confirm(question)) removePicked.mutate(picked);
+  }
+
+  /** After a dialog: the row it was opened from may be gone, filtered out or no longer drawn. */
+  function keepFocus() {
+    const at = document.activeElement;
+    if (at === document.body || at?.closest('dialog')) list.current?.focus({ preventScroll: true });
   }
 
   const table = useTable({
@@ -466,9 +485,15 @@ export function DownloadsPage() {
         pkg={editing}
         onClose={() => {
           setEditing(null);
-          // The row it was opened from may be gone, filtered out or no longer drawn.
-          const at = document.activeElement;
-          if (at === document.body || at?.closest('dialog')) list.current?.focus({ preventScroll: true });
+          keepFocus();
+        }}
+      />
+
+      <RenameFile
+        file={renaming}
+        onClose={() => {
+          setRenaming(null);
+          keepFocus();
         }}
       />
 

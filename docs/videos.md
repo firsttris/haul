@@ -17,7 +17,8 @@ When yt-dlp knows the site, the download gets the video's title, its estimated s
 with only that link is named after the video. Other links download as usual.
 
 The file is named `Title [id].mp4` (`.mkv` if the streams do not fit into mp4, `.m4a` for sound only).
-**Pause** and **Resume** work as usual.
+**Pause** and **Resume** work as usual. The pencil under **Downloads** gives the file another name while it loads;
+Haul adds the ending.
 
 Not yet:
 

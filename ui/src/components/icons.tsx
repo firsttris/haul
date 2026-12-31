@@ -65,6 +65,12 @@ export const IconPlay = (p: P) => (
     <path d="M7 5l12 7-12 7z" />
   </Svg>
 );
+export const IconPencil = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 20l1-4.5L15.5 5l3.5 3.5L8.5 19z" />
+    <path d="M13 7.5l3.5 3.5" />
+  </Svg>
+);
 export const IconPlus = (p: P) => (
   <Svg {...p}>
     <path d="M12 5v14" />

@@ -96,6 +96,15 @@ pub struct Download {
     pub status: String,
     pub online: String,
     pub name: String,
+    /// Given by the user, without the ending (`engine/rename.rs`).
+    #[serde(skip)]
+    pub custom_name: Option<String>,
+    /// The hoster's name of a finished file that the user renamed.
+    #[serde(skip)]
+    pub original_name: Option<String>,
+    /// What the file will be called, if the user renamed it.
+    #[sqlx(skip)]
+    pub new_name: Option<String>,
     pub size: Option<i64>,
     pub bytes_done: i64,
     pub error: Option<String>,

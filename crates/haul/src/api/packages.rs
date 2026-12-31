@@ -121,6 +121,7 @@ fn views(app: &App, packages: Vec<Package>, downloads: Vec<Download>) -> Vec<Pac
         if let Some(b) = live.get(&d.id).filter(|_| d.status != status::FINISHED) {
             d.bytes_done = *b as i64;
         }
+        d.new_name = d.renamed_to();
         by_package.entry(d.package_id).or_default().push(d);
     }
     packages

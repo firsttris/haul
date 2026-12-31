@@ -60,15 +60,15 @@ echo "HAUL-PROGRESS 3000 3000 NA"
 echo "HAUL-FILE $dir/My Clip [abc].mp4"
 "#;
 
-struct Setup {
+pub(super) struct Setup {
     /// The fake needs `head` and `sleep` from `PATH`, which other tests empty meanwhile.
     _path: tokio::sync::MutexGuard<'static, ()>,
     _dir: tempfile::TempDir,
-    root: PathBuf,
-    e: Arc<Engine>,
+    pub(super) root: PathBuf,
+    pub(super) e: Arc<Engine>,
 }
 
-async fn setup() -> Setup {
+pub(super) async fn setup() -> Setup {
     let path = super::extract::PATH_LOCK.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_path_buf();
@@ -108,7 +108,7 @@ async fn setup() -> Setup {
     }
 }
 
-async fn add(e: &Arc<Engine>, link: &str, start: bool) -> (i64, i64) {
+pub(super) async fn add(e: &Arc<Engine>, link: &str, start: bool) -> (i64, i64) {
     let pkg = e
         .add_links(AddLinks {
             links: link.into(),
@@ -124,7 +124,7 @@ fn calls(root: &Path) -> String {
     std::fs::read_to_string(root.join("calls")).unwrap_or_default()
 }
 
-async fn until_checked(e: &Engine, id: i64) -> db::Download {
+pub(super) async fn until_checked(e: &Engine, id: i64) -> db::Download {
     for _ in 0..200 {
         let d = db::get_download(&e.db, id).await.unwrap().unwrap();
         if d.kind.is_some() && d.online != "unknown" {

@@ -109,6 +109,8 @@ Other fields of a package:
   size is unknown.
 - `downloads`: the single files, with their own `status`, `size`, `bytesDone` and `error`. An `error` can be a
   message for the UI, as [below](#errors).
+- `newName` of a download (after 0.2.8): what the file will be called if the user renamed it, `null` otherwise.
+  `name` is the hoster's until the file is finished, then the one on the disk.
 - `mirrors` of a download: the same file on other hosters (`url`, `pluginId`, `online`, `id`), not listed as
   files of their own. The download's `url` and `pluginId` are the link that last resolved.
 
@@ -125,6 +127,10 @@ So a package that is gone has not necessarily failed.
 
 Send them without a body and without a `Content-Type`. They answer without a body, even when the id does not
 exist: use `GET` to see whether a package is there.
+
+`PATCH /api/downloads/12` with `{"name": "Holiday"}` renames a file that is not finished, `{"name": null}` gives it
+the hoster's name again (after 0.2.8). The ending stays and is not part of `name`. The answer is `400` for a finished
+file, an archive or a name taken in the folder, and `404` for an unknown id.
 
 ## Errors
 

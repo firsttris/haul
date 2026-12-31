@@ -327,7 +327,7 @@ async fn record_failure(engine: &Engine, d: &Download, f: Failure, max: i64) -> 
     // A retry or a wait is no event; the end of the attempts is.
     if new_status == status::FAILED && changed.rows_affected() > 0 {
         if let Some(pkg) = db::get_package(&engine.db, d.package_id).await? {
-            let path = engine.download_dir(&pkg, d).join(&d.name);
+            let path = engine.download_dir(&pkg, d).join(d.target_name());
             engine.download_script_event(Event::DownloadFailed, &pkg, d, &path, Some(&msg));
         }
     }
@@ -817,9 +817,12 @@ pub(super) async fn finish_file(
     // Read again: name and folder may have changed since the download started.
     let folder = engine.folder_lock(pkg.id);
     let folder = folder.read().await;
-    if db::get_download(&engine.db, id).await?.is_none() {
+    // Until it is marked as finished: from here on it cannot be renamed.
+    let Some((now, _finishing)) = engine.begin_finishing(id).await? else {
         return Err(Failure::Cancelled);
-    }
+    };
+    let hosters = name;
+    let name = super::rename::named(now.custom_name.as_deref(), &hosters);
     let pkg = db::get_package(&engine.db, pkg.id).await?.unwrap_or(pkg);
     let dest = engine.download_dir(&pkg, d).join(&name);
     let placing = &engine.folders.placing;
@@ -836,14 +839,15 @@ pub(super) async fn finish_file(
     let mut tx = engine.db.begin().await?;
     let finished = sqlx::query(
         "UPDATE downloads SET status = ?, size = ?, bytes_done = ?, finished_at = ?, error = NULL, name = ?,
-         extracted = 0
+         original_name = ?, custom_name = NULL, extracted = 0
          WHERE id = ?",
     )
     .bind(status::FINISHED)
     .bind(written as i64)
     .bind(written as i64)
     .bind(now_ms())
-    .bind(dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(name))
+    .bind(dest.file_name().map_or_else(|| name.clone(), |n| n.to_string_lossy().to_string()))
+    .bind((name != hosters).then_some(hosters))
     .bind(id)
     .execute(&mut *tx)
     .await?;

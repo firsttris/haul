@@ -32,7 +32,10 @@ fn internal_details_are_not_sent() {
 }
 
 /// The API as `main.rs` serves it, for somebody who is logged in.
-async fn call(dir: &std::path::Path, requests: &[(&str, &str, &str)]) -> Vec<(u16, Value)> {
+pub(super) async fn call(
+    dir: &std::path::Path,
+    requests: &[(&str, &str, &str)],
+) -> Vec<(u16, Value)> {
     let app = crate::auth::tests::app_from(dir, |cfg| cfg.initial_user = None).await;
     sqlx::query("INSERT INTO sessions(token_hash, expires_at) VALUES(?, ?)")
         .bind(crate::crypto::sha256_hex("person"))
