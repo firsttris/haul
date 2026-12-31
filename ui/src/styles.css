@@ -897,8 +897,8 @@ html:has(.list-bar.picking) {
   min-width: 0;
   margin-right: 80px;
 }
-/* A file's three */
-.trow:not(.pkg-row, .head) .col-status {
+/* A file that can be renamed has three */
+.trow:not(.pkg-row):has(.actions > :nth-child(3)) .col-status {
   margin-right: 40px;
 }
 /* The ARIA table's row groups and the one cell of a package's error row add no box of their own */
@@ -918,7 +918,7 @@ html:has(.list-bar.picking) {
 }
 /* Less room than for a file's: what does not fit takes a second line. */
 .pkg-row .name,
-.pkg-row .status span:last-child {
+.trow .status span:last-child {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1124,7 +1124,6 @@ html:has(.list-bar.picking) {
 }
 .dialog .buttons {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -1139,6 +1138,10 @@ html:has(.list-bar.picking) {
   min-width: 0;
 }
 .original-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   overflow-wrap: anywhere;
 }
 
@@ -1960,7 +1963,7 @@ pre.code {
     order: 4;
     margin-right: 0;
   }
-  .trow:not(.pkg-row, .head) .col-status {
+  .trow:not(.pkg-row):has(.actions > :nth-child(3)) .col-status {
     margin-right: 0;
   }
   .pkg-error,
