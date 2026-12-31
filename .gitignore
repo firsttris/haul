@@ -24,3 +24,7 @@ test-results/
 **/project.inlang/cache/
 docker/config/
 docker/downloads/
+
+#Zoo Code
+.roo/
+plans/

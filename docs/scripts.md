@@ -62,6 +62,7 @@ folders a script writes to, such as your media library, into the container.
 | `extract.failed` | Extracting a package failed |
 | `package.finished` | All files of a package are done, **after** the extraction if it runs. For most uses this is the one |
 | `queue.finished` | Nothing is loading, waiting for its turn or paused any more, and no extraction runs. The one for "shut the machine down" or "scan the library once" |
+| `hoster.limit` | A hoster limit was reached (e.g., daily download limit on a free account) |
 
 Details:
 
@@ -109,8 +110,8 @@ The event arrives as **JSON on stdin**:
   `captcha.waiting` for an account's login.
 - `file` is there for `download.*` events, and for `captcha.waiting` when it has a `package`; `hoster` is
   the id of the hoster plugin (`null` for a plain link). For `download.failed`, `path` is where the file would have gone.
-- `error` is there for `download.failed` and `extract.failed`: the reason, as the message key with its
-  details (`server_download_afterAttempts {attempts: 5}`), the same text Haul writes to its log.
+- `error` is there for `download.failed`, `extract.failed` and `hoster.limit`: the reason, as the message key with its
+  details (`server_download_afterAttempts {attempts: 5}`), the same text Haul writes to its log (for `hoster.limit`, `"Hoster limit reached: <hoster> (<reason>)"`).
 - `captcha` is there for `captcha.waiting` only: `{ "kind": "turnstile", "host": "rapidgator.net", "hoster":
   "rapidgator", "expires": "2026-12-19T18:30:31Z" }`. `kind` is `recaptcha`, `hcaptcha`, `turnstile`, `image`
   or `grid`; `expires` is when Haul stops waiting.
@@ -129,7 +130,7 @@ For shell scripts that do not want to parse JSON, the same arrives as environmen
 | `HAUL_PATH` | the file for `download.*` and `captcha.waiting`, else the package folder (not where there is no package) |
 | `HAUL_FILE_ID`, `HAUL_FILE_NAME`, `HAUL_FILE_SIZE`, `HAUL_HOSTER`, `HAUL_URL` | the file (`download.*` and `captcha.waiting`; for a captcha, `HAUL_HOSTER` is always there and is the plugin that asks) |
 | `HAUL_CAPTCHA_KIND`, `HAUL_CAPTCHA_HOST`, `HAUL_CAPTCHA_EXPIRES` | the captcha (`captcha.waiting` only) |
-| `HAUL_ERROR` | the reason (`download.failed`, `extract.failed`) |
+| `HAUL_ERROR` | the reason (`download.failed`, `extract.failed`, `hoster.limit`) |
 
 The rest of the environment is Haul's own, **cleaned**: only `PATH`, `HOME`, `USER`, `LANG`, `LC_ALL`, `TZ`
 and `TMPDIR` are passed on, so `APP_SECRET` and the other settings of Haul stay with Haul.

@@ -1,6 +1,6 @@
 //! Downloads end to end against a local server, and the helpers for the tests of the engine.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::body::Body;
 use axum::http::{header, HeaderMap, StatusCode};

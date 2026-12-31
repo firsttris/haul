@@ -257,78 +257,139 @@ async fn end_attempt(engine: &Engine, id: i64, f: Failure) -> Result<()> {
 }
 
 async fn record_failure(engine: &Engine, d: &Download, f: Failure, max: i64) -> Result<()> {
-    let id = d.id;
-    let running = [status::RESOLVING, status::DOWNLOADING];
-    let (new_status, online, retry_at, attempts, msg) = match f {
-        Failure::Offline(m) => (status::FAILED, "offline", None, d.attempts, m),
-        Failure::Fail(m) => (status::FAILED, d.online.as_str(), None, d.attempts, m),
-        Failure::Retry(m) if d.attempts + 1 > max => (
-            status::FAILED,
-            d.online.as_str(),
-            None,
-            d.attempts + 1,
-            format!(
+    let Some(state) = calculate_failure_state(engine, d, &f, max) else {
+        return Ok(());
+    };
+    let changed = update_download_status(engine, d.id, &state).await?;
+    handle_failure_events(engine, d, &f, &state, changed.rows_affected()).await
+}
+
+struct FailureState {
+    new_status: &'static str,
+    online: String,
+    retry_at: Option<i64>,
+    attempts: i64,
+    msg: String,
+}
+
+fn calculate_failure_state(
+    engine: &Engine,
+    d: &Download,
+    f: &Failure,
+    max: i64,
+) -> Option<FailureState> {
+    match f {
+        Failure::Offline(m) => Some(FailureState {
+            new_status: status::FAILED,
+            online: "offline".to_string(),
+            retry_at: None,
+            attempts: d.attempts,
+            msg: m.clone(),
+        }),
+        Failure::Fail(m) => Some(FailureState {
+            new_status: status::FAILED,
+            online: d.online.clone(),
+            retry_at: None,
+            attempts: d.attempts,
+            msg: m.clone(),
+        }),
+        Failure::Retry(m) if d.attempts + 1 > max => Some(FailureState {
+            new_status: status::FAILED,
+            online: d.online.clone(),
+            retry_at: None,
+            attempts: d.attempts + 1,
+            msg: format!(
                 "{m} {}",
                 crate::msg!("server_download_afterAttempts", attempts = d.attempts + 1)
             ),
-        ),
+        }),
         Failure::Retry(m) => {
             let backoff = (10_000i64 << d.attempts.min(6)).min(600_000);
-            (
-                status::QUEUED,
-                d.online.as_str(),
-                Some(now_ms() + backoff),
-                d.attempts + 1,
-                m,
-            )
+            Some(FailureState {
+                new_status: status::QUEUED,
+                online: d.online.clone(),
+                retry_at: Some(now_ms() + backoff),
+                attempts: d.attempts + 1,
+                msg: m.clone(),
+            })
         }
-        Failure::Wait(m, secs) => (
-            status::QUEUED,
-            d.online.as_str(),
-            Some(now_ms() + secs as i64 * 1000),
-            d.attempts,
-            m,
-        ),
+        Failure::Wait(m, secs) => Some(FailureState {
+            new_status: status::QUEUED,
+            online: d.online.clone(),
+            retry_at: Some(now_ms() + *secs as i64 * 1000),
+            attempts: d.attempts,
+            msg: m.clone(),
+        }),
         Failure::HosterWait(m, secs) => {
-            let until = now_ms() + secs as i64 * 1000;
+            let until = now_ms() + *secs as i64 * 1000;
             if let Some(plugin) = &d.plugin_id {
-                engine.set_hoster_wait(plugin, until, &m);
+                engine.set_hoster_wait(plugin, until, m);
             }
-            (
-                status::QUEUED,
-                d.online.as_str(),
-                Some(until),
-                d.attempts,
-                m,
-            )
+            Some(FailureState {
+                new_status: status::QUEUED,
+                online: d.online.clone(),
+                retry_at: Some(until),
+                attempts: d.attempts,
+                msg: m.clone(),
+            })
         }
-        Failure::Busy(_) | Failure::Cancelled => return Ok(()),
-    };
+        Failure::Busy(_) | Failure::Cancelled => None,
+    }
+}
+
+async fn update_download_status(
+    engine: &Engine,
+    id: i64,
+    state: &FailureState,
+) -> Result<sqlx::sqlite::SqliteQueryResult> {
     tracing::warn!(
         id,
-        status = new_status,
+        status = state.new_status,
         "download: {}",
-        crate::i18n::plain(&msg)
+        crate::i18n::plain(&state.msg)
     );
-    let changed = sqlx::query(
+    Ok(sqlx::query(
         "UPDATE downloads SET status = ?, online = ?, retry_at = ?, attempts = ?, error = ?
          WHERE id = ? AND status IN (?, ?)",
     )
-    .bind(new_status)
-    .bind(online)
-    .bind(retry_at)
-    .bind(attempts)
-    .bind(&msg)
+    .bind(state.new_status)
+    .bind(&state.online)
+    .bind(state.retry_at)
+    .bind(state.attempts)
+    .bind(&state.msg)
     .bind(id)
-    .bind(running[0])
-    .bind(running[1])
+    .bind(status::RESOLVING)
+    .bind(status::DOWNLOADING)
     .execute(&engine.db)
-    .await?;
-    // A retry or a wait is no event; the end of the attempts is.
-    if new_status == status::FAILED && changed.rows_affected() > 0 {
+    .await?)
+}
+
+async fn handle_failure_events(
+    engine: &Engine,
+    d: &Download,
+    f: &Failure,
+    state: &FailureState,
+    changed: u64,
+) -> Result<()> {
+    if state.new_status == status::FAILED && changed > 0 {
+        // FAILED
         if let Some(pkg) = db::get_package(&engine.db, d.package_id).await? {
             let path = engine.download_dir(&pkg, d).join(&d.name);
-            engine.download_script_event(Event::DownloadFailed, &pkg, d, &path, Some(&msg));
+            engine.download_script_event(Event::DownloadFailed, &pkg, d, &path, Some(&state.msg));
+        }
+    }
+    if state.new_status == status::QUEUED && changed > 0 {
+        if let Failure::HosterWait(msg, _) | Failure::Wait(msg, _) = f {
+            if let Some(id) = d.plugin_id.as_deref() {
+                if engine.hoster_wait(id).is_some() {
+                    let _ = engine.apply_hoster_waits().await;
+                    if crate::engine::limit::is_hoster_limited(engine, id).await {
+                        if let Some(pkg) = db::get_package(&engine.db, d.package_id).await? {
+                            engine.hoster_limit_script_event(&pkg, id, msg);
+                        }
+                    }
+                }
+            }
         }
     }
     Ok(())

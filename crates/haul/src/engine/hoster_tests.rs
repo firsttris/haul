@@ -1,6 +1,6 @@
 //! Plugins in the engine: hoster limits, waits, rejected accounts, a real plugin end to end.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::body::Body;
 use axum::http::{header, HeaderMap};

@@ -115,6 +115,29 @@ impl Payload {
         p
     }
 
+    pub fn hoster_limit(
+        event: Event,
+        package: &db::Package,
+        folder: &Path,
+        done: &Path,
+        hoster: &str,
+        message: &str,
+    ) -> Self {
+        let info = PackageInfo {
+            id: package.id,
+            name: package.name.clone(),
+            folder: folder.display().to_string(),
+        };
+        let mut p = Self::new(event, Some(info), done.to_path_buf());
+        p.error = Some(format!(
+            "Hoster limit reached: {} ({})",
+            hoster,
+            crate::i18n::plain(message)
+        ));
+        p.message = Some(message.to_string());
+        p
+    }
+
     /// `queue.started` and `queue.finished`: no package, no file.
     pub fn queue(event: Event, done: &Path) -> Self {
         Self::new(event, None, done.to_path_buf())
@@ -199,6 +222,10 @@ impl Payload {
         }
         if matches!(event, Event::DownloadFailed | Event::ExtractFailed) {
             p.error = Some("Sample error".into());
+        }
+        if event == Event::HosterLimit {
+            p.error = Some("Sample hoster limit error".into());
+            p.message = Some("Sample hoster limit message".into());
         }
         p
     }

@@ -1,5 +1,7 @@
 //! Folder links: their files, folders and names.
 
+use std::sync::atomic::AtomicU64;
+
 use super::engine_tests::{engine, engine_with, range_server, wait_for};
 use super::*;
 

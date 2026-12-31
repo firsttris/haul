@@ -62,7 +62,7 @@ impl Engine {
     /// Puts queued downloads of limited hosters on hold (retry_at and the message), so the
     /// scheduler skips them and the UI shows why; also those queued after the limit came. Not
     /// those with a mirror on a hoster that is not limited.
-    async fn apply_hoster_waits(&self) -> Result<()> {
+    pub(super) async fn apply_hoster_waits(&self) -> Result<()> {
         let now = now_ms();
         let waits: Vec<(String, i64, String)> = {
             let mut map = self.hoster_waits.lock().unwrap();
