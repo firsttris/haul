@@ -36,3 +36,49 @@ async fn a_video_can_be_called_like_its_title() {
     assert_eq!(d.name, "My Clip.mp4");
     s.e.shutdown().await;
 }
+
+/// `Holiday.mp4` and a folder `Holiday` do not get in each other's way.
+#[tokio::test]
+async fn a_video_can_be_called_like_a_folder_next_to_it() {
+    let s = setup().await;
+    let (_, id) = add(&s.e, "https://site.test/slow/3", true).await;
+    wait_for(&s.e, id, status::DOWNLOADING).await;
+    std::fs::create_dir_all(s.root.join("done/My Clip/Holiday")).unwrap();
+    let said = s.e.rename_download(id, Some("Holiday")).await;
+    assert!(said.is_ok(), "{said:?}");
+    s.e.shutdown().await;
+}
+
+/// A title is no file name: what looks like an ending in it is none, and an archive neither.
+#[tokio::test]
+async fn a_title_with_a_dot_has_no_ending() {
+    let s = setup().await;
+    let (_, id) = add(&s.e, "https://site.test/slow/5", true).await;
+    wait_for(&s.e, id, status::DOWNLOADING).await;
+    sqlx::query("UPDATE downloads SET name = 'Backup v1.zip' WHERE id = ?")
+        .bind(id)
+        .execute(&s.e.db)
+        .await
+        .unwrap();
+    assert!(s.e.rename_download(id, Some("Holiday")).await.unwrap());
+    let d = db::get_download(&s.e.db, id).await.unwrap().unwrap();
+    assert_eq!(d.renamed_to().as_deref(), Some("Holiday"));
+    // Refused: with its own ending it would not be an archive, but nobody knows that yet.
+    assert!(s.e.rename_download(id, Some("Holiday.zip")).await.is_err());
+    s.e.shutdown().await;
+}
+
+/// Called exactly like its title: without the id yt-dlp adds.
+#[tokio::test]
+async fn a_video_can_have_its_bare_title() {
+    let s = setup().await;
+    let (_, id) = add(&s.e, "https://site.test/slow/6", true).await;
+    wait_for(&s.e, id, status::DOWNLOADING).await;
+    s.e.rename_download(id, Some("My Clip")).await.unwrap();
+    let d = db::get_download(&s.e.db, id).await.unwrap().unwrap();
+    assert_eq!(d.renamed_to().as_deref(), Some("My Clip"));
+    std::fs::write(s.root.join("go"), "").unwrap();
+    let d = wait_for(&s.e, id, status::FINISHED).await;
+    assert_eq!(d.name, "My Clip.mp4");
+    s.e.shutdown().await;
+}

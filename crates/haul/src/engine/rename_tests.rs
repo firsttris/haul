@@ -15,8 +15,8 @@ use super::engine_tests::{engine, wait_for};
 use super::{AddLinks, Engine};
 use crate::db::{self, status, Download};
 
-const SIZE: usize = 200_000;
-const FIRST: usize = 50_000;
+pub(super) const SIZE: usize = 200_000;
+pub(super) const FIRST: usize = 50_000;
 
 #[derive(Clone)]
 struct Server {
@@ -25,7 +25,7 @@ struct Server {
     asked: Arc<Mutex<Vec<usize>>>,
 }
 
-fn data() -> Vec<u8> {
+pub(super) fn data() -> Vec<u8> {
     (0..SIZE).map(|i| (i % 251) as u8).collect()
 }
 
@@ -53,16 +53,16 @@ async fn serve(State(mut s): State<Server>, headers: HeaderMap) -> Response {
         .unwrap()
 }
 
-struct Setup {
-    e: Arc<Engine>,
-    dir: tempfile::TempDir,
-    go: watch::Sender<bool>,
-    asked: Arc<Mutex<Vec<usize>>>,
-    url: String,
+pub(super) struct Setup {
+    pub(super) e: Arc<Engine>,
+    pub(super) dir: tempfile::TempDir,
+    pub(super) go: watch::Sender<bool>,
+    pub(super) asked: Arc<Mutex<Vec<usize>>>,
+    pub(super) url: String,
 }
 
 impl Setup {
-    async fn new() -> Self {
+    pub(super) async fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let e = engine(dir.path()).await;
         let mut settings = e.settings();
@@ -89,7 +89,7 @@ impl Setup {
     }
 
     /// The files, in one package `P`.
-    async fn add(&self, names: &[&str], start: bool) -> Vec<i64> {
+    pub(super) async fn add(&self, names: &[&str], start: bool) -> Vec<i64> {
         let links: Vec<_> = names.iter().map(|n| format!("{}/{n}", self.url)).collect();
         let req = AddLinks {
             links: links.join("\n"),
@@ -102,13 +102,13 @@ impl Setup {
     }
 
     /// One file, of which the first part has arrived.
-    async fn loading(&self, name: &str) -> i64 {
+    pub(super) async fn loading(&self, name: &str) -> i64 {
         let id = self.add(&[name], true).await[0];
         self.has(id, FIRST).await;
         id
     }
 
-    async fn has(&self, id: i64, bytes: usize) {
+    pub(super) async fn has(&self, id: i64, bytes: usize) {
         for _ in 0..400 {
             if self.e.live_bytes().get(&id) == Some(&(bytes as u64)) {
                 return;
@@ -118,21 +118,21 @@ impl Setup {
         panic!("{id} does not load: {:?}", self.get(id).await);
     }
 
-    async fn get(&self, id: i64) -> Download {
+    pub(super) async fn get(&self, id: i64) -> Download {
         db::get_download(&self.e.db, id).await.unwrap().unwrap()
     }
 
-    async fn rename(&self, id: i64, name: &str) -> Result<bool, String> {
+    pub(super) async fn rename(&self, id: i64, name: &str) -> Result<bool, String> {
         let renamed = self.e.rename_download(id, Some(name)).await;
         renamed.map_err(|e| crate::i18n::key(&e.to_string()).unwrap())
     }
 
-    fn done(&self, name: &str) -> std::path::PathBuf {
+    pub(super) fn done(&self, name: &str) -> std::path::PathBuf {
         self.dir.path().join("done/P").join(name)
     }
 }
 
-fn files(dir: &Path) -> Vec<String> {
+pub(super) fn files(dir: &Path) -> Vec<String> {
     crate::files::file_names(dir)
 }
 
@@ -200,7 +200,7 @@ async fn a_name_cannot_leave_the_folder() {
     let s = Setup::new().await;
     let id = s.loading("a8f3.mkv").await;
     let cut = format!("{}a", ". ".repeat(200));
-    for empty in ["", "  ", ".", "..", " .. .", &cut] {
+    for empty in ["", "  ", ".", "..", " .. .", ". . .mkv", &cut] {
         let refused = s.rename(id, empty).await;
         assert_eq!(refused.unwrap_err(), "server_rename_empty", "{empty:?}");
     }
@@ -249,25 +249,6 @@ async fn nothing_is_renamed_to_an_archive() {
     s.e.shutdown().await;
 }
 
-/// The link does not tell the name: the server does, after the user gave one.
-#[tokio::test]
-async fn an_archive_that_shows_later_keeps_its_name() {
-    let s = Setup::new().await;
-    let id = s.loading("a8f3").await;
-    s.rename(id, "Holiday").await.unwrap();
-    sqlx::query("UPDATE downloads SET name = 'Film.part1.rar' WHERE id = ?")
-        .bind(id)
-        .execute(&s.e.db)
-        .await
-        .unwrap();
-    let d = s.get(id).await;
-    assert_eq!(
-        (d.target_name().as_str(), d.renamed_to()),
-        ("Film.part1.rar", None)
-    );
-    s.e.shutdown().await;
-}
-
 #[tokio::test]
 async fn a_taken_name_is_refused() {
     let s = Setup::new().await;
@@ -309,86 +290,53 @@ async fn only_what_is_under_downloads_and_not_finished_is_renamed() {
     s.e.shutdown().await;
 }
 
-/// On its way to its folder, which can take long to another disk.
+/// The same name in two folders is no conflict.
 #[tokio::test]
-async fn a_file_on_its_way_to_its_folder_is_not_renamed() {
+async fn a_name_is_only_taken_in_its_folder() {
+    let s = Setup::new().await;
+    let one = s.loading("one.mkv").await;
+    let req = AddLinks {
+        links: format!("{}/two.mkv", s.url),
+        package_name: Some("Q".into()),
+        start: true,
+        ..Default::default()
+    };
+    let other = s.e.add_links(req).await.unwrap();
+    let two = s.e.package_ids(other).await.unwrap()[0];
+    s.rename(one, "Holiday").await.unwrap();
+    assert_eq!(s.rename(two, "Holiday").await, Ok(true));
+    s.e.shutdown().await;
+}
+
+/// Every open window shows the new name.
+#[tokio::test]
+async fn the_list_is_told_about_a_new_name() {
     let s = Setup::new().await;
     let id = s.loading("a8f3.mkv").await;
-    let (_, finishing) = s.e.begin_finishing(id).await.unwrap().unwrap();
-    let refused = s.rename(id, "Holiday").await;
-    assert_eq!(refused.unwrap_err(), "server_rename_finished");
-    assert_eq!(s.get(id).await.custom_name, None);
-    // It did not get there: the next try takes the name.
-    drop(finishing);
+    s.e.pause(&[id]).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut events = s.e.events.subscribe();
     s.rename(id, "Holiday").await.unwrap();
+    let told = std::iter::from_fn(|| events.try_recv().ok()).any(|e| {
+        let view = crate::events::View::Queue;
+        matches!(e, crate::events::Event::Changed { view: Some(v), .. } if v == view)
+    });
+    assert!(told);
     s.e.shutdown().await;
 }
 
-/// Whenever the new name comes: it is the file's, or the user is told.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_name_that_was_taken_counts() {
-    let s = Setup::new().await;
-    s.go.send(true).unwrap();
-    let mut both = [0, 0];
-    for n in 0..60u64 {
-        let id = s.add(&[&format!("file{n}.mkv")], true).await[0];
-        let mut last = Ok(true);
-        let mut kept = None;
-        let mut tries = 0;
-        while last.is_ok() {
-            tries += 1;
-            let name = format!("new{n}-{tries}");
-            last = s.rename(id, &name).await;
-            if last.is_ok() {
-                kept = Some(name);
-            }
-            tokio::time::sleep(Duration::from_micros(n * 50)).await;
-        }
-        assert_eq!(last.unwrap_err(), "server_rename_finished");
-        let d = wait_for(&s.e, id, status::FINISHED).await;
-        both[usize::from(kept.is_some())] += 1;
-        let want = kept.unwrap_or_else(|| format!("file{n}"));
-        assert_eq!(d.name, format!("{want}.mkv"));
-        assert!(s.done(&d.name).exists());
-    }
-    assert!(both[1] > 0, "{both:?}");
-    s.e.shutdown().await;
-}
-
-/// The same file on another hoster, added later, is told by the hoster's name.
+/// A link that is still opened to see what is in it is no file yet.
 #[tokio::test]
-async fn a_mirror_still_finds_a_renamed_file() {
+async fn a_folder_link_is_not_renamed() {
     let s = Setup::new().await;
-    for finished in [false, true] {
-        let main = s.add(&["held.mkv"], false).await[0];
-        let package = s.get(main).await.package_id;
-        let mirror: i64 = sqlx::query_scalar(
-            "INSERT INTO downloads(package_id, url, status, name, size, created_at)
-             VALUES(?, 'http://other.test/held.mkv', 'collected', 'held.mkv', 5, 9) RETURNING id",
-        )
-        .bind(package)
-        .fetch_one(&s.e.db)
-        .await
-        .unwrap();
-        let (now, name, custom, original) = match finished {
-            true => ("finished", "Holiday.mkv", None, Some("held.mkv")),
-            false => ("paused", "held.mkv", Some("Holiday"), None),
-        };
-        sqlx::query(
-            "UPDATE downloads SET status = ?, name = ?, custom_name = ?, original_name = ?, size = 5 WHERE id = ?",
-        )
-        .bind(now)
-        .bind(name)
-        .bind(custom)
-        .bind(original)
-        .bind(main)
+    let id = s.loading("a8f3.mkv").await;
+    s.e.pause(&[id]).await.unwrap();
+    sqlx::query("UPDATE downloads SET status = 'crawling' WHERE id = ?")
+        .bind(id)
         .execute(&s.e.db)
         .await
         .unwrap();
-        super::mirror::settle_after_check(&s.e, package, &[mirror])
-            .await
-            .unwrap();
-        assert_eq!(s.e.package_ids(package).await.unwrap(), [main], "{now}");
-    }
+    let refused = s.rename(id, "Holiday").await;
+    assert_eq!(refused.unwrap_err(), "server_rename_notStarted");
     s.e.shutdown().await;
 }

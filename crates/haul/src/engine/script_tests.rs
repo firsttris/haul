@@ -313,3 +313,41 @@ async fn a_renamed_file_has_its_new_name_in_all_events() {
     }
     e.shutdown().await;
 }
+
+/// `captcha.waiting` names the file as the other events do.
+#[tokio::test]
+async fn a_captcha_for_a_renamed_file_has_its_new_name() {
+    let _path = crate::engine::extract::PATH_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    script(dir.path(), &out, "record.sh", RECORD);
+    let e = engine_with(dir.path(), PluginManager::new(vec![], None)).await;
+    choose(&e, "record.sh", true, "captcha.waiting").await;
+    let link = "http://127.0.0.1:1/a8f3.bin".to_string();
+    let grabbed = AddLinks {
+        links: link.clone(),
+        package_name: Some("Movies".into()),
+        ..Default::default()
+    };
+    let pkg = e.add_links(grabbed).await.unwrap();
+    let id = e.package_ids(pkg).await.unwrap()[0];
+    sqlx::raw_sql("UPDATE downloads SET status = 'paused'; UPDATE packages SET collector = 0")
+        .execute(&e.db)
+        .await
+        .unwrap();
+    e.rename_download(id, Some("Holiday")).await.unwrap();
+    e.captcha_script_event(crate::captcha::Waiting {
+        kind: "image".into(),
+        host: "127.0.0.1".into(),
+        plugin_id: "test".into(),
+        link: Some(link),
+        expires_at: 0,
+    })
+    .await;
+    appears(out.join("captcha.waiting.done")).await;
+    let json = appears(out.join("captcha.waiting.json")).await;
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(json["file"]["name"], "Holiday.bin");
+    e.shutdown().await;
+}

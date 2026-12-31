@@ -51,11 +51,20 @@ fn ending(name: &str) -> &str {
     }
 }
 
-/// `custom` with `ending`, which the user may have typed too; none if nothing of `custom` is left.
-fn with_ending(custom: &str, ending: &str) -> Option<String> {
+/// `custom` without `ending`, which the user may have typed too.
+fn stem<'a>(custom: &'a str, ending: &str) -> &'a str {
     let at = custom.len().saturating_sub(ending.len());
     let typed = at > 0 && custom.is_char_boundary(at) && custom[at..].eq_ignore_ascii_case(ending);
-    let stem = if typed { &custom[..at] } else { custom };
+    if typed {
+        &custom[..at]
+    } else {
+        custom
+    }
+}
+
+/// `custom` with `ending`; none if nothing of `custom` is left.
+fn with_ending(custom: &str, ending: &str) -> Option<String> {
+    let stem = stem(custom, ending);
     let room = MAX_BYTES - ending.len();
     let cut = (0..=stem.len().min(room)).rfind(|at| stem.is_char_boundary(*at));
     let stem = stem[..cut.unwrap_or(0)].trim_end_matches([' ', '.']);
@@ -86,15 +95,17 @@ impl Download {
         self.kind.as_deref() == Some(KIND_VIDEO) && self.status != status::FINISHED
     }
 
+    /// The ending as far as it is known.
+    fn ending(&self) -> &str {
+        if self.is_title() {
+            ""
+        } else {
+            ending(&self.name)
+        }
+    }
+
     fn named(&self, custom: &str) -> Option<String> {
-        with_ending(
-            custom,
-            if self.is_title() {
-                ""
-            } else {
-                ending(&self.name)
-            },
-        )
+        with_ending(custom, self.ending())
     }
 
     /// What the file will be called, as far as that is known.
@@ -139,17 +150,20 @@ impl Engine {
         };
         if let Some(name) = d.renamed_to() {
             let dir = self.download_dir(&package, &d);
-            if is_taken(&dir.join(&name)).await || self.others_have(&d, &name, &dir).await? {
+            // A video's ending is not known: a folder with the title would not be in its way.
+            let there = !d.is_title() && is_taken(&dir.join(&name)).await;
+            if there || self.others_have(&d, &name, &dir).await? {
                 bail!(crate::msg!("server_rename_taken", name = name));
             }
         }
-        sqlx::query("UPDATE downloads SET custom_name = ? WHERE id = ?")
+        let renamed = sqlx::query("UPDATE downloads SET custom_name = ? WHERE id = ?")
             .bind(&d.custom_name)
             .bind(id)
             .execute(&self.db)
             .await?;
         self.events.list_changed(View::Queue);
-        Ok(true)
+        // Gone meanwhile: deleted, or the mirror of another link.
+        Ok(renamed.rows_affected() > 0)
     }
 
     /// The name to keep; none if it is the hoster's.
@@ -167,7 +181,7 @@ impl Engine {
         if keeps_name(&whole) {
             bail!(crate::msg!("server_rename_toArchive", name = whole));
         }
-        Ok((d.is_title() || whole != d.name).then_some(name))
+        Ok((d.is_title() || whole != d.name).then(|| stem(&name, d.ending()).to_string()))
     }
 
     /// Whether another file that still loads will have that name in `dir`.
@@ -242,6 +256,16 @@ mod tests {
         assert_eq!(named(Some("a.zip"), "README"), "README");
         assert_eq!(named(Some("a.7z"), "b.001"), "b.001");
         assert_eq!(named(Some("a.zip"), "b.mkv"), "a.zip.mkv");
+    }
+
+    /// Cut off behind a space or a dot, it has none before the ending.
+    #[test]
+    fn a_cut_name_ends_with_a_letter() {
+        let custom = format!("{} . {}", "a".repeat(234), "b".repeat(20));
+        assert_eq!(
+            named(Some(&custom), "x.mkv"),
+            format!("{}.mkv", "a".repeat(234))
+        );
     }
 
     /// It would be the folder itself, or a hidden file.

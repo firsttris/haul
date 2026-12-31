@@ -27,4 +27,9 @@ describe('the name of a file', () => {
     expect(archives.map((name) => renaming(file(name)).archive)).toEqual(archives.map(() => true));
     expect(['a.mkv', 'a.001', 'rar'].map((name) => renaming(file(name)).archive)).toEqual([false, false, false]);
   });
+
+  it('has the ending the server keeps (`the_ending_stays` in engine/rename.rs)', () => {
+    const endings = ['A8F3.MKV', 'x.torrent', 'x.TAR.GZ', 'a.b c', 'a.12345678901', '.tar.gz'].map((name) => renaming(file(name)).ending);
+    expect(endings).toEqual(['.MKV', '.torrent', '.TAR.GZ', '', '', '.gz']);
+  });
 });

@@ -53,6 +53,10 @@ mod proxy_tests;
 mod queue_tests;
 mod rename;
 #[cfg(test)]
+mod rename_kept_tests;
+#[cfg(test)]
+mod rename_race_tests;
+#[cfg(test)]
 mod rename_tests;
 #[cfg(test)]
 mod rename_video_tests;
