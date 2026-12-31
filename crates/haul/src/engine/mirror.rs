@@ -212,8 +212,9 @@ fn mirror_key(d: &Download) -> Option<String> {
     Some(format!("{subdir}\u{0}{name}\u{0}{size}"))
 }
 
-/// Only links that have not started yet and that the user gave no name: the ones in the link grabber and the new links of a
-/// started package that wait for this check. Existing downloads are never taken off the list.
+/// Only links that have not started yet and that the user gave no name: the ones in the link grabber
+/// and the new links of a started package that wait for this check. Existing downloads are never
+/// taken off the list.
 fn can_become_mirror(d: &Download, collector: bool) -> bool {
     d.bytes_done == 0
         && d.attempts == 0

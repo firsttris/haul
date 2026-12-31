@@ -124,10 +124,13 @@ So a package that is gone has not necessarily failed.
 | `POST /api/packages/7/pause`, `…/resume` | `resume` also tries failed files again |
 | `POST /api/packages/7/extract` | extract, or extract again |
 | `DELETE /api/packages/7` | off the list; finished files stay on disk |
-| `PATCH /api/downloads/12` | rename a file that is not finished: `{"name": "Holiday"}`, or `null` for the hoster's name |
 
-Send all but `PATCH` without a body and without a `Content-Type`. They answer without a body, even when the id does
-not exist (`PATCH`: `404`): use `GET` to see whether a package is there.
+Send them without a body and without a `Content-Type`. They answer without a body, even when the id does not
+exist: use `GET` to see whether a package is there.
+
+`PATCH /api/downloads/12` with `{"name": "Holiday"}` renames a file that is not finished, `{"name": null}` gives it
+the hoster's name again (after 0.2.8). The ending stays and is not part of `name`. The answer is `400` for a finished
+file, an archive or a name taken in the folder, and `404` for an unknown id.
 
 ## Errors
 

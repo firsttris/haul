@@ -199,7 +199,8 @@ async fn the_hosters_name_comes_back() {
 async fn a_name_cannot_leave_the_folder() {
     let s = Setup::new().await;
     let id = s.loading("a8f3.mkv").await;
-    for empty in ["", "  ", ".", "..", " .. ."] {
+    let cut = format!("{}a", ". ".repeat(200));
+    for empty in ["", "  ", ".", "..", " .. .", &cut] {
         let refused = s.rename(id, empty).await;
         assert_eq!(refused.unwrap_err(), "server_rename_empty", "{empty:?}");
     }

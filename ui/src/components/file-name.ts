@@ -13,6 +13,6 @@ export function renaming(d: Pick<Download, 'name' | 'newName' | 'kind'>): { stem
   const name = fileName(d);
   if (d.kind === 'video') return { stem: name, ending: '', archive: false };
   const ending = /.((?:\.tar)?\.[a-z\d]{1,10})$/i.exec(d.name)?.[1] ?? '';
-  const archive = /\.(?:rar|zip|7z|r\d\d|(?:rar|zip|7z)\.\d+)$/i.test(d.name);
+  const archive = /\.(?:rar|zip|7z|[rz]\d\d|(?:rar|zip|7z)\.\d+)$/i.test(d.name);
   return { stem: name.slice(0, name.length - ending.length), ending, archive };
 }

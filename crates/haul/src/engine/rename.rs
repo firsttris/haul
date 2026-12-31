@@ -51,23 +51,32 @@ fn ending(name: &str) -> &str {
     }
 }
 
-/// `custom` with `ending`, which the user may have typed too.
-fn with_ending(custom: &str, ending: &str) -> String {
+/// `custom` with `ending`, which the user may have typed too; none if nothing of `custom` is left.
+fn with_ending(custom: &str, ending: &str) -> Option<String> {
     let at = custom.len().saturating_sub(ending.len());
     let typed = at > 0 && custom.is_char_boundary(at) && custom[at..].eq_ignore_ascii_case(ending);
     let stem = if typed { &custom[..at] } else { custom };
     let room = MAX_BYTES - ending.len();
     let cut = (0..=stem.len().min(room)).rfind(|at| stem.is_char_boundary(*at));
     let stem = stem[..cut.unwrap_or(0)].trim_end_matches([' ', '.']);
-    format!("{stem}{ending}")
+    (!stem.is_empty()).then(|| format!("{stem}{ending}"))
+}
+
+/// Archives and their parts, also those of a ZIP that others split (`.z01`), which Haul does not
+/// extract by itself: 7-Zip looks for them by their names.
+fn keeps_name(name: &str) -> bool {
+    let part = name
+        .rsplit_once('.')
+        .and_then(|(_, e)| e.strip_prefix(['z', 'Z']));
+    is_archive(name) || part.is_some_and(|n| n.len() == 2 && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// What a file called `hosters` is called with the user's name. Archives and their parts keep theirs,
 /// and nothing becomes one: also if the hoster told the real name only after the user's.
 pub(super) fn named(custom: Option<&str>, hosters: &str) -> String {
-    let named = custom.map(|custom| with_ending(custom, ending(hosters)));
+    let named = custom.and_then(|custom| with_ending(custom, ending(hosters)));
     named
-        .filter(|named| !is_archive(hosters) && !is_archive(named))
+        .filter(|named| !keeps_name(hosters) && !keeps_name(named))
         .unwrap_or_else(|| hosters.to_string())
 }
 
@@ -77,7 +86,7 @@ impl Download {
         self.kind.as_deref() == Some(KIND_VIDEO) && self.status != status::FINISHED
     }
 
-    fn named(&self, custom: &str) -> String {
+    fn named(&self, custom: &str) -> Option<String> {
         with_ending(
             custom,
             if self.is_title() {
@@ -91,7 +100,9 @@ impl Download {
     /// What the file will be called, as far as that is known.
     pub fn target_name(&self) -> String {
         match &self.custom_name {
-            Some(custom) if self.is_title() => self.named(custom),
+            Some(custom) if self.is_title() => {
+                self.named(custom).unwrap_or_else(|| self.name.clone())
+            }
             custom => named(custom.as_deref(), &self.name),
         }
     }
@@ -104,24 +115,26 @@ impl Download {
 }
 
 impl Engine {
-    /// Gives the file another name, without its ending, or with none the hoster's again. `false` if there is no such
-    /// download.
+    /// Gives the file another name, without its ending, or with none the hoster's again. `false` if
+    /// there is no such download.
     pub async fn rename_download(&self, id: i64, name: Option<&str>) -> Result<bool> {
         let _change = self.names.change.lock().await;
+        // First this, then its state: the other way round it could finish in between.
+        let finishing = self.names.finishing.lock().unwrap().contains(&id);
         let Some(mut d) = db::get_download(&self.db, id).await? else {
             return Ok(false);
         };
         let Some(package) = db::get_package(&self.db, d.package_id).await? else {
             return Ok(false);
         };
-        if d.status == status::FINISHED || self.names.finishing.lock().unwrap().contains(&id) {
+        if d.status == status::FINISHED || finishing {
             bail!(crate::msg!("server_rename_finished", name = d.name));
         }
         if package.collector || d.status == status::CRAWLING {
             bail!(crate::msg!("server_rename_notStarted", name = d.name));
         }
         d.custom_name = match name {
-            Some(name) => self.checked_name(&d, name)?,
+            Some(name) => Self::checked_name(&d, name)?,
             None => None,
         };
         if let Some(name) = d.renamed_to() {
@@ -140,19 +153,18 @@ impl Engine {
     }
 
     /// The name to keep; none if it is the hoster's.
-    fn checked_name(&self, d: &Download, name: &str) -> Result<Option<String>> {
-        if name
-            .trim_matches(|c: char| c.is_whitespace() || c == '.')
-            .is_empty()
-        {
-            bail!(crate::msg!("server_rename_empty"));
-        }
-        if !d.is_title() && is_archive(&d.name) {
+    fn checked_name(d: &Download, typed: &str) -> Result<Option<String>> {
+        if !d.is_title() && keeps_name(&d.name) {
             bail!(crate::msg!("server_rename_archive", name = d.name));
         }
-        let name = sanitize_filename(name);
-        let whole = d.named(&name);
-        if is_archive(&whole) {
+        let name = sanitize_filename(typed);
+        // The cleaned name of `..` is `download`.
+        let blank = |c: char| c.is_whitespace() || c == '.';
+        let whole = d.named(&name).filter(|_| !typed.chars().all(blank));
+        let Some(whole) = whole else {
+            bail!(crate::msg!("server_rename_empty"));
+        };
+        if keeps_name(&whole) {
             bail!(crate::msg!("server_rename_toArchive", name = whole));
         }
         Ok((d.is_title() || whole != d.name).then_some(name))
@@ -216,12 +228,33 @@ mod tests {
 
     #[test]
     fn archives_keep_their_names_and_nothing_becomes_one() {
-        for hosters in ["a.part1.rar", "a.rar", "a.r00", "a.7z", "a.7z.001", "a.zip"] {
+        for hosters in [
+            "a.part1.rar",
+            "a.rar",
+            "a.r00",
+            "a.7z",
+            "a.7z.001",
+            "a.zip",
+            "a.z01",
+        ] {
             assert_eq!(named(Some("Holiday"), hosters), hosters);
         }
         assert_eq!(named(Some("a.zip"), "README"), "README");
         assert_eq!(named(Some("a.7z"), "b.001"), "b.001");
         assert_eq!(named(Some("a.zip"), "b.mkv"), "a.zip.mkv");
+    }
+
+    /// It would be the folder itself, or a hidden file.
+    #[test]
+    fn a_name_of_which_nothing_is_left_is_none() {
+        let dots = sanitize_filename(&format!("{}a", ". ".repeat(200)));
+        for (custom, hosters) in [
+            (dots.as_str(), "README"),
+            (&dots, "a.mkv"),
+            (". .", "a.mkv"),
+        ] {
+            assert_eq!(named(Some(custom), hosters), hosters, "{custom}");
+        }
     }
 
     #[test]

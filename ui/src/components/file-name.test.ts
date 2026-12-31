@@ -23,7 +23,7 @@ describe('the name of a file', () => {
   });
 
   it('stays for an archive and its parts', () => {
-    const archives = ['a.part1.rar', 'a.rar', 'a.r00', 'a.7z', 'a.7z.001', 'a.ZIP'];
+    const archives = ['a.part1.rar', 'a.rar', 'a.r00', 'a.7z', 'a.7z.001', 'a.ZIP', 'a.z01'];
     expect(archives.map((name) => renaming(file(name)).archive)).toEqual(archives.map(() => true));
     expect(['a.mkv', 'a.001', 'rar'].map((name) => renaming(file(name)).archive)).toEqual([false, false, false]);
   });
