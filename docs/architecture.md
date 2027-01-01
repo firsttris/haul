@@ -93,9 +93,9 @@ stateDiagram-v2
 1. **Added**: `POST /api/links`, the browser extension or Click'n'Load create a package. Links stay in
    the link grabber (`collected`) unless added with *start*; Click'n'Load links always stay there.
 2. **Online check**: plugins with `check` report name, size, checksum and whether the file is online.
-   With `checkMany`, up to 100 links go into one request, also for packages that start at once. A limited
-   hoster's other links wait (up to 30 minutes, three times in a row at most); the rest stays unknown.
-   Then [mirrors](#mirrors) are grouped.
+   Packages that start at once are checked too, while they load. With `checkMany`, up to 100 links go into
+   one request. A limited hoster's other links wait (up to 30 minutes, three times in a row at most); the
+   rest stays unknown. Then [mirrors](#mirrors) are grouped.
 3. **Queued**: the scheduler starts downloads in package order (as added or moved in the UI), up to
    *Parallel downloads*, skipping those whose `retry_at` is in the future. A `serial` hoster gets one at
    a time per proxy profile. Downloads waiting for a captcha or password give their slot away
