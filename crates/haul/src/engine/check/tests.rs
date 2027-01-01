@@ -1,4 +1,5 @@
 mod batches;
+mod started;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
