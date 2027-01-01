@@ -2,8 +2,10 @@ import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef } from 'react';
 import { post, type Settings } from '../../api';
 import { ProxySettings } from '../../components/ProxySettings';
+import { Select } from '../../components/Select';
 import * as m from '../../paraglide/messages';
 import { useSettingsForm } from './form';
+import { SaveBar, SettingCheck } from './SaveBar';
 
 /** Cloudflare solver: its address (saved with the settings form's values), and whether it answers. */
 function CloudflareSolver({
@@ -82,6 +84,42 @@ function CloudflareSolver({
   );
 }
 
+function IPChangeSettings() {
+  const form = useSettingsForm();
+  if (!form.s) return null;
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    form.save();
+  }
+  return (
+    <form className="card" onSubmit={submit} aria-labelledby="ipc-title">
+      <h2 id="ipc-title">{m.settings_ipChangeTitle()}</h2>
+      <div className="card-sub">{m.settings_restartOnIpChangeHelp()}</div>
+      <div className="checks">
+        <SettingCheck form={form} name="restartOnIpChange" label={m.settings_restartOnIpChange()} />
+      </div>
+      <div className="field" style={{ maxWidth: 320 }}>
+        <label id="ip-change-family-label" htmlFor="ip-change-family">
+          {m.settings_ipFamily()}
+        </label>
+        <Select
+          id="ip-change-family"
+          aria-labelledby="ip-change-family-label"
+          disabled={!form.s.restartOnIpChange}
+          value={form.s.ipChangeFamily}
+          onChange={(v) => form.set({ ipChangeFamily: v as Settings['ipChangeFamily'] })}
+          options={[
+            { value: 'ipv4', label: m.settings_ipFamilyIpv4() },
+            { value: 'ipv6', label: m.settings_ipFamilyIpv6() },
+            { value: 'both', label: m.settings_ipFamilyBoth() },
+          ]}
+        />
+      </div>
+      <SaveBar form={form} />
+    </form>
+  );
+}
+
 export function NetworkSection() {
   const proxy = useSettingsForm();
   const cf = useSettingsForm();
@@ -90,6 +128,7 @@ export function NetworkSection() {
     <>
       <ProxySettings s={proxy.s} onChange={proxy.set} onSave={proxy.save} saving={proxy.saving} />
       <CloudflareSolver s={cf.s} env={cf.s.cloudflareSolverEnv} onChange={(v) => cf.set({ cloudflareSolver: v })} onSave={cf.save} saving={cf.saving} />
+      <IPChangeSettings />
     </>
   );
 }

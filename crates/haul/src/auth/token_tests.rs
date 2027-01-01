@@ -96,6 +96,55 @@ async fn a_token_does_not_change_where_things_go() {
     app.engine.shutdown().await;
 }
 
+/// External IP probing is off by default and only a person may enable it or change its family.
+#[tokio::test]
+async fn a_token_does_not_change_ip_check_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let (r, app) = haul(dir.path(), None).await;
+
+    let got = call(&r, PERSON, "GET /settings", &Value::Null).await;
+    assert_eq!(got.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(got.into_body(), 16_384).await.unwrap();
+    let view: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(view["restartOnIpChange"], json!(false));
+    assert_eq!(view["ipChangeFamily"], json!("ipv4"));
+
+    let enable = json!({ "restartOnIpChange": true, "ipChangeFamily": "both" });
+    assert_eq!(
+        call(&r, PERSON, "PUT /settings", &enable).await.status(),
+        StatusCode::OK
+    );
+    let now = app.engine.settings();
+    assert!(now.restart_on_ip_change);
+    assert_eq!(now.ip_change_family, crate::db::IpCheckFamily::Both);
+
+    for refused in [
+        json!({ "restartOnIpChange": false }),
+        json!({ "ipChangeFamily": "ipv6" }),
+    ] {
+        assert_eq!(
+            call(&r, PROGRAM, "PUT /settings", &refused).await.status(),
+            StatusCode::FORBIDDEN,
+            "{refused}"
+        );
+    }
+
+    let allowed = json!({
+        "restartOnIpChange": true,
+        "ipChangeFamily": "both",
+        "maxParallel": 5,
+    });
+    assert_eq!(
+        call(&r, PROGRAM, "PUT /settings", &allowed).await.status(),
+        StatusCode::OK
+    );
+    let after = app.engine.settings();
+    assert!(after.restart_on_ip_change);
+    assert_eq!(after.ip_change_family, crate::db::IpCheckFamily::Both);
+    assert_eq!(after.max_parallel, 5);
+    app.engine.shutdown().await;
+}
+
 /// The files of every later download would go there, such as into the autostart folder.
 #[tokio::test]
 async fn a_token_does_not_move_the_download_folder() {

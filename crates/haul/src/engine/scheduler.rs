@@ -57,6 +57,45 @@ impl Engine {
             .lock()
             .unwrap()
             .insert(plugin.to_string(), (until, message.to_string()));
+        self.wake_ip_watch();
+    }
+
+    /// Resets hoster waits for IP change and restarts direct queued downloads.
+    pub(super) async fn clear_hoster_waits_for_ip_change(&self) -> Result<u64> {
+        let now = now_ms();
+        let plugins: Vec<String> = {
+            let mut map = self.hoster_waits.lock().unwrap();
+            let plugins = map
+                .iter()
+                .filter(|(_, (until, _))| *until > now)
+                .map(|(p, _)| p.clone())
+                .collect();
+            map.clear();
+            plugins
+        };
+        if plugins.is_empty() {
+            return Ok(0);
+        }
+        let changed = sqlx::query(
+            "UPDATE downloads
+             SET retry_at = NULL, error = NULL
+             WHERE status = ?
+               AND plugin_id IN (SELECT value FROM json_each(?))
+               AND retry_at IS NOT NULL
+               AND retry_at > ?
+               AND package_id IN (SELECT id FROM packages WHERE proxy_id IS NULL)",
+        )
+        .bind(status::QUEUED)
+        .bind(serde_json::to_string(&plugins)?)
+        .bind(now)
+        .execute(&self.db)
+        .await?
+        .rows_affected();
+        if changed > 0 {
+            self.events.changed(Topic::Downloads);
+        }
+        self.wake.notify_one();
+        Ok(changed)
     }
 
     /// Puts queued downloads of limited hosters on hold (retry_at and the message), so the
@@ -92,6 +131,7 @@ impl Engine {
             .rows_affected();
             if changed > 0 {
                 self.events.changed(Topic::Downloads);
+                self.wake_ip_watch();
             }
         }
         Ok(())
@@ -245,12 +285,20 @@ impl Engine {
     /// Removes the worker of `id` from the active ones, if it is still the run with `progress`
     /// (a stuck run given up by `stop_worker` must not remove the next one).
     fn forget_worker(&self, id: i64, progress: &Arc<Progress>) {
-        let mut active = self.active.lock().unwrap();
-        if active
-            .get(&id)
-            .is_some_and(|a| Arc::ptr_eq(&a.progress, progress))
-        {
-            active.remove(&id);
+        let removed = {
+            let mut active = self.active.lock().unwrap();
+            if active
+                .get(&id)
+                .is_some_and(|a| Arc::ptr_eq(&a.progress, progress))
+            {
+                active.remove(&id);
+                true
+            } else {
+                false
+            }
+        };
+        if removed && !self.hoster_waits.lock().unwrap().is_empty() {
+            self.wake_ip_watch();
         }
     }
 

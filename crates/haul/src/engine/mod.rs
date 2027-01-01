@@ -28,6 +28,9 @@ mod folder_tests;
 pub mod hash;
 #[cfg(test)]
 mod hoster_tests;
+mod ip_watch;
+#[cfg(test)]
+mod ip_watch_tests;
 mod keep;
 pub mod limit;
 mod limiter;
@@ -66,6 +69,8 @@ mod room;
 #[cfg(test)]
 mod room_tests;
 mod scheduler;
+#[cfg(test)]
+mod scheduler_tests;
 #[cfg(test)]
 mod script_captcha_tests;
 #[cfg(test)]
@@ -170,6 +175,7 @@ pub struct Engine {
     /// Bytes per second of the running downloads, from the last progress tick.
     speeds: Mutex<HashMap<i64, u64>>,
     wake: Arc<Notify>,
+    ip_watch_wake: Arc<Notify>,
     limiter: Limiter,
     pub newer: crate::release::Newer,
     /// Whether downloads run slowly now, and why.
@@ -266,6 +272,7 @@ impl Engine {
             active: Mutex::new(HashMap::new()),
             speeds: Mutex::new(HashMap::new()),
             wake: Arc::default(),
+            ip_watch_wake: Arc::default(),
             limiter: Limiter::new(0),
             newer: Default::default(),
             speed: Mutex::new(speed),
@@ -295,6 +302,10 @@ impl Engine {
 
     pub fn wake(&self) {
         self.wake.notify_one();
+    }
+
+    pub(crate) fn wake_ip_watch(&self) {
+        self.ip_watch_wake.notify_one();
     }
 
     pub fn active_count(&self) -> usize {
@@ -354,5 +365,9 @@ impl Engine {
             }
         }
         ticker.abort();
+    }
+
+    pub async fn watch_ip_changes(self: Arc<Self>) {
+        Arc::new(ip_watch::IpWatcher::new(self)).run().await;
     }
 }

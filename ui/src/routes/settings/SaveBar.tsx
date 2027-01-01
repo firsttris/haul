@@ -41,7 +41,8 @@ export function SettingCheck({
     | 'askArchivePassword'
     | 'verifyChecksums'
     | 'disableFreeDownloads'
-    | 'checkVersion';
+    | 'checkVersion'
+    | 'restartOnIpChange';
   label: string;
   help?: string;
 }) {

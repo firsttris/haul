@@ -24,8 +24,8 @@ Without a valid one the answer is `401`. A token may do what the web interface d
 what would outlast it:
 
 - changing the password, making or removing tokens, saving or restoring a backup;
-- changing where downloads, messages and captchas are sent: proxies, notifications, captcha solving service,
-  Cloudflare solver, and in the desktop mode the download folder.
+- changing where downloads, messages and captchas are sent: proxies, external IP change checks, notifications,
+  captcha solving service, Cloudflare solver, and in the desktop mode the download folder.
 
 ## Add links
 
