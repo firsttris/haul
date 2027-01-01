@@ -38,3 +38,56 @@ async fn waiting_files_get_their_size_from_a_hoster_without_batches() {
     let sizes: Vec<_> = waiting.iter().map(|d| (&d.name, d.size)).collect();
     panic!("still without a size: {sizes:?}");
 }
+
+/// Notes every call at the hoster, which serves guests one at a time; a check takes its time.
+const SERIAL: &str = r#"var __plugin = { default: { id: "single", version: 1, serial: true, matches: [/single\.test/],
+    async check(link, ctx) { await ctx.http.get("HOSTER/check"); await ctx.wait(1); return { online: true, size: 4 }; },
+    async resolve(link, ctx) { await ctx.http.get("HOSTER/resolve"); return { url: "HOSTER/file" }; },
+} };"#;
+
+/// At most one check is in line before a download, not as many as are checked at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn downloads_of_a_serial_hoster_do_not_queue_behind_the_checks() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let app = axum::Router::new().fallback(move |uri: axum::http::Uri| {
+        log.lock().unwrap().push(uri.path().to_string());
+        async { "file" }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let hoster = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::write(
+        plugin_dir.join("single.js"),
+        SERIAL.replace("HOSTER", &hoster),
+    )
+    .unwrap();
+    let plugins = PluginManager::new(vec![(plugin_dir, true)], None);
+    plugins.reload().await;
+    let e = engine_with(dir.path(), plugins).await;
+    let links: Vec<_> = (0..8).map(|n| format!("https://single.test/{n}")).collect();
+    let add = AddLinks {
+        links: links.join("\n"),
+        start: true,
+        ..Default::default()
+    };
+    e.add_links(add).await.unwrap();
+    let second_download = |calls: &[String]| {
+        let mut resolved = calls.iter().enumerate().filter(|(_, c)| *c == "/resolve");
+        resolved.nth(1).map(|(at, _)| at)
+    };
+    for _ in 0..300 {
+        let calls = seen.lock().unwrap().clone();
+        if let Some(at) = second_download(&calls) {
+            e.shutdown().await;
+            let checks = calls[..at].iter().filter(|c| *c == "/check").count();
+            assert!(checks <= 2, "{calls:?}");
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("no second download: {:?}", seen.lock().unwrap());
+}

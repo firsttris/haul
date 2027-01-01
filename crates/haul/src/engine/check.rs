@@ -220,12 +220,14 @@ impl Engine {
             .await
     }
 
-    /// One group per link, but all links of a plugin with `checkMany` in one.
+    /// One group per link, but all links of a plugin with `checkMany` in one. So are those of a
+    /// `serial` one: it takes one call at a time anyway, and downloads get their turn in between.
     fn grouped(&self, links: Vec<Download>) -> Vec<Vec<Download>> {
         let mut groups: Vec<Vec<Download>> = Vec::new();
         let mut of_plugin = HashMap::new();
         for d in links {
-            let plugin = self.plugins.find_for(&d.url).filter(|p| p.has_check_many);
+            let plugin = self.plugins.find_for(&d.url);
+            let plugin = plugin.filter(|p| p.has_check_many || p.serial);
             let known = plugin.map(|p| *of_plugin.entry(p.id.clone()).or_insert(groups.len()));
             match known.and_then(|n| groups.get_mut(n)) {
                 Some(group) => group.push(d),
@@ -235,8 +237,8 @@ impl Engine {
         groups
     }
 
-    /// Asks about the links of a group, [`CHECK_MANY`] at a time; returns those left for a
-    /// limited hoster.
+    /// Asks about the links of a group, [`CHECK_MANY`] at a time if the plugin can; returns those
+    /// left for a limited hoster.
     async fn check_group(
         &self,
         group: Vec<Download>,
@@ -245,7 +247,12 @@ impl Engine {
         news: &AtomicBool,
     ) -> Vec<Download> {
         let mut left = Vec::new();
-        for links in group.chunks(CHECK_MANY) {
+        let plugin = group.first().and_then(|d| self.plugins.find_for(&d.url));
+        let at_once = match plugin.is_some_and(|p| p.has_check_many) {
+            true => CHECK_MANY,
+            false => 1,
+        };
+        for links in group.chunks(at_once) {
             if limits.holds(&links[0]) {
                 left.extend_from_slice(links);
                 continue;
