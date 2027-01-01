@@ -195,11 +195,13 @@ impl Engine {
                 this.crawl_for_queue(pkg_id, rename).await;
             }
             // Links added to a started package are checked (with the package's links still
-            // without a size) so that mirrors can be grouped before the new ones load.
+            // without a size) so that mirrors can be grouped before the new ones load. Those of a
+            // new package load meanwhile; the time left needs the size of the ones that wait.
             let which = match (existing_started, started) {
                 (true, _) => Which::NewAndSizeless,
-                (false, true) => Which::NewInBatches,
-                (false, false) => Which::New { probe_direct },
+                (false, _) => Which::New {
+                    probe_direct: probe_direct && !started,
+                },
             };
             if let Err(e) = this.check_downloads(pkg_id, which).await {
                 tracing::warn!("online check: {e:#}");
