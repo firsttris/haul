@@ -357,15 +357,14 @@ impl Engine {
         &self,
         package: &db::Package,
         hoster: &str,
-        message: &str,
+        error: &str,
     ) {
         self.script_event(Payload::hoster_limit(
-            Event::HosterLimit,
             package,
             &self.package_dir(package),
             &self.done_dir(),
             hoster,
-            message,
+            error,
         ));
     }
 }

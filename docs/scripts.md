@@ -55,8 +55,8 @@ are ignored.
 | `extract.started` | The extraction of a package starts, once per package also if its archives are extracted while the rest still loads |
 | `extract.failed` | Extracting a package failed |
 | `package.finished` | All files of a package are done, **after** the extraction if it runs. For most uses this is the one |
+| `hoster.limit` | Nothing of a limited hoster can load any more, once per limit. It does not come at the first limit while another file of that hoster still loads |
 | `queue.finished` | Nothing is loading, waiting or paused, and no extraction runs. The one for "shut the machine down" or "scan the library once" |
-| `hoster.limit` | A hoster limit was reached (e.g., daily download limit on a free account) |
 
 **`package.finished`**
 
@@ -104,9 +104,9 @@ The event arrives as **JSON on stdin**:
 - `package`: every event except `queue.*` and a login's `captcha.waiting`.
 - `file`: `download.*`, and `captcha.waiting` with a `package`. `hoster` is the plugin's id (`null` for
   a plain link). For `download.failed`, `path` is where the file would have gone.
+- `hoster` (`hoster.limit` only): the plugin's id.
 - `error` (`download.failed`, `extract.failed`, `hoster.limit`): message key and details, as in Haul's log
-  (`server_download_afterAttempts {attempts: 5}`), or `"Hoster limit reached: <hoster> (<reason>)"` for
-  `hoster.limit`.
+  (`server_download_afterAttempts {attempts: 5}`), or the hoster's message for `hoster.limit`.
 - `captcha` (`captcha.waiting` only): `{ "kind": "turnstile", "host": "rapidgator.net", "hoster":
   "rapidgator", "expires": "2026-12-19T18:30:31Z" }`. `kind` is `recaptcha`, `hcaptcha`, `turnstile`,
   `image` or `grid`; `expires` is when Haul stops waiting.
@@ -122,7 +122,8 @@ For shell scripts that do not want to parse JSON, the same arrives as environmen
 | `HAUL_VERSION`, `HAUL_EVENT`, `HAUL_TIME` | version, event and time as in the JSON |
 | `HAUL_PACKAGE_ID`, `HAUL_PACKAGE_NAME`, `HAUL_PACKAGE_FOLDER` | the package (not for `queue.*` and a login's captcha) |
 | `HAUL_PATH` | the file for `download.*` and `captcha.waiting`, else the package folder (not where there is no package) |
-| `HAUL_FILE_ID`, `HAUL_FILE_NAME`, `HAUL_FILE_SIZE`, `HAUL_HOSTER`, `HAUL_URL` | the file (`download.*` and `captcha.waiting`; for a captcha, `HAUL_HOSTER` is always there and is the plugin that asks) |
+| `HAUL_FILE_ID`, `HAUL_FILE_NAME`, `HAUL_FILE_SIZE`, `HAUL_URL` | the file (`download.*` and `captcha.waiting`) |
+| `HAUL_HOSTER` | the plugin's id (`download.*`, `captcha.waiting`, `hoster.limit`; empty for a plain link) |
 | `HAUL_CAPTCHA_KIND`, `HAUL_CAPTCHA_HOST`, `HAUL_CAPTCHA_EXPIRES` | the captcha (`captcha.waiting` only) |
 | `HAUL_ERROR` | the reason (`download.failed`, `extract.failed`, `hoster.limit`) |
 

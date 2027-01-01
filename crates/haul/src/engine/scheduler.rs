@@ -48,15 +48,22 @@ impl Engine {
 
     /// Every download from `plugin` waits until `until` (ms), with the hoster's message.
     pub(crate) fn set_hoster_wait(&self, plugin: &str, until: i64, message: &str) {
+        let now = now_ms();
         tracing::info!(
             plugin,
-            wait_s = (until - now_ms()) / 1000,
+            wait_s = (until - now) / 1000,
             "hoster limit: all its downloads wait"
         );
-        self.hoster_waits
-            .lock()
-            .unwrap()
-            .insert(plugin.to_string(), (until, message.to_string()));
+        let mut map = self.hoster_waits.lock().unwrap();
+        let told = map.get(plugin).is_some_and(|w| w.until > now && w.told);
+        map.insert(
+            plugin.to_string(),
+            super::limit::HosterWait {
+                until,
+                message: message.to_string(),
+                told,
+            },
+        );
     }
 
     /// Puts queued downloads of limited hosters on hold (retry_at and the message), so the
@@ -66,9 +73,9 @@ impl Engine {
         let now = now_ms();
         let waits: Vec<(String, i64, String)> = {
             let mut map = self.hoster_waits.lock().unwrap();
-            map.retain(|_, (until, _)| *until > now);
+            map.retain(|_, w| w.until > now);
             map.iter()
-                .map(|(p, (u, m))| (p.clone(), *u, m.clone()))
+                .map(|(p, w)| (p.clone(), w.until, w.message.clone()))
                 .collect()
         };
         let limited: Vec<&str> = waits.iter().map(|(p, _, _)| p.as_str()).collect();
@@ -168,8 +175,8 @@ impl Engine {
         let waits = self.hoster_waits.lock().unwrap();
         waits
             .get(plugin)
-            .filter(|(until, _)| *until > now_ms())
-            .cloned()
+            .filter(|w| w.until > now_ms())
+            .map(|w| (w.until, w.message.clone()))
     }
 
     /// Whether another download without a plugin loads from the server of `d` (its link's host).
@@ -226,6 +233,7 @@ impl Engine {
             this.forget_worker(id, &p);
             let _ = tx.send(true);
             this.download_changed(id).await;
+            this.check_hoster_limits().await;
             this.wake.notify_one();
             this.check_queue_end().await;
         });

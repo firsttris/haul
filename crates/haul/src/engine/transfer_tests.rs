@@ -1,6 +1,6 @@
 //! Connections a server refuses, and checksums.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use axum::body::Body;
 use axum::http::{header, HeaderMap, StatusCode};
