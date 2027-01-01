@@ -91,3 +91,33 @@ async fn downloads_of_a_serial_hoster_do_not_queue_behind_the_checks() {
     }
     panic!("no second download: {:?}", seen.lock().unwrap());
 }
+
+/// Without `checkMany` the links of a serial hoster are asked about one by one.
+#[tokio::test(flavor = "multi_thread")]
+async fn files_of_a_serial_hoster_get_their_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    let code = ONE_BY_ONE.replace("version: 1,", "version: 1, serial: true,");
+    std::fs::write(plugin_dir.join("single.js"), code).unwrap();
+    let plugins = PluginManager::new(vec![(plugin_dir, true)], None);
+    plugins.reload().await;
+    let e = engine_with(dir.path(), plugins).await;
+    let links: Vec<_> = (0..8).map(|n| format!("https://single.test/{n}")).collect();
+    let add = AddLinks {
+        links: links.join("\n"),
+        ..Default::default()
+    };
+    let pkg = e.add_links(add).await.unwrap();
+    let mut sizes = Vec::new();
+    for _ in 0..100 {
+        let all = db::package_downloads(&e.db, pkg).await.unwrap();
+        sizes = all.iter().map(|d| d.size).collect();
+        if sizes == [Some(5); 8] {
+            e.shutdown().await;
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("without a size: {sizes:?}");
+}
