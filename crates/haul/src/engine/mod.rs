@@ -29,6 +29,7 @@ pub mod hash;
 #[cfg(test)]
 mod hoster_tests;
 mod keep;
+mod limit;
 mod limiter;
 mod links;
 mod live;
@@ -69,6 +70,8 @@ mod scheduler;
 mod script_captcha_tests;
 #[cfg(test)]
 mod script_extract_tests;
+#[cfg(test)]
+mod script_limit_tests;
 #[cfg(test)]
 mod script_order_tests;
 #[cfg(test)]
@@ -213,7 +216,7 @@ pub struct Engine {
     pub(crate) folder_errors: Mutex<HashMap<String, String>>,
     /// Hosters whose limit holds for all their downloads (`HosterLimitError`, JD:
     /// ERROR_IP_BLOCKED): until when, and the hoster's message.
-    hoster_waits: Mutex<HashMap<String, (i64, String)>>,
+    hoster_waits: Mutex<HashMap<String, limit::HosterWait>>,
     /// Multihoster accounts that cannot take a hoster's links for now: (account, domain) →
     /// until, and the service's message.
     multihoster_skips: Mutex<HashMap<(i64, String), (i64, String)>>,

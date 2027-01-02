@@ -14,6 +14,7 @@ const EVENT_TEXT: Record<ScriptEvent, () => string> = {
   'extract.failed': m.scripts_eventExtractFailed,
   'package.finished': m.scripts_eventPackageFinished,
   'queue.finished': m.scripts_eventQueueFinished,
+  'hoster.limit': m.scripts_eventHosterLimit,
 };
 
 const outcomeText = (r: ScriptRun) =>

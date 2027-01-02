@@ -906,6 +906,7 @@
   "scripts_eventCaptchaWaiting": "Captcha waiting",
   "scripts_eventExtractStarted": "Extraction started",
   "scripts_eventQueueFinished": "Queue finished",
+  "scripts_eventHosterLimit": "Hoster limit reached",
   "server_desktop_folderRelative": "The folder needs a full path, e.g. /home/name/Downloads/Haul.",
   "server_desktop_folderTooWide": "Not the root or the home folder itself: pick a folder inside it.",
   "server_desktop_folderOwn": "That is one of Haul's own folders (data or running downloads).",

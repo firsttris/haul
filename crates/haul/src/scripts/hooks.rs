@@ -351,4 +351,20 @@ impl Engine {
             self.script_event(Payload::queue(Event::QueueFinished, &self.done_dir()));
         }
     }
+
+    /// `hoster.limit` event.
+    pub(crate) fn hoster_limit_script_event(
+        &self,
+        package: &db::Package,
+        hoster: &str,
+        error: &str,
+    ) {
+        self.script_event(Payload::hoster_limit(
+            package,
+            &self.package_dir(package),
+            &self.done_dir(),
+            hoster,
+            error,
+        ));
+    }
 }

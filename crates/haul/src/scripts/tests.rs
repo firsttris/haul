@@ -229,6 +229,16 @@ fn a_sample_is_flagged_and_has_what_its_event_has() {
         package["package"]["folder"],
         "/downloads/done/Sample package"
     );
+    let sample = Payload::sample(Event::HosterLimit, done);
+    assert!(sample.message.is_none());
+    let limit: serde_json::Value = serde_json::from_str(&sample.json()).unwrap();
+    assert_eq!(limit["event"], "hoster.limit");
+    assert_eq!(limit["hoster"], "example");
+    assert!(limit["error"].is_string());
+    assert!(limit.get("file").is_none() && limit.get("message").is_none());
+    assert!(sample
+        .env()
+        .contains(&("HAUL_HOSTER", "example".to_string())));
 }
 
 /// The settings page: choose, test, and never reach outside the folder.
@@ -312,7 +322,7 @@ async fn the_api_enables_and_tests_only_scripts_that_exist() {
     assert_eq!(names, ["mine.sh", "plain.sh"]);
     assert_eq!(list["scripts"][0]["enabled"], false);
     assert_eq!(list["scripts"][1]["executable"], false);
-    assert_eq!(list["events"].as_array().unwrap().len(), 10);
+    assert_eq!(list["events"].as_array().unwrap().len(), 11);
 
     let choose = |name: &str, body: &str| call(Method::PUT, &format!("/api/scripts/{name}"), body);
     let on = r#"{"enabled": true, "events": ["package.finished", "extract.failed"]}"#;

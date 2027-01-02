@@ -60,7 +60,10 @@ pub struct Payload {
     pub file: Option<FileInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub captcha: Option<CaptchaInfo>,
-    /// Why it failed, for the two failure events.
+    /// The id of the hoster plugin, for `hoster.limit`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hoster: Option<String>,
+    /// Why it failed, for the failure events and `hoster.limit`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     /// The same as a message, which can be shown in a language (`notify`).
@@ -89,6 +92,7 @@ impl Payload {
             package,
             file: None,
             captcha: None,
+            hoster: None,
             error: None,
             message: None,
             test: false,
@@ -112,6 +116,24 @@ impl Payload {
         let mut p = Self::new(event, Some(info), done.to_path_buf());
         p.error = error.map(crate::i18n::plain);
         p.message = error.map(str::to_string);
+        p
+    }
+
+    pub fn hoster_limit(
+        package: &db::Package,
+        folder: &Path,
+        done: &Path,
+        hoster: &str,
+        error: &str,
+    ) -> Self {
+        let info = PackageInfo {
+            id: package.id,
+            name: package.name.clone(),
+            folder: folder.display().to_string(),
+        };
+        let mut p = Self::new(Event::HosterLimit, Some(info), done.to_path_buf());
+        p.hoster = Some(hoster.to_string());
+        p.error = Some(crate::i18n::plain(error));
         p
     }
 
@@ -200,6 +222,10 @@ impl Payload {
         if matches!(event, Event::DownloadFailed | Event::ExtractFailed) {
             p.error = Some("Sample error".into());
         }
+        if event == Event::HosterLimit {
+            p.hoster = Some("example".into());
+            p.error = Some("Sample hoster limit error".into());
+        }
         p
     }
 
@@ -237,6 +263,9 @@ impl Payload {
             env.push(("HAUL_CAPTCHA_KIND", c.kind.clone()));
             env.push(("HAUL_CAPTCHA_HOST", c.host.clone()));
             env.push(("HAUL_CAPTCHA_EXPIRES", c.expires.clone()));
+        }
+        if let Some(h) = &self.hoster {
+            env.push(("HAUL_HOSTER", h.clone()));
         }
         if let Some(e) = &self.error {
             env.push(("HAUL_ERROR", e.clone()));

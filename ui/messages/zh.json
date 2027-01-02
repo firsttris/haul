@@ -874,6 +874,7 @@
   "scripts_eventCaptchaWaiting": "验证码等待处理",
   "scripts_eventExtractStarted": "开始解压",
   "scripts_eventQueueFinished": "队列完成",
+  "scripts_eventHosterLimit": "达到文件托管服务限制",
   "server_desktop_folderRelative": "文件夹需要完整路径，例如 /home/name/Downloads/Haul。",
   "server_desktop_folderTooWide": "不能是根目录或主文件夹本身：请选择其中的一个文件夹。",
   "server_desktop_folderOwn": "这是 Haul 自己的文件夹（数据或进行中的下载）。",
