@@ -55,7 +55,7 @@ are ignored.
 | `extract.started` | The extraction of a package starts, once per package also if its archives are extracted while the rest still loads |
 | `extract.failed` | Extracting a package failed |
 | `package.finished` | All files of a package are done, **after** the extraction if it runs. For most uses this is the one |
-| `hoster.limit` | Nothing of a limited hoster can load any more, once per limit. It does not come at the first limit while another file of that hoster still loads |
+| `hoster.limit` | Nothing of a limited hoster can load any more, once per limit. It does not come at the first limit while another file of that hoster still loads. A script can reconnect here; with *Restart hoster-limited downloads after IP change* (Settings → Network) the downloads then go on by themselves |
 | `queue.finished` | Nothing is loading, waiting or paused, and no extraction runs. The one for "shut the machine down" or "scan the library once" |
 
 **`package.finished`**

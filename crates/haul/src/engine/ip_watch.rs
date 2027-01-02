@@ -119,6 +119,15 @@ where
     Err(anyhow!("all IP endpoints failed"))
 }
 
+/// Opens a new connection for every probe: one that stays open keeps the old route, and with it the
+/// old address.
+fn client() -> Client {
+    release::own_client_builder()
+        .pool_max_idle_per_host(0)
+        .build()
+        .expect("HTTP client")
+}
+
 pub(crate) struct IpWatcher {
     engine: Arc<Engine>,
     client: Client,
@@ -132,7 +141,7 @@ impl IpWatcher {
     pub(crate) fn new(engine: Arc<Engine>) -> Self {
         Self {
             engine,
-            client: release::own_client(),
+            client: client(),
             ipv4_endpoints: IPV4_ENDPOINTS.iter().map(|s| (*s).to_string()).collect(),
             ipv6_endpoints: IPV6_ENDPOINTS.iter().map(|s| (*s).to_string()).collect(),
             poll_interval: POLL_INTERVAL,
@@ -149,7 +158,7 @@ impl IpWatcher {
     ) -> Self {
         Self {
             engine,
-            client: release::own_client(),
+            client: client(),
             ipv4_endpoints,
             ipv6_endpoints,
             poll_interval,

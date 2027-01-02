@@ -322,3 +322,35 @@ async fn watcher_respects_active_transfer_guard_and_both_families() {
 
     e.shutdown().await;
 }
+
+/// A connection that stays open keeps the old route, and with it the old address.
+#[tokio::test]
+async fn every_probe_opens_a_new_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path()).await;
+    let peers = Arc::new(Mutex::new(std::collections::HashSet::new()));
+    let seen = peers.clone();
+    let app = Router::new().route(
+        "/",
+        get(
+            move |axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<
+                std::net::SocketAddr,
+            >| async move {
+                seen.lock().unwrap().insert(peer);
+                "203.0.113.1"
+            },
+        ),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let watcher = IpWatcher::with_config(e.clone(), vec![url], vec![], Duration::from_secs(60));
+    for _ in 0..3 {
+        assert!(watcher.probe_once(IpCheckFamily::Ipv4).await);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(peers.lock().unwrap().len(), 3);
+    e.shutdown().await;
+}
