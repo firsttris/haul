@@ -146,7 +146,7 @@ crates/haul-cnl      Click'n'Load forwarder for the desktop
 packages/plugin-sdk  types, helpers, XFileSharing base, test context for plugins
 plugins/*            hoster plugins, one folder each, with tests
 ui                   web UI
-extension            browser extension for Chrome and Firefox (bun run build:extension)
+extension            browser extension for Chrome, Edge and Firefox (bun run build:extension)
 docker               Dockerfile, Compose file and Podman Quadlet units
 packaging/appimage   desktop file, AppStream metadata, icon and AppRun of the AppImage
 docs                 this documentation

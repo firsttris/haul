@@ -48,7 +48,7 @@ has a server, a NAS or a Raspberry Pi running anyway, or just a Linux PC, with o
 - **Plugins you can fix**: small TypeScript files, your own loaded from `/config/plugins` with one click
 - **…or let an agent fix them**: name a hoster, and the agent writes the plugin and its tests, tries it on the real
   hoster and repairs it when the hoster changes its pages, see [Writing plugins](#writing-plugins)
-- **Fair to the hosters**: Haul waits the countdowns and keeps to the limits of free downloads
+- **Fair to the hosters**: Haul waits the countdowns and, as it is set up by default, keeps to the limits of free downloads
 
 ## Features
 
@@ -220,8 +220,8 @@ what it may do: [Plugins with Claude Code](https://firsttris.github.io/haul/plug
 3. Test with `bun run test` and on the real hoster with `haul probe`, then open a pull request.
 
 **Rules:** only `@haul/plugin-sdk` may be imported · throw the SDK's errors so the queue does the right thing ·
-every message in German and English · no accounts, cookies or private links in the repository · captchas are
-solved by people, not by plugins.
+every message in German and English · no accounts, cookies or private links in the repository · captchas go
+through `ctx.captcha.solve` or the SDK's XFileSharing base, never around them.
 
 ## FAQ
 
@@ -262,7 +262,7 @@ takes the links of Click'n'Load buttons and adds *Send to Haul* to the right-cli
 <summary><b>Is it legal?</b></summary>
 
 Haul is a download manager, like the one in your browser: it fetches files you could also open in the browser, waits
-the countdowns and keeps to the limits the hosters set. What you download with it, and how, is up to you:
+the countdowns and, by default, keeps to the limits the hosters set. What you download with it, and how, is up to you:
 
 - **Only download what you are allowed to.** Copyright law applies to Haul as it applies to your browser; in many
   countries, Germany among them, downloading a copy that was obviously uploaded or made unlawfully is itself unlawful.

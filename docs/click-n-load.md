@@ -19,8 +19,8 @@ else has to run on your computer. It also adds *Send to Haul* to the right-click
 `127.0.0.1:9666` and sends the links to Haul. It works with every browser and with tools that talk to port
 9666 directly, and helps to see what a site really sends.
 
-1. In Haul, open **Settings → Integration → Click'n'Load from the desktop** and create an API token. There
-   is only one: a new token replaces it, so use the same one in every browser and in `haul-cnl`.
+1. In Haul, open **Settings → Integration → Click'n'Load from the desktop** and create an API token, or
+   use the one your [browser extension](browser-extension.md#set-up) already has: a new one replaces it.
 2. Install and start it:
 
    ```bash

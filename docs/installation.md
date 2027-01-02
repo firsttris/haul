@@ -333,7 +333,7 @@ Everything else is under **Settings** in the web UI.
 | Retries | 5 | 0–50 |
 | Remove finished packages from the list after (days) | 0, never | counted from the last download or extraction, checked hourly; only complete packages with no extraction waiting, running or failed. Files and statistics stay |
 | Verify the checksum after the download | on | |
-| Restart hoster-limited downloads after IP change | off | while a hoster limit is active, Haul asks an external service (ipify, icanhazip or checkip.amazonaws.com) for your address every minute; not for packages with a proxy |
+| Restart hoster-limited downloads after IP change | off | while a hoster limit is active, Haul asks an external service (ipify, icanhazip or checkip.amazonaws.com) for your address every minute; not for packages with a proxy. Some hosters forbid getting around their limits with a new address: check their terms |
 
 The other sections of **Settings** hold [extraction and its passwords](extraction.md#settings),
 [video quality and SponsorBlock](videos.md#settings), the [captcha userscript](captchas.md), the

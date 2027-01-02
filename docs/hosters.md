@@ -178,7 +178,9 @@ While it prepares a video, Haul waits up to 3 minutes, else tries again later.
   works; the download failed with FlareSolverr (tested 2026-12-24), Byparr is not tested. Haul then
   says so: download the file in your browser.
 - **MultiUp**: one file at several hosters. Haul adds every mirror that is not known dead and that it
-  supports; after the online check they become [one download](#the-same-file-at-several-hosters).
+  supports. In the link grabber, those with the same name and size become
+  [one download](#the-same-file-at-several-hosters) after the online check. If the hosters report different
+  sizes, the file shows more than once: keep one.
 - **MdiaLoad**: dead links look like live ones, so Haul asks the site's link checker.
 - **MEGA**: decrypted while it is saved, also after a resume. If the link has no key, Haul asks for it
   like a password. A used-up free quota makes all MEGA downloads wait as long as MEGA says.
@@ -241,7 +243,8 @@ download**
 Paste the links of all hosters together, or add them later with **Add links …** in the package's menu. After the
 online check, links in a package with the same name and size at different hosters become one download, the others
 its mirrors. Haul tries premium accounts and multihosters for all of them first, then the free downloads in order.
-When one is limited or fails, the next takes over.
+When one is limited or fails, the next takes over. Hosters that show only a rounded size may not match; then the
+links stay separate.
 
 ## Waits and limits
 

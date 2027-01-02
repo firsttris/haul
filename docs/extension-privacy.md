@@ -14,7 +14,7 @@ and Firefox, published by Tristan Teufel.
 
 The extension collects **no data**. There is no tracking, no analytics and no server operated by
 the developer. It sends your links, settings and captcha answers to one server only: the Haul server
-whose address you enter, which you run yourself. When you solve a captcha, the page also loads the captcha
+whose address you enter, which you run yourself. When Haul's *Solve* opens a captcha, the page also loads the captcha
 provider's own script, see [below](#what-the-extension-sends-and-to-whom).
 
 ## What the extension stores
@@ -54,7 +54,7 @@ you visit beyond the above, and uses no cookies.
 
 | Permission | Why |
 |---|---|
-| **Access to all websites** (content scripts on `http://*/*` and `https://*/*`) | Click'n'Load buttons can be on any website and a captcha is on any hoster's page; the extension cannot know these addresses in advance. On these pages it compares the address of each request with `127.0.0.1:9666` (also `localhost`), looks for the captcha task Haul put in the page's address, and reads the links in your selection when you choose *Send links in selection to Haul*. All of this happens in your browser. On your own Haul server's pages it leaves a mark with its version, so Haul can tell that it is installed. With Click'n'Load off, requests go out unchanged and nothing is passed on; with captchas off, no captcha is shown or answered. |
+| **Access to all websites** (content scripts on `http://*/*` and `https://*/*`) | Click'n'Load buttons can be on any website and a captcha is on any hoster's page; the extension cannot know these addresses in advance. On these pages it compares the address of each request with `127.0.0.1:9666` (also `localhost` and `[::1]`), looks for the captcha task Haul put in the page's address, and reads the links in your selection when you choose *Send links in selection to Haul*. All of this happens in your browser. While Click'n'Load is on and set up, every page can see that Click'n'Load is available, as with JDownloader. With captchas on, it leaves a mark with its version on your own Haul server's pages, so Haul can tell that it is installed. With Click'n'Load off, requests go out unchanged and nothing is passed on; with captchas off, no captcha is shown or answered. |
 | **Access to your Haul server's address** (optional host permission) | To send the links to it; asked when you save or test the address. Firefox then also asks for access to all websites, if it is missing and Click'n'Load or captchas are on |
 | **Context menus** (`contextMenus`) | For *Send to Haul* on links, selections and pages |
 | **Storage** (`storage`) | To save the address, the token and your settings |

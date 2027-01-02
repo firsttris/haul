@@ -55,7 +55,7 @@ the package folder and extracts finished packages. The UI follows every step liv
 | Desktop mode | `desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage) |
 | Web UI | `ui/` | Vite, React (rendered by TanStack Redact), TanStack Router, Query and Table, embedded with rust-embed |
 | Plugin SDK | `packages/plugin-sdk` | types, helpers, XFileSharing base, test context |
-| Browser extension | `extension/` | Chrome and Firefox: Click'n'Load, *Send to Haul*, captchas on the hoster's page |
+| Browser extension | `extension/` | Chrome, Edge and Firefox: Click'n'Load, *Send to Haul*, captchas on the hoster's page |
 
 Paths without a prefix are in `crates/haul/src/`.
 
