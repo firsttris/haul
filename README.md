@@ -74,6 +74,9 @@ hoster sent ([Debugging a hoster](https://firsttris.github.io/haul/plugins.html#
 in English, German and Simplified Chinese, including every message from the server; plugin messages without a
 Chinese text appear in English. The browser extension speaks all three.
 
+**Works with [namarr](https://github.com/firsttris/namarr):** the sibling project names what Haul downloads for Plex,
+Jellyfin, Emby and Kodi.
+
 **Works with [Quasarr](https://github.com/rix1337/Quasarr):** officially supported as a download manager from Quasarr 9 on, so
 Radarr, Sonarr, Lidarr and Magazarr can send their downloads to Haul (0.1.24 or newer) through Quasarr.
 
