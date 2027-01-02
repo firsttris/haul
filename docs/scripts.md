@@ -55,7 +55,7 @@ are ignored.
 | `extract.started` | The extraction of a package starts, once per package also if its archives are extracted while the rest still loads |
 | `extract.failed` | Extracting a package failed |
 | `package.finished` | All files of a package are done, **after** the extraction if it runs. For most uses this is the one |
-| `hoster.limit` | Nothing of a limited hoster can load any more, once per limit. It does not come at the first limit while another file of that hoster still loads. A script can reconnect here; with *Restart hoster-limited downloads after IP change* (Settings → Network) the downloads then go on by themselves |
+| `hoster.limit` | Nothing of a limited hoster can load any more, once per limit. It does not come at the first limit while another file of that hoster still loads. |
 | `queue.finished` | Nothing is loading, waiting or paused, and no extraction runs. The one for "shut the machine down" or "scan the library once" |
 
 **`package.finished`**
@@ -152,21 +152,21 @@ exit code, time limit, could not be started), duration and output. A failed run 
 **Test** runs the script once with a made-up event (the first it listens to, else `package.finished`),
 also while it is off. Its JSON has `"test": true`; the package *Sample package* does not exist on disk.
 
-## Example: move into a media library
+## Example: sort by name
 
-`/config/scripts/to-library.sh`, for `package.finished`: series (`S01E02` in the name) and films go to
-separate folders. Mount the library into the container (`- /mnt/media:/media`).
+`/config/scripts/sort.sh`, for `package.finished`: packages with `photos` in the name go to one folder, all
+others to another. Mount the target into the container (`- /mnt/archive:/archive`).
 
 ```sh
 #!/bin/sh
-# Moves a finished package into the media library.
+# Moves a finished package into the archive.
 set -eu
 
 [ -d "$HAUL_PACKAGE_FOLDER" ] || exit 0
 
 case "$HAUL_PACKAGE_NAME" in
-  *[Ss][0-9][0-9]*[Ee][0-9][0-9]*) target=/media/series ;;
-  *)                                target=/media/movies ;;
+  *[Pp]hotos*) target=/archive/photos ;;
+  *)           target=/archive/other ;;
 esac
 
 mkdir -p "$target"
@@ -216,7 +216,8 @@ Turnstile need the [extension or userscript](captchas.md#in-your-browser) in tha
 
 ## Example: Python
 
-`/config/scripts/log.py` with `#!/usr/bin/env python3` (the host or your own image):
+`/config/scripts/log.py` with `#!/usr/bin/env python3` (the host or your own image), for events with a
+package, such as `package.finished`:
 
 ```python
 #!/usr/bin/env python3

@@ -5,12 +5,12 @@ description: >-
 
 # Click'n'Load
 
-Click'n'Load buttons on link sites send their links to `127.0.0.1:9666` **on the computer with the browser**.
+Click'n'Load buttons on websites send their links to `127.0.0.1:9666` **on the computer with the browser**.
 Haul runs on a server, so something on your desktop has to pass them on.
 
 ## Browser extension (recommended)
 
-The [Haul browser extension](browser-extension.md) for Chrome and Firefox sends the links to Haul. Nothing
+The [Haul browser extension](browser-extension.md) for Chrome, Edge and Firefox sends the links to Haul. Nothing
 else has to run on your computer. It also adds *Send to Haul* to the right-click menu.
 
 ## haul-cnl (for developers)
@@ -19,7 +19,8 @@ else has to run on your computer. It also adds *Send to Haul* to the right-click
 `127.0.0.1:9666` and sends the links to Haul. It works with every browser and with tools that talk to port
 9666 directly, and helps to see what a site really sends.
 
-1. In Haul, open **Settings → Integration → Click'n'Load from the desktop** and create an API token.
+1. In Haul, open **Settings → Integration → Click'n'Load from the desktop** and create an API token, or
+   use the one your [browser extension](browser-extension.md#set-up) already has: a new one replaces it.
 2. Install and start it:
 
    ```bash

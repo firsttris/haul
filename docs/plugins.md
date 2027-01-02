@@ -40,7 +40,7 @@ export default definePlugin({
 | Field | |
 |---|---|
 | `id`, `name`, `version` | `id` must be unique; see [Building and installing](#building-and-installing) |
-| `matches` | URL patterns; the first plugin that matches handles the link |
+| `matches` | URL patterns; the first plugin that matches handles the link. Haul runs these and `folders` with Rust's regex engine: no lookahead, lookbehind or backreferences (the plugin would not load, though its tests pass), and only the flags `i`, `s` and `m` |
 | `folders` | which `matches` links `crawl` expands. Without it every link goes through `crawl`, one by one, before it can start |
 | `domains` | the hoster's domains, for the plugin list |
 | `accountRequired` | without an account, links are not even tried |

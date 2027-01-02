@@ -16,8 +16,8 @@ export const footer: Footer = {
     text: { en: 'License AGPL-3.0', de: 'Lizenz AGPL-3.0' },
     links: [],
     note: {
-      en: 'Haul is not affiliated with any of the hosters it supports.',
-      de: 'Haul steht in keiner Verbindung zu den Hostern, die es unterstützt.',
+      en: 'Haul is not affiliated with any of the hosters, video sites or services it supports. Use it only for files you are allowed to download, and within their terms.',
+      de: 'Haul steht in keiner Verbindung zu den Hostern, Videoseiten und Diensten, die es unterstützt. Nutze es nur für Dateien, die du herunterladen darfst, und im Rahmen ihrer Bedingungen.',
     },
   },
 };

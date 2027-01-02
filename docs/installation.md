@@ -206,9 +206,9 @@ There is nothing to set up:
   address (`#desktop=…`, never sent over the network) that only your user can read
   (`~/.local/share/haul/instance.json`); the API still needs the session it opens. Other browsers see a
   note to open Haul from the app menu.
-- **Click'n'Load** listens on `127.0.0.1:9666`; link sites and the
+- **Click'n'Load** listens on `127.0.0.1:9666`; websites and the
   [browser extension](browser-extension.md) reach it directly, so with the clipboard the extension is
-  optional. For **Send page to Haul** and the like, create an API token under **Settings** and enter
+  optional. For **Send page to Haul** and the like, create an API token under **Settings → Integration** and enter
   `http://127.0.0.1:8080` as Haul's address.
 - **Updates**: AppImageUpdate and launchers such as Gear Lever update it from the GitHub release (zsync);
   or replace the file.
@@ -332,14 +332,11 @@ Everything else is under **Settings** in the web UI.
 | Download slowly every day at these times | off, 08:00 to 22:00 | in the time zone of the browser that set them |
 | Retries | 5 | 0–50 |
 | Remove finished packages from the list after (days) | 0, never | counted from the last download or extraction, checked hourly; only complete packages with no extraction waiting, running or failed. Files and statistics stay |
-| Extract finished packages automatically | on | |
-| Extract each archive as soon as its parts are there | off | instead of all at the end of the package |
-| Delete archives after successful extraction | off | |
-| Remove the downloads from the list after successful extraction | off | |
-| Ask for the archive password when none fits | on | |
 | Verify the checksum after the download | on | |
+| Restart hoster-limited downloads after IP change | off | while a hoster limit is active, Haul asks an external service (ipify, icanhazip or checkip.amazonaws.com) for your address every minute; not for packages with a proxy. Some hosters forbid getting around their limits with a new address: check their terms |
 
-The same page holds the [archive password list](extraction.md), the [captcha userscript](captchas.md), the
+The other sections of **Settings** hold [extraction and its passwords](extraction.md#settings),
+[video quality and SponsorBlock](videos.md#settings), the [captcha userscript](captchas.md), the
 [Cloudflare solver](cloudflare.md), [proxies](proxies.md), [notifications](notifications.md),
 [scripts](scripts.md), the API token for [Click'n'Load](click-n-load.md), the folders and extractors Haul
 found, and:

@@ -8,8 +8,8 @@ description: >-
 Scripts and other programs can add downloads to Haul and follow them. Everything is under `/api` on Haul's
 address and speaks JSON. All routes are listed in [Development](development.md#api).
 
-[Quasarr](https://github.com/rix1337/Quasarr) (9 or newer, with Haul 0.1.24 or newer) officially supports
-Haul as a download manager and uses this API for Radarr, Sonarr, Lidarr and Magazarr.
+[Quasarr](https://github.com/rix1337/Quasarr) (9 or newer, with Haul 0.1.24 or newer) supports Haul
+as a download manager and uses this API.
 
 ## Token
 
@@ -93,7 +93,8 @@ Read `status` instead of working it out from the downloads:
 
 | `status` | |
 |---|---|
-| `collected`, `crawling` | in the link grabber; a folder link is being expanded |
+| `collected` | in the link grabber |
+| `crawling` | a folder link is being expanded, in the link grabber or, if added with `start`, under **Downloads** |
 | `queued`, `downloading`, `paused` | at least one file still has to load. A failed file does not count while others go on |
 | `extracting` | all files are there, the extraction runs or is about to |
 | `finished` | downloaded and, with automatic extraction on, extracted |
@@ -146,10 +147,12 @@ An answer of `400` and above has a body such as
 
 | Status | |
 |---|---|
-| `400` | a request Haul refuses |
+| `400` | a request Haul refuses, also an unknown `packageId` or `proxy` when adding links |
 | `401` | a missing or removed token |
 | `403` | something a token may not do |
 | `404` | an unknown id or route |
+| `415` | a JSON body without `Content-Type: application/json` |
+| `422` | a field is missing or has the wrong type |
 
 A request Haul cannot read has the code `server_api_invalidRequest` and the reason in `message`. The
 Click'n'Load routes (`/api/cnl/…`) answer with the plain text web pages expect. `code` and `message` came with

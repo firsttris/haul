@@ -87,9 +87,10 @@ opened. It turns the new page into a failing test, fixes the plugin and raises i
 
 With [Playwright MCP](https://github.com/microsoft/playwright-mcp) the agent clicks through a download,
 records the site's requests, saves pages, reads the account page and uploads the test file. `haul probe` still
-decides whether the plugin works: a browser passes bot checks that plain HTTP requests do not.
+decides whether the plugin works: a page that works in a browser can still fail with Haul's plain HTTP requests.
 
-There is nothing to set up: Claude Code asks once whether to use the two browsers in `.mcp.json`.
+The two browsers in `.mcp.json` start with `npx`, so they need [Node.js](https://nodejs.org/). Claude Code asks
+once whether to use them.
 
 | | For |
 |---|---|

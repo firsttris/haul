@@ -109,4 +109,5 @@ The database and the downloads in progress are in the volume `config` on the poo
   [haul-cnl](click-n-load.md). The templates do not open port 9666, which has no login.
 - **From the internet:** use a [reverse proxy](installation.md#behind-a-reverse-proxy) with HTTPS or a VPN.
   Do not forward port 8080 in your router.
-- **Hosters behind Cloudflare's browser check** need a [solver](cloudflare.md) in a second container.
+- **Hosters behind Cloudflare's browser check** need a [solver](cloudflare.md#setting-it-up) in a second container. In
+  Unraid, enter its address under **Cloudflare solver** in the template's advanced settings.

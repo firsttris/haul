@@ -99,7 +99,7 @@ Ordnerlinks werden in ihre Dateien aufgelöst.
 
 <div class="showcase-center" markdown>
 
-<span class="showcase-kicker">Wenn ein Hoster im Weg steht</span>
+<span class="showcase-kicker">Wenn ein Hoster nachfragt</span>
 
 ## Captchas und Prüfungen, in deinem Browser { #captchas-and-checks-in-your-browser }
 
@@ -121,7 +121,8 @@ Gelöst in deinem eigenen Browser über Hauls Erweiterung oder ein Userscript, o
 <div markdown>
 **☁️ Cloudflare**
 
-Die Browser-Prüfung vor manchen Hostern besteht Haul mit Byparr oder FlareSolverr daneben.
+Manche Hoster zeigen zuerst eine Browser-Prüfung. Ein optionaler Solver neben Haul beantwortet sie, wo die
+Bedingungen des Hosters es erlauben.
 [Cloudflare-Prüfung](../cloudflare.md)
 </div>
 <div markdown>
@@ -208,7 +209,8 @@ Deutsch, Englisch und vereinfachtes Chinesisch, samt jeder Meldung des Servers u
 <div markdown>
 **🔌 Offen für Skripte**
 
-Eine REST-API neben der Weboberfläche, und Open Source unter AGPL-3.0.
+Eine REST-API, eigene [Skripte](../scripts.md) nach einem Download, [Nachrichten](../notifications.md) über ntfy
+oder Telegram, und Open Source unter AGPL-3.0.
 [API für Programme](../api.md)
 </div>
 </div>

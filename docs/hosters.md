@@ -8,6 +8,10 @@ description: >-
 Add links, and accounts if you have them. Direct HTTP(S) links work too. Missing a hoster? Write a
 [plugin](plugins.md).
 
+> [!NOTE]
+> Download only what you are allowed to, and keep to the hoster's terms: some forbid automated downloads, debrid
+> or captcha services.
+
 ## Supported hosters
 
 | Hoster | Without account | With account | Folders |
@@ -174,7 +178,9 @@ While it prepares a video, Haul waits up to 3 minutes, else tries again later.
   works; the download failed with FlareSolverr (tested 2026-12-24), Byparr is not tested. Haul then
   says so: download the file in your browser.
 - **MultiUp**: one file at several hosters. Haul adds every mirror that is not known dead and that it
-  supports, so the link grabber shows the file more than once: keep one. Quasarr does that itself.
+  supports. In the link grabber, those with the same name and size become
+  [one download](#the-same-file-at-several-hosters) after the online check. If the hosters report different
+  sizes, the file shows more than once: keep one.
 - **MdiaLoad**: dead links look like live ones, so Haul asks the site's link checker.
 - **MEGA**: decrypted while it is saved, also after a resume. If the link has no key, Haul asks for it
   like a password. A used-up free quota makes all MEGA downloads wait as long as MEGA says.
@@ -228,13 +234,22 @@ Where the hoster publishes one, Haul verifies the finished file:
 | MAC in the key | MEGA |
 
 A match shows "verified" next to the file. A mismatch loads the file once more, then reports
-"checksum wrong". One check runs at a time. Turn them off under **Settings → Verify the checksum**
+"checksum wrong". One check runs at a time. Turn them off under **Settings → Downloads → Verify the checksum after the
+download**
 (on by default).
+
+## The same file at several hosters
+
+Paste the links of all hosters together, or add them later with **Add links …** in the package's menu. After the
+online check, links in a package with the same name and size at different hosters become one download, the others
+its mirrors. Haul tries premium accounts and multihosters for all of them first, then the free downloads in order.
+When one is limited or fails, the next takes over. Hosters that show only a rounded size may not match; then the
+links stay separate.
 
 ## Waits and limits
 
 - Waits the hoster asks for (free limit, countdown) do not count as failed attempts.
 - A limit for the whole hoster (IP limit, free slots taken) makes all its downloads wait.
 - Free downloads use one connection where the hoster refuses more, premium up to
-  **Settings → Connections per file**.
-- Other errors are retried with growing pauses, up to **Settings → Retries**.
+  **Settings → Downloads → Connections per file**.
+- Other errors are retried with growing pauses, up to **Settings → Downloads → Retries**.

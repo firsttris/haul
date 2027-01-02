@@ -100,7 +100,7 @@ folder links resolved into their files.
 
 <div class="showcase-center" markdown>
 
-<span class="showcase-kicker">When a hoster gets in the way</span>
+<span class="showcase-kicker">When a hoster asks</span>
 
 ## Captchas and checks, in your browser
 
@@ -122,7 +122,8 @@ Solved in your own browser through Haul's extension or a userscript, or by an op
 <div markdown>
 **☁️ Cloudflare**
 
-The browser check in front of some hosters passes with Byparr or FlareSolverr next to Haul.
+Some hosters show a browser check first. An optional solver next to Haul answers it, where the hoster's terms
+allow it.
 [Cloudflare check](cloudflare.md)
 </div>
 <div markdown>
@@ -209,7 +210,8 @@ English, German and Simplified Chinese, every message from the server included, 
 <div markdown>
 **🔌 Open to scripts**
 
-A REST API next to the web UI, and open source under AGPL-3.0.
+A REST API, your own [scripts](scripts.md) after a download, [messages](notifications.md) through ntfy or
+Telegram, and open source under AGPL-3.0.
 [API for programs](api.md)
 </div>
 </div>

@@ -7,7 +7,7 @@ description: >-
 
 The Haul extension for Chrome, Edge and Firefox sends links from your browser to your Haul server:
 
-- **Click'n'Load**: buttons on link sites that send to JDownloader (`127.0.0.1:9666`) send to Haul instead.
+- **Click'n'Load**: buttons on websites that send links to JDownloader (`127.0.0.1:9666`) send to Haul instead.
   Nothing has to run on your computer.
 - **Right-click → Send to Haul** on a link, on selected text (every link in it) or on the page.
 - **Popup**: paste text with links and send them, send the current page, open Haul.
@@ -20,7 +20,7 @@ of keeping them in the link grabber* in the extension's settings changes that, e
 - **iPhone, iPad and Safari**: no extension; an [Apple Shortcut](shortcut.md) sends links from the share sheet.
 - **[AppImage](installation.md#desktop-appimage) on your own PC**: optional. Click'n'Load and copied links
   reach Haul without it; it adds *Send to Haul*, which takes a selection or a whole page in one go.
-- **Privacy**: it collects no data and talks only to your Haul server ([details](extension-privacy.md)).
+- **Privacy**: it collects no data and sends your links only to your Haul server ([details](extension-privacy.md)).
 
 ## Install
 
@@ -53,7 +53,8 @@ Every [release](https://github.com/firsttris/haul/releases) has `haul-extension-
 
 ## Set up
 
-1. In Haul, open **Settings → Integration → Click'n'Load from the desktop** and create an API token.
+1. In Haul, open **Settings → Integration → Click'n'Load from the desktop** and create an API token. There
+   is only one: a new token replaces it, so use the same one in every browser and in `haul-cnl`.
 2. Open the extension's settings (the popup's *Settings* link, or right-click the toolbar icon →
    *Options*) and enter:
    - **Haul address**, as you open it in the browser, e.g. `http://server.local:8080`
