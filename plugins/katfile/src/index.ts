@@ -28,10 +28,12 @@ export default definePlugin(
   createXfsPlugin({
     id: 'katfile',
     name: 'Katfile',
-    version: 3,
+    version: 4,
     domains: ['katfile.com', 'katfile.co', 'katfile.biz', 'katfile.space', 'katfile.ws', 'katfile.vip', 'katfile.online', 'katfile.cloud'],
     accountRequired: false,
     free: true,
+    // JD XFSConfigKatfile: default 1 simultaneous free download.
+    maxFreeDownloads: 1,
     // JD getMaxChunks: 1 for guests and free accounts, 2 with premium.
     freeMaxConnections: 1,
     maxConnections: 2,

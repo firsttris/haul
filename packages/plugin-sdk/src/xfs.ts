@@ -78,6 +78,8 @@ export interface XfsConfig {
   trafficLeft?: (html: string) => number | undefined;
   /** Free downloads without an account (JD's doFree). */
   free?: boolean;
+  /** Maximum simultaneous free transfers per exit IP (JD: getMaxSimultanFreeDownloadNum). */
+  maxFreeDownloads?: number;
   /** Connections per file for free downloads (JD: getMaxChunks without account; default 1). */
   freeMaxConnections?: number;
   /** Site-specific errors on the way (JD: a plugin's own checkErrors); throw to stop.
@@ -652,7 +654,9 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     const perHours = match(html, />\s*(You have reached the maximum limit \d+ files in \d+ hours)/i);
     if (perHours) throw new HosterLimitError(`${n}: ${perHours}`, 15 * 60);
     if (/You're using all download slots for IP/i.test(html)) {
-      throw new HosterLimitError({ de: `${n}: alle Download-Slots dieser IP belegt`, en: `${n}: all download slots of this IP in use` }, 5 * 60);
+      throw new HosterLimitError({ de: `${n}: alle Download-Slots dieser IP belegt`, en: `${n}: all download slots of this IP in use` }, 5 * 60, {
+        parallel: true,
+      });
     }
     if (/Error happened when generating Download Link/i.test(html)) {
       throw new TemporaryError({ de: `${n}: Fehler beim Erzeugen des Download-Links`, en: `${n}: error generating the download link` }, 10 * 60);
@@ -790,7 +794,15 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     };
     const direct = (target: string): Resolved => {
       ctx.log.info(`Direktlink (free): ${target.replace(/^(https?:\/\/[^/]+).*$/, '$1')}/… (${fileName ?? 'Name unbekannt'})`);
-      return { url: target, name: fileName, size: fileSize, hash: fileHash, headers: { Referer: url }, maxConnections: cfg.freeMaxConnections ?? 1 };
+      return {
+        url: target,
+        name: fileName,
+        size: fileSize,
+        hash: fileHash,
+        headers: { Referer: url },
+        maxConnections: cfg.freeMaxConnections ?? 1,
+        free: true,
+      };
     };
     /** A file, a redirect to it or a link to it on the page; follows redirects within the site. */
     const hooks = cfg.freeHooks ?? {};
@@ -905,6 +917,7 @@ export function createXfsPlugin(cfg: XfsConfig): PluginDefinition {
     domains: cfg.domains,
     matches: [linkRe, shortRe],
     accountRequired: cfg.accountRequired ?? true,
+    maxFreeDownloads: cfg.maxFreeDownloads,
     account: {
       userLabel: { de: 'Benutzer', en: 'User' },
       secretLabel: userApi

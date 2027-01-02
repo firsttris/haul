@@ -99,8 +99,10 @@ stateDiagram-v2
    rest stays unknown. Then [mirrors](#mirrors) are grouped.
 3. **Queued**: the scheduler starts downloads in package order (as added or moved in the UI), up to
    *Parallel downloads*, skipping those whose `retry_at` is in the future. A `serial` hoster gets one at
-   a time per proxy profile. Downloads waiting for a captcha or password give their slot away
-   (`engine/slot.rs`).
+   a time per proxy profile while resolving; a hoster with `maxFreeDownloads` (or a learned parallel-slot
+   limit in `engine/transfer_hold.rs`) keeps further free downloads queued until an active free transfer
+   ends instead of polling it (with an optional timed probe such as RapidGator's 10 hours). Downloads
+   waiting for a captcha or password give their slot away (`engine/slot.rs`).
 4. **Resolving**: the worker calls `resolve` with an enabled account of the hoster, if any. The plugin
    returns the direct URL and optionally headers, file name, checksum, decryption key and connection
    limit. A limited or failing link hands over to its [mirrors](#mirrors).
@@ -246,6 +248,7 @@ changes it.
 | Retry | network error, server busy | queued with backoff from 10 s doubling to 10 min, until *Retries* is used up by attempts that got nowhere |
 | Wait | free limit, countdown, proxy unreachable | queued until the named time, uses no attempt |
 | Hoster wait | IP blocked by the hoster | like Wait, for all downloads of that hoster; with *Restart hoster-limited downloads after IP change* on (`engine/ip_watch.rs`), direct downloads start again once the external IP changes |
+| Waiting for hoster | another free download is running | queued cleanly until the active transfer ends, no retries or errors |
 | Offline | file deleted | failed, marked offline |
 | Fail | wrong password, account needed | failed, needs you |
 

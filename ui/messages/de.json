@@ -69,6 +69,8 @@
   "status_unchecked": "Ungeprüft",
   "status_error": "Fehler",
   "status_waiting": "Wartend",
+  "status_waitingForHoster": "Wartet auf aktiven {hoster}-Download",
+  "status_waitingForHosterTimed": "Wartet auf {hoster}-Download (nächster Versuch in {time})",
   "status_noRoom": "Wartet auf Platz",
   "status_retryIn": "Neuer Versuch in {time}",
   "hash_ok": "geprüft",

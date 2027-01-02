@@ -111,7 +111,7 @@ describe('NitroFlare free downloads', () => {
 
   it('waits, solves the captcha and takes the link', async () => {
     const ctx = free(`<a href="${CDN}">Click here to download</a>`);
-    expect(await plugin.resolve(LINK, ctx)).toEqual({ url: CDN, ...METADATA, maxConnections: 1, ranges: false });
+    expect(await plugin.resolve(LINK, ctx)).toEqual({ url: CDN, ...METADATA, maxConnections: 1, ranges: false, free: true });
     expect(ctx.waits).toEqual([60]);
     expect(ctx.requests.at(-1)?.form).toEqual({ method: 'fetchDownload', captcha: 'CAPTCHA-TOKEN', 'g-recaptcha-response': 'CAPTCHA-TOKEN' });
   });

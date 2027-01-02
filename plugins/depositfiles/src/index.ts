@@ -61,6 +61,7 @@ function checkLimits(html: string): void {
     throw new HosterLimitError(
       { de: 'DepositFiles: es läuft schon ein Download von dieser IP', en: 'DepositFiles: another download from this IP is running' },
       60,
+      { parallel: true },
     );
   }
 }
@@ -97,12 +98,13 @@ export function downloadLink(html: string): string | undefined {
 export default definePlugin({
   id: 'depositfiles',
   name: 'DepositFiles',
-  version: 2,
+  version: 3,
   domains: ['depositfiles.com', 'depositfiles.org', 'dfiles.com', 'dfiles.eu', 'dfiles.ru'],
   matches: [FILE],
   accountRequired: false,
   // Guests get one download at a time from an IP, the next one hits the limit page.
   serial: true,
+  maxFreeDownloads: 1,
 
   async check(link, ctx) {
     const res = await page(ctx, mustFileUrl(link));

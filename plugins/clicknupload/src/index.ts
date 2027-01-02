@@ -38,10 +38,12 @@ export default definePlugin(
   createXfsPlugin({
     id: 'clicknupload',
     name: 'ClicknUpload',
-    version: 3,
+    version: 4,
     domains: [...UPLOAD.map((tld) => `clicknupload.${tld}`), ...DOWNLOAD.map((tld) => `clickndownload.${tld}`)],
     accountRequired: false,
     free: true,
+    // JD ClicknuploadOrg: getMaxSimultaneousFreeAnonymousDownloads = 3.
+    maxFreeDownloads: 3,
     // JD getMaxChunks: 1 for guests and free accounts, 5 with premium.
     freeMaxConnections: 1,
     maxConnections: 5,

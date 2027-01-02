@@ -213,12 +213,13 @@ async function folderPage(ctx: Ctx, userId: string, folder: string, page: number
 export default definePlugin({
   id: 'nitroflare',
   name: 'NitroFlare',
-  version: 2,
+  version: 3,
   domains: ['nitroflare.com', 'nitroflare.net', 'nitro.download'],
   matches: [FILE, FOLDER],
   accountRequired: false,
   // JD controlFree: guests start one download at a time, else every file asks for its captcha.
   serial: true,
+  maxFreeDownloads: 1,
   account: {
     userLabel: { de: 'E-Mail', en: 'E-mail' },
     secretLabel: { de: 'Passwort', en: 'Password' },
@@ -288,6 +289,6 @@ export default definePlugin({
     }
     if (file.premiumOnly) throw new PluginError('fatal', PREMIUM_ONLY);
     const url = await freeLink(ctx, id, file.url ? resolveUrl(`${SITE}/`, file.url) : `${SITE}/view/${id}`);
-    return { url, ...metadata(file), maxConnections: 1, ranges: false };
+    return { url, ...metadata(file), maxConnections: 1, ranges: false, free: true };
   },
 });

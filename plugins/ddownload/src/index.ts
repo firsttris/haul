@@ -16,7 +16,7 @@ export default definePlugin(
   createXfsPlugin({
     id: 'ddownload',
     name: 'ddownload',
-    version: 20,
+    version: 21,
     domains: ['ddownload.com', 'ddl.to', 'ddl.ch'],
     fileIdLength: 12,
     apiBase: 'https://api-v2.ddownload.com/api',
@@ -24,6 +24,8 @@ export default definePlugin(
     userApiKeys: false,
     accountRequired: false,
     free: true,
+    // JD XFSConfigDdownloadCom: default 1 simultaneous free download.
+    maxFreeDownloads: 1,
     // JD: getMaxChunks() = 1 for free and premium.
     maxConnections: 1,
     downloadHosts: ['ucdn.to'],

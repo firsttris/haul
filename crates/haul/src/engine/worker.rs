@@ -21,6 +21,7 @@ use super::segments::{self, Seg};
 use super::transfer::{is_range_from, Transfer, GOT_ON};
 use super::{Engine, Progress, PHASE_DOWNLOAD, PHASE_HASHING, PHASE_HASH_WAIT};
 use crate::db::{self, status, Download, Segment};
+use crate::events::Topic;
 use crate::plugins::{ErrorKind, PluginError};
 use crate::scripts::Event;
 use crate::util::{self, now_ms};
@@ -42,6 +43,10 @@ pub enum Failure {
     Wait(String, u64),
     /// Like `Wait`, for every download from this hoster (JD: ERROR_IP_BLOCKED).
     HosterWait(String, u64),
+    /// Another free download is transferring from this hoster on the same IP (`{ parallel: true }`).
+    ParallelLimit(String, u64),
+    /// Waits cleanly in the queue until the blocking active transfer ends (no `retry_at` / error).
+    TransferWait,
     /// Permanent; needs the user.
     Fail(String),
     Offline(String),
@@ -73,6 +78,9 @@ impl From<PluginError> for Failure {
     fn from(e: PluginError) -> Self {
         match e.kind {
             ErrorKind::Offline => Failure::Offline(e.message),
+            ErrorKind::Temporary if e.wait_secs.is_some() && e.parallel_limit => {
+                Failure::ParallelLimit(e.message, e.wait_secs.unwrap_or_default())
+            }
             ErrorKind::Temporary if e.wait_secs.is_some() && e.hoster_wide => {
                 Failure::HosterWait(e.message, e.wait_secs.unwrap_or_default())
             }
@@ -256,9 +264,47 @@ async fn end_attempt(engine: &Engine, id: i64, f: Failure) -> Result<()> {
     record_failure(engine, &d, f, max).await
 }
 
+async fn requeue_for_transfer(engine: &Engine, id: i64, running: [&str; 2]) -> Result<()> {
+    sqlx::query(
+        "UPDATE downloads SET status = ?, retry_at = NULL, error = NULL
+         WHERE id = ? AND status IN (?, ?)",
+    )
+    .bind(status::QUEUED)
+    .bind(id)
+    .bind(running[0])
+    .bind(running[1])
+    .execute(&engine.db)
+    .await?;
+    engine.events.changed(Topic::Downloads);
+    Ok(())
+}
+
+async fn settle_parallel_limit(engine: &Engine, d: &Download, f: Failure) -> Result<Failure> {
+    let Failure::ParallelLimit(m, secs) = f else {
+        return Ok(f);
+    };
+    let proxy_id = db::get_package(&engine.db, d.package_id)
+        .await?
+        .and_then(|p| p.proxy_id);
+    let fallback = d.plugin_id.as_deref().and_then(|plugin| {
+        let route = super::HosterRoute {
+            hoster: plugin.to_string(),
+            proxy_id,
+        };
+        engine
+            .transfer_holds
+            .on_parallel_limit(&route, d.id, secs, now_ms())
+    });
+    Ok(match fallback {
+        Some(wait_secs) => Failure::HosterWait(m, wait_secs),
+        None => Failure::TransferWait,
+    })
+}
+
 async fn record_failure(engine: &Engine, d: &Download, f: Failure, max: i64) -> Result<()> {
     let id = d.id;
     let running = [status::RESOLVING, status::DOWNLOADING];
+    let f = settle_parallel_limit(engine, d, f).await?;
     let (new_status, online, retry_at, attempts, msg) = match f {
         Failure::Offline(m) => (status::FAILED, "offline", None, d.attempts, m),
         Failure::Fail(m) => (status::FAILED, d.online.as_str(), None, d.attempts, m),
@@ -301,6 +347,9 @@ async fn record_failure(engine: &Engine, d: &Download, f: Failure, max: i64) -> 
                 d.attempts,
                 m,
             )
+        }
+        Failure::TransferWait | Failure::ParallelLimit(..) => {
+            return requeue_for_transfer(engine, id, running).await;
         }
         Failure::Busy(_) | Failure::Cancelled => return Ok(()),
     };
@@ -414,6 +463,7 @@ async fn execute(
     // With a wrong checksum it is asked: file or checksum may be corrected by now.
     let loaded = loaded_before(engine, id).await?;
     if let Some(size) = loaded.filter(|_| d.hash_ok != Some(false)) {
+        engine.transfer_holds.clear_probe(id);
         progress.slot.set_turn(false);
         cancellable(cancel, engine.room_for(id, progress, size)).await??;
         progress.done.store(size, Ordering::Relaxed);
@@ -438,8 +488,28 @@ async fn execute(
         resolved,
         client,
         max_conns,
+        free,
+        plugin_id,
     } = super::resolve::resolve(engine, &mut d, proxy, &progress.slot, cancel).await?;
+    // Hand off atomically from the resolve `serial` lock to the active free-transfer hold before
+    // releasing the turn, so no second free download can slip in between.
+    if let Some(plugin_id) = plugin_id.filter(|_| free) {
+        let parallel_after = engine
+            .plugins
+            .get(&plugin_id)
+            .and_then(|p| p.free_parallel_after_secs);
+        let route = super::HosterRoute {
+            hoster: plugin_id,
+            proxy_id: pkg.proxy_id,
+        };
+        engine
+            .transfer_holds
+            .register_free_transfer(route, id, parallel_after, now_ms());
+    } else {
+        engine.transfer_holds.clear_probe(id);
+    }
     progress.slot.set_turn(false);
+    engine.events.changed(Topic::Downloads);
     let mut headers = HeaderMap::new();
     for (k, v) in &resolved.headers {
         if let (Ok(k), Ok(v)) = (
@@ -638,6 +708,10 @@ async fn execute(
         decrypt: decrypt.clone(),
     });
     let failure = transfer.run(first).await?;
+    if engine.transfer_holds.release_transfer(id) {
+        engine.events.changed(Topic::Downloads);
+        engine.wake();
+    }
     if cancel.is_cancelled() {
         return Err(Failure::Cancelled);
     }

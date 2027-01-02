@@ -88,7 +88,9 @@ describe('rapidgator free download', () => {
     );
     const r = await plugin.resolve(LINK, ctx);
     // Free links refuse Range requests (HTTP 400, issue #93): the core must send none.
-    expect(r).toMatchObject({ url: DIRECT, name: 'test-file.zip', size: 1572864, maxConnections: 1, ranges: false });
+    expect(r).toMatchObject({ url: DIRECT, name: 'test-file.zip', size: 1572864, maxConnections: 1, ranges: false, free: true });
+    expect(plugin.maxFreeDownloads).toBe(1);
+    expect(plugin.freeParallelAfterSecs).toBe(10 * 3600);
     expect(r.headers?.Referer).toBe('https://rapidgator.net/download/captcha');
     expect(ctx.waits).toEqual([30]);
     expect(ctx.captchas).toEqual([{ kind: 'turnstile', siteKey: '0x4AAAAAAA', pageUrl: 'https://rapidgator.net/download/captcha' }]);
@@ -139,7 +141,7 @@ describe('rapidgator free limits', () => {
     expect(daily?.haulScope).toBe('hoster');
     expect(daily?.haulWait).toBeGreaterThan(0);
     expect(daily?.haulWait).toBeLessThanOrEqual(86400);
-    expect(err('You can`t download more than 1 file at a time in free mode.')).toMatchObject({ haulScope: 'hoster', haulWait: 900 });
+    expect(err('You can`t download more than 1 file at a time in free mode.')).toMatchObject({ haulScope: 'hoster', haulWait: 900, haulParallel: true });
     expect(err('Delay between downloads must be not less than 15 min')).toMatchObject({ haulScope: 'hoster', haulWait: 900 });
     expect(err('This file can be downloaded by premium only</div>')).toMatchObject({ haulKind: 'fatal' });
     expect(err('maintenance', 503)).toMatchObject({ haulKind: 'temporary' });

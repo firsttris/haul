@@ -178,6 +178,8 @@
       domains: Array.isArray(p.domains) ? p.domains.map(String) : [],
       accountRequired: !!p.accountRequired,
       serial: !!p.serial,
+      maxFreeDownloads: typeof p.maxFreeDownloads === 'number' && p.maxFreeDownloads > 0 ? Math.floor(p.maxFreeDownloads) : null,
+      freeParallelAfterSecs: typeof p.freeParallelAfterSecs === 'number' && p.freeParallelAfterSecs > 0 ? Math.floor(p.freeParallelAfterSecs) : null,
       crawlWithAccount: !!p.crawlWithAccount,
       multihoster: !!p.multihoster,
       account: p.account || null,
@@ -203,6 +205,7 @@
         message: String((e && e.message) || e),
         wait: (e && typeof e.haulWait === 'number' && e.haulWait > 0) ? e.haulWait : undefined,
         scope: (e && e.haulScope === 'hoster') ? 'hoster' : undefined,
+        parallel: (e && e.haulParallel === true) ? true : undefined,
       });
     }
   };

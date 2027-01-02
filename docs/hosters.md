@@ -187,9 +187,11 @@ While it prepares a video, Haul waits up to 3 minutes, else tries again later.
 - **MegaUp**: needs a [Cloudflare solver](cloudflare.md), else waits with a hint. The file itself
   comes without the check, with several connections.
 - **RapidGator** free: one file at a time, countdown and a Turnstile you solve
-  ([extension or userscript](captchas.md#in-your-browser)). Daily, hourly and between-download limits
-  are waited out. A broken free download starts over (RapidGator refuses resuming). Premium uses the
-  API: no countdown or captcha, with MD5.
+  ([extension or userscript](captchas.md#in-your-browser)). Further free downloads wait for the active
+  one instead of retrying every 15 minutes; on very long downloads one second file is tried after
+  10 hours (and every hour after that if RapidGator still refuses). Daily, hourly and between-download
+  limits are waited out. A broken free download starts over (RapidGator refuses resuming). Premium uses
+  the API: no countdown or captcha, with MD5.
 - **Turbobit**, **Hitfile**: downloads need Turbo access. If the login asks for a captcha, solve it
   ([extension or userscript](captchas.md#in-your-browser)) or switch off "Use a captcha to protect my
   account" in the site's account settings.

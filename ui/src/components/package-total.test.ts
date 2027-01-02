@@ -111,4 +111,11 @@ describe('the file whose state the package shows', () => {
     const error = `\u0002${JSON.stringify(['server_download_noRoom', { path: '/downloads', needed: '7.2 GB', free: '1.0 GB' }])}\u0003`;
     expect(label('queued', [at(file(1, 'queued', 1000), NOW + 60_000), at(file(2, 'queued', 1000), NOW + 90_000, error)])).toBe(m.status_noRoom());
   });
+
+  it('is the one waiting for an active hoster transfer when all queued files are waiting', () => {
+    const held = { ...at(file(1, 'queued', 1000), null), waitingOn: { downloadId: 9, hoster: 'RapidGator' } };
+    expect(label('queued', [held])).toBe(m.status_waitingForHoster({ hoster: 'RapidGator' }));
+    expect(label('queued', [held, at(file(2, 'queued', 1000), NOW + 60_000)])).toBe(m.status_retryIn({ time: '1:00' }));
+    expect(label('queued', [held, at(file(2, 'queued', 1000), null)])).toBe(m.status_waiting());
+  });
 });

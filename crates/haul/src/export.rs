@@ -48,6 +48,10 @@ struct PluginCode {
     has_crawl: bool,
     folders: Vec<MatchSpec>,
     serial: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_free_downloads: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    free_parallel_after_secs: Option<u64>,
     crawl_with_account: bool,
     multihoster: bool,
     code: Arc<String>,
@@ -69,6 +73,8 @@ impl From<Arc<Plugin>> for PluginCode {
             has_crawl: p.has_crawl,
             folders: p.folders.clone(),
             serial: p.serial,
+            max_free_downloads: p.max_free_downloads,
+            free_parallel_after_secs: p.free_parallel_after_secs,
             crawl_with_account: p.crawl_with_account,
             multihoster: p.multihoster,
             code: p.code(),

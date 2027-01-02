@@ -31,7 +31,7 @@ async fn add(e: &Arc<Engine>, start: bool) -> i64 {
 /// The packages in the order in which their downloads would start.
 async fn order(e: &Engine) -> Vec<i64> {
     let mut packages = Vec::new();
-    for next in e.next_queued(20).await.unwrap() {
+    for next in e.next_queued(20, &Default::default()).await.unwrap() {
         let package = sqlx::query_scalar("SELECT package_id FROM downloads WHERE id = ?")
             .bind(next.id)
             .fetch_one(&e.db)

@@ -64,6 +64,10 @@ struct Meta {
     #[serde(default)]
     serial: bool,
     #[serde(default)]
+    max_free_downloads: Option<usize>,
+    #[serde(default)]
+    free_parallel_after_secs: Option<u64>,
+    #[serde(default)]
     crawl_with_account: bool,
     #[serde(default)]
     multihoster: bool,
@@ -108,6 +112,12 @@ pub struct Plugin {
     pub folders: Vec<MatchSpec>,
     /// Calls without an account run one at a time as well.
     pub serial: bool,
+    /// Maximum simultaneous free transfers per exit IP / proxy profile; none = unlimited.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_free_downloads: Option<usize>,
+    /// Elapsed seconds before one queued free download may probe in parallel while active.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub free_parallel_after_secs: Option<u64>,
     /// `crawl` gets the account too, e.g. to list private folders (JD's crawlers log in).
     pub crawl_with_account: bool,
     /// A multihoster (debrid service): its accounts download links of other hosters, those in
@@ -193,6 +203,9 @@ pub struct Resolved {
     /// instead of resuming.
     #[serde(default)]
     pub ranges: Option<bool>,
+    /// Explicitly marks whether this direct URL is a free transfer (`true`) or not (`false`).
+    #[serde(default)]
+    pub free: Option<bool>,
     /// The hoster sends the file encrypted (mega.nz): decrypted while writing.
     #[serde(default)]
     pub decrypt: Option<crate::engine::crypt::DecryptSpec>,
@@ -715,6 +728,7 @@ impl PluginManager {
                         message: crate::msg!("server_proxy_unreachable", proxy = name),
                         wait_secs: Some(PROXY_RETRY_SECS),
                         hoster_wide: false,
+                        parallel_limit: false,
                         proxy_down: true,
                     }
                 }
@@ -864,6 +878,8 @@ async fn load_plugin(code: String, file: &Path, builtin: bool) -> Result<Plugin>
         has_crawl: meta.has_crawl,
         folders: meta.folders,
         serial: meta.serial,
+        max_free_downloads: meta.max_free_downloads,
+        free_parallel_after_secs: meta.free_parallel_after_secs,
         crawl_with_account: meta.crawl_with_account,
         multihoster: meta.multihoster,
         builtin,
