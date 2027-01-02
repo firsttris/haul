@@ -224,7 +224,7 @@ bytes, also after a resume.
 
 ## Proxies
 
-A package can leave through a **proxy profile**, a named HTTP proxy (Settings → Network → Proxies,
+A package can leave through a **proxy profile**, a named HTTP or SOCKS5 proxy (Settings → Network → Proxies,
 password encrypted). It is stored with the package, so retries, resumes and restarts keep the route.
 `POST /api/links` takes `proxy` (`0` = direct, left out = the default), `PATCH /api/packages/{id}`
 changes it.
