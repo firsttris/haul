@@ -22,3 +22,35 @@ fn archives_extracted_at_a_time() {
         assert_eq!(settings.clamp().extract_at_once, applies);
     }
 }
+
+#[test]
+fn ip_change_settings_defaults_and_round_trip() {
+    let s = Settings::default();
+    assert!(!s.restart_on_ip_change);
+    assert_eq!(s.ip_change_family, IpCheckFamily::Ipv4);
+
+    let legacy = Settings::parse("{}");
+    assert!(!legacy.restart_on_ip_change);
+    assert_eq!(legacy.ip_change_family, IpCheckFamily::Ipv4);
+
+    let json = serde_json::to_string(&s).unwrap();
+    assert!(json.contains(r#""restartOnIpChange":false"#));
+    assert!(json.contains(r#""ipChangeFamily":"ipv4""#));
+    let s2: Settings = serde_json::from_str(&json).unwrap();
+    assert!(!s2.restart_on_ip_change);
+    assert_eq!(s2.ip_change_family, IpCheckFamily::Ipv4);
+
+    for (raw, expected) in [
+        ("ipv4", IpCheckFamily::Ipv4),
+        ("ipv6", IpCheckFamily::Ipv6),
+        ("both", IpCheckFamily::Both),
+    ] {
+        let parsed = Settings::parse(&format!(
+            r#"{{"restartOnIpChange":true,"ipChangeFamily":"{raw}"}}"#
+        ));
+        assert!(parsed.restart_on_ip_change);
+        assert_eq!(parsed.ip_change_family, expected);
+        let back = serde_json::to_value(&parsed).unwrap();
+        assert_eq!(back["ipChangeFamily"], raw);
+    }
+}

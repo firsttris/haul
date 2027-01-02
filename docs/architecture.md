@@ -50,6 +50,7 @@ the package folder and extracts finished packages. The UI follows every step liv
 | Database | `db.rs`, `crates/haul/migrations/` | SQLite via sqlx, migrated at start, after a copy if an older version made it |
 | Live updates | `events.rs` | Server-Sent Events on `/api/events` |
 | New version | `release.rs` | asks GitHub once a day, shown in the sidebar |
+| External IP check | `engine/ip_watch.rs` | optional check while a hoster limit waits; restarts direct downloads on IP change |
 | Click'n'Load | `cnl.rs`, `crates/haul-cnl` | listener on `:9666`, forwarder for the desktop |
 | Desktop mode | `desktop/` | `haul desktop` for the [AppImage](installation.md#desktop-appimage) |
 | Web UI | `ui/` | Vite, React (rendered by TanStack Redact), TanStack Router, Query and Table, embedded with rust-embed |
@@ -243,7 +244,7 @@ changes it.
 |---|---|---|
 | Retry | network error, server busy | queued with backoff from 10 s doubling to 10 min, until *Retries* is used up by attempts that got nowhere |
 | Wait | free limit, countdown, proxy unreachable | queued until the named time, uses no attempt |
-| Hoster wait | IP blocked by the hoster | like Wait, for all downloads of that hoster |
+| Hoster wait | IP blocked by the hoster | like Wait, for all downloads of that hoster; with *Restart hoster-limited downloads after IP change* on (`engine/ip_watch.rs`), direct downloads start again once the external IP changes |
 | Offline | file deleted | failed, marked offline |
 | Fail | wrong password, account needed | failed, needs you |
 
@@ -328,8 +329,8 @@ Everything lives in `/config/haul.db`:
 - **API tokens** are shown once (one for the browser extension and `haul-cnl`, one per program under
   **Settings → Integration → API tokens**), stored as hashes and sent as `Authorization: Bearer <token>`.
   They cannot change what would outlast them (`auth/confirm.rs`): the password, tokens, the backup, proxy
-  profiles and the default one, the Cloudflare solver, the captcha service, notifications and the desktop
-  download folder. Live events end with their token or session.
+  profiles and the default one, external IP change checks, the Cloudflare solver, the captcha service,
+  notifications and the desktop download folder. Live events end with their token or session.
 - **First login**: `HAUL_USER`/`HAUL_PASSWORD`, or in the UI with a one-time code that only the log shows.
   It is new at every start until a user exists; wrong codes count towards the login lock.
 - **Forward auth** (off by default): a proxy in `HAUL_AUTH_TRUSTED_PROXIES` names the user in the header

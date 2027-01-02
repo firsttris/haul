@@ -20,6 +20,7 @@ impl Engine {
         self.apply_speed(jiff::Timestamp::now());
         self.events.changed(Topic::Settings);
         self.wake.notify_one();
+        self.wake_ip_watch();
         Ok(s)
     }
 

@@ -933,7 +933,10 @@ async fn put_settings(
     let now = app.engine.settings();
     let s = changed_settings(&now, sent)?;
     // Where new packages go out is up to a person, as the proxies themselves (`proxy.rs`).
-    if s.default_proxy != now.default_proxy {
+    if s.default_proxy != now.default_proxy
+        || s.restart_on_ip_change != now.restart_on_ip_change
+        || s.ip_change_family != now.ip_change_family
+    {
         person.as_ref().map_err(Clone::clone)?;
     }
     // The solver gets the cookies of the hosters: a program must not send them elsewhere.

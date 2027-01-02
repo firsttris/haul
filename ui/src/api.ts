@@ -185,6 +185,10 @@ export interface Settings {
   verifyChecksums: boolean;
   /** Address of a Cloudflare solver (Byparr or FlareSolverr); empty: `HAUL_CF_SOLVER`. */
   cloudflareSolver: string;
+  /** Restart hoster-limited direct downloads when the external IP address changes. */
+  restartOnIpChange: boolean;
+  /** Which IP address family to check for external IP changes. */
+  ipChangeFamily: 'ipv4' | 'ipv6' | 'both';
   /** Videos (yt-dlp): best, at most 1080p, or only the sound. */
   videoQuality: 'best' | 'max1080' | 'audio';
   /** Videos (yt-dlp): SponsorBlock segments left, marked as chapters, or cut out. */

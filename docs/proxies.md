@@ -94,4 +94,6 @@ another one.
 - **Videos (yt-dlp)** and the **Cloudflare solver** ([Byparr](cloudflare.md)) cannot use a proxy yet:
   such a download stops with an error instead of going out directly. For a video link choose **Direct**.
 - Account checks (and multihosters' hoster lists) go out directly.
-- So do Haul's own requests: the version check and [notifications](notifications.md).
+- So do Haul's own requests: the version check, [notifications](notifications.md), and the optional external
+  IP check (*Restart hoster-limited downloads after IP change*), which only restarts direct packages, not
+  proxied ones.
