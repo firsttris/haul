@@ -208,7 +208,8 @@ Deutsch, Englisch und vereinfachtes Chinesisch, samt jeder Meldung des Servers u
 <div markdown>
 **🔌 Offen für Skripte**
 
-Eine REST-API neben der Weboberfläche, und Open Source unter AGPL-3.0.
+Eine REST-API, eigene [Skripte](../scripts.md) nach einem Download, [Nachrichten](../notifications.md) über ntfy
+oder Telegram, und Open Source unter AGPL-3.0.
 [API für Programme](../api.md)
 </div>
 </div>

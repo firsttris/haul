@@ -9,6 +9,10 @@ Haul downloads from YouTube, Vimeo and the
 [many sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), using
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), which follows the sites' frequent changes.
 
+> [!NOTE]
+> Video sites such as YouTube allow downloads only in some cases. Load only what you may, for example your own
+> videos or ones under a free licence.
+
 ## Adding videos
 
 Add the video's address like any link: in the link grabber, or with the
@@ -33,7 +37,7 @@ Not yet:
 | Setting | Options |
 |---|---|
 | Quality | **Best available** (default), **At most 1080p**, **Sound only (m4a)** |
-| SponsorBlock | **Off** (default), **Mark as chapters**, **Cut out**: sponsor segments, self-promotion and subscribe reminders that [SponsorBlock](https://sponsor.ajay.app) users marked on YouTube |
+| SponsorBlock | **Off** (default), **Mark as chapters** (everything [SponsorBlock](https://sponsor.ajay.app) users marked on YouTube, intros and credits too), **Cut out** (only sponsor segments, self-promotion and subscribe reminders) |
 
 Title, description and chapters are embedded. The bandwidth limit (or slow limit) under **Downloads**
 applies to each video on its own, not to all together.

@@ -209,7 +209,8 @@ English, German and Simplified Chinese, every message from the server included, 
 <div markdown>
 **🔌 Open to scripts**
 
-A REST API next to the web UI, and open source under AGPL-3.0.
+A REST API, your own [scripts](scripts.md) after a download, [messages](notifications.md) through ntfy or
+Telegram, and open source under AGPL-3.0.
 [API for programs](api.md)
 </div>
 </div>

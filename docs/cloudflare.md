@@ -18,8 +18,8 @@ Haul, as Sonarr, Radarr and Prowlarr use it.
 - Others (XFileSharing sites such as Send or ddownload, Keep2Share, KrakenFiles) when Cloudflare turns
   its check on for them.
 
-Without a solver such a download waits and says: "Cloudflare check. A Cloudflare solver (Byparr or
-FlareSolverr, Settings) passes it automatically." Everything else works as before.
+Without a solver such a download waits and names the Cloudflare check as the reason. Everything else works
+as before. Some hosters forbid automated access in their terms: check them before you set one up.
 
 ## Setting it up
 

@@ -32,5 +32,5 @@ The skills are in `.agents/skills` (`.claude/skills` links there); without suppo
 - The docs are `docs/`, built by `website/` (@speicherstadt/docs): as much as needed, as little as possible. Start
   page and overview exist in English and German (`docs/de/`), both change in the same pull request. Every change to
   Markdown gets the `docs-review` skill.
-- Texts the user sees are always German and English (`ui/messages/{de,en}.json`, `bilingual()`
-  in plugins).
+- Texts the user sees are always German, English and Simplified Chinese (`ui/messages/{de,en,zh}.json`); in
+  plugins German and English (`bilingual()`).

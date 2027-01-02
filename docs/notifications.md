@@ -32,9 +32,9 @@ Get a message on your phone when a package is finished, something failed or a ca
 
 | Message | When |
 |---|---|
-| Finished packages | every file of the package is loaded |
-| Failed downloads and extractions | a download has used up its retries, or an archive could not be extracted |
-| Waiting captchas | at once, at most one per minute |
+| Finished packages | every file of the package is loaded and, with automatic extraction on, extracted |
+| Failed downloads and extractions | a download failed for good (retries used up, file offline, or it needs you), or an archive could not be extracted |
+| Waiting captchas | at once, at most one per minute; not for passwords Haul asks for |
 
 - What finishes or fails within 15 seconds comes as one message with up to five names. When Haul stops,
   waiting messages are sent at once.

@@ -48,7 +48,7 @@ has a server, a NAS or a Raspberry Pi running anyway, or just a Linux PC, with o
 - **Plugins you can fix**: small TypeScript files, your own loaded from `/config/plugins` with one click
 - **…or let an agent fix them**: name a hoster, and the agent writes the plugin and its tests, tries it on the real
   hoster and repairs it when the hoster changes its pages, see [Writing plugins](#writing-plugins)
-- **Fair to the hosters**: Haul waits the countdowns, keeps to their limits, and captchas are solved by people
+- **Fair to the hosters**: Haul waits the countdowns and keeps to the limits of free downloads
 
 ## Features
 
@@ -64,6 +64,8 @@ Briefly per area; the details are on the linked page of the [documentation](http
 | 🎬 [Videos](https://firsttris.github.io/haul/videos.html) | YouTube, Vimeo and the other sites yt-dlp supports, in the quality you choose, with SponsorBlock; yt-dlp kept current by Haul |
 | 📦 [Extraction](https://firsttris.github.io/haul/extraction.html) | RAR, 7z and ZIP with progress, a password list that learns, incomplete multi-part sets left alone until they are complete |
 | 📜 [Scripts](https://firsttris.github.io/haul/scripts.html) | Your own executable files in `/config/scripts`, started in the background when a file or a package ends (after extraction), with the event as JSON; switched on in the UI, never written there |
+| 🔔 [Notifications](https://firsttris.github.io/haul/notifications.html) | A message on your phone through ntfy or Telegram when a package is finished, something failed or a captcha waits |
+| 🌐 [Proxies](https://firsttris.github.io/haul/proxies.html) | A package's downloads through an HTTP or SOCKS5 proxy, such as a VPN container |
 | 📁 Done view | The download folder as it is on disk, with extract, move and delete |
 
 Also: [password-protected files and folders](https://firsttris.github.io/haul/hosters.html#password-protected-files),
@@ -74,17 +76,17 @@ hoster sent ([Debugging a hoster](https://firsttris.github.io/haul/plugins.html#
 in English, German and Simplified Chinese, including every message from the server; plugin messages without a
 Chinese text appear in English. The browser extension speaks all three.
 
-**Works with [namarr](https://github.com/firsttris/namarr):** the sibling project names what Haul downloads for Plex,
+**Works with [namarr](https://github.com/firsttris/namarr):** the sibling project names films, series and music for Plex,
 Jellyfin, Emby and Kodi.
 
-**Works with [Quasarr](https://github.com/rix1337/Quasarr):** officially supported as a download manager from Quasarr 9 on, so
-Radarr, Sonarr, Lidarr and Magazarr can send their downloads to Haul (0.1.24 or newer) through Quasarr.
+**Works with [Quasarr](https://github.com/rix1337/Quasarr):** a separate program you run yourself, for content you may download.
+Quasarr 9 or newer supports Haul (0.1.24 or newer) as a download manager, also for Radarr, Sonarr, Lidarr and Magazarr.
 
 ## Supported hosters
 
 1fichier · AkiraBox · Alfafile · BuzzHeavier · ClicknUpload · Datanodes · ddownload · DepositFiles · FileJoker ·
 FileQ · Filekeeper · Filer.net · FreeDlink · Gofile · Google Drive · Hitfile · IronFiles · Katfile ·
-Keep2Share (with FileBoom and TezFiles) · KrakenFiles · MdiaLoad · MEGA · Mediafire · MegaUp · MultiUp ·
+Keep2Share (with FileBoom, TezFiles and Publish2) · KrakenFiles · MdiaLoad · MEGA · Mediafire · MegaUp · MultiUp ·
 NitroFlare · RapidGator · RapidRAR · Send (send.now, send.cm, tusfiles, userscloud) · Turbobit,
 and the multihosters Real-Debrid, AllDebrid, Debrid-Link, LinkSnappy and Mega-Debrid with your account there.
 
@@ -105,7 +107,7 @@ flowchart LR
   Plugin -.-> Haul
 ```
 
-1. You add **links**: pasted in the UI, from link sites over Click'n'Load, or with *Send to Haul* in the browser.
+1. You add **links**: pasted in the UI, from a website's Click'n'Load button, or with *Send to Haul* in the browser.
 2. The **plugin** of the hoster turns each link into a direct download, with your account or as a free download.
    Everything that touches the file's bytes (segments, resume, speed limit, checksums) is Haul's own Rust core.
 3. Finished packages are **extracted** and land in `/downloads/done`, one folder each.
@@ -116,7 +118,7 @@ flowchart LR
 |---|---|---|
 | JDownloader | Java desktop app with the widest hoster support | Built for the server: no VNC, no cloud remote, and as an AppImage on the desktop as well. Haul's plugins are based in part on JDownloader's and name the version they follow |
 | pyLoad | Python download manager with a web UI, made for servers | Same idea, but one small binary, and plugins in TypeScript that an agent writes and repairs against the real hoster |
-| A debrid service | Downloads through someone else's premium accounts, for a fee | Haul is the download manager on your own server; it can use a debrid account ([Real-Debrid, AllDebrid, Debrid-Link, Mega-Debrid](https://firsttris.github.io/haul/hosters.html#multihosters)) next to your own accounts and free downloads |
+| A debrid service | Downloads through someone else's premium accounts, for a fee | Haul is the download manager on your own server; it can use a debrid account ([Real-Debrid, AllDebrid, Debrid-Link, LinkSnappy, Mega-Debrid](https://firsttris.github.io/haul/hosters.html#multihosters)) next to your own accounts and free downloads |
 
 ## Quick start
 
@@ -188,6 +190,7 @@ The repository comes with skills for Claude Code and other agents. They are in `
 | [`browser-profile`](.agents/skills/browser-profile/SKILL.md) | Starts a **developer browser profile** (Brave, Chrome, Chromium, Edge, Vivaldi; native, Flatpak or macOS) with debugging port 9225 for the Playwright MCP from [`.mcp.json`](.mcp.json). You log in to the hoster there yourself, once |
 | [`design-review`](.agents/skills/design-review/SKILL.md) | Reviews the UI's design: a whole area, or a pull request that changes the look |
 | [`contribution-check`](.agents/skills/contribution-check/SKILL.md), [`tdd-review`](.agents/skills/tdd-review/SKILL.md), [`security-check`](.agents/skills/security-check/SKILL.md) | Check a pull request: wanted, built from the sources and simple; free of bugs and of holes, each proven by a failing test |
+| [`docs-review`](.agents/skills/docs-review/SKILL.md) | Checks changed docs: true, short, inviting, in one place |
 | [`narrow-down-bug`](.agents/skills/narrow-down-bug/SKILL.md) | Finds the cause of a bug that is not obvious |
 | [`release`](.agents/skills/release/SKILL.md) | Publishes a new version, for the maintainer |
 
@@ -252,13 +255,13 @@ Hosters behind Cloudflare's "Just a moment…" work with an optional solver
 Paste them in the UI, or install the [browser extension](https://firsttris.github.io/haul/browser-extension.html)
 (from the [Chrome Web Store](https://chromewebstore.google.com/detail/haul/cflalbdekjhngkhmlncpbknggmlfnhmj), [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/haul/eegnpapbdnhfikpohjdoghilmgokiehm) or
 [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/haul-download-manager/)): it
-takes Click'n'Load from link sites and adds *Send to Haul* to the right-click menu, with nothing running on your desktop.
+takes the links of Click'n'Load buttons and adds *Send to Haul* to the right-click menu, with nothing running on your desktop.
 </details>
 
 <details>
 <summary><b>Is it legal?</b></summary>
 
-Haul is a download manager, like the one in your browser: it fetches files that anyone can open in a browser, waits
+Haul is a download manager, like the one in your browser: it fetches files you could also open in the browser, waits
 the countdowns and keeps to the limits the hosters set. What you download with it, and how, is up to you:
 
 - **Only download what you are allowed to.** Copyright law applies to Haul as it applies to your browser; in many
@@ -270,7 +273,8 @@ the countdowns and keeps to the limits the hosters set. What you download with i
   Video sites such as YouTube allow downloads only in some cases, and courts have judged tools like it
   differently; check what applies where you live.
 
-Haul is not affiliated with any file hoster, video site, captcha service, JDownloader or pyLoad. It comes without
+Haul contains and provides no files and no links. It is not affiliated with any file hoster, video site, debrid or
+captcha service, JDownloader, pyLoad or Quasarr. It comes without
 any warranty ([AGPL-3.0](LICENSE), sections 15 and 16). This is not legal advice.
 </details>
 
@@ -320,7 +324,7 @@ How it works inside is in [Architecture](https://firsttris.github.io/haul/archit
 | `packages/plugin-sdk` | Types, helpers, XFileSharing base and test context for plugins |
 | `plugins` | One folder per hoster, with tests |
 | `ui` | Web UI in React, in English, German and Simplified Chinese (`messages/`), embedded in the binary |
-| `extension` | Browser extension for Chrome and Firefox |
+| `extension` | Browser extension for Chrome, Edge and Firefox |
 | `.agents/skills` | Skills for [agents](#in-the-repository-with-an-agent) |
 
 Rules for agents in [`AGENTS.md`](AGENTS.md), which `CLAUDE.md` includes.
@@ -343,6 +347,6 @@ What belongs in a pull request and which checks it needs is in
 <sub>License: <a href="LICENSE">AGPL-3.0</a> · © Tristan Teufel and contributors<br>
 The hoster plugins are based in part on JDownloader's GPL code and stay under <a href="plugins/LICENSE">GPL-3.0-or-later</a>.<br>
 Changed versions you pass on or run for others must offer their source code under the AGPL.<br>
-Haul is not affiliated with any file hoster, JDownloader or pyLoad. Use it only for files you are allowed to download, and within the terms of the hosters you use.</sub>
+Haul is not affiliated with any file hoster, video site, debrid or captcha service, JDownloader, pyLoad or Quasarr. Use it only for files you are allowed to download, and within the terms of the hosters you use.</sub>
 
 </div>

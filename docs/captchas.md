@@ -23,6 +23,7 @@ Cloudflare's browser check ("Just a moment…") is no captcha: a
 
 Optional: Haul hands captchas to a paid or self-run service before it asks you, so downloads go on
 while nobody is at the screen. When the service cannot help, the captcha comes to you as before.
+Some hosters forbid such services in their terms; breaking them can cost you your account there.
 
 | Service | Costs | Turnstile | reCaptcha (also Enterprise) | hCaptcha | Image captchas |
 |---|---|---|---|---|---|
@@ -59,7 +60,7 @@ service has then goes to it.
 
 Two brakes keep it cheap and quick:
 
-- **Cost brake**: after two service answers for the same link, its next captcha comes to you. A
+- **Cost brake**: after two tries of the service for the same link, its next captcha comes to you. A
   successful plugin call or an hour without a captcha for the link starts the count again. With
   2Captcha a wrong image answer is reported and refunded.
 - **Pause**: a wrong key, no balance or a blocked IP pause the service for 30 minutes, an unreachable

@@ -20,7 +20,7 @@ menu, the popup, Click'n'Load buttons on web pages, and the answers of captchas 
 
 ## Permission justifications (Chrome, Edge)
 
-- **Host permission / content scripts on all sites**: Click'n'Load buttons are on any link site and
+- **Host permission / content scripts on all sites**: Click'n'Load buttons can be on any website and
   post the links to `127.0.0.1:9666`; the content script takes over exactly these requests and
   passes them to the user's Haul server. Captchas are on any hoster's page; the content script acts
   only when Haul opened the page with a task in the URL fragment. These sites are not known in
@@ -28,8 +28,9 @@ menu, the popup, Click'n'Load buttons on web pages, and the answers of captchas 
   optional host permission, asked for when the user saves it.
 - **contextMenus**: the entries *Send link to Haul*, *Send links in selection to Haul* and *Send
   page to Haul*.
-- **storage**: the Haul server's address, the API token and three switches.
-- **Remote code**: none. All scripts are in the package.
+- **storage**: the Haul server's address, the API token, three switches and the chosen proxy.
+- **Remote code**: none in the extension, all its scripts are in the package. To show a captcha, it adds the
+  provider's widget script (Google, hCaptcha or Cloudflare) to the hoster's page, where it runs as the page's.
 - **Data use**: no user data is collected or sent to the developer. Links go to the server the user
   set up.
 

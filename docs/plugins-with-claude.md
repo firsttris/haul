@@ -89,7 +89,8 @@ With [Playwright MCP](https://github.com/microsoft/playwright-mcp) the agent cli
 records the site's requests, saves pages, reads the account page and uploads the test file. `haul probe` still
 decides whether the plugin works: a browser passes bot checks that plain HTTP requests do not.
 
-There is nothing to set up: Claude Code asks once whether to use the two browsers in `.mcp.json`.
+The two browsers in `.mcp.json` start with `npx`, so they need [Node.js](https://nodejs.org/). Claude Code asks
+once whether to use them.
 
 | | For |
 |---|---|

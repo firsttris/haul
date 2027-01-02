@@ -129,11 +129,12 @@ A plugin is a TypeScript file that `scripts/build-plugins.ts` bundles into `plug
 Built-in ones sit in `/app/plugins` in the image, or are embedded in the binary without
 `HAUL_BUILTIN_PLUGINS`. Yours go to `/config/plugins` and win over a built-in one with the same `id`.
 
-A plugin declares its `id`, the URL patterns it `matches`, its account form and up to four functions:
+A plugin declares its `id`, the URL patterns it `matches`, its account form and up to five functions:
 
 | Function | Called | Returns |
 |---|---|---|
 | `check(link, ctx)` | online check | name, size, checksum, online or offline |
+| `checkMany(links, ctx)` | online check of up to 100 links at once | one result per link |
 | `crawl(link, ctx)` | when a folder link is added | the files and a folder name |
 | `resolve(link, ctx)` | before every download attempt | direct URL, headers, name, checksum, decryption key |
 | `checkAccount(ctx)` | when an account is added or checked | premium, traffic left, valid until |
@@ -194,7 +195,7 @@ with `POST /api/links` and `packageId`. New links of a started package are held 
 reCaptcha, hCaptcha and Turnstile tokens only work on the hoster's own domain. When a plugin calls
 `ctx.captcha.solve(...)`, the call waits and the UI shows a banner. *Solve* opens the hoster's page with
 the challenge in the URL fragment; the [browser extension](captchas.md#in-your-browser) or userscript
-shows the widget and sends the token back, signed with a one-time secret.
+shows the widget and sends the token back together with the task's one-time secret.
 
 A configured [solving service](captchas.md#a-solving-service) gets the captcha first; what it cannot
 solve comes to you, and its time also extends the call's limit.
@@ -211,7 +212,7 @@ With range support and a known size, a file is split into segments of at least 4
 - Progress is saved every 10 seconds and at a pause or stop, after syncing the file to disk. A crash or
   power cut loses what was loaded since the last save (on a slow disk also the sync time); so does a
   pause or stop if the disk takes over 15 seconds. The file never gets a hole.
-- A finished connection takes over half of the largest remaining segment, if that half is at least 8 MiB
+- A finished connection takes over half of the largest remaining segment, if at least 8 MiB of it are left
   (`engine/take_over.rs`), at most as many times per attempt as there are connections.
 - A failed segment is retried up to 3 times; the count starts over after at least 1 MiB arrived, and so
   do the download's attempts when it gets further than before.
@@ -282,6 +283,7 @@ documented in `scripts/hooks.rs`.
 | `download.failed` | `record_failure` in `engine/worker.rs` (not on retry or wait) |
 | `captcha.waiting` | `request_answer` in `captcha.rs`, when the solving service has no answer |
 | `extract.started`, `extract.failed` | `extract_sets` in `engine/extract.rs`, `extract_early` in `engine/early.rs` |
+| `hoster.limit` | `check_hoster_limits` in `engine/limit.rs` |
 | `package.finished` | `complete_package` in `engine/extract.rs` |
 | `queue.finished` | `check_queue_end` in `scripts/hooks.rs` |
 
@@ -344,7 +346,7 @@ Everything lives in `/config/haul.db`:
 
 ## Click'n'Load
 
-Link sites POST to `127.0.0.1:9666` on the browser's machine. Haul answers there itself on the same
+Click'n'Load buttons POST to `127.0.0.1:9666` on the browser's machine. Haul answers there itself on the same
 machine; for a server, the [browser extension](browser-extension.md) or [`haul-cnl`](click-n-load.md)
 forwards to `/api/cnl/flash/*`. CNL2 payloads are decrypted in a QuickJS runtime without host functions.
 The links always land in the link grabber, never directly in the queue.

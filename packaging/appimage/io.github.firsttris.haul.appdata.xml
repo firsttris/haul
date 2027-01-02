@@ -17,7 +17,7 @@
       <li>Premium accounts and free downloads with waits; folder links resolved into their files; checksums verified</li>
       <li>Simple captchas solved by Haul, others in your own browser; Cloudflare's check with Byparr or FlareSolverr</li>
       <li>Link grabber with online check, package name, target folder and password before you start</li>
-      <li>Click'n'Load and a browser extension for Chrome and Firefox with "Send to Haul"</li>
+      <li>Click'n'Load and a browser extension for Chrome, Edge and Firefox with "Send to Haul"</li>
       <li>Videos from YouTube, Vimeo and the other sites yt-dlp supports, with SponsorBlock</li>
       <li>Extracts RAR, 7z and ZIP with a password list that learns; 7-Zip and unrar come with the AppImage</li>
       <li>Plugins in TypeScript that you can fix yourself, or let an agent write and repair</li>

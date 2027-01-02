@@ -172,6 +172,7 @@ Tokens, package status and errors are explained in [API for programs](api.md).
 | `POST` | `/packages/move` | `{ ids, to }`: several at once, keeping their order among themselves; ids not in the queue are ignored |
 | `POST` | `/speed` | `{ slow }`: slow or not, until the times in the settings change it |
 | `POST` / `DELETE` | `/downloads/{id}/pause\|resume`, `/downloads/{id}` | |
+| `PATCH` | `/downloads/{id}` | `{ name }` renames a file that is not finished, `null` gives it the hoster's name again |
 | `POST` | `/downloads/pause-all\|resume-all\|clear-finished` | `clear-finished` takes `{ downloadIds }` to clear only those; without it, all |
 | `GET` | `/events` | SSE, see [Live events](api.md#live-events) |
 | `GET` | `/stats?utcOffset=60` | slots, queue, links per list (`queueLinks` unfinished, `collectorLinks`), disk space, premium traffic; `utcOffset` (minutes ahead of UTC, default 0) decides what is today |
@@ -183,7 +184,7 @@ Tokens, package status and errors are explained in [API for programs](api.md).
 | `POST` | `/files/delete\|delete-archives\|extract\|move\|mkdir` | Done view actions, paths relative to the done folder |
 | `GET` / `POST` | `/plugins`, `/plugins/reload` | |
 | `GET` | `/plugins/export` | [plugin code for other clients](plugins.md#running-plugins-outside-haul) |
-| `GET` / `PUT` | `/settings` | `PUT` changes only what you send. A token can change neither `defaultProxy` nor the address in `cloudflareSolver` |
+| `GET` / `PUT` | `/settings` | `PUT` changes only what you send. A token cannot change `defaultProxy`, `restartOnIpChange`, `ipChangeFamily` or the address in `cloudflareSolver` |
 | `GET` / `PUT` | `/settings/archive-passwords` | archive password list |
 | `GET` / `PUT` | `/settings/notifications` | ntfy and Telegram; `POST` `…/test` sends a test. `PUT` not with a token |
 | `GET` / `PUT` | `/settings/captcha-solver` | solving service; `POST` `…/balance`, `POST` `…/resume` (end its pause). `PUT` not with a token |
@@ -224,7 +225,7 @@ Without login:
 | `GET` | `/captcha/haul-captcha.user.js` | the userscript |
 
 The Click'n'Load port `9666` serves `/jdcheck.js`, `/crossdomain.xml`, `/flash`, `/flash/add` and
-`/flash/addcrypted2` without login, as link sites expect.
+`/flash/addcrypted2` without login, as Click'n'Load buttons expect.
 
 ## Releases
 

@@ -10,8 +10,8 @@ progress in percent. It needs `unrar` and `7z` (`7zz`, `7za` and `unar` are foun
 [AppImage](installation.md#desktop-appimage) have them, elsewhere install them on `PATH`.
 **Settings → Extraction** shows which were found.
 
-With **Extract each archive as soon as its parts are there** on, the first episode of a season is
-extracted while the others still load.
+With **Extract each archive as soon as its parts are there** on, a package with several
+archives extracts the first while the others still load.
 
 ## What is extracted
 
@@ -56,7 +56,7 @@ Haul does not extract an incomplete archive:
 - a part is missing from the numbering (`part01`, `part03`);
 - the last RAR part says another follows, as with a lone `part01.rar`.
 
-The package shows what is missing, for example "archive incomplete, missing: Movie.part02.rar".
+The package shows what is missing, for example "archive incomplete, missing: Photos.part02.rar".
 
 ## Archive passwords
 

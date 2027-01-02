@@ -7,7 +7,6 @@ description: >-
 
 Send a package's downloads through an **HTTP or SOCKS5 proxy**, typically a VPN container per exit country
 ([Gluetun](https://github.com/qdm12/gluetun) has one): one Haul and one queue, several exit addresses.
-This also helps with free hosters, whose limits are per IP.
 
 ## Setting it up
 
@@ -80,7 +79,8 @@ or the final link to the asking address, so Haul keeps an account's hoster sessi
 account through two proxies logs in twice.
 
 > [!WARNING]
-> Using one hoster account through several exit addresses can look like account sharing to the hoster.
+> Using one hoster account through several exit addresses can look like account sharing to the hoster, and some
+> hosters forbid VPNs or proxies in their terms.
 
 ## When the proxy is down
 
