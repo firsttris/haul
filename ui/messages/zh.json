@@ -69,6 +69,8 @@
   "status_unchecked": "未检查",
   "status_error": "错误",
   "status_waiting": "等待中",
+  "status_waitingForHoster": "等待当前 {hoster} 下载完成",
+  "status_waitingForHosterTimed": "等待 {hoster} 下载（{time} 后重试）",
   "status_noRoom": "等待空间",
   "status_retryIn": "将在 {time} 后重试",
   "hash_ok": "已验证",

@@ -45,13 +45,15 @@ export default definePlugin({
 | `domains` | the hoster's domains, for the plugin list |
 | `accountRequired` | without an account, links are not even tried |
 | `serial` | run calls without an account one at a time too (hosters that rate-limit guests) |
+| `maxFreeDownloads` | maximum simultaneous free transfers per exit IP / proxy profile (unset = unlimited) |
+| `freeParallelAfterSecs` | optional elapsed seconds before one queued free download probes in parallel while active (e.g. RapidGator 10 h, Keep2Share 2 h) |
 | `crawlWithAccount` | `crawl` gets the account, e.g. to list private folders |
 | `multihoster` | a debrid service, see [Multihosters](#multihosters) |
 | `account` | the account form: `userLabel`, `secretLabel`, `help`, and `secretMultiline` for a text area (exported cookies) |
 
 | Function | Returns |
 |---|---|
-| `resolve(link, ctx)` (required) | `url`, optionally `headers`, `cookies`, `name`, `size`, `maxConnections`, `ranges: false` (no Range requests: one connection, no resume), `hash`, `decrypt: { cipher: 'aes-128-ctr', key, iv }` (stored encrypted) |
+| `resolve(link, ctx)` (required) | `url`, optionally `headers`, `cookies`, `name`, `size`, `maxConnections`, `ranges: false` (no Range requests: one connection, no resume), `free` (explicitly mark free vs non-free, e.g. guest fallbacks or hotlinks), `hash`, `decrypt: { cipher: 'aes-128-ctr', key, iv }` (stored encrypted) |
 | `check(link, ctx)` | `online`, optionally `name`, `size`, `hash`; runs when links are added and on **Check** |
 | `checkMany(links, ctx)` | optional beside `check`, if the hoster answers for many links at once: one result per link in order, `null` where it said nothing. Gets 2 to 100 links (one goes to `check`). An error makes all "unknown"; a `HosterLimitError` makes the rest wait. See `plugins/1fichier` |
 | `crawl(link, ctx)` | `{ packageName?, files: [{ url, name?, size?, hash?, path? }] }` for a folder link, run after the link is added (see `plugins/gofile`). `path` is the subfolder below the crawled folder (`CD1/Extras`); the file lands there in the package folder and is extracted there |
@@ -108,7 +110,7 @@ QuickJS has no DOM, `URL`, `atob` or crypto, so `@haul/plugin-sdk` exports helpe
 |---|---|
 | `OfflineError` | file gone; no retry |
 | `TemporaryError(message, seconds?)` | try again later; with seconds, exactly then and not counted as a failure |
-| `HosterLimitError(message, seconds)` | the whole hoster is limited (IP limit, free slots); all its downloads wait |
+| `HosterLimitError(message, seconds, { parallel? })` | the whole hoster is limited (IP limit, free slots); with `parallel: true`, queued free downloads wait on the active transfer of that hoster instead of polling when one is running |
 | `AccountError` | the account is wrong or expired; during a download Haul then runs `checkAccount` again and drops the account if that fails too |
 | `PluginError('fatal', message)` | give up |
 
@@ -206,7 +208,7 @@ plugin's `code`, and call `__haul_invoke(method, args, env)`. All three are stri
   `freeFallback` is optional, default `true`; `false` acts like *Disable free downloads* (see
   [The context](#the-context)).
 
-It returns a promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?}`
+It returns a promise of `{"ok": true, "value": …}` or `{"ok": false, "kind", "message", "wait"?, "scope"?, "parallel"?}`
 (see [Errors](#errors)).
 
 Objects go in and out as JSON text. Functions marked * return a promise; those that can fail return

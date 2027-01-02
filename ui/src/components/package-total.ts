@@ -45,8 +45,10 @@ export function speaker(pkg: Pick<Package, 'status' | 'downloads'>, waiting: Map
   if (pkg.status !== 'queued') return undefined;
   const queued = having('queued');
   const noRoom = (d: Download) => diskFull([d]) !== null;
-  if (!queued.every((d) => noRoom(d) || countsDown(d, now))) return undefined;
-  return queued.find(noRoom) ?? [...queued].sort((a, b) => (a.retryAt ?? 0) - (b.retryAt ?? 0))[0];
+  if (!queued.every((d) => noRoom(d) || countsDown(d, now) || !!d.waitingOn)) return undefined;
+  return (
+    queued.find(noRoom) ?? queued.filter((d) => countsDown(d, now)).sort((a, b) => (a.retryAt ?? 0) - (b.retryAt ?? 0))[0] ?? queued.find((d) => !!d.waitingOn)
+  );
 }
 
 /** The package's state in the status column, as the server sees the package as a whole. */

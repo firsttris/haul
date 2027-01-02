@@ -205,26 +205,29 @@ export function checkErrors(res: HttpResponse): void {
     />\s*You must wait\s*(\d+)\s*minutes/i.exec(html)?.[1] ??
     />\s*Vous devez attendre encore\s*(\d+)\s*minutes/i.exec(html)?.[1];
   if (/>\s*IP Locked|>\s*Will be unlocked within 1h\./i.test(html)) minutes = '60';
-  const between = [
+  const parallel = [
     /\/>\s*Téléchargements en cours/i,
     /En téléchargement standard, vous ne pouvez télécharger qu'un seul fichier/i,
-    />\s*veuillez patienter avant de télécharger un autre fichier/i,
     />\s*You already downloading (?:some|a) file/i,
     />\s*You can download only one file at a time/i,
-    />\s*Please wait a few seconds before downloading new ones/i,
-    />\s*You must wait for another download/i,
     /Without premium status, you can download only one file at a time/i,
     /Without Premium, you can only download one file at a time/i,
-    /Without Premium, you must wait between downloads/i,
     /Without subscription, you can only download one file at/i,
+  ].some((p) => p.test(html));
+  const between = [
+    />\s*veuillez patienter avant de télécharger un autre fichier/i,
+    />\s*Please wait a few seconds before downloading new ones/i,
+    />\s*You must wait for another download/i,
+    /Without Premium, you must wait between downloads/i,
     />\s*Votre adresse IP ouvre trop de connexions vers le serveur/i,
   ].some((p) => p.test(html));
-  if (minutes !== undefined || between) {
+  if (minutes !== undefined || between || parallel) {
     // JD: 5 minutes when the page names no time.
     const wait = minutes !== undefined ? Number(minutes) * 60 : 5 * 60;
     throw new HosterLimitError(
       { de: `1fichier: Wartezeit zwischen Downloads (${Math.round(wait / 60)} min)`, en: `1fichier: wait between downloads (${Math.round(wait / 60)} min)` },
       wait,
+      parallel && minutes === undefined ? { parallel: true } : undefined,
     );
   }
 }
@@ -368,13 +371,14 @@ export function downloadLink(html: string): string | undefined {
 export default definePlugin({
   id: '1fichier',
   name: '1fichier',
-  version: 6,
+  version: 7,
   domains: DOMAINS,
   matches: [FILE, OLD_FILE, FOLDER],
   folders: [FOLDER],
   accountRequired: false,
-  // Free: one download at a time and requests spaced (JD); calls run one after another.
+  // Free: one download at a time and requests spaced (JD getMaxSimultanFreeDownloadNum = 1).
   serial: true,
+  maxFreeDownloads: 1,
   account: {
     userLabel: { de: 'E-Mail (optional)', en: 'E-mail (optional)' },
     secretLabel: 'API-Key',
@@ -446,7 +450,7 @@ export default definePlugin({
     let res = await request(ctx, 'GET', page);
     for (let round = 0; ; round++) {
       // Hotlink: the uploader pays the traffic, several connections are fine (JD: -3).
-      if (res.file) return { url: res.url, headers: { 'User-Agent': UA, Referer: url }, maxConnections: 3 };
+      if (res.file) return { url: res.url, headers: { 'User-Agent': UA, Referer: url }, maxConnections: 3, free: false };
       if (res.status === 404) throw new OfflineError();
       checkErrors(res);
       const wait = freeCountdown(res.body);
@@ -482,9 +486,9 @@ export default definePlugin({
     } else {
       res = await submit(form);
     }
-    if (res.file && res.url !== action) return { url: res.url, headers: { 'User-Agent': UA, Referer: url }, maxConnections: 1 };
+    if (res.file && res.url !== action) return { url: res.url, headers: { 'User-Agent': UA, Referer: url }, maxConnections: 1, free: true };
     const dl = downloadLink(res.body);
-    if (dl) return { url: dl, headers: { 'User-Agent': UA, Referer: url }, maxConnections: 1 };
+    if (dl) return { url: dl, headers: { 'User-Agent': UA, Referer: url }, maxConnections: 1, free: true };
     checkErrors(res);
     throw new TemporaryError({
       de: `1fichier: Download-Link nicht gefunden (HTTP ${res.status})`,

@@ -890,6 +890,7 @@ mod tests {
                 message: m.into(),
                 wait_secs: None,
                 hoster_wide: false,
+                parallel_limit: false,
                 proxy_down: false,
             })
             .0

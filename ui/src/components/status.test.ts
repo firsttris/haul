@@ -1,7 +1,7 @@
 import { expect, describe as group, it } from 'vitest';
 import type { Captcha, Download } from '../api';
 import * as m from '../paraglide/messages';
-import { countsDown, describe, diskFull, waitingByLink } from './status';
+import { countsDown, describe, diskFull, ticksEverySecond, waitingByLink } from './status';
 
 const done = { status: 'downloading', hashType: 'sha256', size: 100, bytesDone: 100, error: null, retryAt: null } as unknown as Download;
 
@@ -82,5 +82,25 @@ group('a link the multihoster did not take', () => {
   it('still says it while the hoster makes the free download wait', () => {
     const waiting = { ...free, status: 'queued', error: 'hourly limit', retryAt: 90_000 } as Download;
     expect(describe(waiting, undefined, undefined, 0).label).toMatch(new RegExp(`hourly limit · ${freeReason}$`));
+  });
+});
+
+group('waiting for an active download of the same hoster', () => {
+  it('shows a neutral waiting label with or without a timed check', () => {
+    const base = { status: 'queued', error: null, retryAt: null, freeReason: null } as unknown as Download;
+    const untimed = { ...base, waitingOn: { downloadId: 1, hoster: '1fichier' } };
+    expect(describe(untimed, undefined, undefined, 0)).toEqual({
+      label: m.status_waitingForHoster({ hoster: '1fichier' }),
+      tone: 'wait',
+    });
+    expect(ticksEverySecond(untimed, 0)).toBe(false);
+
+    const timed = { ...base, waitingOn: { downloadId: 1, hoster: 'RapidGator', retryAt: 60_000 } };
+    expect(describe(timed, undefined, undefined, 0)).toEqual({
+      label: m.status_waitingForHosterTimed({ hoster: 'RapidGator', time: '1:00' }),
+      tone: 'wait',
+    });
+    expect(ticksEverySecond(timed, 0)).toBe(true);
+    expect(ticksEverySecond(timed, 60_000)).toBe(false);
   });
 });

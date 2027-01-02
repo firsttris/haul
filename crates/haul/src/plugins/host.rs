@@ -491,6 +491,8 @@ pub struct PluginError {
     pub wait_secs: Option<u64>,
     /// The wait holds for every download from this hoster (`HosterLimitError`).
     pub hoster_wide: bool,
+    /// The limit says another download is already transferring from this IP (`{ parallel: true }`).
+    pub parallel_limit: bool,
     /// The call's proxy profile could not be reached: neither the hoster nor the plugin failed.
     pub proxy_down: bool,
 }
@@ -502,6 +504,7 @@ impl PluginError {
             message: message.into(),
             wait_secs: None,
             hoster_wide: false,
+            parallel_limit: false,
             proxy_down: false,
         }
     }
@@ -515,6 +518,7 @@ struct InvokeResult {
     message: Option<String>,
     wait: Option<f64>,
     scope: Option<String>,
+    parallel: Option<bool>,
 }
 
 async fn new_context() -> Result<(AsyncRuntime, AsyncContext)> {
@@ -648,6 +652,7 @@ pub(super) async fn invoke_timed(
                         message: crate::msg!("server_plugin_timeout"),
                         wait_secs: None,
                         hoster_wide: false,
+                        parallel_limit: false,
                         proxy_down: false,
                     });
                 }
@@ -663,6 +668,7 @@ pub(super) async fn invoke_timed(
                 message: crate::msg!("server_plugin_timeout"),
                 wait_secs: None,
                 hoster_wide: false,
+                parallel_limit: false,
                 proxy_down: false,
             });
         }
@@ -682,6 +688,7 @@ pub(super) async fn invoke_timed(
                 .filter(|w| *w > 0.0)
                 .map(|w| (w.ceil() as u64).min(86_400)),
             hoster_wide: res.scope.as_deref() == Some("hoster"),
+            parallel_limit: res.parallel.unwrap_or(false),
             proxy_down: false,
         })
     }

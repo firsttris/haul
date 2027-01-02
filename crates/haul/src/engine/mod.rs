@@ -100,6 +100,9 @@ mod take_over;
 #[cfg(test)]
 mod take_over_tests;
 mod transfer;
+mod transfer_hold;
+#[cfg(test)]
+mod transfer_hold_tests;
 #[cfg(test)]
 mod transfer_tests;
 mod video;
@@ -128,6 +131,7 @@ pub use limiter::Limiter;
 pub use links::{guess_package_name, parse_links, AddLinks};
 pub use order::MoveTo;
 pub use slot::{Holds, Slot, Turns};
+pub(crate) use transfer_hold::{HosterRoute, PaidRoutes};
 
 /// Live counters of a running download, shared between worker and progress ticker.
 #[derive(Default)]
@@ -177,13 +181,6 @@ struct Queued {
     mirrored: bool,
 }
 
-#[derive(Clone, PartialEq, sqlx::FromRow, serde::Serialize)]
-struct HosterRoute {
-    /// The plugin's id, or the link's host for one no plugin knows (a multihoster may load it).
-    hoster: String,
-    proxy_id: Option<i64>,
-}
-
 struct Active {
     route: HosterRoute,
     cancel: CancellationToken,
@@ -223,6 +220,8 @@ pub struct Engine {
     /// Hosters whose limit holds for all their downloads (`HosterLimitError`, JD:
     /// ERROR_IP_BLOCKED): until when, and the hoster's message.
     hoster_waits: Mutex<HashMap<String, limit::HosterWait>>,
+    /// Active free transfers that hold back queued free downloads of the same route.
+    pub(crate) transfer_holds: transfer_hold::TransferHolds,
     /// Multihoster accounts that cannot take a hoster's links for now: (account, domain) →
     /// until, and the service's message.
     multihoster_skips: Mutex<HashMap<(i64, String), (i64, String)>>,
@@ -315,6 +314,7 @@ impl Engine {
             names: Default::default(),
             folder_errors: Mutex::new(HashMap::new()),
             hoster_waits: Mutex::new(HashMap::new()),
+            transfer_holds: transfer_hold::TransferHolds::new(),
             multihoster_skips: Mutex::new(HashMap::new()),
             archive_passwords: tokio::sync::Mutex::new(()),
             mirrors: Default::default(),

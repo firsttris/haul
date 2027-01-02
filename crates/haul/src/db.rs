@@ -88,6 +88,16 @@ pub struct Package {
     pub created_at: i64,
 }
 
+/// Active free transfer that a queued download is waiting on.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingOn {
+    pub download_id: i64,
+    pub hoster: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_at: Option<i64>,
+}
+
 #[derive(Debug, Clone, Serialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Download {
@@ -138,6 +148,10 @@ pub struct Download {
     /// Waits until the online check that looks for mirrors has run (not for the UI).
     #[serde(skip)]
     pub hold: bool,
+    /// Active free download of the same hoster that keeps this queued download waiting.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_on: Option<WaitingOn>,
 }
 
 /// `Download::kind` of a link that yt-dlp downloads.

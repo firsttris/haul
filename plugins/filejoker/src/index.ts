@@ -46,11 +46,12 @@ export default definePlugin({
   ...createXfsPlugin({
     id: 'filejoker',
     name: 'FileJoker',
-    version: 3,
+    version: 4,
     domains: ['filejoker.net'],
     fileIdLength: 12,
     accountRequired: false,
     free: true,
+    maxFreeDownloads: 1,
     // JD getMaxChunks: 1 for guests, free accounts and premium.
     freeMaxConnections: 1,
     maxConnections: 1,

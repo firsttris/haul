@@ -32,6 +32,8 @@ export interface Download {
   freeReason: string | null;
   /** Other links of the same file on other hosters, tried when this link is limited or fails. */
   mirrors: Mirror[];
+  /** Active free transfer of the same hoster that keeps this queued download waiting. */
+  waitingOn?: { downloadId: number; hoster: string; retryAt?: number } | null;
 }
 
 /** Another link of the same file as a download, on another hoster. */

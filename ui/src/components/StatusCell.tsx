@@ -3,7 +3,7 @@ import type { Download } from '../api';
 import { localize } from '../i18n';
 import type { LiveProgress } from '../live';
 import * as m from '../paraglide/messages';
-import { countsDown, describe, toneColor, type Waiting } from './status';
+import { describe, ticksEverySecond, toneColor, type Waiting } from './status';
 
 /** Draws again every second while `on`. */
 function useSeconds(on: boolean) {
@@ -18,7 +18,7 @@ function useSeconds(on: boolean) {
 /** A download's state in the table. The time to the next try counts down by itself: while nothing
  *  loads, no progress event draws the list again. */
 export function StatusCell({ d, waiting, live }: { d: Download; waiting: Map<string, Waiting>; live?: LiveProgress }) {
-  useSeconds(countsDown(d));
+  useSeconds(ticksEverySecond(d));
   const s = describe(d, waiting, live);
   return (
     <div className="status" style={{ color: toneColor[s.tone].color }} title={d.freeReason ? s.label : (localize(d.error) ?? s.label)}>

@@ -126,7 +126,9 @@ function checkFree(html: string): void {
   const wait = minutesIn(html);
   if (wait) throw new HosterLimitError({ de: 'Alfafile: Wartezeit bis zum nächsten Download', en: 'Alfafile: waiting for the next download' }, wait);
   if (/You can't download not more than \d+ file/i.test(html)) {
-    throw new HosterLimitError({ de: 'Alfafile: nur ein Free-Download gleichzeitig', en: 'Alfafile: only one free download at a time' }, 20 * 60);
+    throw new HosterLimitError({ de: 'Alfafile: nur ein Free-Download gleichzeitig', en: 'Alfafile: only one free download at a time' }, 20 * 60, {
+      parallel: true,
+    });
   }
   if (/You have reached your daily downloads limit/i.test(html)) {
     throw new HosterLimitError({ de: 'Alfafile: Tageslimit erreicht', en: 'Alfafile: daily limit reached' }, 3 * 60 * 60);
@@ -174,12 +176,13 @@ async function freeLink(ctx: Ctx, id: string): Promise<string> {
 export default definePlugin({
   id: 'alfafile',
   name: 'Alfafile',
-  version: 2,
+  version: 3,
   domains: ['alfafile.net'],
   matches: [FILE, FOLDER],
   accountRequired: false,
   // JD getMaxSimultanFreeDownloadNum: 1.
   serial: true,
+  maxFreeDownloads: 1,
   account: {
     userLabel: { de: 'E-Mail', en: 'E-mail' },
     secretLabel: { de: 'Passwort', en: 'Password' },
@@ -239,6 +242,6 @@ export default definePlugin({
     }
     const page = await filePage(ctx, id);
     if (!page) throw notFound();
-    return { url: await freeLink(ctx, id), ...metadata(page.body), maxConnections: 1, ranges: false };
+    return { url: await freeLink(ctx, id), ...metadata(page.body), maxConnections: 1, ranges: false, free: true };
   },
 });

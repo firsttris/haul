@@ -271,6 +271,12 @@ export interface Resolved {
    */
   ranges?: false;
   /**
+   * Explicitly marks whether this direct URL is a free download (`true`) or not (`false`, e.g. a
+   * hotlink). Lets plugins that fall back from an account to guest mode keep the free-transfer
+   * concurrency limit accurate.
+   */
+  free?: boolean;
+  /**
    * The hoster sends the file encrypted (mega.nz); the core decrypts it while writing.
    * Key and initial counter block as hex (16 bytes each).
    */
@@ -328,6 +334,17 @@ export interface PluginDefinition {
    * for a hoster whose API rate-limits guests (JD: getMaxConcurrentProcessingInstances = 1).
    */
   serial?: boolean;
+  /**
+   * Maximum simultaneous free transfers per exit IP / proxy profile (JD:
+   * getMaxSimultanFreeDownloadNum). Unset means unlimited; `1` holds queued free downloads until
+   * the active free transfer ends instead of polling the hoster.
+   */
+  maxFreeDownloads?: number;
+  /**
+   * Optional elapsed seconds after which one queued free download may probe in parallel while the
+   * active transfer is still running (e.g. RapidGator: 10 hours, K2S: 2 hours in JD).
+   */
+  freeParallelAfterSecs?: number;
   /** `crawl` gets the account too (`ctx.account`), e.g. to list private folders. */
   crawlWithAccount?: boolean;
   /**
@@ -435,8 +452,10 @@ export class TemporaryError extends PluginError {
  */
 export class HosterLimitError extends PluginError {
   readonly haulScope = 'hoster';
-  constructor(message: Message, waitSeconds: number) {
+  readonly haulParallel?: true;
+  constructor(message: Message, waitSeconds: number, opts?: { parallel?: boolean }) {
     super('temporary', message, waitSeconds);
+    if (opts?.parallel) this.haulParallel = true;
   }
 }
 

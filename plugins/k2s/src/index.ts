@@ -167,7 +167,9 @@ function failed(r: Reply): never {
       throw new HosterLimitError(NEXT_DOWNLOAD, wait > 0 ? wait : 15 * 60);
     }
     case 6:
-      throw new HosterLimitError({ de: 'Keep2Share: nur ein kostenloser Download gleichzeitig', en: 'Keep2Share: only one free download at a time' }, 60);
+      throw new HosterLimitError({ de: 'Keep2Share: nur ein kostenloser Download gleichzeitig', en: 'Keep2Share: only one free download at a time' }, 60, {
+        parallel: true,
+      });
     case 3:
     case 7:
       throw new PluginError('fatal', PREMIUM_ONLY);
@@ -221,12 +223,14 @@ async function directUrl(ctx: Ctx, file: Target): Promise<string> {
 export default definePlugin({
   id: 'k2s',
   name: 'Keep2Share',
-  version: 3,
+  version: 4,
   domains: ['k2s.cc', 'keep2share.cc', 'k2share.cc', 'keep2s.cc', ...Object.keys(SITES)],
   matches: [LINK],
   accountRequired: false,
-  // JD allows one free download at a time (controlSlot); errorCode 42/6 otherwise.
+  // JD allows one free download at a time (controlSlot), retrying a second slot after 2 h.
   serial: true,
+  maxFreeDownloads: 1,
+  freeParallelAfterSecs: 2 * 3600,
 
   async check(link, ctx) {
     return found(await info(ctx, target(link)));

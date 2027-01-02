@@ -171,7 +171,9 @@ function checkTexts(res: HttpResponse): void {
     throw new HosterLimitError({ de: 'RapidGator: stündliches Download-Limit erreicht', en: 'RapidGator: hourly download limit reached' }, 60 * 60);
   }
   if (/You can`t download more than 1 file at a time in free mode/i.test(html)) {
-    throw new HosterLimitError({ de: 'RapidGator: ohne Premium nur eine Datei gleichzeitig', en: 'RapidGator: one file at a time without premium' }, 15 * 60);
+    throw new HosterLimitError({ de: 'RapidGator: ohne Premium nur eine Datei gleichzeitig', en: 'RapidGator: one file at a time without premium' }, 15 * 60, {
+      parallel: true,
+    });
   }
   const delay = /(?:Delay between downloads must be not less than|Try again in)\s*(\d+)\s*(min|sec|hour)/i.exec(html);
   if (delay) {
@@ -254,7 +256,7 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
   // One connection without premium (pyLoad, JD getMaxChunks). The free link refuses Range
   // requests: HTTP 400 with `X-Error: Unexpected range request` (JD isResumeable), and the
   // next try is then taken for a second download at once (issue #93).
-  return { url: link, headers: { 'User-Agent': UA, Referer: captchaUrl }, name, size, maxConnections: 1, ranges: false };
+  return { url: link, headers: { 'User-Agent': UA, Referer: captchaUrl }, name, size, maxConnections: 1, ranges: false, free: true };
 }
 
 // ---- plugin ----------------------------------------------------------------------------------
@@ -262,12 +264,15 @@ async function resolveFree(url: string, ctx: Ctx): Promise<Resolved> {
 export default definePlugin({
   id: 'rapidgator',
   name: 'RapidGator',
-  version: 6,
+  version: 7,
   domains: ['rapidgator.net', 'rg.to', 'rapidgator.asia'],
   matches: [FILE],
   accountRequired: false,
-  // Without premium one file at a time (pyLoad IP_BLOCKED_ERROR_PATTERN).
+  // Without premium one file at a time (pyLoad IP_BLOCKED_ERROR_PATTERN, JD controlMaxFreeDownloads).
   serial: true,
+  maxFreeDownloads: 1,
+  // JD RapidGatorNet: FREE_RECONNECTWAIT_GENERAL_MILLIS * 10 (10 hours) before a second slot may try.
+  freeParallelAfterSecs: 10 * 3600,
   account: {
     userLabel: { de: 'E-Mail', en: 'E-mail' },
     secretLabel: { de: 'Passwort', en: 'Password' },

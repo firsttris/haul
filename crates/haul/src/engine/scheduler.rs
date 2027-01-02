@@ -150,13 +150,14 @@ impl Engine {
             return Ok(());
         }
         self.apply_hoster_waits().await?;
+        let paid = self.paid_routes().await?;
         // Again as long as something starts: the first links may be all of one hoster that serves
         // one at a time, and leave slots to those behind them.
         loop {
             let free = self.free_after_grants();
             if free == 0
                 || self.shutdown.is_cancelled()
-                || !self.start_queued(&self.next_queued(free + 8).await?)
+                || !self.start_queued(&self.next_queued(free + 8, &paid).await?, &paid)
             {
                 return Ok(());
             }
@@ -164,7 +165,14 @@ impl Engine {
     }
 
     /// The next downloads in the queue's order, without those of the hosters that have to wait.
-    pub(super) async fn next_queued(&self, limit: usize) -> Result<Vec<Queued>> {
+    pub(super) async fn next_queued(
+        &self,
+        limit: usize,
+        paid: &super::transfer_hold::PaidRoutes,
+    ) -> Result<Vec<Queued>> {
+        let now = now_ms();
+        let held = self.held_hosters();
+        let blocked = self.transfer_holds.blocked_routes(&self.plugins, paid, now);
         let queued = sqlx::query_as(
             "WITH queue AS (
                  SELECT d.*, p.proxy_id, COALESCE(p.position, p.id) AS place, COALESCE(d.plugin_id, SUBSTR(after, 1, INSTR(after, '/') - 1)) AS hoster
@@ -178,11 +186,21 @@ impl Engine {
                AND NOT EXISTS (SELECT 1 FROM json_each(?) held
                                WHERE held.value ->> 'hoster' = d.hoster
                                  AND held.value ->> 'proxy_id' IS d.proxy_id)
+               AND (EXISTS (SELECT 1 FROM download_mirrors m
+                            WHERE m.download_id = d.id AND m.online != 'offline'
+                              AND NOT EXISTS (SELECT 1 FROM json_each(?) blk
+                                              WHERE blk.value ->> 'hoster' = m.plugin_id
+                                                AND blk.value ->> 'proxy_id' IS d.proxy_id))
+                    OR NOT EXISTS (SELECT 1 FROM json_each(?) blk
+                                   WHERE blk.value ->> 'hoster' = d.hoster
+                                     AND blk.value ->> 'proxy_id' IS d.proxy_id))
              ORDER BY d.place, d.id LIMIT ?",
         )
         .bind(status::QUEUED)
-        .bind(now_ms())
-        .bind(serde_json::to_string(&self.held_hosters())?)
+        .bind(now)
+        .bind(serde_json::to_string(&held)?)
+        .bind(serde_json::to_string(&blocked)?)
+        .bind(serde_json::to_string(&blocked)?)
         .bind(limit as i64)
         .fetch_all(&self.db)
         .await?;
@@ -192,21 +210,41 @@ impl Engine {
     /// Starts the downloads while there are free slots. Slots and hoster limits count as they are
     /// now: both can change while the queue is read, by the settings or by a download that just
     /// ran into its hoster's limit. Returns whether any started.
-    pub(super) fn start_queued(self: &Arc<Self>, queued: &[Queued]) -> bool {
+    pub(super) fn start_queued(
+        self: &Arc<Self>,
+        queued: &[Queued],
+        paid: &super::transfer_hold::PaidRoutes,
+    ) -> bool {
         let mut started = false;
+        let now = now_ms();
         for next in queued {
             // In this order: a worker reports its hoster's limit before it gives up its slot.
             if self.busy_slots() >= self.settings().max_parallel as usize {
                 break;
             }
-            let plugin = next.plugin_id.as_deref();
+            let plugin_id = next.plugin_id.as_deref();
+            let plugin = plugin_id.and_then(|p| self.plugins.get(p));
             // With mirrors the links decide (`resolve.rs`).
-            if plugin.is_some_and(|p| !next.mirrored && self.hoster_wait(p).is_some())
+            if plugin_id.is_some_and(|p| !next.mirrored && self.hoster_wait(p).is_some())
                 || self.held_hosters().contains(&next.route)
             {
                 continue;
             }
-            started |= self.start_worker(next);
+            let check_hold = !next.mirrored && !paid.covers_hoster(plugin.as_deref());
+            if check_hold {
+                let max_free = plugin.and_then(|p| p.max_free_downloads);
+                if !self
+                    .transfer_holds
+                    .try_acquire_start(&next.route, next.id, max_free, now)
+                {
+                    continue;
+                }
+            }
+            if self.start_worker(next) {
+                started = true;
+            } else if check_hold {
+                self.transfer_holds.clear_probe(next.id);
+            }
         }
         started
     }
@@ -294,6 +332,7 @@ impl Engine {
     /// Removes the worker of `id` from the active ones, if it is still the run with `progress`
     /// (a stuck run given up by `stop_worker` must not remove the next one).
     fn forget_worker(&self, id: i64, progress: &Arc<Progress>) {
+        let released = self.transfer_holds.release_transfer(id);
         let removed = {
             let mut active = self.active.lock().unwrap();
             if active
@@ -306,6 +345,10 @@ impl Engine {
                 false
             }
         };
+        if released {
+            self.events.changed(Topic::Downloads);
+            self.wake.notify_one();
+        }
         if removed && !self.hoster_waits.lock().unwrap().is_empty() {
             self.wake_ip_watch();
         }
@@ -339,6 +382,7 @@ impl Engine {
             // slot stays taken until the server restarts.
             tracing::warn!(id, "worker did not stop within 15 s, aborting it");
             let gone = self.active.lock().unwrap().remove(&id);
+            self.transfer_holds.release_transfer(id);
             if let Some(a) = gone {
                 a.task.abort();
             }

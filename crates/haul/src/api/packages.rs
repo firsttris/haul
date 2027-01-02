@@ -9,8 +9,10 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, ApiResult, App};
-use crate::db::{status, Download, Mirror, Package};
+use crate::db::{status, Download, Mirror, Package, WaitingOn};
 use crate::engine::package_state::PackageState;
+use crate::engine::HosterRoute;
+use crate::util::now_ms;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,7 +68,8 @@ async fn list(
     .await?;
     tx.commit().await?;
     attach_mirrors(&app.engine.db, &mut downloads).await?;
-    Ok(Json(views(&app, packages, downloads)))
+    let paid = app.engine.paid_routes().await.unwrap_or_default();
+    Ok(Json(views(&app, packages, downloads, &paid)))
 }
 
 async fn one(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<Json<PackageView>> {
@@ -82,7 +85,8 @@ async fn one(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<Json
             .await?;
     tx.commit().await?;
     attach_mirrors(&app.engine.db, &mut downloads).await?;
-    let view = views(&app, package, downloads).pop();
+    let paid = app.engine.paid_routes().await.unwrap_or_default();
+    let view = views(&app, package, downloads, &paid).pop();
     view.map(Json).ok_or_else(ApiError::not_found)
 }
 
@@ -113,8 +117,16 @@ async fn attach_mirrors(
     Ok(())
 }
 
-fn views(app: &App, packages: Vec<Package>, downloads: Vec<Download>) -> Vec<PackageView> {
+fn views(
+    app: &App,
+    packages: Vec<Package>,
+    downloads: Vec<Download>,
+    paid: &crate::engine::PaidRoutes,
+) -> Vec<PackageView> {
     let live = app.engine.live_bytes();
+    let now = now_ms();
+    let proxy_by_pkg: HashMap<i64, Option<i64>> =
+        packages.iter().map(|p| (p.id, p.proxy_id)).collect();
     let mut by_package: HashMap<i64, Vec<Download>> = HashMap::new();
     for mut d in downloads {
         // Not once it is finished: the worker may still be there with older counters.
@@ -122,6 +134,13 @@ fn views(app: &App, packages: Vec<Package>, downloads: Vec<Download>) -> Vec<Pac
             d.bytes_done = *b as i64;
         }
         d.new_name = d.renamed_to();
+        d.waiting_on = waiting_on(
+            app,
+            &d,
+            proxy_by_pkg.get(&d.package_id).copied().flatten(),
+            paid,
+            now,
+        );
         by_package.entry(d.package_id).or_default().push(d);
     }
     packages
@@ -136,6 +155,64 @@ fn views(app: &App, packages: Vec<Package>, downloads: Vec<Download>) -> Vec<Pac
             }
         })
         .collect()
+}
+
+fn waiting_on(
+    app: &App,
+    d: &Download,
+    proxy_id: Option<i64>,
+    paid: &crate::engine::PaidRoutes,
+    now: i64,
+) -> Option<WaitingOn> {
+    if d.status != status::QUEUED || d.retry_at.is_some_and(|t| t > now) {
+        return None;
+    }
+    if d.error.as_deref().is_some_and(|e| {
+        e.contains("server_download_noRoom") || e.contains("server_download_diskFull")
+    }) {
+        return None;
+    }
+    let plugin = app.engine.plugins.get(d.plugin_id.as_deref()?)?;
+    if paid.covers(Some(&plugin), &d.url) {
+        return None;
+    }
+    let has_open_mirror = d.mirrors.iter().any(|m| {
+        if m.online == "offline" {
+            return false;
+        }
+        let mp = m
+            .plugin_id
+            .as_deref()
+            .and_then(|id| app.engine.plugins.get(id));
+        let Some(mp) = mp else { return true };
+        if paid.covers(Some(&mp), &m.url) {
+            return true;
+        }
+        let route = HosterRoute {
+            hoster: mp.id.clone(),
+            proxy_id,
+        };
+        app.engine
+            .transfer_holds
+            .blocking_for(&route, mp.max_free_downloads, now)
+            .is_none()
+    });
+    if has_open_mirror {
+        return None;
+    }
+    let route = HosterRoute {
+        hoster: plugin.id.clone(),
+        proxy_id,
+    };
+    let block = app
+        .engine
+        .transfer_holds
+        .blocking_for(&route, plugin.max_free_downloads, now)?;
+    Some(WaitingOn {
+        download_id: block.download_id,
+        hoster: plugin.name.clone(),
+        retry_at: block.retry_at,
+    })
 }
 
 #[cfg(test)]

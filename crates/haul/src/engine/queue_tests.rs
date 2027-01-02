@@ -55,7 +55,7 @@ async fn slots_taken_away_while_the_queue_was_read_stay_free() {
         ..e.settings()
     };
     e.update_settings(one).await.unwrap();
-    e.start_queued(&queued);
+    e.start_queued(&queued, &Default::default());
     assert_eq!(e.active_count(), 1);
     e.shutdown().await;
 }
@@ -68,12 +68,12 @@ async fn a_hoster_limit_met_while_the_queue_was_read_holds() {
     queued[2].plugin_id = Some("other".into());
     queued[2].route.hoster = "other".into();
     e.set_hoster_wait("limit", now_ms() + 600_000, "one download at a time");
-    e.start_queued(&queued);
+    e.start_queued(&queued, &Default::default());
     let active: Vec<i64> = e.active.lock().unwrap().keys().copied().collect();
     assert_eq!(active, [queued[2].id], "only the other hoster's download");
     // Over: the hoster's downloads start again.
     e.set_hoster_wait("limit", now_ms() - 1, "");
-    e.start_queued(&queued);
+    e.start_queued(&queued, &Default::default());
     assert_eq!(e.active_count(), 3);
     e.shutdown().await;
 }

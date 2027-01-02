@@ -23,14 +23,14 @@ use std::sync::Arc;
 use reqwest::Client;
 use tokio_util::sync::CancellationToken;
 
-use self::link::{links, routed, Link};
+use self::link::{best_failure, call, links, route, routed, Link};
 use self::multihosters::{through_multihoster, Missed};
-use super::worker::{cancellable, save_plugin_pages, Failure};
+use super::worker::Failure;
 use super::{Engine, Slot};
 use crate::captcha::Password;
 use crate::db::Download;
 use crate::events::Topic;
-use crate::plugins::{AccountCreds, ErrorKind, Job, Plugin, PluginError, Resolved};
+use crate::plugins::{AccountCreds, ErrorKind, Job, Plugin, Resolved};
 use crate::proxy::ProxyProfile;
 
 /// The direct URL, the client that fetches it (with the plugin's cookies) and its connection limit.
@@ -38,6 +38,10 @@ pub(super) struct Route {
     pub resolved: Resolved,
     pub client: Client,
     pub max_conns: Option<u32>,
+    /// Whether this route counts as a free transfer for `TransferHolds`.
+    pub free: bool,
+    /// The hoster plugin that resolved the link (none for direct links).
+    pub plugin_id: Option<String>,
 }
 
 /// What one link can still do after its premium accounts and multihosters were asked.
@@ -110,9 +114,11 @@ pub(super) async fn resolve(
                 Outcome::Free(ready) => free.push((link, ready)),
                 Outcome::Refused(f) => {
                     covered = true;
-                    failures.push(link.keep_wait(engine, f));
+                    failures.push(link.keep_wait(engine, d.id, proxy.map(|p| p.id), f));
                 }
-                Outcome::Failed(f) => failures.push(link.keep_wait(engine, f)),
+                Outcome::Failed(f) => {
+                    failures.push(link.keep_wait(engine, d.id, proxy.map(|p| p.id), f))
+                }
             }
         }
         if covered && disable_free {
@@ -128,9 +134,13 @@ pub(super) async fn resolve(
                 failures.push(wait);
                 continue;
             }
+            if !alone && link.transfer_blocked(engine, proxy.map(|p| p.id)) {
+                failures.push(Failure::TransferWait);
+                continue;
+            }
             match free_route(engine, d, &link.url, ready, proxy, &job, cancel).await? {
                 Ok(route) => return routed(engine, d, link, route, false).await,
-                Err(f) => failures.push(link.keep_wait(engine, f)),
+                Err(f) => failures.push(link.keep_wait(engine, d.id, proxy.map(|p| p.id), f)),
             }
         }
     }
@@ -279,6 +289,8 @@ async fn free_route(
             resolved: direct(url),
             client: engine.plugins.direct_clients(proxy).follow,
             max_conns: None,
+            free: true,
+            plugin_id: None,
         })),
     }
 }
@@ -302,77 +314,6 @@ async fn note_free_reason(
     Ok(())
 }
 
-/// The failure to keep when every link failed: the soonest wait, then a retry, a refusal, offline.
-fn best_failure(failures: Vec<Failure>) -> Failure {
-    fn rank(f: &Failure) -> (u8, i64) {
-        match f {
-            Failure::Wait(_, secs) | Failure::HosterWait(_, secs) => {
-                (0, crate::util::now_ms().saturating_add(*secs as i64 * 1000))
-            }
-            Failure::Retry(_) | Failure::Busy(_) => (1, 0),
-            Failure::Fail(_) => (2, 0),
-            Failure::Offline(_) => (3, 0),
-            Failure::Cancelled => (4, 0),
-        }
-    }
-    failures
-        .into_iter()
-        .min_by_key(rank)
-        .unwrap_or_else(|| Failure::Retry("no link resolved".to_string()))
-}
-
-/// One `resolve` call of a plugin, with what goes with it: the session and the password are
-/// saved, a rejected account is checked again, the pages of a failed call are kept for debugging.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the link, its account and the try"
-)]
-async fn call(
-    engine: &Arc<Engine>,
-    plugin: &Plugin,
-    d: &Download,
-    url: &str,
-    acc: Option<&AccountCreds>,
-    proxy: Option<&ProxyProfile>,
-    job: &Job<'_>,
-    cancel: &CancellationToken,
-) -> Result<Result<Resolved, PluginError>, Failure> {
-    let r = cancellable(cancel, engine.plugins.resolve(plugin, url, acc, proxy, job)).await?;
-    if let Some(a) = acc {
-        engine.save_session(&plugin.id, a.id, proxy).await;
-        if let Err(e) = &r {
-            engine.recheck_rejected_account(a.id, e).await;
-        }
-    }
-    // Debug logging: the pages the plugin got from the hoster, saved when it failed.
-    let pages = crate::plugins::host::take_pages(&plugin.id, url);
-    if let Err(e) = &r {
-        save_plugin_pages(engine, d.id, &pages, e).await;
-    }
-    // Entered or rejected, whatever the call's outcome (JD: setDownloadPassword).
-    if let Some(p) = job.password.changed() {
-        engine.save_password(d.id, p.as_deref()).await?;
-    }
-    Ok(r)
-}
-
-fn route(
-    engine: &Engine,
-    plugin: &Plugin,
-    acc: Option<&AccountCreds>,
-    proxy: Option<&ProxyProfile>,
-    r: Resolved,
-) -> Route {
-    let clients = engine
-        .plugins
-        .clients_for(&plugin.id, acc.map(|a| a.id), proxy);
-    Route {
-        max_conns: r.max_connections,
-        resolved: r,
-        client: clients.follow,
-    }
-}
-
 /// The link waits until the multihoster's pause for its hoster ends.
 fn wait_for_pause(until: i64, message: String) -> Failure {
     let secs = (until - crate::util::now_ms()).max(1000) / 1000;
@@ -390,5 +331,6 @@ fn direct(url: &str) -> Resolved {
         ranges: None,
         decrypt: None,
         hash: None,
+        free: None,
     }
 }

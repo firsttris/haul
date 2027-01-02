@@ -27,6 +27,11 @@ export function countsDown(d: Download, now = Date.now()): boolean {
   return d.status === 'queued' && !waitsForRoom(d) && (d.retryAt ?? 0) > now;
 }
 
+/** Whether `StatusCell` should re-render every second (retry timer or timed hoster wait). */
+export function ticksEverySecond(d: Download, now = Date.now()): boolean {
+  return countsDown(d, now) || (d.status === 'queued' && !waitsForRoom(d) && (d.waitingOn?.retryAt ?? 0) > now);
+}
+
 /** `waiting`: links whose plugin call waits for the user, and for what (see useCaptchas).
  *  `live`: the download's counters from the SSE stream, with the phase after the last byte. */
 export function describe(d: Download, waiting?: Map<string, Waiting>, live?: LiveProgress, now = Date.now()): { label: string; tone: Tone } {
@@ -65,6 +70,14 @@ export function describe(d: Download, waiting?: Map<string, Waiting>, live?: Liv
       if (countsDown(d, now)) {
         const next = m.status_retryIn({ time: duration(((d.retryAt ?? now) - now) / 1000) });
         return { label: [next, error, free].filter(Boolean).join(' · '), tone: 'err' };
+      }
+      if (d.waitingOn) {
+        const nextAt = d.waitingOn.retryAt ?? 0;
+        const label =
+          nextAt > now
+            ? m.status_waitingForHosterTimed({ hoster: d.waitingOn.hoster, time: duration((nextAt - now) / 1000) })
+            : m.status_waitingForHoster({ hoster: d.waitingOn.hoster });
+        return { label, tone: 'wait' };
       }
       return { label: m.status_waiting(), tone: 'wait' };
   }

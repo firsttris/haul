@@ -54,6 +54,8 @@ describe('k2s', () => {
   it('is a plugin for free downloads, one at a time', () => {
     expect(plugin.accountRequired).toBe(false);
     expect(plugin.serial).toBe(true);
+    expect(plugin.maxFreeDownloads).toBe(1);
+    expect(plugin.freeParallelAfterSecs).toBe(2 * 3600);
   });
 });
 
