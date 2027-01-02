@@ -49,3 +49,32 @@ async fn an_unreachable_proxy_is_down() {
     let err = request(&url).send().await.unwrap_err();
     assert!(is_down(&err), "{err:?}");
 }
+
+/// The login arrives as it was typed, also with characters an address cannot hold.
+#[tokio::test]
+async fn the_login_reaches_the_proxy() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("socks5://{}", listener.local_addr().unwrap());
+    let profile = ProxyProfile::new(1, "a", &url, Some("me@vpn"), Some("p:ä/%41 x")).unwrap();
+    let client = reqwest::Client::builder().proxy(profile.to_reqwest());
+    let request = client.build().unwrap().get("http://hoster.example/").send();
+    let proxy = async {
+        let (mut s, _) = listener.accept().await.unwrap();
+        let methods = s.read_u16().await.unwrap() & 0xff;
+        s.read_exact(&mut vec![0; methods.into()]).await.unwrap();
+        s.write_all(&[5, 2]).await.unwrap();
+        assert_eq!(s.read_u8().await.unwrap(), 1);
+        let mut login = Vec::new();
+        for _ in 0..2 {
+            let mut part = vec![0; s.read_u8().await.unwrap().into()];
+            s.read_exact(&mut part).await.unwrap();
+            login.push(String::from_utf8(part).unwrap());
+        }
+        // Refused: the proxy answers, so it is not down.
+        s.write_all(&[1, 1]).await.unwrap();
+        login
+    };
+    let (login, answer) = tokio::join!(proxy, request);
+    assert_eq!(login, ["me@vpn", "p:ä/%41 x"]);
+    assert!(!is_down(&answer.unwrap_err()));
+}
