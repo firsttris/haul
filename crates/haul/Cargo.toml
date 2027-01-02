@@ -29,7 +29,7 @@ num-bigint-dig = "0.9"
 percent-encoding = "2"
 rand = "0.10"
 regex = "1"
-reqwest.workspace = true
+reqwest = { workspace = true, features = ["socks"] }
 reqwest_cookie_store = "0.10"
 cookie_store = "0.22"
 crc32fast = "1"

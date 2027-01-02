@@ -1,11 +1,11 @@
 ---
 description: >-
-  Send the downloads of a package through an HTTP proxy, for example a VPN container per exit country.
+  Send the downloads of a package through an HTTP or SOCKS5 proxy, for example a VPN container per exit country.
 ---
 
 # Proxies
 
-Send a package's downloads through an **HTTP proxy**, typically a VPN container per exit country
+Send a package's downloads through an **HTTP or SOCKS5 proxy**, typically a VPN container per exit country
 ([Gluetun](https://github.com/qdm12/gluetun) has one): one Haul and one queue, several exit addresses.
 This also helps with free hosters, whose limits are per IP.
 
@@ -38,6 +38,7 @@ This also helps with free hosters, whose limits are per IP.
 2. **Settings → Network → Proxies → Add proxy**: a name (`vpn-fr`), the address (`http://gluetun-fr:8888`)
    and, if needed, user and password. The password is stored encrypted; a login inside the address
    (`http://user:password@host:port`) moves into these two fields.
+   For SOCKS5 the address starts with `socks5://`; the proxy then also looks up the hosters' names.
 3. Optional: choose a **default** for new packages. Without one, they go out directly.
 
 ## Choosing a proxy
@@ -94,4 +95,3 @@ another one.
   such a download stops with an error instead of going out directly. For a video link choose **Direct**.
 - Account checks (and multihosters' hoster lists) go out directly.
 - So do Haul's own requests: the version check and [notifications](notifications.md).
-- Only HTTP proxies (`http://` or `https://`); no SOCKS5 yet.

@@ -91,8 +91,13 @@ pub fn filename_from_disposition(value: &str) -> Option<String> {
 /// Whether two addresses lead to the same server: a saved password or key goes only there, or
 /// changing the address would hand it to somebody else.
 pub fn same_server(a: &str, b: &str) -> bool {
-    let origin = |address: &str| url::Url::parse(address).ok().map(|url| url.origin());
-    origin(a) == origin(b)
+    // Not `Url::origin`: that of a `socks5://` address equals no other, not even its own.
+    let server = |address: &str| {
+        let url = url::Url::parse(address).ok()?;
+        let host = url.host_str()?.to_string();
+        Some((url.scheme().to_string(), host, url.port_or_known_default()))
+    };
+    server(a) == server(b)
 }
 
 /// An address without login and query, which can hold a password or key.
@@ -112,6 +117,15 @@ mod tests {
         let url = "https://me:pw@x.org:8443/a/b?key=S3cret#frag";
         assert_eq!(page_of(url), "https://x.org:8443/a/b");
         assert_eq!(page_of("no address"), "…");
+    }
+
+    #[test]
+    fn same_servers() {
+        assert!(same_server("http://x.org", "http://x.org:80/a"));
+        assert!(same_server("socks5://vpn:1080", "socks5://vpn:1080/"));
+        for other in ["socks5://evil:1080", "socks5://vpn:1", "http://vpn:1080"] {
+            assert!(!same_server("socks5://vpn:1080", other), "{other}");
+        }
     }
 
     #[test]

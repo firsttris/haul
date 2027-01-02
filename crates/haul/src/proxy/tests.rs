@@ -61,10 +61,20 @@ async fn serve_proxy(mut client: TcpStream, hits: Arc<AtomicU64>) -> std::io::Re
 }
 
 #[test]
-fn only_http_proxy_addresses_are_accepted() {
+fn only_proxy_addresses_are_accepted() {
     assert!(ProxyProfile::new(1, "a", "http://gluetun:8888", None, None).is_ok());
     assert!(ProxyProfile::new(1, "a", " https://p.example:3128 ", Some("u"), Some("p")).is_ok());
-    for bad in ["", "gluetun:8888", "ftp://x:1", "socks5://x:1", "http://"] {
+    assert!(ProxyProfile::new(1, "a", "socks5://gluetun:1080", None, None).is_ok());
+    assert!(ProxyProfile::new(1, "a", "socks5h://gluetun:1080", None, None).is_ok());
+    for bad in [
+        "",
+        "gluetun:8888",
+        "ftp://x:1",
+        "socks4://x:1",
+        "http://",
+        "socks5://",
+        "socks5://a%20b:1",
+    ] {
         assert!(ProxyProfile::new(1, "a", bad, None, None).is_err(), "{bad}");
     }
 }

@@ -1,4 +1,4 @@
-//! Outbound proxy profiles: named HTTP proxies a package's downloads go through.
+//! Outbound proxy profiles: named HTTP or SOCKS5 proxies a package's downloads go through.
 //!
 //! A package keeps the id of its profile (`packages.proxy_id`, NULL = direct). Everything Haul
 //! fetches for it (link check, plugin requests, redirects, the transfer) uses clients built
@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use anyhow::{anyhow, Result};
 use axum::extract::{Path, State};
+use axum::http::uri::Authority;
 use axum::http::StatusCode;
 use axum::routing::{get, patch};
 use axum::{Json, Router};
@@ -22,6 +23,9 @@ use crate::engine::Engine;
 use crate::events::Topic;
 use crate::util::{now_ms, same_server};
 
+mod sessions;
+pub use sessions::{store_session, stored_session};
+
 /// A proxy profile with its password decrypted, ready to build HTTP clients.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyProfile {
@@ -33,7 +37,7 @@ pub struct ProxyProfile {
 }
 
 impl ProxyProfile {
-    /// Fails for an address reqwest cannot use as an HTTP proxy. A login inside the address moves
+    /// Fails for an address reqwest cannot use as a proxy. A login inside the address moves
     /// into the fields: the address is stored readable and shown.
     pub fn new(
         id: i64,
@@ -45,7 +49,10 @@ impl ProxyProfile {
         let url = url.trim();
         let parsed =
             url::Url::parse(url).map_err(|_| anyhow!(crate::msg!("server_proxy_badUrl")))?;
-        if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        let known = matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h");
+        // reqwest would go out directly with a host that is no valid authority.
+        let host = parsed.host_str().unwrap_or_default();
+        if !known || host.parse::<Authority>().is_err() {
             return Err(anyhow!(crate::msg!("server_proxy_badUrl")));
         }
         let filled = |s: Option<&str>| s.filter(|s| !s.is_empty()).map(String::from);
@@ -78,9 +85,14 @@ impl ProxyProfile {
         self.url = url.to_string();
     }
 
-    /// The reqwest proxy for every scheme (`CONNECT` for https targets).
+    /// The reqwest proxy for every scheme (`CONNECT` for https targets of an HTTP proxy).
     pub fn to_reqwest(&self) -> reqwest::Proxy {
-        let proxy = reqwest::Proxy::all(&self.url).expect("url validated in ProxyProfile::new");
+        let mut url = url::Url::parse(&self.url).expect("url validated in ProxyProfile::new");
+        // With `socks5` reqwest looks up the target itself, around the proxy.
+        if url.scheme() == "socks5" {
+            let _ = url.set_scheme("socks5h");
+        }
+        let proxy = reqwest::Proxy::all(url).expect("url validated in ProxyProfile::new");
         if self.username.is_none() && self.password.is_none() {
             return proxy;
         }
@@ -169,41 +181,16 @@ pub fn is_down(e: &reqwest::Error) -> bool {
     let mut source = e.source();
     while let Some(s) = source {
         let text = s.to_string();
-        if text.contains("tcp connect error") || text.contains("dns error") {
+        // The last one is all a SOCKS error says about it.
+        if text.contains("tcp connect error")
+            || text.contains("dns error")
+            || text.contains("failed to create underlying connection")
+        {
             return true;
         }
         source = s.source();
     }
     false
-}
-
-/// The encrypted session an account saved through proxy profile `proxy`.
-pub async fn stored_session(db: &Db, account: i64, proxy: i64) -> Result<Option<String>> {
-    Ok(sqlx::query_scalar(
-        "SELECT session FROM account_sessions WHERE account_id = ? AND proxy_id = ?",
-    )
-    .bind(account)
-    .bind(proxy)
-    .fetch_optional(db)
-    .await?)
-}
-
-pub async fn store_session(
-    db: &Db,
-    account: i64,
-    proxy: i64,
-    encrypted: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO account_sessions(account_id, proxy_id, session) VALUES(?, ?, ?)
-         ON CONFLICT(account_id, proxy_id) DO UPDATE SET session = excluded.session",
-    )
-    .bind(account)
-    .bind(proxy)
-    .bind(encrypted)
-    .execute(db)
-    .await
-    .map(|_| ())
 }
 
 impl Engine {
@@ -392,5 +379,7 @@ fn name_taken(e: sqlx::Error) -> ApiError {
 
 #[cfg(test)]
 mod login_tests;
+#[cfg(test)]
+mod socks_tests;
 #[cfg(test)]
 pub(crate) mod tests;
